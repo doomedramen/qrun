@@ -173,7 +173,7 @@ fn report(fin: &Finished, tail: usize) -> i32 {
             fin.log.display()
         );
     } else {
-        println!("agentq: {total} lines");
+        println!("agentq: {total} line{}", if total == 1 { "" } else { "s" });
     }
     if !shown.is_empty() {
         println!("{shown}");
