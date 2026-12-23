@@ -87,9 +87,13 @@ through `agentq` so jobs run one at a time and the output stays small.
 - `agentq run [-g GROUP] [--tail N] -- CMD...` waits in line, runs, prints the last 60 lines and a final
   line `agentq: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. Its exit code is the job's.
   Waiting time is queue time, not slowness of the job. Read the full log from PATH only if you need it.
-- For long jobs, do not block: `agentq submit -- CMD...` prints a task id; then start
-  `agentq wait ID` as a background command and carry on. You are notified when it finishes.
-  Do not poll with sleep loops.
+- `run` blocks until the job is done, queue time included. Use it only when the wait fits inside your
+  harness's limit for one command. For anything longer: `agentq submit -- CMD...` prints a task id; then
+  start `agentq wait ID` once, as a background command. You are notified when it finishes.
+- One wait per task. If a wait is moved to the background or seems to have gone quiet, it is still
+  running: do not start another, and do not poll with sleep loops or `agentq status`. Each extra wait
+  wakes you again for nothing. With nothing else to do, stop and let the one wait wake you.
+- Put steps that belong together in one script and queue it as one job, not one job per step.
 - Running the same command twice attaches to the first instead of queueing a copy.
 - `agentq status` shows the queue, `agentq cancel ID` removes a task.
 - If it says the pueue daemon is not running: `brew services start pueue`.
