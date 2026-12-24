@@ -16,7 +16,8 @@
   the live tasks, the ids of the saved files. It is picked and written to `last-id` under
   the lock that `queue` holds, before the task is added.
 - `last-id` lives in the daemon's directory, not in the cache.
-- A task that has no number in its label goes by its id in pueue.
+- A task that has no number in its label goes by its id in pueue. (Changed by
+  [a later decision](2026-12-24-ids-of-tasks-qrun-did-not-queue.md): plus 1000000000.)
 
 ## Why
 

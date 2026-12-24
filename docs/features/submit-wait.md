@@ -12,8 +12,7 @@ queues and returns at once, `wait` blocks until the task is done.
 - Prints only the task id on stdout. The id never comes to mean another task
   ([architecture](../architecture.md), "Task identity"). The stderr note is written before it.
 - To stderr, the same note as `run`: `qrun: queued task ID in group GROUP`, or the
-  "attached" note. (Human, 2026-12-24. Not yet built: today the "queued" note is
-  missing.)
+  "attached" note. (Human, 2026-12-24.)
 - Exit 0.
 
 ## wait
@@ -35,9 +34,10 @@ polling.
 ## Works when
 
 `tests/integration.rs`: `submit_then_wait_and_dedupe`,
+`submit_writes_its_note_before_the_id`,
 `several_waiters_all_get_the_result`, `wait_log_and_cancel_leave_a_later_job_alone`,
 `a_job_that_an_attached_run_collected_keeps_its_id`,
 `ids_go_on_after_a_cancel_and_a_restart_of_the_daemon`,
 `a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice`,
-`a_task_without_a_number_goes_by_its_id_in_pueue`,
+`a_task_that_qrun_did_not_queue_shares_no_id`,
 `an_id_that_cannot_be_written_down_queues_nothing`.

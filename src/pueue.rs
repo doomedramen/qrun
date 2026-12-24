@@ -102,20 +102,27 @@ impl State {
     }
 }
 
+/// How the mark in the label of every task of qrun starts.
+pub const MARK: &str = "qrun-";
+/// A task that qrun did not queue goes by this plus its id in pueue, far above the numbers that qrun
+/// gives.
+pub const OTHERS: u64 = 1_000_000_000;
+
 /// The label of a task: the number that qrun gives it, then a mark by which one request to queue a
-/// task finds its own.
+/// task finds its own. The mark starts with `MARK`.
 pub fn label(id: u64, mark: &str) -> String {
     format!("{id} {mark}")
 }
 
 fn number(label: &str) -> Option<u64> {
-    label.split_once(' ')?.0.parse().ok()
+    let (number, mark) = label.split_once(' ')?;
+    number.parse().ok().filter(|_| mark.starts_with(MARK))
 }
 
 #[derive(Debug, Clone)]
 pub struct Task {
-    /// The number in the label, which is never given to another task. A task that qrun did not queue
-    /// has none and goes by its id in pueue.
+    /// The number in the label, which is never given to another task. For a task without one, see
+    /// `OTHERS`.
     pub id: u64,
     /// Only for requests to the daemon: pueue gives an id again once its task is removed.
     pueue_id: usize,
@@ -173,7 +180,7 @@ impl From<pueue_lib::Task> for Task {
         };
         let utc = |d: Option<DateTime<Local>>| d.map(|d| d.with_timezone(&Utc));
         Task {
-            id: t.label.as_deref().and_then(number).unwrap_or(t.id as u64),
+            id: (t.label.as_deref().and_then(number)).unwrap_or(OTHERS + t.id as u64),
             pueue_id: t.id,
             group: t.group,
             command: t.original_command,
@@ -285,16 +292,13 @@ impl Client {
         Some(format!("cannot connect to {}: {e}", socket.display()))
     }
 
-    /// The answer to a request, or why there is none. An error answer is an `Err` with its reason.
+    /// The answer to a request, also one that refuses it, or why there is none.
     fn exchange(&self, request: Request) -> Result<std::result::Result<Response, String>> {
         let answer = connect().and_then(|mut c| {
             c.send_request(request)?;
             c.receive_response()
         });
         match answer {
-            Ok(Response::Failure(reason)) => {
-                Err(Error::fail(format!("qrun: {}", one_line(&reason))))
-            }
             Ok(response) => Ok(Ok(response)),
             Err(e) => silence(e).map(|reason| Err(self.unreachable().unwrap_or(reason))),
         }
@@ -303,12 +307,26 @@ impl Client {
     fn ask(&self, request: impl Into<Request>) -> Result<Response> {
         self.exchange(request.into())?
             .map_err(|reason| Error::daemon(&reason))
+            .and_then(accepted)
+    }
+
+    /// `ask` for something to be done to one task. The daemon's reason for a refusal is left out: it
+    /// says little, and names the task by its id in pueue.
+    fn ask_about(&self, t: &Task, action: &str, request: impl Into<Request>) -> Result<()> {
+        match self.exchange(request.into())? {
+            Ok(Response::Failure(_)) => Err(Error::fail(format!(
+                "qrun: the daemon refused to {action} task {}",
+                t.id
+            ))),
+            Ok(_) => Ok(()),
+            Err(reason) => Err(Error::daemon(&reason)),
+        }
     }
 
     pub fn probe(&self) -> Result<Probe> {
         Ok(match self.exchange(Request::Status)? {
             Ok(answer) => Probe::Answers {
-                paused: snapshot(answer)?.paused,
+                paused: snapshot(accepted(answer)?)?.paused,
             },
             Err(reason) => Probe::Silent(reason),
         })
@@ -370,16 +388,13 @@ impl Client {
 
     pub fn kill(&self, t: &Task) -> Result<()> {
         let tasks = TaskSelection::TaskIds(vec![t.pueue_id]);
-        self.ask(KillRequest {
-            tasks,
-            signal: None,
-        })
-        .map(|_| ())
+        let signal = None;
+        self.ask_about(t, "kill", KillRequest { tasks, signal })
     }
 
     /// Remove a task that is not running, and with it the daemon's file with its output.
     pub fn remove(&self, t: &Task) -> Result<()> {
-        self.ask(Request::Remove(vec![t.pueue_id])).map(|_| ())
+        self.ask_about(t, "remove", Request::Remove(vec![t.pueue_id]))
     }
 
     /// The daemon's file with the output of a task, or `None` if it has not been started.
@@ -393,6 +408,14 @@ impl Client {
                 path.display()
             ))),
         }
+    }
+}
+
+/// An answer that refuses the request is an error with the daemon's reason.
+fn accepted(answer: Response) -> Result<Response> {
+    match answer {
+        Response::Failure(reason) => Err(Error::fail(format!("qrun: {}", one_line(&reason)))),
+        answer => Ok(answer),
     }
 }
 
@@ -445,7 +468,7 @@ mod tests {
         let tasks = sample().tasks;
         assert_eq!(
             tasks.iter().map(|t| t.id).collect::<Vec<_>>(),
-            vec![1, 2, 3, 4, 5, 10]
+            [1, 2, 3, 4, 5, 10].map(|id| OTHERS + id)
         );
         assert_eq!(tasks[0].state, State::Done(Outcome::Failed(3)));
         assert_eq!(tasks[1].state, State::Done(Outcome::Success));
@@ -464,8 +487,9 @@ mod tests {
     fn a_task_goes_by_the_number_in_its_label() {
         assert_eq!(number(&label(12, "qrun-34-56")), Some(12));
         // As qrun labelled its tasks before they had numbers, and as somebody else may.
-        assert_eq!(number("qrun-34-56"), None);
-        assert_eq!(number("nightly build"), None);
+        for other in ["qrun-34-56", "nightly build", "90 nightly", "90"] {
+            assert_eq!(number(other), None, "{other}");
+        }
     }
 
     #[test]

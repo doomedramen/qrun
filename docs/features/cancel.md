@@ -40,7 +40,8 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 - `cancel` on a queued task saves the result file first and removes the task second,
   so that a waiter never finds neither. If saving fails: one line, exit 125, and the
   task stays queued. If removing fails after the save and the task is not running,
-  the saved file is deleted: one line, exit 125. If the daemon goes away for good before it
+  the saved file is deleted: one line, `qrun: the daemon refused to remove task ID`, exit
+  125. If the daemon goes away for good before it
   is known whether the task was removed, the file stays: exit 2
   ([decision](../decisions/2026-12-24-cancelled-result-of-lost-daemon.md)).
 - An empty log that `log` left for the queued task is deleted.

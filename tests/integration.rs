@@ -329,6 +329,8 @@ fn submit_then_wait_and_dedupe() {
     assert_eq!(a.status.code(), Some(0));
     let id1 = out(&a).trim().to_string();
     assert!(id1.parse::<u64>().is_ok(), "{id1}");
+    let queued = format!("qrun: queued task {id1} in group test\n");
+    assert_eq!((out(&a), err(&a)), (format!("{id1}\n"), queued));
 
     let b = e.qrun(&[
         "submit",
@@ -339,16 +341,9 @@ fn submit_then_wait_and_dedupe() {
         "-c",
         "sleep 2; echo done-it; exit 4",
     ]);
-    assert_eq!(
-        out(&b).trim(),
-        id1,
-        "identical command must attach to the same task"
-    );
-    assert!(
-        String::from_utf8_lossy(&b.stderr).contains("attached"),
-        "{:?}",
-        b.stderr
-    );
+    let attached =
+        format!("qrun: identical command already queued or running, attached to task {id1}\n");
+    assert_eq!((out(&b), err(&b)), (format!("{id1}\n"), attached));
 
     let w = e.qrun(&["wait", &id1]);
     assert_eq!(w.status.code(), Some(4), "{}", out(&w));
@@ -361,6 +356,20 @@ fn submit_then_wait_and_dedupe() {
     assert_eq!(e.state()["tasks"], serde_json::json!({}));
     let w2 = e.qrun(&["wait", &id1]);
     assert_eq!(w2.status.code(), Some(4), "{}", out(&w2));
+}
+
+#[test]
+fn submit_writes_its_note_before_the_id() {
+    let e = Env::new("note");
+    let path = e.home.join("both");
+    let both = std::fs::File::create(&path).unwrap();
+    let mut c = e.command();
+    c.args(["submit", "-g", "test", "--", "true"])
+        .stdout(both.try_clone().unwrap())
+        .stderr(both);
+    assert!(c.status().unwrap().success());
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text, "qrun: queued task 0 in group test\n0\n");
 }
 
 #[test]
@@ -487,7 +496,8 @@ fn the_config_sets_the_limit_of_an_existing_group() {
     e.set_limits("test = 1");
     let o = submit("true");
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
-    assert_eq!(err(&o), "");
+    let id = out(&o).trim().to_string();
+    assert_eq!(err(&o), format!("qrun: queued task {id} in group test\n"));
     assert_eq!(e.limit("test"), 1);
     assert!(running(), "{}", e.state()["tasks"]);
 
@@ -594,7 +604,7 @@ fn every_command_starts_the_daemon() {
             "qrun: 1 line\nhi\nqrun: task 0 ok (exit 0), ",
             "qrun: queued task 0 in group heavy\n",
         ),
-        (&submit, 0, "1\n", ""),
+        (&submit, 0, "1\n", "qrun: queued task 1 in group heavy\n"),
         (&["status"], 0, "", ""),
         (
             &["wait", "77"],
@@ -1383,24 +1393,65 @@ fn an_id_that_cannot_be_written_down_queues_nothing() {
 
 /// Queued by a qrun from before tasks had numbers of their own, or by somebody else's pueue.
 #[test]
-fn a_task_without_a_number_goes_by_its_id_in_pueue() {
-    let e = Env::new("nonum");
-    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-    for (command, label) in [("sleep 60", "qrun-12-34"), ("exit 3", "qrun-12-35")] {
+fn a_task_that_qrun_did_not_queue_shares_no_id() {
+    let e = Env::new("others");
+    assert_eq!(e.submit("test", "sleep 60"), "0");
+    // The second is how qrun labelled its tasks before they had numbers.
+    let others = [
+        ("sleep 61", Some("0 nightly")),
+        ("exit 3", Some("qrun-12-34")),
+        ("exit 5", None),
+    ];
+    for (command, label) in others {
         e.ask_daemon(Request::Add(AddRequest {
             command: command.into(),
             path: e.home.clone(),
             group: "default".into(),
-            label: Some(label.into()),
+            label: label.map(str::to_string),
             ..AddRequest::default()
         }));
     }
-    wait_for_states(&e, &["running", "queued"]);
-    assert_eq!(e.submit("test", "exit 4"), "2");
-    assert_eq!(e.qrun(&["cancel", "0"]).status.code(), Some(0));
-    for (id, code) in [("0", 137), ("1", 3), ("2", 4)] {
+    let ids = |o: &Output| -> Vec<u64> {
+        let tasks: Vec<Value> = serde_json::from_slice(&o.stdout).unwrap();
+        tasks.iter().map(|t| t["id"].as_u64().unwrap()).collect()
+    };
+    wait_for_states(&e, &["running", "running", "queued", "queued"]);
+    let status = e.qrun(&["status", "--json"]);
+    assert_eq!(ids(&status), [0, 1000000001, 1000000002, 1000000003]);
+
+    assert_eq!(e.qrun(&["cancel", "1000000001"]).status.code(), Some(0));
+    for (id, code) in [("1000000001", 137), ("1000000002", 3), ("1000000003", 5)] {
         let o = e.qrun(&["wait", id]);
         assert_eq!(o.status.code(), Some(code), "{id}: {}{}", out(&o), err(&o));
+    }
+    // Their saved results do not move qrun's own numbers.
+    assert_eq!(ids(&e.qrun(&["status", "--json"])), [0]);
+    assert_eq!(e.submit("other", "exit 4"), "1");
+}
+
+/// As a qrun from before ids were unique could leave them.
+#[test]
+fn the_newest_of_several_saved_results_with_one_id_counts() {
+    let e = Env::new("newest");
+    let logs = e.home.join("logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    let save = |id: u64, day: u64| {
+        let log = logs.join(format!("202612{day}-080000.000000Z-{id}.log"));
+        std::fs::write(&log, format!("day {day}\n")).unwrap();
+        let result = serde_json::json!({
+            "id": id, "group": "test", "command": "true", "dir": "/",
+            "created_at": format!("2026-12-{day}T08:00:00+00:00"), "result": "failed",
+            "exit": day, "waited_s": 0.0, "ran_s": 0.0, "log": log,
+        });
+        std::fs::write(log.with_extension("json"), result.to_string()).unwrap();
+    };
+    // Whichever was written last.
+    for (id, days) in [(7, [20, 21]), (8, [21, 20])] {
+        days.iter().for_each(|day| save(id, *day));
+        let id = id.to_string();
+        let o = e.qrun(&["log", "--print", &id]);
+        assert!(out(&o).ends_with("\nday 21\n"), "{}{}", out(&o), err(&o));
+        assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(21));
     }
 }
 
@@ -1762,6 +1813,7 @@ fn a_cancelled_queued_task_is_reported_as_cancelled() {
 #[test]
 fn a_stashed_task_can_be_cancelled() {
     let e = Env::new("stash");
+    let id = "1000000000";
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
     e.ask_daemon(Request::Add(AddRequest {
         command: "true".into(),
@@ -1771,10 +1823,10 @@ fn a_stashed_task_can_be_cancelled() {
         ..AddRequest::default()
     }));
     std::thread::sleep(Duration::from_millis(1100));
-    let o = e.qrun(&["cancel", "0"]);
+    let o = e.qrun(&["cancel", id]);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
-    assert_eq!(e.qrun(&["wait", "0"]).status.code(), Some(130));
-    let result = &e.results("0")[0];
+    assert_eq!(e.qrun(&["wait", id]).status.code(), Some(130));
+    let result = &e.results(id)[0];
     assert!(result["waited_s"].as_f64().unwrap() >= 1.0, "{result}");
 }
 
@@ -1811,25 +1863,28 @@ fn a_cancel_that_cannot_be_saved_leaves_the_task_queued() {
 #[test]
 fn a_cancel_that_the_daemon_refuses_leaves_no_result() {
     let e = Env::new("refuse");
+    // From here on, qrun's numbers are not those of pueue.
+    assert_eq!(e.run(&[], &["true"]).status.code(), Some(0));
     e.submit("test", "sleep 60");
     let id = e.submit("test", "echo hi");
     e.ask_daemon(Request::Add(AddRequest {
         command: "true".into(),
         path: e.home.clone(),
         group: "test".into(),
-        dependencies: vec![id.parse().unwrap()],
+        dependencies: vec![1],
         ..AddRequest::default()
     }));
     let o = e.qrun(&["cancel", &id]);
-    assert_one_error_line(&o, 125);
+    assert_eq!(id, "2");
+    assert_eq!(o.status.code(), Some(125));
+    assert_eq!(err(&o), "qrun: the daemon refused to remove task 2\n");
     assert_eq!(e.task_state(&id).as_deref(), Some("Queued"));
     assert!(e.results(&id).is_empty());
 
-    let dependent = (id.parse::<u64>().unwrap() + 1).to_string();
-    for id in [dependent, id] {
-        let o = e.qrun(&["cancel", &id]);
+    for id in ["1000000002", &id] {
+        let o = e.qrun(&["cancel", id]);
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
-        assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(130));
+        assert_eq!(e.qrun(&["wait", id]).status.code(), Some(130));
     }
 }
 

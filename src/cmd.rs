@@ -211,6 +211,7 @@ fn next_id(live: &[Task]) -> Result<u64> {
     let last = fs::read_to_string(&path).ok().and_then(|s| s.parse().ok());
     let used = live.iter().map(|t| t.id).chain(last);
     let used = used.chain(saved_files().map(|(id, _)| id));
+    let used = used.filter(|id| *id < pueue::OTHERS);
     let id = used.max().map_or(0, |n: u64| n + 1);
     fs::write(&path, id.to_string())
         .map_err(|e| Error::fail(format!("qrun: cannot write {}: {e}", path.display())))?;
@@ -368,7 +369,7 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
     let ensure = || daemon::ensure_with_limit(client, &lock, Some((group, limit)));
     // Tells our own task from an identical one.
     let now = Utc::now().timestamp_nanos_opt().unwrap_or_default();
-    let mark = format!("qrun-{}-{now}", std::process::id());
+    let mark = format!("{}{}-{now}", pueue::MARK, std::process::id());
     let own = |t: &Task| t.label.as_ref().is_some_and(|l| l.ends_with(&mark));
     retry(ensure, || {
         client.set_limit(group, limit)?;
@@ -419,12 +420,7 @@ pub fn run(group: &str, tail: usize, dir: Option<&Path>, cmd: &[String]) -> Resu
 pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     let client = Client::new();
     let q = queue(&client, group, dir, cmd)?;
-    if q.attached {
-        eprintln!(
-            "qrun: identical command already queued or running, attached to task {}",
-            q.id
-        );
-    }
+    note_queued(&q, group);
     println!("{}", q.id);
     Ok(0)
 }

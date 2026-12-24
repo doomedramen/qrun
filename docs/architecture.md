@@ -75,9 +75,14 @@ removed, so qrun uses those only in its requests to the daemon
   was cleared, or the daemon's directory was deleted. Only when a result and `last-id` are
   both gone can its id come back, and never while a task with that id is live.
 - The number is the first word of the task's label in pueue, which pueue keeps with the
-  queue. The rest of the label is a mark by which `queue` finds its own task again.
+  queue. The rest of the label is a mark by which `queue` finds its own task again. It starts
+  with `qrun-`; without that, a number in a label is not an id.
 - A task without such a label (added by another program, or by a qrun from before this) goes
-  by its id in pueue.
+  by 1000000000 plus its id in pueue, so it never shares an id with a job of qrun
+  ([decision](decisions/2026-12-24-ids-of-tasks-qrun-did-not-queue.md)). pueue gives such an
+  id again, so the promise above is not made for these tasks.
+- When the daemon refuses to remove or kill a task, the error names the task by this id. The
+  daemon's own reason is left out, because it names the task by pueue's.
 
 `run` and `wait` also remember the creation time of the task they have seen, and never report
 a saved result with another one.

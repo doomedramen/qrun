@@ -66,6 +66,7 @@ collected.
 
 `tests/integration.rs`: `wait_and_log_say_which_task_a_saved_result_belongs_to`,
 `every_task_has_an_id_and_saved_files_of_its_own`,
+`the_newest_of_several_saved_results_with_one_id_counts`,
 `wait_log_and_cancel_leave_a_later_job_alone`,
 `a_waiter_does_not_report_the_result_of_another_task`,
 `saved_results_do_not_depend_on_the_time_zone`, `output_is_saved_byte_for_byte`,
