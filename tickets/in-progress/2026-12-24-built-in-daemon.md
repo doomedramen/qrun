@@ -1,13 +1,13 @@
 ---
 title: Run jobs through a built-in, private daemon that starts by itself
-status: open
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
 created: 2026-12-24
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-built-in-daemon
 rejections: 0
 blocked-by: 2026-12-24-rename-to-qrun.md, 2026-12-24-prove-built-in-daemon.md
 ---
@@ -57,7 +57,11 @@ every platform until `2026-12-24-daemon-reduced-priority.md`.
 
 - Read `docs/research/2026-12-24-built-in-daemon-proof.md` first. Where it differs from
   this ticket on a fact, the finding is right.
-- Start the daemon while holding the lock file, so that only one starts.
+- Start the daemon while holding the lock file, so that only one starts, and hold it until
+  the daemon answers: with two started at once, `pueue.pid` can name the dead one.
+- A daemon that is killed (SIGKILL) while a job runs has a ticket of its own,
+  `2026-12-24-daemon-crash-overlap.md`. It is not built here, but the way the daemon is
+  started and its groups are resumed should leave room for it.
 - pueue pauses a group after a restart if it held unfinished jobs (seen on a private
   daemon, 2026-12-24).
 - The path of a Unix socket is limited to 103 bytes on macOS, and temporary directories
