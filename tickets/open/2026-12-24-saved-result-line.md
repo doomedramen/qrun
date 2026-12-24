@@ -2,7 +2,7 @@
 title: Print which task a saved result belongs to in wait and log
 status: open
 milestone: 1. Agreed behaviour
-priority: P2
+priority: P1
 area: logs
 created: 2026-12-24
 raised-by: agent
@@ -31,6 +31,11 @@ task") requires one extra line.
       also when they read the saved file.
 - [ ] A `.log` whose `.json` is missing or unreadable: `log` gives the path without
       the line; `wait` answers `task ID is gone`, exit 125.
+- [ ] The name of a saved result (`.log` and `.json`) is unique, for example by using
+      milliseconds, so that a later task with a reused id never overwrites an earlier
+      one's files, also when both fall in the same second.
+- [ ] `saved_result` in `src/cmd.rs` compares the `created_at` in the `.json`, so a
+      waiter never reports the result of another job that had the same id.
 - [ ] Tests cover each criterion; each fails on the commit before the change.
 - [ ] `README.md` mentions the line where it describes `wait` on a collected task; the
       "Not yet built" note is removed from `docs/features/log.md`.
@@ -43,3 +48,9 @@ because both change `saved_result` and `read_meta` in `src/cmd.rs`.
 ## Log
 
 - 2026-12-24: filed.
+- 2026-12-24: from the review of `2026-12-24-typed-pueue-client.md`, raised to P1
+  (correctness, older than that branch; edge case 10 in
+  `docs/research/2026-12-24-spec-research.md`). Saved files are named by whole second plus
+  id, and ids are reused, so a later task overwrites an earlier one's `.log` and `.json`:
+  six short `qrun run` in a row left only 3 results. From reading only: `saved_result`
+  never compares `created_at`, so a second waiter could report another job's result.

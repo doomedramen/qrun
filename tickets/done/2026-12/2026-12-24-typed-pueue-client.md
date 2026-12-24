@@ -1,6 +1,6 @@
 ---
 title: Talk to the daemon directly and drop the pueue program
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
@@ -87,3 +87,8 @@ reported as a daemon that is not running.
     10 s used 0.04 s of CPU.
   - Not covered, from reading only: on Linux, connecting to a frozen daemon would block once
     the socket's queue of waiting connections is full. Linux was not tested.
+- 2026-12-24: review verdict: approve with changes. Merged. `src/pueue.rs` talks to the
+  daemon through `pueue-lib`; the `pueue` program is no longer used. After the rebase on
+  `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`
+  pass; `agentq run -g heavy -- cargo test` exit 0, 20 unit and 35 integration tests.
+  Follow-up added to `2026-12-24-saved-result-line.md`.
