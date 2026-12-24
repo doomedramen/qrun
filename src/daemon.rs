@@ -5,7 +5,7 @@ use pueue_lib::Settings;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::DirBuilderExt;
-use std::os::unix::net::{SocketAddr, UnixStream};
+use std::os::unix::net::SocketAddr;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -27,7 +27,7 @@ fn file(name: &str) -> PathBuf {
 /// The system limits the path of a socket to about 100 bytes. pueue would notice only after it has
 /// written its other files.
 fn check_socket_path() -> Result<()> {
-    let path = file("socket");
+    let path = config::daemon_socket();
     match SocketAddr::from_pathname(&path) {
         Ok(_) => Ok(()),
         Err(_) => Err(Error::fail(format!(
@@ -67,19 +67,15 @@ pub fn lock() -> Result<Lock> {
     open().map_err(|e: io::Error| Error::daemon(&format!("cannot lock {}: {e}", path.display())))
 }
 
-/// A client whose daemon answers. Starts the daemon if none is running.
-pub fn connect() -> Result<Client> {
-    let client = Client::new();
+/// See to it that a daemon answers and that all its groups run. Starts one if there is none.
+pub fn ready(client: &Client) -> Result<()> {
     match client.probe()? {
-        Probe::Answers { paused } if paused.is_empty() => Ok(client),
-        _ => {
-            ensure(&client, &lock()?)?;
-            Ok(client)
-        }
+        Probe::Answers { paused } if paused.is_empty() => Ok(()),
+        _ => ensure(client, &lock()?),
     }
 }
 
-/// `connect` for a caller that holds the lock.
+/// `ready` for a caller that holds the lock.
 pub fn ensure(client: &Client, _lock: &Lock) -> Result<()> {
     let paused = match client.probe()? {
         Probe::Answers { paused } => paused,
@@ -104,22 +100,26 @@ fn start(client: &Client) -> Result<Vec<String>> {
         let _ = fs::remove_file(&log);
         log_start = 0;
     }
-    // Something that accepts connections but does not answer is a daemon in trouble: wait for it,
-    // never start a second one beside it.
     let mut child = None;
-    if UnixStream::connect(file("socket")).is_err() {
-        let out = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log)
-            .map_err(|e| Error::daemon(&format!("cannot write its log: {e}")))?;
-        child = Some(spawn(out).map_err(|e| Error::daemon(&format!("cannot start it: {e}")))?);
-    }
     let deadline = Instant::now() + START_LIMIT;
     loop {
+        // Something that accepts connections but does not answer is a daemon in trouble: wait for
+        // it to answer or to end, never start a second one beside it.
+        if child.is_none() && client.unreachable().is_some() {
+            let out = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&log)
+                .map_err(|e| Error::daemon(&format!("cannot write its log: {e}")))?;
+            let started =
+                spawn(out).map_err(|e| Error::daemon(&format!("cannot start it: {e}")))?;
+            child = Some(started);
+        }
         // Asked before the probe: when the child has ended because another daemon was faster, that
         // one answers now.
-        let ended = child.as_mut().and_then(|c| c.try_wait().ok().flatten());
+        let ended = child
+            .as_mut()
+            .and_then(|c: &mut Child| c.try_wait().ok().flatten());
         let silent = match client.probe()? {
             Probe::Answers { paused } => {
                 if let Some(mut c) = child {
@@ -198,11 +198,12 @@ fn keep_open_files_from_children() {
     }
 }
 
-fn settings(dir: &Path) -> Settings {
+fn settings() -> Settings {
+    let dir = config::daemon_dir();
     let mut s = Settings::default();
-    s.shared.pueue_directory = Some(dir.into());
-    s.shared.runtime_directory = Some(dir.into());
-    s.shared.unix_socket_path = Some(dir.join("socket"));
+    s.shared.pueue_directory = Some(dir.clone());
+    s.shared.runtime_directory = Some(dir.clone());
+    s.shared.unix_socket_path = Some(config::daemon_socket());
     // Left unset, pueue would apply the aliases of the user's own pueue to our jobs.
     s.shared.alias_file = Some(dir.join("no-aliases"));
     s
@@ -248,7 +249,7 @@ pub fn run() -> Result<i32> {
     let _ = fs::remove_file(file("pueue.pid"));
 
     let config = config::daemon_config();
-    settings(&dir)
+    settings()
         .save(&Some(config.clone()))
         .map_err(|e| failed("cannot write the daemon's config", e.to_string()))?;
     pueue::tracing::install_tracing(1).map_err(|e| failed("cannot log", format!("{e:#}")))?;
@@ -303,8 +304,8 @@ mod tests {
 
     #[test]
     fn every_path_of_the_daemon_is_in_its_directory() {
-        let dir = Path::new("/d");
-        let s = settings(dir).shared;
+        let dir = config::daemon_dir();
+        let s = settings().shared;
         for p in [
             s.pueue_directory(),
             s.runtime_directory(),
@@ -315,7 +316,7 @@ mod tests {
             s.daemon_key(),
             s.shared_secret_path(),
         ] {
-            assert!(p.starts_with(dir), "{}", p.display());
+            assert!(p.starts_with(&dir), "{}", p.display());
         }
     }
 }

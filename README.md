@@ -2,7 +2,7 @@
 
 A small CLI that lets AI coding agents (and people) queue heavy jobs on one machine
 with very little token use. It is a thin layer over [pueue](https://github.com/Nukesor/pueue):
-pueue does the queueing and the daemon, qrun adds terse output, queue-wait vs run-time
+pueue does the queueing and runs the jobs, qrun adds terse output, queue-wait vs run-time
 accounting, dedupe, and log files.
 
 What it does for an agent:
@@ -14,15 +14,19 @@ What it does for an agent:
 
 ## Install
 
-Needs pueue with its daemon running:
-
 ```sh
 brew install pueue
-brew services start pueue
 cargo install --path .
 ```
 
-If the daemon is down, qrun prints one line with the fix and exits with code 2.
+For now qrun still calls the program `pueue`, so that has to be installed. There is no service to
+start: pueue's daemon is built into qrun, and the first command that needs it starts it. It is
+private to qrun, and a pueue you use yourself is left alone.
+
+The daemon keeps running in the background. `kill $(cat ~/.local/state/qrun/pueue.pid)` stops it,
+which kills the running jobs; queued jobs are kept and go on with the next qrun command. If it
+cannot be started, qrun prints one line with the reason and the path of the daemon's log, and exits
+with code 2.
 
 ### Renamed from agentq
 
@@ -51,7 +55,7 @@ qrun cancel ID                                      # cancel a queued or running
 qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500-12.log
 ```
 
-The exit code is the job's own. Errors of qrun itself exit with 125; a missing daemon exits with 2.
+The exit code is the job's own. Errors of qrun itself exit with 125; a daemon that cannot be started exits with 2.
 
 Behaviour notes:
 
@@ -66,8 +70,9 @@ Behaviour notes:
 - If `run` is killed (for example by an agent harness timeout) the task stays queued; run the same
   command again to re-attach, or `qrun cancel ID`.
 - Output has no colour unless stdout is a terminal (and `NO_COLOR` is unset).
-- `QRUN_GROUP` sets the default group; `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_PUEUE` override
-  the config file, the cache directory and the pueue binary.
+- `QRUN_GROUP` sets the default group; `QRUN_CONFIG` and `QRUN_PUEUE` override the config file and
+  the pueue binary. `QRUN_HOME` names one directory for everything but the config file: logs and the
+  daemon's files. Each `QRUN_HOME` has a daemon and a queue of its own.
 
 ## Groups
 
@@ -79,7 +84,7 @@ gpu = 1
 cpu = 2
 ```
 
-A group missing in pueue is created with its limit on first use. Groups not in the file get a
+A missing group is created with its limit on first use. Groups not in the file get a
 limit of 1. The default group is `heavy` (limit 1).
 
 ## For agents
@@ -106,5 +111,4 @@ through `qrun` so jobs run one at a time and the output stays small.
 - Put steps that belong together in one script and queue it as one job, not one job per step.
 - Running the same command twice attaches to the first instead of queueing a copy.
 - `qrun status` shows the queue, `qrun cancel ID` removes a task.
-- If it says the pueue daemon is not running: `brew services start pueue`.
 ```

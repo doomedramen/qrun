@@ -3,6 +3,7 @@ use crate::config;
 use crate::fmt::one_line;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -14,10 +15,12 @@ pub struct Error {
 }
 
 impl Error {
-    /// The daemon cannot be started or reached.
+    /// The exit code for a daemon that cannot be started or reached.
+    pub const DAEMON: i32 = 2;
+
     pub fn daemon(reason: &str) -> Error {
         Error {
-            code: 2,
+            code: Error::DAEMON,
             msg: format!(
                 "qrun: the daemon is not available: {}, log {}",
                 one_line(reason),
@@ -228,7 +231,7 @@ impl Client {
         cmd.output().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 Error {
-                    code: 2,
+                    code: Error::DAEMON,
                     msg: "qrun: the program pueue is not installed; fix: brew install pueue".into(),
                 }
             } else {
@@ -237,31 +240,42 @@ impl Client {
         })
     }
 
+    /// Why nothing listens on the daemon's socket, if that is so.
+    pub fn unreachable(&self) -> Option<String> {
+        let socket = config::daemon_socket();
+        let e = UnixStream::connect(&socket).err()?;
+        Some(format!("cannot connect to {}: {e}", socket.display()))
+    }
+
     /// Run a pueue command and return stdout, failing with pueue's message.
     pub fn run(&self, args: &[&str]) -> Result<String> {
         let out = self.exec(args)?;
         if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-        } else {
-            let err = String::from_utf8_lossy(&out.stderr);
-            let err = if err.trim().is_empty() {
-                String::from_utf8_lossy(&out.stdout).into_owned()
-            } else {
-                err.into_owned()
-            };
-            Err(Error::fail(format!(
-                "qrun: pueue {}: {}",
-                args.join(" "),
-                err.trim()
-            )))
+            return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
         }
+        if let Some(reason) = self.unreachable() {
+            return Err(Error::daemon(&reason));
+        }
+        let text = if out.stderr.trim_ascii().is_empty() {
+            &out.stdout
+        } else {
+            &out.stderr
+        };
+        Err(Error::fail(format!(
+            "qrun: pueue {}: {}",
+            one_line(&args.join(" ")),
+            one_line(&String::from_utf8_lossy(text))
+        )))
     }
 
     /// The answer to `pueue status --json`, or why there is none.
     fn ask_status(&self) -> Result<std::result::Result<Value, String>> {
         let out = self.exec(&["status", "--json"])?;
         if !out.status.success() {
-            return Ok(Err(String::from_utf8_lossy(&out.stderr).into_owned()));
+            let reason = self
+                .unreachable()
+                .unwrap_or_else(|| String::from_utf8_lossy(&out.stderr).into_owned());
+            return Ok(Err(reason));
         }
         serde_json::from_slice(&out.stdout)
             .map(Ok)

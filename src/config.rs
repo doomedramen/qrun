@@ -111,6 +111,10 @@ pub fn daemon_config() -> PathBuf {
     daemon_dir().join("pueue.yml")
 }
 
+pub fn daemon_socket() -> PathBuf {
+    daemon_dir().join("socket")
+}
+
 pub fn daemon_log() -> PathBuf {
     daemon_dir().join("daemon.log")
 }

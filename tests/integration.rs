@@ -423,6 +423,57 @@ fn the_queue_goes_on_after_the_daemon_was_stopped() {
     }
 }
 
+/// The two `run` are blocked when the daemon stops: they start it again and go on waiting.
+#[test]
+fn a_blocked_run_survives_a_stopped_daemon() {
+    let e = Env::new("blocked");
+    let start = |script: &str| {
+        e.command()
+            .args(["run", "-g", e.group, "--", "sh", "-c", script])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let status = || out(&e.qrun(&["status"]));
+    let running = start("sleep 60");
+    assert!(within_10s(|| status().contains(" running ")));
+    let queued = start("echo second");
+    assert!(within_10s(|| status().contains(" queued ")));
+    e.stop_daemon();
+    let o = running.wait_with_output().unwrap();
+    assert_eq!(o.status.code(), Some(137), "{}{}", out(&o), err(&o));
+    let o = queued.wait_with_output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("second\n"), "{}", out(&o));
+}
+
+/// A daemon that was told to stop answers for a moment longer. Commands that come in that moment
+/// must not fail when it goes away under them.
+#[test]
+fn commands_do_not_fail_while_the_daemon_stops() {
+    let e = Env::new("stop");
+    for round in 0..5 {
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        signal(&e.daemon_pid().unwrap(), "-TERM");
+        let submits: Vec<_> = (0..6)
+            .map(|i| {
+                e.command()
+                    .args(["submit", "-g", &format!("g{i}"), "--", "true"])
+                    .arg(round.to_string())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        for s in submits {
+            let o = s.wait_with_output().unwrap();
+            assert_eq!(o.status.code(), Some(0), "round {round}: {}", err(&o));
+        }
+    }
+}
+
 /// A job gets the directory and environment of its own caller, not those of the command that started
 /// the daemon.
 #[test]

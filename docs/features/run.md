@@ -63,4 +63,5 @@ JSON result file are kept (see [log](log.md)).
 ## Works when
 
 `tests/integration.rs`: `run_reports_exit_codes`, `arguments_survive_quoting`,
-`tail_limits_output_and_keeps_full_log`, `caller_environment_reaches_the_job`.
+`tail_limits_output_and_keeps_full_log`, `caller_environment_reaches_the_job`,
+`a_blocked_run_survives_a_stopped_daemon`.

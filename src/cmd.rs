@@ -134,25 +134,42 @@ fn saved_result(id: u64, created: Option<&str>) -> Result<Finished> {
         })
 }
 
+/// Do `step` on a daemon that `ensure` has seen running, and again if that daemon went away in the
+/// meantime. The error of `ensure` is final. `step` may be cut off anywhere, so it has to be one that
+/// can be repeated.
+fn retry<T>(ensure: impl Fn() -> Result<()>, step: impl Fn() -> Result<T>) -> Result<T> {
+    loop {
+        ensure()?;
+        match step() {
+            Err(e) if e.code == Error::DAEMON => continue,
+            r => return r,
+        }
+    }
+}
+
+fn ask<T>(client: &Client, step: impl Fn() -> Result<T>) -> Result<T> {
+    retry(|| daemon::ready(client), step)
+}
+
 /// Block until the task is done and return its result.
-fn wait_for(client: &Client, id: u64, created: Option<String>) -> Result<Finished> {
-    let Some(t) = client.task(id)? else {
-        return saved_result(id, created.as_deref());
-    };
-    let created = created.unwrap_or_else(|| t.created_at.clone());
-    if t.created_at != created {
-        return saved_result(id, Some(&created));
-    }
-    if !t.state.is_done() {
+fn wait_for(client: &Client, id: u64, mut created: Option<String>) -> Result<Finished> {
+    let mut waited = false;
+    loop {
+        let t = match ask(client, || client.task(id))? {
+            Some(t) if created.as_ref().is_none_or(|c| *c == t.created_at) => t,
+            _ => return saved_result(id, created.as_deref()),
+        };
+        if t.state.is_done() {
+            return ask(client, || finalize(client, &t));
+        }
+        created = Some(t.created_at);
+        // The wait ends early when the daemon goes away. The pause keeps that from becoming a busy
+        // loop, whatever the cause.
+        if waited {
+            std::thread::sleep(Duration::from_millis(200));
+        }
         client.wait(id)?;
-    }
-    match client.task(id)? {
-        Some(t) if t.created_at == created && t.state.is_done() => finalize(client, &t),
-        Some(t) if t.created_at == created => Err(Error::fail(format!(
-            "qrun: task {id} is still {}",
-            t.state.word()
-        ))),
-        _ => saved_result(id, Some(&created)),
+        waited = true;
     }
 }
 
@@ -220,32 +237,34 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
     // Held until the task is queued: two processes must not both start a daemon, nor both miss each
     // other's identical task.
     let lock = daemon::lock()?;
-    daemon::ensure(client, &lock)?;
-
-    client.ensure_group(group, cfg.limit(group))?;
-    let tasks = client.status()?;
-    if let Some(t) = tasks
-        .iter()
-        .find(|t| !t.state.is_done() && t.group == group && t.path == dir_s && t.command == line)
-    {
-        return Ok(Queued {
-            id: t.id,
-            created_at: t.created_at.clone(),
-            attached: true,
-        });
-    }
-    let out = client.run(&["add", "-g", group, "-w", &dir_s, "-p", "--", &line])?;
-    let id: u64 = out
-        .trim()
-        .parse()
-        .map_err(|_| Error::fail(format!("qrun: unexpected pueue add output: {}", out.trim())))?;
-    let t = client
-        .task(id)?
-        .ok_or_else(|| Error::fail(format!("qrun: task {id} vanished after queueing")))?;
+    let ensure = || daemon::ensure(client, &lock);
+    let (id, live_since) = retry(ensure, || {
+        client.ensure_group(group, cfg.limit(group))?;
+        let tasks = client.status()?;
+        if let Some(t) = tasks.iter().find(|t| {
+            !t.state.is_done() && t.group == group && t.path == dir_s && t.command == line
+        }) {
+            return Ok((t.id, Some(t.created_at.clone())));
+        }
+        let out = client.run(&["add", "-g", group, "-w", &dir_s, "-p", "--", &line])?;
+        let id: u64 = out.trim().parse().map_err(|_| {
+            Error::fail(format!("qrun: unexpected pueue add output: {}", out.trim()))
+        })?;
+        Ok((id, None))
+    })?;
+    let attached = live_since.is_some();
+    let created_at = match live_since {
+        Some(c) => c,
+        None => {
+            retry(ensure, || client.task(id))?
+                .ok_or_else(|| Error::fail(format!("qrun: task {id} vanished after queueing")))?
+                .created_at
+        }
+    };
     Ok(Queued {
         id,
-        created_at: t.created_at,
-        attached: false,
+        created_at,
+        attached,
     })
 }
 
@@ -282,7 +301,7 @@ pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
 }
 
 pub fn wait(id: u64, tail: usize) -> Result<i32> {
-    let client = daemon::connect()?;
+    let client = Client::new();
     let fin = wait_for(&client, id, None)?;
     Ok(report(&fin, tail))
 }
@@ -298,13 +317,10 @@ fn home_short(p: &str) -> String {
 }
 
 pub fn status(json_out: bool) -> Result<i32> {
-    let client = daemon::connect()?;
+    let client = Client::new();
+    let tasks = ask(&client, || client.status())?;
     let now = Utc::now();
-    let tasks: Vec<Task> = client
-        .status()?
-        .into_iter()
-        .filter(|t| !t.state.is_done())
-        .collect();
+    let tasks: Vec<Task> = tasks.into_iter().filter(|t| !t.state.is_done()).collect();
     let rows: Vec<(String, String, &str, f64, f64, String, String)> = tasks
         .iter()
         .map(|t| {
@@ -366,20 +382,20 @@ pub fn status(json_out: bool) -> Result<i32> {
 }
 
 pub fn log(id: u64, print: bool) -> Result<i32> {
-    let client = daemon::connect()?;
-    let path = match client.task(id)? {
+    let client = Client::new();
+    let path = ask(&client, || match client.task(id)? {
         Some(t) => {
             // A live (or not yet collected) task: snapshot what it has printed so far.
             let p = config::log_dir()
                 .join(stem(&t.created_at, t.id))
                 .with_extension("log");
             write_file(&p, &client.output(id)?)?;
-            p
+            Ok(p)
         }
         None => {
-            newest_log_for(id).ok_or_else(|| Error::fail(format!("qrun: no log for task {id}")))?
+            newest_log_for(id).ok_or_else(|| Error::fail(format!("qrun: no log for task {id}")))
         }
-    };
+    })?;
     if print {
         let text = fs::read(&path)
             .map_err(|e| Error::fail(format!("qrun: cannot read {}: {e}", path.display())))?;
@@ -391,7 +407,13 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
 }
 
 pub fn cancel(id: u64) -> Result<i32> {
-    let client = daemon::connect()?;
+    let client = Client::new();
+    ask(&client, || cancel_task(&client, id))?;
+    println!("qrun: cancelled task {id}");
+    Ok(0)
+}
+
+fn cancel_task(client: &Client, id: u64) -> Result<()> {
     let Some(t) = client.task(id)? else {
         return Err(Error::fail(format!("qrun: no task {id}")));
     };
@@ -401,15 +423,14 @@ pub fn cancel(id: u64) -> Result<i32> {
             client.wait(id)?;
             if let Some(t) = client.task(id)? {
                 if t.state.is_done() {
-                    finalize(&client, &t)?;
+                    finalize(client, &t)?;
                 }
             }
         }
         State::Done(_) => {
-            finalize(&client, &t)?;
+            finalize(client, &t)?;
         }
         State::Queued | State::Stashed => client.remove(id),
     }
-    println!("qrun: cancelled task {id}");
-    Ok(0)
+    Ok(())
 }

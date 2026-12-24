@@ -4,8 +4,9 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
 `qrun` binary. Nobody has to install, start or configure anything.
 ([Decision](../decisions/2026-12-24-built-in-daemon.md).)
 
-Not yet built: until the tickets named in the decision land, qrun uses an installed
-`pueue` and its default daemon.
+Not yet built, with a ticket each named in the decision: qrun still runs an installed
+`pueue` program as its client, and it starts the daemon as a detached background process
+on every platform, not as "How it is launched" says.
 
 ## Starting
 
@@ -13,7 +14,13 @@ Not yet built: until the tickets named in the decision land, qrun uses an instal
   `cancel`) starts the daemon if it is not running, waits until it answers, and goes
   on. Nothing is printed about it.
 - There is one daemon for each `QRUN_HOME`. Commands started at the same moment end up
-  with one daemon, never two.
+  with one daemon, never two. The daemon holds a lock for as long as it lives, and a new
+  one does nothing before it has that lock
+  ([decision](../decisions/2026-12-24-daemon-lifetime-lock.md)).
+- The daemon keeps nothing of the command that started it: not its terminal, directory,
+  open files or environment.
+- `qrun daemon`, which `--help` does not list, is the daemon itself, in the foreground.
+  If another one is running it gives up after 5 seconds: one line, exit 125.
 - It keeps running until it is stopped or the machine shuts down. It is not a login
   item: after a restart of the machine the next command starts it.
 - It is stopped with SIGTERM. Its process id is in `pueue.pid` in its directory.
@@ -52,7 +59,9 @@ has mode 0700, which keeps out other users, but not an agent that runs as the sa
 ## When the daemon goes away
 
 - The queue is kept on disk. The next command starts the daemon again, jobs that were
-  queued stay queued and run in order, and no group is left paused.
+  queued stay queued and run in order, and no group is left paused. qrun itself never
+  pauses a group, so any command that finds a paused one resumes it.
+- A command that is under way at that moment starts the daemon again and carries on.
 - A job that was running when the daemon was stopped is killed with it, and is reported
   as killed (exit 137).
 - A `run` or `wait` that is blocked at that moment starts the daemon again and goes on
