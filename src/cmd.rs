@@ -3,6 +3,7 @@
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 use crate::config::{self, Config};
 use crate::daemon;
+use crate::deadlock::{self, Target, Wait};
 use crate::fmt;
 use crate::holders::Holders;
 use crate::out;
@@ -400,6 +401,8 @@ pub struct Queued {
     pub id: u64,
     pub created_at: DateTime<Utc>,
     pub attached: bool,
+    /// Says that the job this process runs in waits for the task.
+    wait: Option<Wait>,
 }
 
 /// Queue a command, or attach to an identical one that is already queued or running. With `waits`, the
@@ -432,26 +435,35 @@ fn queue(
     let mark = format!("{}{}-{now}", pueue::MARK, std::process::id());
     let own = |t: &Task| t.label.as_ref().is_some_and(|l| l.ends_with(&mark));
     let holders = Holders::of_this_process();
-    retry(ensure, || {
-        let tasks = client.status()?;
+    let job = holders.job().filter(|_| waits);
+    let mut queued = retry(ensure, || {
+        let mut now = client.snapshot()?;
         if waits {
-            holders.check_group(group, &tasks)?;
+            holders.check_group(group, &now.tasks)?;
         }
         client.set_limit(group, limit)?;
+        now.groups.insert(group.to_string(), limit as usize);
+        let tasks = &now.tasks;
         let identical = |t: &Task| {
             !t.state.is_done() && t.group == group && t.path == dir_s && t.command == line
         };
         // Our own is there if the daemon queued it and went away before it said so.
         let found = tasks.iter().find(|t| own(t));
-        if let Some(t) = found.or_else(|| tasks.iter().find(|t| identical(t))) {
+        let found = found.or_else(|| tasks.iter().find(|t| identical(t)));
+        if let Some(job) = job.filter(|_| !found.is_some_and(own)) {
+            let target = found.map_or(Target::New(group), |t| Target::Task(t.id));
+            deadlock::check(job, target, &now, &lock)?;
+        }
+        if let Some(t) = found {
             return Ok(Queued {
                 id: t.id,
                 created_at: t.created_at,
                 attached: !own(t),
+                wait: None,
             });
         }
-        let label = pueue::label(next_id(&tasks)?, &mark);
-        let holders = holders.for_task(&label, &tasks);
+        let label = pueue::label(next_id(tasks)?, &mark);
+        let holders = holders.for_task(&label, tasks);
         client.add(group, &dir_s, &line, &label, holders)?;
         let t = client.status()?.into_iter().find(|t| own(t));
         let t = t.ok_or_else(|| Error::fail("qrun: the task vanished after queueing"))?;
@@ -459,8 +471,11 @@ fn queue(
             id: t.id,
             created_at: t.created_at,
             attached: false,
+            wait: None,
         })
-    })
+    })?;
+    queued.wait = job.and_then(|job| Wait::begin(job, queued.id, &lock));
+    Ok(queued)
 }
 
 fn note_queued(q: &Queued, group: &str) -> Result<bool> {
@@ -481,6 +496,7 @@ pub fn run(group: &str, tail: Option<usize>, dir: Option<&Path>, cmd: &[String])
         out::error(&e);
     }
     let fin = wait_for(&client, q.id, &mut Some(q.created_at))?;
+    drop(q);
     Ok(report(String::new(), &fin, tail))
 }
 
@@ -493,15 +509,31 @@ pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     Ok(0)
 }
 
+/// An error if this process runs in a job and a wait for the task would never end. Otherwise the wait
+/// is written down, for the same question in other jobs.
+fn check_wait(client: &Client, id: u64) -> Result<Option<Wait>> {
+    let holders = Holders::of_this_process();
+    if holders.is_empty() {
+        return Ok(None);
+    }
+    let lock = daemon::lock()?;
+    let now = retry(|| daemon::ensure(client, &lock), || client.snapshot())?;
+    // Once is enough: a group that is not held now will not be held later, and a circle is closed by
+    // the last wait in it.
+    holders.check_task(id, &now.tasks)?;
+    let Some(job) = holders.job() else {
+        return Ok(None);
+    };
+    deadlock::check(job, Target::Task(id), &now, &lock)?;
+    Ok(Wait::begin(job, id, &lock))
+}
+
 pub fn wait(id: u64, tail: Option<usize>) -> Result<i32> {
     let client = Client::new();
-    let holders = Holders::of_this_process();
-    if !holders.is_empty() {
-        // Once is enough: a group that is not held now will not be held later.
-        holders.check_task(id, &ask(&client, || client.status())?)?;
-    }
+    let going_on = check_wait(&client, id)?;
     let mut created = None;
     let fin = wait_for(&client, id, &mut created)?;
+    drop(going_on);
     let first = match created {
         None => saved_line(&fin) + "\n",
         Some(_) => String::new(),

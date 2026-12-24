@@ -24,6 +24,7 @@ last `status` call showed.
 | `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning, the printed report. |
 | `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, and starting it on demand ([daemon](features/daemon.md)). |
 | `src/jobs.rs` | The process group that each job records, and ending the jobs that a dead daemon left running ([daemon](features/daemon.md), "After a crash"). |
+| `src/deadlock.rs` | Which job waits for which task, and whether one more wait would close a circle ([inside a job](#inside-a-job)). |
 | `src/holders.rs` | The jobs that hold a place while a command runs inside them ([inside a job](#inside-a-job)). |
 | `src/launch.rs` | Launching the daemon through launchd, systemd or as a detached process. |
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
@@ -110,12 +111,23 @@ which groups they must not wait for ([run](features/run.md), "Inside a job").
 - The commands set and read the variable; the daemon only hands it on. So it works with a daemon of an
   older qrun.
 
+Jobs that wait for each other ([run](features/run.md), "Two jobs that wait for each other") are found by
+a file for each `run` and `wait` that goes on inside a job: `waits/JOB-TASK-PID`, with the ids of both.
+
+- The process that waits keeps its file locked, and the system ends the lock however the process ends. A
+  file that is not locked counts for nothing, and whoever finds it deletes it.
+- Files are made and looked at under the lock of qrun, so of two waits that would close a circle together
+  the later one sees the earlier.
+- A wait is refused if, with this job standing still, its task could not end, and could otherwise. A
+  running job can end if every task that it waits for can. A queued one can if fewer running jobs of its
+  group than the limit stand still; what it will wait for once it runs is checked then.
+
 ## Two versions at once
 
 An installed qrun and a newer one can use the same daemon at the same time, and either may have
 started it ([daemon](features/daemon.md), "After an upgrade"). So the things they share keep
 their meaning from one version to the next: the lock file, `last-id`, `daemon.lock`, the form of a
-task's label, `QRUN_HOLDERS`, the names and fields of the saved files, and the launchd label. A new field or file
+task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names and fields of the saved files, and the launchd label. A new field or file
 must be one that an older qrun can ignore. A new pueue version must read the queue file of the one
 before it.
 
@@ -127,7 +139,7 @@ before it.
 | `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran. Pruned after 7 days. |
 | `~/.cache/qrun/status-last` | The tasks and states the last printed `status` table showed, and when (see [status](features/status.md)). |
 | `~/.cache/qrun/lock` | The lock file. |
-| `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives, with its process id in it), `jobs/` (the process groups of its jobs), `last-id` (the id of the newest task, written by the commands), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
+| `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives, with its process id in it), `jobs/` (the process groups of its jobs), `last-id` (the id of the newest task, written by the commands), `waits/` (the waits that go on inside jobs, written by the commands), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
 
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,
 `status-last`, `lock`, and the daemon's files in `daemon/`. `QRUN_GROUP` sets the

@@ -125,6 +125,11 @@ pub fn last_id() -> PathBuf {
     daemon_dir().join("last-id")
 }
 
+/// One file for each `run` or `wait` that goes on inside a job: see `deadlock`.
+pub fn waits() -> PathBuf {
+    daemon_dir().join("waits")
+}
+
 pub fn log_dir() -> PathBuf {
     cache_dir().join("logs")
 }

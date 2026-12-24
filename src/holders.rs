@@ -1,7 +1,7 @@
 //! The jobs whose places a command may not wait for: the job it runs in, and those that job was queued
 //! from. Every job carries them in its environment (docs/features/run.md, "Inside a job").
 use crate::config;
-use crate::pueue::{Error, State, Task};
+use crate::pueue::{self, Error, State, Task};
 
 /// Holds a JSON list of `[directory of the daemon, label of the task]`, the job itself last. It names
 /// jobs of every daemon on the way, because a job of another `QRUN_HOME` can call this one again.
@@ -35,6 +35,12 @@ impl Holders {
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// The id of the job that this process runs in, if that is one of this `QRUN_HOME`.
+    pub fn job(&self) -> Option<u64> {
+        let (dir, label) = self.0.last()?;
+        (*dir == daemon()).then(|| pueue::number(label))?
     }
 
     /// The unfinished ones among `tasks`, which are those of this `QRUN_HOME`. The nearest is first.

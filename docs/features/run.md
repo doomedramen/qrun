@@ -102,6 +102,29 @@ qrun: task 12 already holds a place in group heavy and would wait for itself; ru
   ([architecture](../architecture.md), "Inside a job"), so a job that clears its environment is not
   refused.
 
+## Two jobs that wait for each other
+
+Two jobs that were queued separately can wait for each other: one in `heavy` calls `run -g gpu`, and one
+in `gpu` calls `run -g heavy`. The first of the two calls waits as usual. The second would close the
+circle, so it prints one line and exits 125, and nothing is queued:
+
+```
+qrun: task 12 waits for task 14, the job this command runs in, and neither would end; run this command without qrun
+```
+
+Task 14 then goes on, and once it has ended, so does task 12.
+([Decision](../decisions/2026-12-24-refuse-the-wait-that-closes-a-circle.md).)
+
+- The same holds for a `run` that attaches to a task which waits for this job, for a `run` in the group of
+  a job that has attached to this one, for `wait`, and for a circle of more than two jobs.
+- A call is refused only if it closes the circle. While a place in the group is free, or is held by a job
+  that can still end, it waits as usual.
+- A job counts as waiting while a `run` or `wait` in it goes on, also one in the background. One that was
+  killed counts no longer.
+- Not noticed, so that the jobs stand still until one is cancelled: a circle through jobs of two
+  `QRUN_HOME`s, one with a job that clears its environment or runs an older qrun, and one that a lowered
+  limit closes.
+
 ## Under Gemini CLI
 
 (To be built in milestone 3, `2026-12-24-gemini-cli-wait-and-status.md`.) Gemini CLI cancels a command that
@@ -163,3 +186,11 @@ JSON result file are kept (see [log](log.md)).
 "Inside a job": `a_run_in_the_group_of_its_own_job_is_refused`,
 `a_run_in_the_group_of_an_outer_job_is_refused`, `a_wait_that_would_never_end_is_refused`,
 `a_job_that_has_ended_holds_nothing`, `inside_a_job_only_a_wait_for_itself_is_refused`.
+
+"Two jobs that wait for each other":
+`of_two_jobs_that_wait_for_each_others_group_the_second_is_refused`,
+`a_job_and_the_task_it_attached_to_do_not_wait_for_each_other`,
+`a_run_that_gets_the_second_place_of_a_group_is_not_refused`, `a_wait_that_was_killed_refuses_nobody`, and
+the unit tests in `src/deadlock.rs`: `a_circle_of_jobs_is_found` (also of three),
+`a_place_that_gets_free_is_no_circle`, `a_job_outside_the_circle_is_not_refused`,
+`a_wait_counts_only_while_its_process_holds_it`. What is not noticed is not tested.

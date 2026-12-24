@@ -25,7 +25,7 @@ queues and returns at once, `wait` blocks until the task is done.
   [log](log.md).
 - On a task that is cancelled while this `wait` blocks: see [cancel](cancel.md).
 - Inside a job, on a task that could only end after that job: one line, exit 125. See "Inside a job"
-  in [run](run.md).
+  and "Two jobs that wait for each other" in [run](run.md).
 - On an id with no live task and no saved result:
   `qrun: task ID is gone (cancelled or already removed?)`, exit 125.
 
@@ -44,4 +44,5 @@ polling.
 `a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice`,
 `a_task_that_qrun_did_not_queue_shares_no_id`,
 `an_id_that_cannot_be_written_down_queues_nothing`,
-`a_wait_that_would_never_end_is_refused`.
+`a_wait_that_would_never_end_is_refused`,
+`a_job_and_the_task_it_attached_to_do_not_wait_for_each_other`.

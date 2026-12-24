@@ -1,6 +1,7 @@
 pub mod cmd;
 pub mod config;
 pub mod daemon;
+pub mod deadlock;
 pub mod fmt;
 pub mod holders;
 pub mod jobs;

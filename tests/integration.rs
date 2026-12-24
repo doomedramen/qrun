@@ -3047,3 +3047,138 @@ fn inside_a_job_only_a_wait_for_itself_is_refused() {
     assert_eq!(e.printed(&id), expected);
     assert_eq!(e.printed("2"), "later\n");
 }
+
+/// A shell line that waits for a file.
+fn until(path: &Path) -> String {
+    format!("until [ -e {} ]; do sleep 0.05; done", path.display())
+}
+
+fn circle(blocker: &str, job: &str) -> String {
+    format!(
+        "qrun: task {blocker} waits for task {job}, the job this command runs in, and neither would \
+         end; run this command without qrun\nexit 125\n"
+    )
+}
+
+/// What only the tests of jobs that wait for each other need.
+impl Env {
+    /// Like `printed`, but if the first job does not end, all of them are cancelled.
+    fn all_printed(&self, ids: &[&str]) -> Vec<String> {
+        if !within_10s(|| self.task_state(ids[0]).is_none_or(|s| s == "Done")) {
+            let table = out(&self.qrun(&["status", "--json"]));
+            for id in ids {
+                self.qrun(&["cancel", id]);
+            }
+            panic!("task {} does not end: {table}", ids[0]);
+        }
+        ids.iter().map(|id| self.printed(id)).collect()
+    }
+}
+
+#[test]
+fn of_two_jobs_that_wait_for_each_others_group_the_second_is_refused() {
+    let e = Env::new("circle");
+    let [both, waits] = ["both", "waits"].map(|n| e.home.join(n));
+    let run = format!("{QRUN} run -g");
+    let first = format!("{}; {run} gpu -- echo inner", until(&both));
+    let first = e.submit("test", &first);
+    let second = format!("{}; {run} test -- echo b; echo \"exit $?\"", until(&waits));
+    let second = e.submit("gpu", &second);
+    e.wait_for_state(&first, "Running");
+    e.wait_for_state(&second, "Running");
+    std::fs::write(both, "").unwrap();
+    e.wait_for_state("2", "Queued");
+    std::fs::write(waits, "").unwrap();
+
+    let printed = e.all_printed(&[&second, &first]);
+    assert_eq!(printed[0], circle(&first, &second));
+    assert!(printed[1].contains("\ninner\n"), "{}", printed[1]);
+    assert_eq!(e.last_id(), "2", "the refused run queued something");
+}
+
+/// Job 0 is queued in `gpu` from outside and calls `run` in `test`; job 1 in `test` attaches to it.
+#[test]
+fn a_job_and_the_task_it_attached_to_do_not_wait_for_each_other() {
+    for attached_first in [true, false] {
+        let e = Env::new(if attached_first { "att1" } else { "att2" });
+        let [go, note, calls] = ["go", "note", "calls"].map(|n| e.home.join(n));
+        let run = format!("{QRUN} run -g");
+        let task = format!("{}; {run} test -- echo inner; echo \"exit $?\"", until(&go));
+        let file = e.home.join("task.sh");
+        std::fs::write(&file, task).unwrap();
+        let command = format!("sh {}", file.display());
+        let gpu = ["submit", "-g", "gpu", "--", "sh", file.to_str().unwrap()];
+        assert_eq!(out(&e.qrun(&gpu)), "0\n");
+        let attach = format!(
+            "{}; {run} gpu -- {command} 2>{}; echo \"exit $?\"; cat {1}; {QRUN} wait 0; echo \"exit $?\"",
+            until(&calls),
+            note.display()
+        );
+        assert_eq!(e.submit("test", &attach), "1");
+        e.wait_for_state("0", "Running");
+        e.wait_for_state("1", "Running");
+
+        if attached_first {
+            std::fs::write(calls, "").unwrap();
+            let attached = || std::fs::read_to_string(&note).is_ok_and(|s| s.contains("attached"));
+            assert!(within_10s(attached));
+            std::fs::write(go, "").unwrap();
+            let printed = e.all_printed(&["1"]);
+            // Its first call prints what the refused task printed.
+            assert!(printed[0].contains(&circle("1", "0")), "{}", printed[0]);
+        } else {
+            std::fs::write(go, "").unwrap();
+            e.wait_for_state("2", "Queued");
+            std::fs::write(calls, "").unwrap();
+            let printed = e.all_printed(&["1", "0"]);
+            let refused = circle("0", "1");
+            let (line, exit) = refused.split_at(refused.find("exit 125").unwrap());
+            assert_eq!(printed[0], format!("{exit}{line}{refused}"));
+            assert!(printed[1].contains("\ninner\n"), "{}", printed[1]);
+        }
+    }
+}
+
+/// The first job starts a `run` that would close a circle, and kills it.
+#[test]
+fn a_wait_that_was_killed_refuses_nobody() {
+    let e = Env::new("killed");
+    let [both, killed] = ["both", "killed"].map(|n| e.home.join(n));
+    let queued = e.home.join("queued");
+    let first = e.submit(
+        "test",
+        &format!(
+            "{}; {QRUN} run -g gpu -- true & {}; kill -9 $!; wait $!; touch {}; sleep 1",
+            until(&both),
+            until(&queued),
+            killed.display()
+        ),
+    );
+    let second = format!("{}; {QRUN} run -g test -- echo inner", until(&killed));
+    let second = e.submit("gpu", &second);
+    e.wait_for_state(&first, "Running");
+    e.wait_for_state(&second, "Running");
+    std::fs::write(both, "").unwrap();
+    e.wait_for_state("2", "Queued");
+    std::fs::write(queued, "").unwrap();
+    let printed = e.all_printed(&[&second]);
+    assert!(printed[0].contains("\ninner\n"), "{}", printed[0]);
+}
+
+#[test]
+fn a_run_that_gets_the_second_place_of_a_group_is_not_refused() {
+    let e = Env::new("place");
+    e.set_limits("test = 2");
+    let [both, waits] = ["both", "waits"].map(|n| e.home.join(n));
+    let run = format!("{QRUN} run -g");
+    let first = e.submit("test", &format!("{}; {run} gpu -- true", until(&both)));
+    let second = format!("{}; {run} test -- echo inner", until(&waits));
+    let second = e.submit("gpu", &second);
+    e.wait_for_state(&first, "Running");
+    e.wait_for_state(&second, "Running");
+    std::fs::write(both, "").unwrap();
+    e.wait_for_state("2", "Queued");
+    std::fs::write(waits, "").unwrap();
+    let printed = e.all_printed(&[&second, &first]);
+    assert!(printed[0].contains("\ninner\n"), "{}", printed[0]);
+}

@@ -115,7 +115,7 @@ pub fn label(id: u64, mark: &str) -> String {
     format!("{id} {mark}")
 }
 
-fn number(label: &str) -> Option<u64> {
+pub fn number(label: &str) -> Option<u64> {
     let (number, mark) = label.split_once(' ')?;
     number.parse().ok().filter(|_| mark.starts_with(MARK))
 }
