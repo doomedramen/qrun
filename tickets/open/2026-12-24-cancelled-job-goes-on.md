@@ -3,7 +3,7 @@ title: End all of a cancelled job, also what `timeout` or cargo-nextest started
 status: open
 milestone: 2. Hardened
 priority: P1
-area: queue
+area: daemon
 created: 2026-12-24
 raised-by: agent
 owner: unassigned
@@ -56,3 +56,4 @@ The dates go on between the lines `next`. Evidence, also for nextest and for a d
 ## Log
 
 - 2026-12-24: filed from the research turn on races and identity.
+- 2026-12-24 (orchestrator): area `daemon` instead of `queue`: it changes `src/jobs.rs`, as the other tickets of that area do.
