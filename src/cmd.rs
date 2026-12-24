@@ -386,6 +386,10 @@ fn wait_for(client: &Client, id: u64, created: &mut Option<DateTime<Utc>>) -> Re
             Ok(s) if !s.paused.is_empty() => daemon::ready(client)?,
             s => match s?.task(id) {
                 Some(t) if created.is_none_or(|c| c == t.created_at) => {
+                    if created.is_none() {
+                        // Only `wait` has not had the lock yet, and could wait for nothing.
+                        daemon::check_lock()?;
+                    }
                     *created = Some(t.created_at);
                     if t.state.is_done() {
                         break;

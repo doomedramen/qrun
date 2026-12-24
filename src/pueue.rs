@@ -293,18 +293,50 @@ impl Snapshot {
 /// Whether the daemon answers.
 pub enum Probe {
     Answers { paused: Vec<String> },
-    Silent(String),
+    Silent(Silence),
 }
 
-/// `BlockingClient::new` sets no time limit, and a daemon that hangs would block it for ever. So the
-/// connection is made here: connect, send the secret, get the daemon's version.
-fn connect() -> std::result::Result<BlockingClient, LibError> {
-    let secret = read_shared_secret(&config::daemon_dir().join("shared_secret"))?;
-    let stream = UnixStream::connect(config::daemon_socket())?;
+/// Why there is no answer.
+pub struct Silence {
+    pub reason: String,
+    /// Whether something accepts connections on the daemon's socket.
+    pub listens: bool,
+}
+
+/// A connection to the daemon and its secret. pueue logs a warning of several lines for each connection
+/// that ends without a request, so a failure is sorted here and not by connecting once more.
+fn reach() -> Result<std::result::Result<(UnixStream, Vec<u8>), Silence>> {
+    let socket = config::daemon_socket();
+    // In this order, because a new daemon has written the secret before it listens.
+    let stream = UnixStream::connect(&socket);
+    let secret = read_shared_secret(&config::daemon_dir().join("shared_secret"));
+    let unread = match &secret {
+        Err(LibError::IoPath { source, .. }) => Some(source),
+        _ => None,
+    };
+    if let Some((_, e)) = denied(stream.as_ref().err(), unread) {
+        return Err(e);
+    }
+    Ok(match (stream, secret) {
+        (Ok(stream), Ok(secret)) => Ok((stream, secret)),
+        (Err(e), _) => Err(Silence {
+            reason: format!("cannot connect to {}: {e}", socket.display()),
+            listens: false,
+        }),
+        (_, Err(e)) => Err(Silence {
+            reason: silence(e)?,
+            listens: true,
+        }),
+    })
+}
+
+/// `BlockingClient::new` sets no time limit, and a daemon that hangs would block it for ever. So it is
+/// made here: send the secret, get the daemon's version.
+fn greet(stream: UnixStream, secret: &[u8]) -> std::result::Result<BlockingClient, LibError> {
     stream.set_read_timeout(Some(ANSWER_LIMIT))?;
     stream.set_write_timeout(Some(ANSWER_LIMIT))?;
     let mut stream: GenericBlockingStream = Box::new(stream);
-    send_bytes(&secret, &mut stream)?;
+    send_bytes(secret, &mut stream)?;
     let version = receive_bytes(&mut stream)?;
     Ok(BlockingClient {
         stream,
@@ -315,17 +347,23 @@ fn connect() -> std::result::Result<BlockingClient, LibError> {
 /// What this process is not permitted to use of a daemon, whether one runs or not: its socket or its
 /// secret. Starting one would not help.
 pub fn forbidden() -> Option<(Blame, Error)> {
-    let socket = config::daemon_socket();
-    let secret = config::daemon_dir().join("shared_secret");
-    let connected = UnixStream::connect(&socket).err();
-    let read = || File::open(&secret).err();
-    let denied = |e: &io::Error| e.kind() == ErrorKind::PermissionDenied;
-    let (e, action, path) = match connected.filter(denied) {
-        Some(e) => (e, "connect to", &socket),
-        None => (read().filter(denied)?, "read", &secret),
+    let connected = UnixStream::connect(config::daemon_socket()).err();
+    let read = File::open(config::daemon_dir().join("shared_secret")).err();
+    denied(connected.as_ref(), read.as_ref())
+}
+
+/// The same from the errors of connecting to the socket and of reading the secret.
+fn denied(connect: Option<&io::Error>, read: Option<&io::Error>) -> Option<(Blame, Error)> {
+    let denied = |e: &&io::Error| e.kind() == ErrorKind::PermissionDenied;
+    let (e, action, path) = match connect.filter(denied) {
+        Some(e) => (e, "connect to", config::daemon_socket()),
+        None => {
+            let secret = config::daemon_dir().join("shared_secret");
+            (read.filter(denied)?, "read", secret)
+        }
     };
-    let error = Error::no_access(action, path, &e);
-    Some((sandbox::blame(&e, path), error))
+    let error = Error::no_access(action, &path, e);
+    Some((sandbox::blame(e, &path), error))
 }
 
 /// Sort a failed exchange: `Ok` with the reason if the daemon is not there or went away, `Err` if it
@@ -361,16 +399,13 @@ impl Client {
         Client
     }
 
-    /// Why nothing listens on the daemon's socket, if that is so.
-    pub fn unreachable(&self) -> Option<String> {
-        let socket = config::daemon_socket();
-        let e = UnixStream::connect(&socket).err()?;
-        Some(format!("cannot connect to {}: {e}", socket.display()))
-    }
-
     /// The answer to a request, also one that refuses it, or why there is none.
-    fn exchange(&self, request: Request) -> Result<std::result::Result<Response, String>> {
-        let connection = connect();
+    fn exchange(&self, request: Request) -> Result<std::result::Result<Response, Silence>> {
+        let (stream, secret) = match reach()? {
+            Ok(reached) => reached,
+            Err(silence) => return Ok(Err(silence)),
+        };
+        let connection = greet(stream, &secret);
         if let Ok(c) = &connection {
             if !speaks(&c.daemon_version) {
                 return Err(Error {
@@ -388,21 +423,18 @@ impl Client {
             c.send_request(request)?;
             c.receive_response()
         });
-        match answer {
-            Ok(response) => Ok(Ok(response)),
-            Err(e) => {
-                let reason = silence(e)?;
-                match forbidden() {
-                    Some((_, e)) => Err(e),
-                    None => Ok(Err(self.unreachable().unwrap_or(reason))),
-                }
-            }
-        }
+        Ok(match answer {
+            Ok(response) => Ok(response),
+            Err(e) => Err(Silence {
+                reason: silence(e)?,
+                listens: true,
+            }),
+        })
     }
 
     fn ask(&self, request: impl Into<Request>) -> Result<Response> {
         self.exchange(request.into())?
-            .map_err(|reason| Error::daemon(&reason))
+            .map_err(|silence| Error::daemon(&silence.reason))
             .and_then(accepted)
     }
 
@@ -415,7 +447,7 @@ impl Client {
                 t.id
             ))),
             Ok(_) => Ok(()),
-            Err(reason) => Err(Error::daemon(&reason)),
+            Err(silence) => Err(Error::daemon(&silence.reason)),
         }
     }
 
@@ -424,7 +456,7 @@ impl Client {
             Ok(answer) => Probe::Answers {
                 paused: snapshot(accepted(answer)?)?.paused,
             },
-            Err(reason) => Probe::Silent(reason),
+            Err(silence) => Probe::Silent(silence),
         })
     }
 

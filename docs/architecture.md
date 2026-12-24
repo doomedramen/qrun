@@ -141,7 +141,8 @@ lines by which a command knows a job that could not be recorded (`not_recorded` 
 must be one that an older qrun can ignore. A new pueue version must read the queue file of the one
 before it. A qrun from before 2026-12-24 finds the queue by `HOME`. It shares the daemon of a newer one
 unless its `HOME` is not the user's folder in the user database; then it has a queue of its own. `SPOKEN` in `src/pueue.rs` lists the versions of `pueue-lib` whose daemon a command talks to;
-whoever moves the pin decides which older ones stay in it.
+whoever moves the pin decides which older ones stay in it. An older command may still delete the
+`daemon.log` of a daemon that is alive but does not answer; the log is there again with the next daemon.
 
 ## Where data lives
 
@@ -157,7 +158,7 @@ table of `status`, `~` is the caller's `HOME`, as in the caller's shell.
 | `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran or could not be started. Pruned after 7 days. |
 | `~/.cache/qrun/status-last` | The tasks and states the last printed `status` table showed, and when (see [status](features/status.md)). |
 | `~/.cache/qrun/lock` | The lock file. |
-| `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives, with its process id in it), `jobs/` (the process groups of its jobs, and results that the queue lacks), `last-id` (the id of the newest task, written by the commands), `waits/` (the waits that go on inside jobs, written by the commands), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
+| `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives, with its process id in it), `jobs/` (the process groups of its jobs, and results that the queue lacks), `last-id` (the id of the newest task, written by the commands), `waits/` (the waits that go on inside jobs, written by the commands), and `daemon.log` (started afresh by a new daemon when it is over 1 MB; no command deletes or empties it). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
 
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,
 `status-last`, `lock`, and the daemon's files in `daemon/`. `QRUN_GROUP` sets the
@@ -193,7 +194,9 @@ stops at the end, also when it fails. No test starts qrun without `QRUN_HOME`, a
 `src/config.rs`, on paths alone. On macOS it also unloads its launchd job. There
 `cargo test` has to run outside an agent's sandbox, because launchd refuses a sandboxed
 caller. No test uses the machine's pueue or qrun daemon. None is skipped, but the tests of what a macOS sandbox
-blocks test nothing when they run inside a sandbox themselves, and say so.
+blocks test nothing when they run inside a sandbox themselves, and say so. Nor does
+`a_lock_of_somebody_else_in_a_sticky_folder_is_no_sandbox` on Linux unless it runs as root, which the CI
+does not: run it in a container.
 
 ### CI
 

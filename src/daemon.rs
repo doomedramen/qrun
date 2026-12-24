@@ -8,7 +8,7 @@ use crate::results;
 use crate::sandbox::{self, Blame};
 use pueue_lib::Settings;
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -21,10 +21,12 @@ const START_LIMIT: Duration = Duration::from_secs(10);
 /// command that started it still sees why it gave up.
 const HANDOVER_LIMIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(20);
+/// The longest pause between two tries at a daemon that listens but does not answer. pueue logs each try.
+const SLOW_POLL: Duration = Duration::from_secs(1);
 /// A daemon that has held no unfinished task for this long ends itself. Only so does an upgrade of
 /// qrun reach the daemon: no command ever stops one.
 const IDLE_LIMIT: Duration = Duration::from_secs(600);
-/// A `daemon.log` larger than this is started afresh with the next daemon.
+/// A `daemon.log` larger than this is started afresh by the next daemon.
 const LOG_LIMIT: u64 = 1_000_000;
 /// What a line in `daemon.log` begins with that the command prints which started the daemon. Not with
 /// `qrun: `, which is the reason why a daemon has ended.
@@ -67,26 +69,39 @@ pub struct Lock {
 
 fn open_lock() -> io::Result<File> {
     let dir = config::cache_dir();
-    fs::create_dir_all(&dir)?;
     let path = dir.join("lock");
+    // In a sticky folder that others can write to, Linux lets nobody, not even root, open somebody else's
+    // file with `create` (fs.protected_regular), and access(2) does not say so.
+    match OpenOptions::new().append(true).open(&path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        opened => return opened,
+    }
+    fs::create_dir_all(&dir)?;
     OpenOptions::new().create(true).append(true).open(path)
 }
 
-pub fn lock() -> Result<Lock> {
+/// The lock file, for a command that will need the lock and may write to the folder for the logs. Does not
+/// wait for the lock.
+pub fn check_lock() -> Result<File> {
     check_socket_path()?;
-    let open = || {
-        let file = open_lock()?;
-        file.lock()?;
-        Ok(Lock { _file: file })
-    };
-    let lock = open().map_err(|e: io::Error| match forbidden() {
-        // It says more than a folder that is only read-only.
-        Some((Blame::Sandbox, e)) => e,
-        _ => Error::no_access("lock", &config::cache_dir().join("lock"), &e),
-    })?;
+    let file = open_lock().map_err(|e| cannot_lock(&e))?;
     // Whatever else is wrong with it is said when a log is saved.
     check_sandbox(&config::log_dir())?;
-    Ok(lock)
+    Ok(file)
+}
+
+fn cannot_lock(e: &io::Error) -> Error {
+    match forbidden() {
+        // It says more than a folder that is only read-only.
+        Some((Blame::Sandbox, e)) => e,
+        _ => Error::no_access("lock", &config::cache_dir().join("lock"), e),
+    }
+}
+
+pub fn lock() -> Result<Lock> {
+    let file = check_lock()?;
+    file.lock().map_err(|e| cannot_lock(&e))?;
+    Ok(Lock { _file: file })
 }
 
 /// An error if a sandbox keeps this process from writing to `dir`. Asked before a job is queued whose
@@ -145,11 +160,7 @@ fn start(client: &Client) -> Result<Vec<String>> {
     let dir = config::daemon_dir();
     create_dir(&dir).map_err(|e| Error::no_access("create", &dir, &e))?;
     let log = config::daemon_log();
-    let mut log_start = fs::metadata(&log).map_or(0, |m| m.len());
-    if log_start > LOG_LIMIT {
-        let _ = fs::remove_file(&log);
-        log_start = 0;
-    }
+    let log_start = fs::metadata(&log).map_or(0, |m| m.len());
     let paused = launch_and_wait(client, &log, log_start);
     if let Some(note) = last_line(&log, log_start, NOTE) {
         // If it cannot be written, the command still does what it was asked for.
@@ -166,17 +177,8 @@ fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<St
     let mut child = None;
     let mut from = String::new();
     let deadline = Instant::now() + START_LIMIT;
+    let mut slow = POLL;
     loop {
-        // Something that accepts connections but does not answer is a daemon in trouble: wait for
-        // it to answer or to end, never start a second one beside it.
-        if !launched && client.unreachable().is_some() && !alive() {
-            // systemd can report the start as failed when the daemon has already ended by itself.
-            let failed = |e| Error::daemon(&last_error(log, log_start).unwrap_or(e));
-            match launch::launch(&definition).map_err(failed)? {
-                Launched::Started(c) => (launched, child) = (true, c),
-                Launched::Running(pid) => from = format!(" from process {pid}"),
-            }
-        }
         // Asked before the probe: when the daemon has ended because another one was faster, that one
         // answers now.
         let mut ended = launched.then(|| last_error(log, log_start)).flatten();
@@ -191,7 +193,7 @@ fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<St
                 }
                 return Ok(paused);
             }
-            Probe::Silent(reason) => reason,
+            Probe::Silent(silence) => silence,
         };
         if let Some(reason) = ended {
             return Err(Error::daemon(&reason));
@@ -202,8 +204,24 @@ fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<St
                 from = holder().map_or(from, |pid| format!(" from process {pid}"));
             }
             return Err(Error::daemon(&format!(
-                "no answer in {secs}s{from}: {silent}"
+                "no answer in {secs}s{from}: {}",
+                silent.reason
             )));
+        }
+        // Something that accepts connections but does not answer is a daemon in trouble: wait for
+        // it to answer or to end, never start a second one beside it.
+        if silent.listens {
+            std::thread::sleep(slow);
+            slow = (slow * 2).min(SLOW_POLL);
+            continue;
+        }
+        if !launched && !alive() {
+            // systemd can report the start as failed when the daemon has already ended by itself.
+            let failed = |e| Error::daemon(&last_error(log, log_start).unwrap_or(e));
+            match launch::launch(&definition).map_err(failed)? {
+                Launched::Started(c) => (launched, child) = (true, c),
+                Launched::Running(pid) => from = format!(" from process {pid}"),
+            }
         }
         std::thread::sleep(POLL);
     }
@@ -214,11 +232,17 @@ fn last_error(log: &Path, from: u64) -> Option<String> {
     last_line(log, from, "qrun: ")
 }
 
-/// The newest line that begins with `start`, without it, of what was logged since byte `from`.
+/// The newest line that begins with `start`, without it, of what was logged since byte `from`. In a log
+/// that is shorter by now, everything is new: the daemon has started it afresh.
 fn last_line(log: &Path, from: u64, start: &str) -> Option<String> {
-    let bytes = fs::read(log).ok()?;
-    let new = String::from_utf8_lossy(bytes.get(from as usize..)?).into_owned();
-    new.lines()
+    let mut file = File::open(log).ok()?;
+    if file.metadata().ok()?.len() >= from {
+        file.seek(SeekFrom::Start(from)).ok()?;
+    }
+    let mut new = Vec::new();
+    file.read_to_end(&mut new).ok()?;
+    String::from_utf8_lossy(&new)
+        .lines()
         .rev()
         .find_map(|l| l.strip_prefix(start))
         .map(String::from)
@@ -304,6 +328,17 @@ fn lifetime_lock() -> Result<File> {
             }
             Err(TryLockError::Error(e)) => return Err(failed(e)),
         }
+    }
+}
+
+/// Empty a `daemon.log` that is too large. Only the daemon that holds the lifetime lock may do that: no
+/// command can be sure that none is alive. What starts it opens the log to append, so it goes on at the
+/// new end.
+fn start_log_afresh() {
+    let log = config::daemon_log();
+    if fs::metadata(&log).is_ok_and(|m| m.len() > LOG_LIMIT) {
+        // If it fails, the log only gets longer.
+        let _ = OpenOptions::new().write(true).truncate(true).open(&log);
     }
 }
 
@@ -403,6 +438,7 @@ pub fn run() -> Result<i32> {
     };
     create_dir(&dir).map_err(|e| failed("cannot create the directory", e.to_string()))?;
     let lock = lifetime_lock()?;
+    start_log_afresh();
     #[cfg(target_os = "macos")]
     raise_open_files_limit();
     // Before pueue starts, because pueue takes these jobs for dead and starts the next ones.
@@ -474,11 +510,14 @@ mod tests {
         let note = last_line(&log, old.len() as u64, NOTE);
         fs::write(&log, format!("{old}INFO x\n")).unwrap();
         let none = last_error(&log, old.len() as u64);
+        fs::write(&log, "qrun: a\n").unwrap();
+        let afresh = last_error(&log, 1000);
         let _ = fs::remove_file(&log);
 
         assert_eq!(this.as_deref(), Some("new one"));
         assert_eq!(note.as_deref(), Some("kept"));
         assert_eq!(none, None);
+        assert_eq!(afresh.as_deref(), Some("a"));
     }
 
     #[test]

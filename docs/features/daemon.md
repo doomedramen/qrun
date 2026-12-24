@@ -217,6 +217,10 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   - Jobs that a dead daemon left running are ended as after any crash. The ids go on, so no new job gets
     the id of one in the kept file.
   - If the daemon renames the file and then fails, that line comes before the one with the error.
+  - If the command that started the daemon was ended before it could print the line, nobody else prints it. When
+    the queue is empty and should not be, look for `state.json.unreadable-*` in the daemon's directory
+    (`~/.local/state/qrun`, or `daemon/` in `QRUN_HOME`). `qrun wait ID` for a job of that queue names the
+    files too.
   - A missing queue file is an empty queue, and nothing is printed.
   ([Decision](../decisions/2026-12-24-setuid-programs-and-the-kept-queue-file.md).)
 
@@ -226,7 +230,9 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   daemon's log, exit 2.
 - The daemon is alive but does not answer (frozen): a command gives up on an answer after 5
   seconds, tries again for 10 more, and then ends as above, after about 20 seconds in all.
-  It never starts a second daemon beside one that is alive.
+  It never starts a second daemon beside one that is alive, and never deletes or empties that one's log.
+  Every try leaves a warning in the log, so the pauses between them grow to a second: less than 10 KB for
+  one command. (`a_command_leaves_the_log_of_a_living_daemon_alone`)
   ([Decision](../decisions/2026-12-24-client-time-limit-and-lock.md).)
 - The daemon is alive but its socket is gone, because its directory was deleted and made
   again: as above, and the line names the process to end.
@@ -237,6 +243,8 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   without qrun; qrun has to be allowed to run outside the sandbox (ask the user if you cannot do that)`.
   Where launchd refuses, the line begins with `qrun: the daemon is not available:` and ends with the path of the
   daemon's log.
+  - `wait` says it before it waits, if the job is still in the queue. The result of one that was collected
+    before is printed as ever.
   - It does not tell anyone to start something in a terminal: that does not help while the sandbox is in the way.
   - Where the reason is the owner or the mode of a file, as in a folder of somebody else, the line has that reason,
     `cannot lock PATH: Permission denied (os error 13)`, and does not mention a sandbox.

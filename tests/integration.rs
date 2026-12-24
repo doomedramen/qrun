@@ -6,8 +6,8 @@ use pueue_lib::{BlockingClient, Request, Response};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
-use std::fs::{File, TryLockError};
-use std::io::{Read, Seek, SeekFrom};
+use std::fs::{File, OpenOptions, TryLockError};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::fd::FromRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
@@ -3129,6 +3129,7 @@ fn a_frozen_daemon_does_not_block_for_ever() {
     let e = Env::new("frozen");
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
     let pid = e.daemon_pid().unwrap();
+    let size = e.fill_log();
     signal(&pid, "-STOP");
     let mut c = e.command();
     c.arg("status");
@@ -3143,6 +3144,64 @@ fn a_frozen_daemon_does_not_block_for_ever() {
     // The same daemon is used again once it answers.
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
     assert_eq!(e.daemon_pid(), Some(pid));
+    assert!(e.log_size() >= size, "the log was started afresh");
+}
+
+/// What only the tests of the daemon's log need.
+impl Env {
+    fn log_size(&self) -> u64 {
+        let log = std::fs::metadata(self.daemon_file("daemon.log"));
+        log.expect("the daemon's log").len()
+    }
+
+    /// Make the log so large that the next daemon starts it afresh. Returns its size.
+    fn fill_log(&self) -> u64 {
+        let log = OpenOptions::new()
+            .append(true)
+            .open(self.daemon_file("daemon.log"));
+        log.unwrap().write_all(&[b'\n'; 1_100_000]).unwrap();
+        self.log_size()
+    }
+}
+
+/// It accepts connections, but without its secret nobody can ask it anything.
+#[test]
+fn a_command_leaves_the_log_of_a_living_daemon_alone() {
+    let e = Env::new("livelog");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let pid = e.daemon_pid();
+    let size = e.fill_log();
+    let (secret, away) = (e.daemon_file("shared_secret"), e.daemon_file("away"));
+    std::fs::rename(&secret, &away).unwrap();
+    let o = e.qrun(&["status"]);
+    std::fs::rename(&away, &secret).unwrap();
+    assert_one_error_line(&o, 2);
+    assert!(err(&o).contains("no answer in 10s"), "{}", err(&o));
+    let added = e.log_size().checked_sub(size).expect("the whole log");
+    assert!(added < 10_000, "{added} bytes more");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_eq!(e.daemon_pid(), pid);
+}
+
+#[test]
+fn a_new_daemon_starts_a_large_log_afresh() {
+    let e = Env::new("newlog");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    e.fill_log();
+    e.stop_daemon();
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert!(e.log_size() < 10_000, "{} bytes", e.log_size());
+
+    // Also one that fails, and its reason is found.
+    e.fill_log();
+    e.stop_daemon();
+    std::fs::remove_file(e.daemon_file("pueue.yml")).unwrap();
+    std::fs::create_dir(e.daemon_file("pueue.yml")).unwrap();
+    let o = e.qrun(&["status"]);
+    assert_one_error_line(&o, 2);
+    let reason = "cannot write the daemon's config: ";
+    assert!(err(&o).contains(reason), "{}", err(&o));
+    assert!(e.log_size() < 10_000, "{} bytes", e.log_size());
 }
 
 /// What only the tests of the idle daemon and of other builds need.
@@ -3655,6 +3714,8 @@ mod launchd {
         }
         let e = Env::new("nofile");
         e.job("true");
+        let collected = e.last_id();
+        let running = e.submit("test", "sleep 20");
         let home = e.home.canonicalize().unwrap();
         let mark = std::env::temp_dir().join(format!("q-nofile-ran-{}", std::process::id()));
         let job = ["run", "-g", "test", "--", "touch", mark.to_str().unwrap()];
@@ -3673,6 +3734,15 @@ mod launchd {
             assert_blames_the_sandbox(&e.qrun_under(&profile, &job), reason);
             // It needs none of them.
             let o = e.qrun_under(&profile, &["status"]);
+            assert_eq!(o.status.code(), Some(0), "{closed}: {}", err(&o));
+            // A `wait` needs two of them, once the job has ended. It says so before.
+            if closed != "daemon" {
+                let start = Instant::now();
+                let o = e.qrun_under(&profile, &["wait", &running]);
+                assert_blames_the_sandbox(&o, reason);
+                assert!(start.elapsed() < Duration::from_secs(5), "it waited");
+            }
+            let o = e.qrun_under(&profile, &["wait", &collected]);
             assert_eq!(o.status.code(), Some(0), "{closed}: {}", err(&o));
         }
         assert!(!mark.exists(), "a job ran");
@@ -3916,17 +3986,13 @@ mod linux {
     #[test]
     fn a_blocked_socket_is_no_daemon_that_does_not_run() {
         let e = Env::new("nosock");
-        for daemon in ["none", "one"] {
+        for _daemon in ["none", "one"] {
             let pid = e.daemon_pid();
             for (call, error) in [
                 (libc::SYS_socket, libc::EPERM),
                 (libc::SYS_connect, libc::EPERM),
                 (libc::SYS_connect, libc::EACCES),
             ] {
-                // Without a daemon there is no socket file, and only socket(2) shows the sandbox at once.
-                if daemon == "none" && call == libc::SYS_connect {
-                    continue;
-                }
                 let mut c = e.command();
                 c.arg("status");
                 block(&mut c, call, error);
@@ -3937,6 +4003,26 @@ mod linux {
             }
             assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
         }
+    }
+
+    /// Linux lets nobody open somebody else's file in such a folder in a way that could create it, not even
+    /// root, and access(2) does not say so. Only root can make this case, so elsewhere nothing is tested.
+    #[test]
+    fn a_lock_of_somebody_else_in_a_sticky_folder_is_no_sandbox() {
+        let protected = std::fs::read_to_string("/proc/sys/fs/protected_regular");
+        // SAFETY: geteuid has no preconditions.
+        let root = unsafe { libc::geteuid() } == 0;
+        if !root || protected.is_ok_and(|p| p.trim() == "0") {
+            eprintln!("not tested: not root, or fs.protected_regular is off");
+            return;
+        }
+        let e = Env::new("sticky");
+        std::fs::set_permissions(&e.home, PermissionsExt::from_mode(0o1777)).unwrap();
+        let lock = e.home.join("lock");
+        std::fs::write(&lock, "").unwrap();
+        std::os::unix::fs::chown(&lock, Some(65534), Some(65534)).unwrap();
+        let o = e.run(&[], &["true"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     }
 
     fn cgroup(pid: &str) -> String {
