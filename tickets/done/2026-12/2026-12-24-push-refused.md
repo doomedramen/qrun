@@ -1,12 +1,12 @@
 ---
 title: Push to origin main was refused
-status: needs-input
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: cli
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
+owner: loop-orchestrator
 branch:
 rejections: 0
 ---
@@ -36,6 +36,12 @@ merge `origin/main` into `main` and push (keeps both commits; the option the age
 would choose), rebase local `main` onto it (rewrites local hashes that tickets may
 cite), or force push (drops the two commits). Which?
 
+## Answer
+
+The human, 2026-12-24: "Merge and push" (the first option).
+
 ## Log
 
 - 2026-12-24: filed by the merger.
+- 2026-12-24: merged `origin/main` in 0fac733, which changes no file. Closed; pushed with
+  this commit.
