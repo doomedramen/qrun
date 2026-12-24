@@ -74,6 +74,9 @@ fn main() {
         let _ = e.print();
         std::process::exit(code)
     });
+    if let Some(line) = config::other_users_home() {
+        let _ = out::stderr(line + "\n");
+    }
     let group = |given| config::group(given).map_err(Error::fail);
     let result = match cli.command {
         Command::Run {

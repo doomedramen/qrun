@@ -146,7 +146,7 @@ whoever moves the pin decides which older ones stay in it.
 `~` in this table is the user's home folder in the user database (`getpwuid`), not `HOME`, so that every
 command of a user finds the same queue, lock, limits and results
 ([decision](decisions/2026-12-24-the-user-names-the-queue.md)). `HOME` counts only where the user has no
-entry there, or one whose folder does not exist. `user_home` in `src/config.rs` makes that choice. In the
+entry there, or one whose folder does not exist or is neither owned by the user nor writable for them. `user_home` in `src/config.rs` makes that choice. In the
 table of `status`, `~` is the caller's `HOME`, as in the caller's shell.
 
 | Path | Holds |
@@ -178,8 +178,8 @@ default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not
   `the_other_commands_say_nothing_when_stdout_is_closed`, `output_that_cannot_be_written_is_one_line`
   and `a_note_that_cannot_be_written_loses_no_answer`.
 - Every message of qrun starts with `qrun:`, except usage errors, whose text is clap's. The bare answers do not: the id of `submit`, the
-  table and JSON of `status`, the path of `log`. Errors and the notes of `run` and
-  `submit` go to stderr. What a command was asked for goes to stdout: the report of
+  table and JSON of `status`, the path of `log`. Errors, the notes of `run` and
+  `submit`, and the line about a `HOME` of another user ([daemon](features/daemon.md), "Starting") go to stderr. What a command was asked for goes to stdout: the report of
   `run` and `wait`, the output of `status` (also `queue empty` and the repeat line),
   the path or log of `log`, and `cancelled task ID` or `had already ended`, with the jobs that are left.
 

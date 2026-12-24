@@ -75,3 +75,20 @@ Evidence: `docs/research/2026-12-24-what-names-the-queue.md`, part 1.
     `HOME`, which would now reach the queue of whoever runs the tests.
   - Checks on macOS: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` pass;
     `scripts/q run -g heavy -- cargo test`: exit 0, 134 integration tests and 4 of `scripts/q` passed, none failed.
+- 2026-12-24 (implementer, second round). Reasons from the review, and what was done:
+  1. Root with a user's `HOME` overlaps silently. Root keeps its own queue, and every command whose `HOME` is another user's
+     home says so on stderr (`other_users_home` in `src/config.rs`). Record, `daemon.md`, `architecture.md` and README say it.
+  2. System accounts with a folder that is not theirs: `HOME` counts where the folder is neither owned by the user nor
+     writable. A home that may not be entered is now exit 2: `queue` in `src/cmd.rs` reads the config after it has the lock.
+  - Tried in throwaway `ubuntu:24.04` containers with real `sudo` (`env_keep += "HOME"`), debug builds of `main` (`15d6248`)
+    and of this branch. The user's `run` and `sudo qrun run` of `date; sleep 2; date; id -u`, 0.7 s apart:
+    `main` attaches root to the user's job, which prints the user's id; the branch runs 33.46 to 35.46 and 34.16 to 36.16 (id 0)
+    and prints the line. With `QRUN_HOME` or `sudo -H` no line. `qrun run -- sudo id -u` prints 0 in the user's queue.
+    Root first, then the user: `main` exit 2, the branch exit 0.
+  - Same containers: accounts with home `/` and `/dev` and a writable `HOME`: exit 0. Home below a folder of mode
+    700: `cannot lock ...`, exit 2; with `QRUN_HOME` alone `bad config: cannot read ...`, exit 125; with `QRUN_CONFIG` too, exit 0.
+    `unshare -r qrun run` of a user stays in the user's queue.
+  - Tests: `home_counts_where_the_folder_is_neither_owned_nor_writable`,
+    `root_with_the_home_of_a_user_is_told_of_the_other_queue`, `a_closed_home_folder_is_a_daemon_that_cannot_be_reached`.
+  - Not tried: qrun in a macOS sandbox that hides the user database (a build without `QRUN_HOME` must not run on this Mac),
+    system accounts and `sudo` on macOS, systemd.

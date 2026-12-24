@@ -7,9 +7,10 @@
 //! ```
 use crate::fmt::one_line;
 use std::collections::BTreeMap;
-use std::ffi::{CStr, OsStr, OsString};
+use std::ffi::{CStr, CString, OsStr, OsString};
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -110,39 +111,77 @@ pub fn home() -> PathBuf {
 /// would overlap.
 pub fn user_home() -> PathBuf {
     static HOME: OnceLock<PathBuf> = OnceLock::new();
-    HOME.get_or_init(|| choose_home(database_home(), home()))
+    HOME.get_or_init(|| choose_home(database_home(uid()), home(), uid()))
         .clone()
 }
 
-/// `entry` is the folder in the user database. `HOME` counts only where that names no folder that
-/// exists, as for some users in containers. An entry that this process may not look at still counts.
-fn choose_home(entry: Option<PathBuf>, home: PathBuf) -> PathBuf {
-    let missing = |p: &Path| match std::fs::metadata(p) {
-        Ok(m) => !m.is_dir(),
-        Err(e) => matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory),
+/// `entry` is the folder in the user database of the user `me`. `HOME` counts only where that names no
+/// folder that exists, as for some users in containers, or one that is neither theirs nor writable for
+/// them, as for many system accounts. Their own folder counts even if a sandbox keeps them out of it, and so
+/// does one that this process may not look at: `HOME` would be a second queue.
+fn choose_home(entry: Option<PathBuf>, home: PathBuf, me: u32) -> PathBuf {
+    let usable = |p: &Path| match std::fs::metadata(p) {
+        Ok(m) => m.is_dir() && (m.uid() == me || writable(p)),
+        Err(e) => !matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory),
     };
     entry
-        .filter(|p| p.is_absolute() && !missing(p))
+        .filter(|p| p.is_absolute() && usable(p))
         .unwrap_or(home)
 }
 
-/// The home folder of this process's user in the user database, if it has an entry there.
-fn database_home() -> Option<PathBuf> {
+fn writable(p: &Path) -> bool {
+    CString::new(p.as_os_str().as_bytes())
+        // SAFETY: the string is valid for the call and ends with a zero byte.
+        .is_ok_and(|p| unsafe { libc::access(p.as_ptr(), libc::W_OK) } == 0)
+}
+
+/// A line for a command whose `HOME` is the home folder of another user, such as root's under a `sudo`
+/// that keeps `HOME`: it is not in the queue of that user, and the jobs of the two can overlap.
+pub fn other_users_home() -> Option<String> {
+    if qrun_home().is_some() {
+        return None;
+    }
+    let (home, queue) = (home(), user_home());
+    let owner = std::fs::metadata(&home).ok()?.uid();
+    is_other_users_home(&home, &queue, owner, uid(), database_home).then(|| {
+        let line = format!(
+            "qrun: HOME is {}, the home of another user, but this is the queue in {}: jobs of the two can overlap",
+            home.display(),
+            queue.display()
+        );
+        one_line(&line)
+    })
+}
+
+/// `owner` owns `home`, and `entry` gives the folder of a user in the user database.
+fn is_other_users_home(
+    home: &Path,
+    queue: &Path,
+    owner: u32,
+    me: u32,
+    entry: impl Fn(u32) -> Option<PathBuf>,
+) -> bool {
+    let same = |a: &Path, b: &Path| {
+        a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+    };
+    owner != me && !same(home, queue) && entry(owner).is_some_and(|e| same(&e, home))
+}
+
+fn uid() -> u32 {
+    // SAFETY: getuid has no preconditions and cannot fail.
+    unsafe { libc::getuid() }
+}
+
+/// The home folder of a user in the user database, if there is an entry.
+fn database_home(uid: u32) -> Option<PathBuf> {
     let mut buf: Vec<libc::c_char> = vec![0; 1024];
     loop {
         // SAFETY: all zeros is a valid `passwd`, whose pointers are then null.
         let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
         let mut found = std::ptr::null_mut();
         // SAFETY: every pointer is valid for the call, and the length is that of `buf`.
-        let r = unsafe {
-            libc::getpwuid_r(
-                libc::getuid(),
-                &mut entry,
-                buf.as_mut_ptr(),
-                buf.len(),
-                &mut found,
-            )
-        };
+        let r =
+            unsafe { libc::getpwuid_r(uid, &mut entry, buf.as_mut_ptr(), buf.len(), &mut found) };
         match r {
             libc::EINTR => {}
             libc::ERANGE if buf.len() < 1 << 20 => buf.resize(buf.len() * 2, 0),
@@ -230,6 +269,8 @@ pub fn log_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
     #[test]
@@ -239,7 +280,7 @@ mod tests {
         let file = dir.join("file");
         std::fs::write(&file, "").unwrap();
         let choose = |entry: Option<&Path>, home: &str| {
-            choose_home(entry.map(PathBuf::from), PathBuf::from(home))
+            choose_home(entry.map(PathBuf::from), PathBuf::from(home), uid())
         };
         let same = choose(Some(&dir), dir.to_str().unwrap());
         let other = ["/a", "/b", ""].map(|home| choose(Some(&dir), home));
@@ -257,6 +298,52 @@ mod tests {
         assert_eq!(same, dir);
         assert_eq!(other, [&dir; 3].map(|d| d.clone()));
         assert_eq!(none, [(); 5].map(|_| PathBuf::from("/a")));
+    }
+
+    /// `me + 1` stands for a system account that shares a folder of somebody else.
+    #[test]
+    fn home_counts_where_the_folder_is_neither_owned_nor_writable() {
+        let dir = std::env::temp_dir().join(format!("qrun-unit-owner-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let me = std::fs::metadata(&dir).unwrap().uid();
+        let choose = |mode: u32, me: u32| {
+            std::fs::set_permissions(&dir, Permissions::from_mode(mode)).unwrap();
+            choose_home(Some(dir.clone()), "/a".into(), me)
+        };
+        let own = [0o700, 0o500, 0].map(|mode| choose(mode, me));
+        let shared = choose(0o700, me + 1);
+        let foreign = choose(0o500, me + 1);
+        let inside = dir.join("home");
+        choose(0, me);
+        let hidden = choose_home(Some(inside.clone()), "/a".into(), me);
+        choose(0o700, me);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(own, [&dir; 3].map(|d| d.clone()));
+        assert_eq!(shared, dir);
+        assert_eq!(foreign, Path::new("/a"));
+        assert_eq!(hidden, inside);
+    }
+
+    /// Root under a `sudo` that keeps `HOME` has its own queue, and is told so.
+    #[test]
+    fn root_with_the_home_of_a_user_is_told_of_the_other_queue() {
+        let entry = |uid| match uid {
+            0 => Some(PathBuf::from("/no/root")),
+            1000 => Some(PathBuf::from("/no/me")),
+            _ => None,
+        };
+        let told = |home: &str, queue: &str, owner, me| {
+            is_other_users_home(Path::new(home), Path::new(queue), owner, me, entry)
+        };
+        assert!(told("/no/me", "/no/root", 1000, 0));
+        assert!(told("/no/me/", "/no/root", 1000, 0));
+        // Its own `HOME`, a folder that is nobody's home, one whose owner has no entry, and root in the
+        // queue of that `HOME`.
+        assert!(!told("/no/root", "/no/root", 0, 0));
+        assert!(!told("/no/tmp", "/no/me", 0, 1000));
+        assert!(!told("/no/ci", "/no/root", 1001, 0));
+        assert!(!told("/no/me", "/no/me", 1000, 0));
     }
 
     #[test]
@@ -287,7 +374,7 @@ mod tests {
             .output()
             .unwrap();
         let want = PathBuf::from(OsStr::from_bytes(&o.stdout));
-        assert_eq!(database_home(), Some(want));
+        assert_eq!(database_home(uid()), Some(want));
     }
 
     /// Runs itself again under another `HOME` and compares the paths. Nothing is opened there, because
@@ -314,7 +401,7 @@ mod tests {
             let (_, places) = text.split_once(&start).expect("the paths");
             places.lines().next().unwrap().to_string()
         };
-        let want = places(None, None, &database_home().unwrap());
+        let want = places(None, None, &database_home(uid()).unwrap());
         for home in ["/no/a", "/no/b"] {
             assert_eq!(under(home), format!("{want:?}"));
         }

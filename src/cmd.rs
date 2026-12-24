@@ -563,11 +563,12 @@ fn queue(
     let dir = dir.canonicalize().map_err(bad)?;
     let dir_s = dir.to_string_lossy().into_owned();
     let line = quote::join(cmd);
-    let limit = Config::load().map_err(Error::fail)?.limit(group);
 
     // Held until the task is queued: two processes must not both start a daemon, nor both miss each
     // other's identical task.
     let lock = daemon::lock()?;
+    // After the lock: with a home folder that may not be entered, it is the queue that cannot be reached.
+    let limit = Config::load().map_err(Error::fail)?.limit(group);
     let ensure = || daemon::ensure(client, &lock);
     // Tells our own task from an identical one.
     let now = Utc::now().timestamp_nanos_opt().unwrap_or_default();

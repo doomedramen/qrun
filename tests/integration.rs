@@ -882,6 +882,28 @@ fn config_that_cannot_be_read_is_one_line() {
     assert!(err.starts_with("qrun: bad config: cannot read "), "{err}");
 }
 
+/// As where the user's home folder may not be entered: the config lies there, and the queue too.
+#[test]
+fn a_closed_home_folder_is_a_daemon_that_cannot_be_reached() {
+    let e = Env::new("closed-home");
+    let closed = e.home.join("closed");
+    std::fs::create_dir(&closed).unwrap();
+    std::fs::set_permissions(&closed, PermissionsExt::from_mode(0o000)).unwrap();
+    let o = e
+        .command()
+        .args(["run", "--", "true"])
+        .env("QRUN_HOME", closed.join("q"))
+        .env("QRUN_CONFIG", closed.join("config.toml"))
+        .output()
+        .unwrap();
+    std::fs::set_permissions(&closed, PermissionsExt::from_mode(0o700)).unwrap();
+    let err = err(&o);
+    assert_eq!(o.status.code(), Some(2), "{err}");
+    assert_eq!(out(&o), "");
+    assert_eq!(err.lines().count(), 1, "{err}");
+    assert!(err.contains("cannot lock "), "{err}");
+}
+
 #[test]
 fn config_groups_not_a_table_is_one_line() {
     let o = run_with_config("not-table", "groups = 3\n");
