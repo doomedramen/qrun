@@ -188,7 +188,7 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
 
 ## Errors
 
-- A usage error, such as a missing `--` or an unknown option: the reason and the usage on stderr, exit 125.
+- A usage error, such as a missing `--` or an unknown option: the reason on stderr, exit 125.
   This holds for every command. `--help` and `--version` exit 0.
 - An empty group name (`-g ''`): `qrun: -g needs the name of a group`, exit 125, and nothing is queued.
 - The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)).

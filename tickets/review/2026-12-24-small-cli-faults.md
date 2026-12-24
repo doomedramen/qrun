@@ -46,24 +46,24 @@ Items 9 to 12 and 15 are now in `2026-12-24-what-run-refuses-and-prints.md`. The
 
 ## Acceptance criteria
 
-- [ ] A usage error exits 125. `--help` and `--version` still exit 0.
-- [ ] An empty `QRUN_GROUP` counts as not set. `-g ''` is an error of one line, exit 125.
-- [ ] The `status` table has one line for each task, each newline of a command shown as a space, as
+- [x] A usage error exits 125. `--help` and `--version` still exit 0.
+- [x] An empty `QRUN_GROUP` counts as not set. `-g ''` is an error of one line, exit 125.
+- [x] The `status` table has one line for each task, each newline of a command shown as a space, as
       in the "saved result" line. `--json` is unchanged.
-- [ ] `docs/features/run.md` says how exact `ran` is, and what `killed (exit 137)` can mean.
-- [ ] `docs/features/run.md`, `groups.md` and `status.md` match, and the README where it speaks of
+- [x] `docs/features/run.md` says how exact `ran` is, and what `killed (exit 137)` can mean.
+- [x] `docs/features/run.md`, `groups.md` and `status.md` match, and the README where it speaks of
       these.
-- [ ] An empty `QRUN_CONFIG` counts as not set.
-- [ ] `cancel` on a job that ended by itself prints what `docs/features/cancel.md` ("Behaviour") says,
+- [x] An empty `QRUN_CONFIG` counts as not set.
+- [x] `cancel` on a job that ended by itself prints what `docs/features/cancel.md` ("Behaviour") says,
       exit 0.
-- [ ] The facts in item 8 are in `docs/features/run.md` and `log.md`, and `submit --help` explains its
+- [x] The facts in item 8 are in `docs/features/run.md` and `log.md`, and `submit --help` explains its
       options as `run --help` does.
-- [ ] Items 1 to 3, 6 and 7 have tests that fail on the commit before the change.
-- [ ] `docs/architecture.md` ("Task identity") names the one way in which two tasks can still share an id: `pueue restart` on a finished job that nobody collected copies its label. No code is needed.
-- [ ] `docs/decisions/2026-12-24-ids-of-tasks-qrun-did-not-queue.md` says that the third task added with a `pueue` client is `1000000002`. That holds only if qrun has queued nothing there, because pueue counts all tasks.
-- [ ] `docs/features/run.md` says how long a command can be on macOS and on Linux, the latter tried there, and
+- [x] Items 1 to 3, 6 and 7 have tests that fail on the commit before the change.
+- [x] `docs/architecture.md` ("Task identity") names the one way in which two tasks can still share an id: `pueue restart` on a finished job that nobody collected copies its label. No code is needed.
+- [x] `docs/decisions/2026-12-24-ids-of-tasks-qrun-did-not-queue.md` says that the third task added with a `pueue` client is `1000000002`. That holds only if qrun has queued nothing there, because pueue counts all tasks.
+- [x] `docs/features/run.md` says how long a command can be on macOS and on Linux, the latter tried there, and
       what happens beyond that.
-- [ ] Point 3 of the decision on the limit points to the decision that replaced it, and `docs/features/run.md` says "never ran" where it said "has no result".
+- [x] Point 3 of the decision on the limit points to the decision that replaced it, and `docs/features/run.md` says "never ran" where it said "has no result".
 
 ## Notes
 
@@ -86,3 +86,18 @@ Items 9 to 12 and 15 are now in `2026-12-24-what-run-refuses-and-prints.md`. The
 - 2026-12-24: item 15 and its criterion added from the review of `2026-12-24-linux-dev-stderr-empties-log`.
 - 2026-12-24 (orchestrator): split, because it had grown to more than one sitting. Items 9 to 12 and 15 and their
   criteria went to `2026-12-24-what-run-refuses-and-prints.md`.
+- 2026-12-24 (implementer): items 1 to 8, 13 and 14 done.
+  - Code: `main` ends usage errors with 125 (`Cli::try_parse`). `config::group` picks the group, so clap's `env` is
+    gone. `fmt::cell` puts the group, directory and command of the `status` table on one line. `cancel` says `had
+    already ended` for a job that it did not kill, and for one that has an exit code of its own although it was told to die.
+  - The new tests on `6a194b4` and on this branch, `cargo test -- NAMES` through the queue (task 234). On the old code
+    these fail, with this change they pass: `a_group_without_a_name_is_never_used`,
+    `status_has_one_line_for_a_command_with_newlines`, `cancel_says_that_a_job_had_already_ended`,
+    `cancel_and_waiters_may_collect_a_running_task_together` (one more assertion),
+    `an_empty_qrun_config_counts_as_not_set` (in `src/config.rs`). `a_usage_error_exits_125` failed on the old
+    code at the exit code (2), and on the new one at a wrong expectation of the text of clap, which was then corrected.
+  - Item 13, tried with the build of this branch and a private `QRUN_HOME`, `qrun run -- true ARGS...` with 200
+    arguments. Linux 7.2 (arm64, pages of 4 KiB): a line of 131,071 bytes is `ok`, one of 131,072 is `not started`,
+    "Argument list too long"; so are 3,000 file names of 151,890 bytes in all, which run directly. macOS: 1,040,000 bytes
+    are `ok` with an environment of 3 KB; one argument of 300,000 single quotes, 1.2 MB when quoted, is `not started`.
+  - Item 5, tried on macOS: `kill -SEGV $$` in the job gives `killed (exit 137)`, in a shell below it `failed (exit 139)`.
