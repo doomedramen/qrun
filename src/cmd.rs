@@ -643,7 +643,8 @@ pub fn status(json_out: bool) -> Result<i32> {
     let terminal = io::stdout().is_terminal();
     if let Some(ago) = shown.repeats(Shown::load(&last).as_ref(), terminal) {
         out::stdout(format!(
-            "qrun: no change since {} ago; do not poll, a wait returns when its task is done\n",
+            "qrun: {}, no change since {} ago; do not poll, a wait returns when its task is done\n",
+            shown.counts(),
             fmt::duration(ago)
         ))?;
         return Ok(0);

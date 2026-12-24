@@ -1,7 +1,7 @@
 //! What `status` showed last, kept in a file, so that a repeated check can be answered with one line
 //! (docs/features/status.md, "A repeated check").
 use crate::config;
-use crate::pueue::Task;
+use crate::pueue::{State, Task};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{json, Value};
 use std::fs;
@@ -70,6 +70,20 @@ impl Shown {
         let ago = self.at - previous.at;
         (ago >= TimeDelta::zero() && ago < WINDOW).then(|| ago.as_seconds_f64())
     }
+
+    /// How busy the queue is, such as `1 running, 2 queued`: a count for each state that occurs.
+    pub fn counts(&self) -> String {
+        let counts: Vec<String> = [State::Running, State::Queued, State::Paused, State::Stashed]
+            .iter()
+            .map(|s| (self.tasks.iter().filter(|t| t.2 == s.word()).count(), s))
+            .filter(|(n, _)| *n > 0)
+            .map(|(n, s)| format!("{n} {}", s.word()))
+            .collect();
+        if counts.is_empty() {
+            return "queue empty".into();
+        }
+        counts.join(", ")
+    }
 }
 
 #[cfg(test)]
@@ -119,5 +133,23 @@ mod tests {
         );
         assert!(!same(&[(1, "a", "running")]), "one less");
         assert!(!same(&[]), "none left");
+    }
+
+    #[test]
+    fn only_states_that_occur_are_counted_and_running_comes_first() {
+        let counts = |states: &[&str]| {
+            let tasks: Vec<_> = (0..).zip(states).map(|(id, s)| (id, "a", *s)).collect();
+            shown(NOON, &tasks).counts()
+        };
+        assert_eq!(counts(&[]), "queue empty");
+        assert_eq!(counts(&["queued"]), "1 queued");
+        assert_eq!(
+            counts(&["queued", "running", "queued"]),
+            "1 running, 2 queued"
+        );
+        assert_eq!(
+            counts(&["stashed", "paused", "queued", "running", "paused"]),
+            "1 running, 1 queued, 2 paused, 1 stashed"
+        );
     }
 }

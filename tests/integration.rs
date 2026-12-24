@@ -910,14 +910,14 @@ fn assert_status(e: &Env, start: &str, why: &str) {
     assert!(out(&o).starts_with(start), "{why}: {}", out(&o));
 }
 
-/// Runs `status` and checks that it prints only the line for a repeated check.
-fn assert_repeat(e: &Env, why: &str) {
+/// Runs `status` and checks that it prints only the line for a repeated check, with these counts.
+fn assert_repeat(e: &Env, counts: &str, why: &str) {
     let o = e.qrun(&["status"]);
     assert_eq!(o.status.code(), Some(0), "{why}: {}", err(&o));
     assert_eq!(err(&o), "", "{why}");
     let text = out(&o);
     let ago = text
-        .strip_prefix("qrun: no change since ")
+        .strip_prefix(&format!("qrun: {counts}, no change since "))
         .and_then(|t| t.strip_suffix(" ago; do not poll, a wait returns when its task is done\n"))
         .unwrap_or_else(|| panic!("{why}: {text}"));
     assert!(ago.ends_with('s') && !ago.contains(' '), "{why}: {text}");
@@ -943,23 +943,23 @@ fn status_says_no_change_until_a_task_changes() {
     e.submit("test", &script);
     wait_for_states(&e, &["running"]);
     assert_status(&e, TABLE, "first call");
-    assert_repeat(&e, "second call");
-    assert_repeat(&e, "third call");
+    assert_repeat(&e, "1 running", "second call");
+    assert_repeat(&e, "1 running", "third call");
 
     let second = e.submit("test", "sleep 60");
     let third = e.submit("test", "sleep 61");
     assert_status(&e, TABLE, "tasks added");
-    assert_repeat(&e, "after tasks were added");
+    assert_repeat(&e, "1 running, 2 queued", "after tasks were added");
 
     e.qrun(&["cancel", &third]);
     wait_for_states(&e, &["running", "queued"]);
     assert_status(&e, TABLE, "a task cancelled");
-    assert_repeat(&e, "after a task was cancelled");
+    assert_repeat(&e, "1 running, 1 queued", "after a task was cancelled");
 
     std::fs::write(&go, "").unwrap();
     wait_for_states(&e, &["running"]);
     assert_status(&e, TABLE, "a task finished and the next one started");
-    assert_repeat(&e, "after a task finished");
+    assert_repeat(&e, "1 running", "after a task finished");
 
     // The same task in another state.
     let file = e.home.join("status-last");
@@ -967,12 +967,12 @@ fn status_says_no_change_until_a_task_changes() {
     assert!(text.contains("\"running\""), "{text}");
     std::fs::write(&file, text.replace("\"running\"", "\"queued\"")).unwrap();
     assert_status(&e, TABLE, "a task changed its state");
-    assert_repeat(&e, "after a task changed its state");
+    assert_repeat(&e, "1 running", "after a task changed its state");
 
     e.qrun(&["cancel", &second]);
     wait_for_states(&e, &[]);
     assert_status(&e, EMPTY, "no task left");
-    assert_repeat(&e, "after the last task");
+    assert_repeat(&e, "queue empty", "after the last task");
 }
 
 /// A call answered with the one line does not count, so the table comes back after 5 minutes.
@@ -993,18 +993,18 @@ fn status_prints_the_table_again_after_five_minutes() {
     shown_before(200);
     let text = std::fs::read_to_string(&file).unwrap();
     let o = out(&e.qrun(&["status"]));
-    assert!(o.starts_with("qrun: no change since 3m2"), "{o}");
+    assert!(o.starts_with("qrun: 1 running, no change since 3m2"), "{o}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
     shown_before(300);
     assert_status(&e, TABLE, "5 minutes later");
-    assert_repeat(&e, "after the table came back");
+    assert_repeat(&e, "1 running", "after the table came back");
 }
 
 #[test]
 fn status_of_an_empty_queue_is_not_repeated() {
     let e = Env::new("empty");
     assert_status(&e, EMPTY, "first call");
-    assert_repeat(&e, "second call");
+    assert_repeat(&e, "queue empty", "second call");
 }
 
 #[test]
@@ -1014,12 +1014,12 @@ fn status_json_is_always_full_and_does_not_count() {
     wait_for_states(&e, &["running"]);
     assert!(!e.home.join("status-last").exists());
     assert_status(&e, TABLE, "after --json");
-    assert_repeat(&e, "second call");
+    assert_repeat(&e, "1 running", "second call");
     for _ in 0..2 {
         let v: Value = serde_json::from_str(&out(&e.qrun(&["status", "--json"]))).unwrap();
         assert_eq!(v[0]["command"], "sh -c 'sleep 60'");
     }
-    assert_repeat(&e, "after more --json");
+    assert_repeat(&e, "1 running", "after more --json");
 }
 
 #[test]
@@ -1027,13 +1027,13 @@ fn status_prints_the_table_if_the_last_answer_cannot_be_read() {
     let e = Env::new("last");
     let file = e.home.join("status-last");
     assert_status(&e, EMPTY, "first call");
-    assert_repeat(&e, "second call");
+    assert_repeat(&e, "queue empty", "second call");
     std::fs::remove_file(&file).unwrap();
     assert_status(&e, EMPTY, "no file");
     for text in [&b""[..], b"{", b"{}", b"[1]", b"\xff\xfe"] {
         std::fs::write(&file, text).unwrap();
         assert_status(&e, EMPTY, &format!("{text:?}"));
-        assert_repeat(&e, &format!("after {text:?}"));
+        assert_repeat(&e, "queue empty", &format!("after {text:?}"));
     }
     // It cannot be written either, and nothing is said about that.
     std::fs::remove_file(&file).unwrap();
