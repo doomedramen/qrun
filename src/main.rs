@@ -20,9 +20,9 @@ enum Command {
         /// Queue group (its limit comes from ~/.config/qrun/config.toml)
         #[arg(short, long, env = "QRUN_GROUP", default_value = config::DEFAULT_GROUP)]
         group: String,
-        /// Lines of output to print
-        #[arg(long, default_value_t = 60)]
-        tail: usize,
+        /// Lines of output to print [default: 60, or fewer if they are very long]
+        #[arg(long)]
+        tail: Option<usize>,
         /// Directory to run in (default: current)
         #[arg(short = 'C', long)]
         dir: Option<PathBuf>,
@@ -41,8 +41,9 @@ enum Command {
     /// Wait for a task, print the tail of its output, exit with its exit code
     Wait {
         id: u64,
-        #[arg(long, default_value_t = 60)]
-        tail: usize,
+        /// Lines of output to print [default: 60, or fewer if they are very long]
+        #[arg(long)]
+        tail: Option<usize>,
     },
     /// Show queued and running tasks
     Status {

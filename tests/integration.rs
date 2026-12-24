@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io::{Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -1805,6 +1805,194 @@ fn output_is_saved_byte_for_byte() {
     let line = printed.iter().position(|b| *b == b'\n').unwrap() + 1;
     assert!(printed.starts_with(b"qrun: saved result of task "));
     assert_eq!(printed[line..], all);
+}
+
+/// The report of a finished task without its result line, and the path of the log.
+fn report(o: &Output) -> (String, String) {
+    assert_eq!(err(o).lines().filter(|l| !l.contains(" task ")).count(), 0);
+    let (text, log) = (out(o), log_path(o).to_str().unwrap().to_string());
+    let result = text.trim_end().rfind('\n').unwrap() + 1;
+    assert!(text[result..].starts_with("qrun: task "), "{text}");
+    (text[..result].into(), log)
+}
+
+impl Env {
+    /// What `run`, the `wait` that collects a task, and a `wait` for a saved result print for a job,
+    /// without the result line and the line that says which task it was. With the path of each log.
+    fn reports(&self, script: &str) -> Vec<(String, String)> {
+        let run = self.run(&[], &["sh", "-c", script]);
+        let id = self.submit("test", script);
+        let wait = self.qrun(&["wait", &id]);
+        let (saved, log) = report(&self.qrun(&["wait", &id]));
+        let (first, saved) = saved.split_once('\n').unwrap();
+        assert!(first.starts_with("qrun: saved result of task "), "{first}");
+        vec![report(&run), report(&wait), (saved.into(), log)]
+    }
+}
+
+#[test]
+fn a_long_line_is_cut_and_the_log_keeps_it() {
+    let e = Env::new("long");
+    let script = "echo a; head -c 2000000 /dev/zero | tr '\\0' x";
+    let start = "x".repeat(500);
+    for (text, log) in e.reports(script) {
+        let header = format!("qrun: 2 lines, long lines cut, full log {log}");
+        let cut = format!("{header}\na\n{start} [1999500 more characters]\n");
+        assert!(text == cut, "{} bytes", text.len());
+        let all = "a\n".to_string() + &"x".repeat(2_000_000);
+        assert!(std::fs::read(&log).unwrap() == all.as_bytes());
+        let id = log.rsplit_once('-').unwrap().1.trim_end_matches(".log");
+        let printed = out(&e.qrun(&["log", "--print", id]));
+        assert!(printed.split_once('\n').unwrap().1 == all);
+    }
+}
+
+#[test]
+fn of_an_overwritten_line_only_the_last_text_is_printed() {
+    let e = Env::new("over");
+    let script = r"printf '10%%\r50%%\r100%%\ndone\r\n\r1/2\r2/2'";
+    for (text, log) in e.reports(script) {
+        assert_eq!(text, "qrun: 3 lines\n100%\ndone\n2/2\n");
+        let all = b"10%\r50%\r100%\ndone\r\n\r1/2\r2/2";
+        assert_eq!(std::fs::read(log).unwrap(), all);
+    }
+}
+
+#[test]
+fn ordinary_output_is_printed_as_it_is() {
+    let e = Env::new("plain");
+    let line = |i: usize| format!("{i} \t\u{1b}[1mé€😀\u{1b}[0m{}\n", "x".repeat(3 * i));
+    let text: String = (1..=60).map(line).collect();
+    std::fs::write(e.home.join("text"), &text).unwrap();
+    let script = format!("cat {}", e.home.join("text").display());
+    for (printed, _) in e.reports(&script) {
+        assert_eq!(printed, format!("qrun: 60 lines\n{text}"));
+    }
+}
+
+/// Claude Code shows an agent only the start of an output of more than 30,000 characters.
+#[test]
+fn a_report_has_at_most_25000_characters_by_default() {
+    let e = Env::new("whole");
+    let line = |i: usize| format!("{i:02}{}\n", "é".repeat(598));
+    let text: String = (1..=60).map(line).collect();
+    std::fs::write(e.home.join("text"), &text).unwrap();
+    let cat = format!("cat {}", e.home.join("text").display());
+
+    let cut = |i: usize| format!("{i:02}{} [100 more characters]\n", "é".repeat(498));
+    let id = e.submit("test", &cat);
+    let waits = [["wait", &id], ["wait", &id]].map(|a| e.qrun(&a));
+    for o in [e.run(&[], &["sh", "-c", &cat])].iter().chain(&waits) {
+        let size = out(o).chars().count();
+        assert!((24_000..=25_000).contains(&size), "{size}");
+        let (text, log) = report(o);
+        let text = &text[text.find("qrun: last ").unwrap()..];
+        let (header, lines) = text.split_once('\n').unwrap();
+        let shown = lines.lines().count();
+        assert_eq!(
+            header,
+            format!("qrun: last {shown} of 60 lines, full log {log}")
+        );
+        assert_eq!(lines, (61 - shown..=60).map(cut).collect::<String>());
+    }
+
+    // Who names a number of lines gets them.
+    for args in [
+        &["wait", "--tail", "60", &id] as &[&str],
+        &["wait", &id, "--tail", "99"],
+    ] {
+        let (text, log) = report(&e.qrun(args));
+        let header = format!("qrun: 60 lines, long lines cut, full log {log}\n");
+        assert!(text.ends_with(&(header + &(1..=60).map(cut).collect::<String>())));
+    }
+}
+
+/// The most memory that qrun had, in bytes. Its output is thrown away.
+fn memory(c: &mut Command) -> i64 {
+    let child = c.stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let pid = child.unwrap().id() as libc::pid_t;
+    let mut status = 0;
+    // SAFETY: a struct of numbers.
+    let mut used: libc::rusage = unsafe { std::mem::zeroed() };
+    // SAFETY: both pointers are valid, and nothing else waits for this child.
+    let ended = unsafe { libc::wait4(pid, &mut status, 0, &mut used) };
+    assert_eq!((ended, status), (pid, 0));
+    let unit = if cfg!(target_os = "macos") { 1 } else { 1024 };
+    used.ru_maxrss * unit
+}
+
+#[test]
+fn a_log_is_never_held_in_memory() {
+    const SIZE: i64 = 100_000_000;
+    let e = Env::new("memory");
+    // One long line, and many lines that are all asked for.
+    for script in [
+        "head -c 100000000 /dev/zero",
+        "yes 123456789 | head -n 10000000",
+    ] {
+        let id = e.submit("test", script);
+        let run = [
+            "run", "-g", "test", "--tail", "99999999", "--", "sh", "-c", script,
+        ];
+        for args in [
+            &["wait", "--tail", "99999999", &id] as &[&str],
+            &["wait", &id],
+            &["log", "--print", &id],
+            &run,
+        ] {
+            let used = memory(e.command().args(args));
+            assert!(used < SIZE / 2, "{args:?} had {used} bytes");
+        }
+    }
+}
+
+/// The log of a running job is a snapshot, also if the job ends and is collected while it is read.
+#[test]
+fn a_log_that_is_read_does_not_change() {
+    let e = Env::new("reread");
+    let go = e.home.join("go");
+    let script = format!(
+        "head -c 1000000 /dev/zero; while [ ! -e {} ]; do sleep 0.1; done; echo more",
+        go.display()
+    );
+    let id = e.submit("test", &script);
+    let size = || {
+        let path = out(&e.qrun(&["log", &id]));
+        std::fs::metadata(path.trim_end()).unwrap().len()
+    };
+    assert!(within_10s(|| size() == 1_000_000));
+    let mut print = e.command();
+    print.args(["log", "--print", &id]).stdout(Stdio::piped());
+    let mut child = print.spawn().unwrap();
+    let mut from = child.stdout.take().unwrap();
+    let mut read = vec![0];
+    // It has begun, and it cannot end: a pipe holds much less.
+    from.read_exact(&mut read).unwrap();
+
+    std::fs::write(go, "").unwrap();
+    assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(0));
+    from.read_to_end(&mut read).unwrap();
+    assert_eq!(child.wait().unwrap().code(), Some(0));
+    assert_eq!(read.len(), 1_000_000);
+    assert_eq!(size(), 1_000_005);
+}
+
+#[test]
+fn a_log_that_cannot_be_read_is_one_line_and_keeps_the_exit_code() {
+    let e = Env::new("noread");
+    let id = e.submit("test", "echo hi; exit 7");
+    let log = log_path(&e.qrun(&["wait", &id]));
+    // Also for root, who may read every file.
+    std::fs::remove_file(&log).unwrap();
+    std::fs::create_dir(&log).unwrap();
+    let o = e.qrun(&["wait", &id]);
+    assert_eq!(o.status.code(), Some(7));
+    let reason = format!("qrun: cannot read {}: ", log.display());
+    assert!(err(&o).starts_with(&reason), "{}", err(&o));
+    assert_eq!(err(&o).lines().count(), 1);
+    let lines = out(&o);
+    assert_eq!(lines.lines().count(), 2, "{lines}");
+    assert!(lines.contains("failed (exit 7)"), "{lines}");
 }
 
 /// A queued job has printed nothing yet, which is not an error.

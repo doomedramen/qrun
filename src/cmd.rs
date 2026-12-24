@@ -9,6 +9,7 @@ use crate::out;
 use crate::pueue::{self, Client, Error, Result, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
+use crate::tail::{Lines, Tail, PIECE};
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -69,20 +70,23 @@ fn new_log_file(t: &Task) -> Result<PathBuf> {
 }
 
 /// Copy what a task has printed so far, byte for byte, to where its log is saved. Returns the path.
-/// The caller holds the lock: a task that is collected meanwhile would leave half a log.
+/// The caller holds the lock: a task that is collected meanwhile would leave half a log. A log that
+/// another process is reading is replaced, not changed.
 fn save_output(client: &Client, t: &Task) -> Result<PathBuf> {
     let path = new_log_file(t)?;
     let output = client.output(t)?;
+    let part = path.with_extension("part");
     let copy = || {
-        let mut to = File::create(&path)?;
+        let mut to = File::create(&part)?;
         if let Some(from) = output {
             // Not to the end of the file: a job that prints fast could keep that out of reach.
             let len = from.metadata()?.len();
             io::copy(&mut from.take(len), &mut to)?;
         }
-        Ok(())
+        fs::rename(&part, &path)
     };
-    copy().map_err(|e: io::Error| {
+    copy().map_err(|e| {
+        let _ = fs::remove_file(&part);
         Error::fail(format!("qrun: cannot write {}: {e}", path.display()))
     })?;
     Ok(path)
@@ -327,33 +331,25 @@ fn color() -> bool {
     std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none()
 }
 
+fn cannot_read(path: &Path, e: io::Error) -> Error {
+    Error::fail(format!("qrun: cannot read {}: {e}", path.display()))
+}
+
 /// Print `first`, a header, the tail of the log and the final line. Returns the exit code, which is that
-/// of the job also when nothing can be printed.
-fn report(first: String, fin: &Finished, tail: usize) -> i32 {
-    let text = fin
-        .log
-        .as_ref()
-        .and_then(|p| fs::read(p).ok())
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default();
+/// of the job also when something cannot be read or printed.
+fn report(first: String, fin: &Finished, tail: Option<usize>) -> i32 {
+    if let Err(e) = print_report(first, fin, tail) {
+        out::error(&e);
+    }
+    fin.exit
+}
+
+fn print_report(first: String, fin: &Finished, tail: Option<usize>) -> Result<()> {
     let (ran, log) = match &fin.log {
         Some(p) => (fmt::duration(fin.ran), format!("log {}", p.display())),
         None => ("0s".to_string(), "no log".to_string()),
     };
-    let (shown, total) = fmt::tail_lines(&text, tail);
-    let mut text = first;
-    if total == 0 {
-        text += "qrun: no output\n";
-    } else if total > tail {
-        text += &format!("qrun: last {tail} of {total} lines, full {log}\n");
-    } else {
-        let s = if total == 1 { "" } else { "s" };
-        text += &format!("qrun: {total} line{s}\n");
-    }
-    if !shown.is_empty() {
-        text += &format!("{shown}\n");
-    }
-    let line = format!(
+    let mut last = format!(
         "qrun: task {} {} (exit {}), waited {}, ran {ran}, {log}",
         fin.id,
         fin.word,
@@ -362,14 +358,42 @@ fn report(first: String, fin: &Finished, tail: usize) -> i32 {
     );
     if color() {
         let c = if fin.exit == 0 { "32" } else { "31" };
-        text += &format!("\x1b[{c}m{line}\x1b[0m\n");
-    } else {
-        text += &format!("{line}\n");
+        last = format!("\x1b[{c}m{last}\x1b[0m");
     }
-    if let Err(e) = out::stdout(text) {
-        out::error(&e);
+    last.push('\n');
+
+    let mut text = first;
+    match &fin.log {
+        None => text += &Tail::default().header(&log),
+        Some(path) => {
+            let around = [&text, &log, &last].map(|t| t.chars().count()).iter().sum();
+            let open = || {
+                let mut file = File::open(path)?;
+                let tail = Tail::of(&mut file, tail, around)?;
+                let lines = Lines::after(tail.total - tail.shown, file)?;
+                Ok((tail.header(&log), lines))
+            };
+            match open() {
+                // The result is known all the same.
+                Err(e) => out::error(&cannot_read(path, e)),
+                Ok((header, lines)) => {
+                    text += &header;
+                    for line in lines {
+                        let line = line.map_err(|e| cannot_read(path, e))?;
+                        text += &format!("{line}\n");
+                        if text.len() >= PIECE {
+                            if !out::stdout(&text)? {
+                                return Ok(());
+                            }
+                            text.clear();
+                        }
+                    }
+                }
+            }
+        }
     }
-    fin.exit
+    out::stdout(text + &last)?;
+    Ok(())
 }
 
 pub struct Queued {
@@ -450,7 +474,7 @@ fn note_queued(q: &Queued, group: &str) -> Result<bool> {
     })
 }
 
-pub fn run(group: &str, tail: usize, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
+pub fn run(group: &str, tail: Option<usize>, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     let client = Client::new();
     let q = queue(&client, group, dir, cmd, true)?;
     if let Err(e) = note_queued(&q, group) {
@@ -469,7 +493,7 @@ pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     Ok(0)
 }
 
-pub fn wait(id: u64, tail: usize) -> Result<i32> {
+pub fn wait(id: u64, tail: Option<usize>) -> Result<i32> {
     let client = Client::new();
     let holders = Holders::of_this_process();
     if !holders.is_empty() {
@@ -589,10 +613,15 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
     })?;
     let line = saved.map(|fin| saved_line(&fin) + "\n").unwrap_or_default();
     if print {
-        let text = fs::read(&path)
-            .map_err(|e| Error::fail(format!("qrun: cannot read {}: {e}", path.display())))?;
+        let mut log = File::open(&path).map_err(|e| cannot_read(&path, e))?;
+        let mut piece = vec![0; PIECE];
         out::stdout(line)?;
-        out::stdout(text)?;
+        loop {
+            let read = log.read(&mut piece).map_err(|e| cannot_read(&path, e))?;
+            if read == 0 || !out::stdout(&piece[..read])? {
+                break;
+            }
+        }
     } else {
         let noted = out::stderr(line);
         out::stdout(format!("{}\n", path.display()))?;

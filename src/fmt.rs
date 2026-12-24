@@ -1,4 +1,4 @@
-//! Duration formatting and output tailing.
+//! Durations, and texts that have to fit on a line.
 
 /// Format seconds as `4.2s`, `12s`, `3m12s` or `1h02m05s`.
 pub fn duration(secs: f64) -> String {
@@ -14,14 +14,6 @@ pub fn duration(secs: f64) -> String {
     } else {
         format!("{}h{:02}m{:02}s", r / 3600, (r % 3600) / 60, r % 60)
     }
-}
-
-/// The last `n` lines of `text` (joined with newlines) and the total line count.
-pub fn tail_lines(text: &str, n: usize) -> (String, usize) {
-    let lines: Vec<&str> = text.lines().collect();
-    let total = lines.len();
-    let start = total.saturating_sub(n);
-    (lines[start..].join("\n"), total)
 }
 
 /// Put a text of several lines on one line.
@@ -59,14 +51,6 @@ mod tests {
         assert_eq!(duration(245.0), "4m05s");
         assert_eq!(duration(3725.0), "1h02m05s");
         assert_eq!(duration(-1.0), "0.0s");
-    }
-
-    #[test]
-    fn tail() {
-        let text = "1\n2\n3\n4\n5\n";
-        assert_eq!(tail_lines(text, 2), ("4\n5".to_string(), 5));
-        assert_eq!(tail_lines(text, 10), ("1\n2\n3\n4\n5".to_string(), 5));
-        assert_eq!(tail_lines("", 3), (String::new(), 0));
     }
 
     #[test]
