@@ -262,6 +262,39 @@ impl Env {
         });
         result
     }
+
+    /// Stand in for a daemon that greets with this version. Returns how many clients it has greeted,
+    /// and how many bytes they sent after that.
+    fn greet_with(&self, version: &'static str) -> Arc<Mutex<(usize, usize)>> {
+        let socket = self.daemon_file("socket");
+        std::fs::rename(&socket, self.daemon_file("real")).unwrap();
+        let listener = UnixListener::bind(&socket).unwrap();
+        let counts = Arc::new(Mutex::new((0, 0)));
+        let result = counts.clone();
+        std::thread::spawn(move || {
+            for client in listener.incoming() {
+                let mut raw = client.unwrap();
+                let mut stream: GenericBlockingStream = Box::new(raw.try_clone().unwrap());
+                // Fails for a client that only looks whether somebody listens.
+                if !receive_bytes(&mut stream).is_ok_and(|secret| !secret.is_empty())
+                    || send_bytes(version.as_bytes(), &mut stream).is_err()
+                {
+                    continue;
+                }
+                counts.lock().unwrap().0 += 1;
+                let mut more = vec![];
+                let _ = raw.read_to_end(&mut more);
+                counts.lock().unwrap().1 += more.len();
+            }
+        });
+        result
+    }
+
+    /// Pause the group of this test, with its running jobs.
+    fn pause_group(&self) {
+        let tasks = TaskSelection::Group("test".into());
+        self.ask_daemon(PauseRequest { tasks, wait: false }.into());
+    }
 }
 
 impl Drop for Env {
@@ -2539,6 +2572,285 @@ fn a_frozen_daemon_does_not_block_for_ever() {
     assert_eq!(e.daemon_pid(), Some(pid));
 }
 
+/// What only the tests of the idle daemon and of other builds need.
+impl Env {
+    /// Let the daemons of this test end after this many idle milliseconds, instead of 10 minutes.
+    /// Not a setting for users.
+    fn idle_limit(&self, ms: u32) {
+        std::fs::create_dir_all(self.home.join("daemon")).unwrap();
+        std::fs::write(self.daemon_file("idle-ms"), ms.to_string()).unwrap();
+    }
+
+    /// Whether the daemon has ended by itself, which removes its `pueue.pid`.
+    fn daemon_ended(&self) -> bool {
+        !self.daemon_file("pueue.pid").exists()
+    }
+
+    /// Add a task without the help of qrun, which would start the group. Returns its id.
+    fn add_task(&self, stashed: bool) -> String {
+        let request = AddRequest {
+            command: "sleep 60".into(),
+            path: self.home.clone(),
+            group: "test".into(),
+            label: Some("7 qrun-added".into()),
+            stashed,
+            ..AddRequest::default()
+        };
+        self.ask_daemon(request.into());
+        "7".into()
+    }
+
+    /// Another build of qrun: at another path, and not the same bytes. A shell writes it, because a
+    /// file that this process has open for writing could not be run.
+    fn other_build(&self) -> PathBuf {
+        let other = self.home.join("other/qrun");
+        let script = "mkdir \"${1%/*}\" && cp \"$0\" \"$1\" && echo >>\"$1\"";
+        let mut c = Command::new("sh");
+        c.args(["-c", script, env!("CARGO_BIN_EXE_qrun")])
+            .arg(&other);
+        assert!(c.status().unwrap().success());
+        other
+    }
+}
+
+/// The result of a job that nobody has collected does not keep the daemon alive, and is still there
+/// with the next one.
+#[test]
+fn an_idle_daemon_ends_itself_and_keeps_the_results() {
+    let e = Env::new("idle");
+    e.idle_limit(1000);
+    let id = e.submit("test", "echo kept; exit 7");
+    let pid = e.daemon_pid().unwrap();
+    assert!(within_10s(|| process(&pid).is_none()), "it still runs");
+    assert!(e.daemon_ended(), "it did not end as on SIGTERM");
+    assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
+    let o = e.qrun(&["wait", &id]);
+    assert_eq!(o.status.code(), Some(7), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("kept\n"), "{}", out(&o));
+}
+
+/// One test for each state, in one daemon each, so that no state hides behind another.
+#[test]
+fn an_unfinished_task_keeps_the_daemon_alive() {
+    let queued = |e: &Env| {
+        // Every command of qrun would let the group go on.
+        e.pause_group();
+        e.add_task(false)
+    };
+    let running = |e: &Env| e.submit("test", "sleep 60");
+    let paused = |e: &Env| {
+        let id = e.submit("test", "sleep 60");
+        assert!(within_10s(
+            || e.task_state(&id).as_deref() == Some("Running")
+        ));
+        e.pause_group();
+        id
+    };
+    let stashed = |e: &Env| e.add_task(true);
+    type Hold<'a> = &'a (dyn Fn(&Env) -> String + Sync);
+    let states: [(&str, Hold); 4] = [
+        ("Queued", &queued),
+        ("Running", &running),
+        ("Paused", &paused),
+        ("Stashed", &stashed),
+    ];
+    std::thread::scope(|s| {
+        for (state, hold) in states {
+            s.spawn(move || {
+                let e = Env::new(&format!("hold{state}"));
+                e.idle_limit(2000);
+                // Creates the group.
+                let o = e.run(&[], &["true"]);
+                assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+                let id = hold(&e);
+                let pid = e.daemon_pid().unwrap();
+                std::thread::sleep(Duration::from_millis(3500));
+                assert_eq!(e.task_state(&id).as_deref(), Some(state));
+                assert_eq!(e.daemon_pid(), Some(pid.clone()), "{state}");
+                // Once the task is gone, nothing else does.
+                let o = e.qrun(&["cancel", &id]);
+                assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+                assert!(within_10s(|| process(&pid).is_none()), "{state}");
+            });
+        }
+    });
+}
+
+/// Wait until the daemon ends itself, while no command runs: nobody else takes the lock of the
+/// commands then. True if the lock was seen taken, false if the daemon was gone before that.
+fn sees_the_lock_taken(e: &Env, lock: &std::fs::File) -> bool {
+    let mut taken = false;
+    let ends = within_10s(|| {
+        // The daemon can be gone a few milliseconds after it took the lock.
+        for _ in 0..20 {
+            taken = lock.try_lock().is_err();
+            if taken {
+                break;
+            }
+            lock.unlock().unwrap();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        taken || e.daemon_ended()
+    });
+    assert!(ends, "the daemon does not end itself");
+    taken
+}
+
+/// The daemon must keep the lock until its end, or a job could be queued after its last look and be
+/// killed with it.
+#[test]
+fn a_daemon_that_ends_itself_keeps_the_commands_out() {
+    let e = Env::new("endlock");
+    e.idle_limit(300);
+    let mut seen = 0;
+    for round in 0..6 {
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        let lock = std::fs::File::open(e.home.join("lock")).unwrap();
+        seen += u32::from(sees_the_lock_taken(&e, &lock));
+        lock.lock().unwrap();
+        assert!(e.daemon_ended(), "round {round}: the lock came too early");
+    }
+    assert!(seen >= 2, "seen only {seen} times");
+}
+
+/// Jobs are queued at the very moment the daemon ends itself: in every other round once it holds the
+/// lock of the commands, otherwise around the time at which it takes its last look. Each job has to
+/// run once, and end well.
+#[test]
+fn no_job_is_lost_or_run_twice_when_the_daemon_ends_itself() {
+    const LIMIT: u64 = 200;
+    let rounds = |worker: u64| {
+        let e = Env::new(&format!("race{worker}"));
+        e.idle_limit(LIMIT as u32);
+        // Side by side, for more rounds in the same time.
+        e.set_limits("test = 3");
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        let lock = std::fs::File::open(e.home.join("lock")).unwrap();
+        let ran = e.home.join("ran");
+        let (mut jobs, mut daemons, mut hits) = (vec![], std::collections::HashSet::new(), 0);
+        let deadline = Instant::now() + Duration::from_secs(6);
+        for round in 0.. {
+            if Instant::now() > deadline {
+                break;
+            }
+            if round % 2 == 0 {
+                hits += u32::from(sees_the_lock_taken(&e, &lock));
+            } else {
+                let ms = (round * 37 + worker * 53) % LIMIT;
+                std::thread::sleep(Duration::from_millis(ms));
+            }
+            let submits: Vec<_> = (0..3)
+                .map(|i| {
+                    let name = format!("{round}-{i}");
+                    let script = format!("echo {name} >>'{}'", ran.display());
+                    let mut c = e.command();
+                    c.args(["submit", "-g", "test", "--", "sh", "-c", &script]);
+                    (name, Background::start(c))
+                })
+                .collect();
+            let waits: Vec<_> = submits
+                .into_iter()
+                .map(|(name, submit)| {
+                    let o = submit.output();
+                    assert_eq!(o.status.code(), Some(0), "{name}: {}", err(&o));
+                    (name, e.wait_beside(out(&o).trim()))
+                })
+                .collect();
+            for (name, wait) in waits {
+                let o = wait.output();
+                assert_eq!(o.status.code(), Some(0), "{name}: {}{}", out(&o), err(&o));
+                jobs.push(name);
+            }
+            daemons.extend(e.daemon_pid());
+        }
+        let text = std::fs::read_to_string(&ran).unwrap();
+        let mut ran: Vec<_> = text.lines().map(String::from).collect();
+        ran.sort();
+        jobs.sort();
+        assert_eq!(ran, jobs);
+        (hits, daemons.len())
+    };
+    let (hits, daemons) = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..8).map(|w| s.spawn(move || rounds(w))).collect();
+        let done = workers.into_iter().map(|w| w.join().unwrap());
+        done.fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+    });
+    println!("{hits} times while the daemon held the lock, {daemons} daemons");
+    assert!(hits >= 4 && daemons >= 8, "{hits} hits, {daemons} daemons");
+}
+
+/// After an upgrade the new qrun meets the daemon of the old one, with a job of another agent in it.
+/// It uses that daemon like its own, and the job ends as if nothing had happened.
+#[test]
+fn a_command_uses_the_daemon_of_another_build_and_leaves_it_alone() {
+    let e = Env::new("build");
+    let old = |args: &[&str]| {
+        let mut c = Command::new(e.home.join("other/qrun"));
+        for (key, value) in e.command().get_envs() {
+            c.env(key, value.unwrap());
+        }
+        c.args(args);
+        c
+    };
+    e.other_build();
+    let o = old(&["status"]).output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let pid = e.daemon_pid().unwrap();
+    assert!(process(&pid).unwrap().contains("other/qrun daemon"));
+    let go = e.home.join("go");
+    let script = format!(
+        "until [ -e '{}' ]; do sleep 0.1; done; exit 7",
+        go.display()
+    );
+    let theirs = Background::start(old(&["run", "-g", "other", "--", "sh", "-c", &script]));
+    let running = || out(&e.qrun(&["status", "--json"])).contains("\"running\"");
+    assert!(within_10s(running), "their job does not run");
+
+    let o = e.run(&[], &["echo", "mine"]);
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    let id = e.submit("test", "sleep 60");
+    for args in [["log", &id], ["cancel", &id]] {
+        let o = e.qrun(&args);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", err(&o));
+    }
+    assert_eq!(e.daemon_pid(), Some(pid.clone()));
+    std::fs::write(go, "").unwrap();
+    let o = theirs.output();
+    assert_eq!(o.status.code(), Some(7), "{}{}", out(&o), err(&o));
+    assert_eq!(e.daemon_pid(), Some(pid));
+}
+
+/// A daemon whose greeting names a version of pueue that this qrun does not know gets no request.
+#[test]
+fn a_daemon_with_an_unknown_version_is_told_nothing() {
+    let e = Env::new("greet");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let pid = e.daemon_pid();
+    let more = e.greet_with("99.0.0");
+    for args in [
+        &["run", "--", "true"][..],
+        &["submit", "--", "true"],
+        &["status"],
+        &["wait", "0"],
+        &["log", "0"],
+        &["cancel", "0"],
+    ] {
+        let o = e.qrun(args);
+        assert_one_error_line(&o, 2);
+        for part in [
+            "another qrun version",
+            "99.0.0",
+            "ends by itself 10 minutes after",
+        ] {
+            assert!(err(&o).contains(part), "{args:?}: {}", err(&o));
+        }
+    }
+    let (greeted, more) = *more.lock().unwrap();
+    assert!(greeted >= 6, "{greeted} connections");
+    assert_eq!(more, 0, "bytes after the greeting");
+    assert_eq!(e.daemon_pid(), pid);
+}
+
 /// The operating system launches the daemon, outside the sandbox and the priority of the caller.
 #[cfg(target_os = "macos")]
 mod launchd {
@@ -2558,6 +2870,8 @@ mod launchd {
 
         fn loaded(&self) -> Vec<String> {
             let mut targets = self.targets().to_vec();
+            // Loaded only to see whether launchd takes a definition, and never left there.
+            targets.extend(self.targets().map(|t| t + ".trial"));
             targets.retain(|t| launchctl(&["print", t]).status.success());
             targets
         }
@@ -2694,6 +3008,35 @@ mod launchd {
         status();
         assert!(command().contains(other), "{}", command());
         assert_eq!(e.loaded().len(), 1);
+    }
+
+    /// A caller inside a sandbox may unload a definition but not load one. So one that comes by
+    /// another path of the binary must not take away the definition that others there can start.
+    #[test]
+    fn a_refused_definition_leaves_the_old_one_usable() {
+        let e = Env::new("keep");
+        let other = e.other_build();
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        e.stop_daemon();
+        let plist = || std::fs::read_to_string(e.daemon_file("launchd.plist")).unwrap();
+        let before = plist();
+        let profile = sandbox("");
+        let profile = profile.each_ref().map(String::as_str);
+
+        let mut c = Command::new(profile[0]);
+        c.args(&profile[1..]).arg(&other).arg("status");
+        for (key, value) in e.command().get_envs() {
+            c.env(key, value.unwrap());
+        }
+        let o = c.output().unwrap();
+        assert_one_error_line(&o, 2);
+        assert!(err(&o).contains("launchd refuses"), "{}", err(&o));
+        assert_eq!(plist(), before);
+        assert_eq!(e.loaded().len(), 1);
+
+        let o = e.qrun_under(&profile, &["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(e.daemon_pid().is_some());
     }
 
     /// The daemon still runs, but its directory is gone, so nobody can reach it. It is left alone,

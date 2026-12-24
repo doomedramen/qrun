@@ -9,7 +9,9 @@ use pueue_lib::message::{
 };
 use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
 use pueue_lib::secret::read_shared_secret;
-use pueue_lib::{BlockingClient, GroupStatus, Request, Response, TaskResult, TaskStatus};
+use pueue_lib::{
+    BlockingClient, GroupStatus, Request, Response, TaskResult, TaskStatus, PROTOCOL_VERSION,
+};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::ErrorKind;
@@ -20,6 +22,15 @@ use std::time::Duration;
 /// How long the daemon may take over one answer. It needs milliseconds, so one that takes longer is
 /// frozen, or on a machine so busy that the caller has to try again anyway.
 const ANSWER_LIMIT: Duration = Duration::from_secs(5);
+
+/// The versions of `pueue-lib` in a daemon that this qrun can talk to. Whoever moves the pin adds the
+/// ones before it that still understand every request and whose answers can still be read.
+const SPOKEN: [&str; 1] = [PROTOCOL_VERSION];
+
+/// Whether to go on after a daemon's greeting, which is its version of `pueue-lib`.
+fn speaks(greeting: &str) -> bool {
+    SPOKEN.contains(&greeting)
+}
 
 /// A qrun failure with the process exit code to use.
 #[derive(Debug)]
@@ -295,7 +306,21 @@ impl Client {
 
     /// The answer to a request, also one that refuses it, or why there is none.
     fn exchange(&self, request: Request) -> Result<std::result::Result<Response, String>> {
-        let answer = connect().and_then(|mut c| {
+        let connection = connect();
+        if let Ok(c) = &connection {
+            if !speaks(&c.daemon_version) {
+                return Err(Error {
+                    code: Error::DAEMON,
+                    msg: format!(
+                        "qrun: a daemon of another qrun version is running, which this one cannot \
+                         talk to (pueue-lib {}, not {PROTOCOL_VERSION}): it ends by itself 10 \
+                         minutes after its last job",
+                        one_line(&c.daemon_version)
+                    ),
+                });
+            }
+        }
+        let answer = connection.and_then(|mut c| {
             c.send_request(request)?;
             c.receive_response()
         });
@@ -513,6 +538,14 @@ mod tests {
         let groups = [("default", 1), ("gpu", 1), ("heavy", 2)];
         assert_eq!(s.groups, groups.map(|(g, n)| (g.to_string(), n)).into());
         assert_eq!(s.paused, ["gpu", "heavy"]);
+    }
+
+    #[test]
+    fn only_a_daemon_with_a_known_version_is_spoken_to() {
+        assert!(speaks(PROTOCOL_VERSION));
+        for other in ["", "0.31.0", "99.0.0", &format!("{PROTOCOL_VERSION}.1")] {
+            assert!(!speaks(other), "{other}");
+        }
     }
 
     #[test]

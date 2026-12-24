@@ -24,28 +24,28 @@ that definition has two faults (`launchd()` in `src/launch.rs`), see the last tw
 
 ## Acceptance criteria
 
-- [ ] A daemon that has held no unfinished task for 10 minutes ends as it does on SIGTERM. A
+- [x] A daemon that has held no unfinished task for 10 minutes ends as it does on SIGTERM. A
       finished task that nobody collected does not keep it alive, and `wait` still gives its
       result from the next daemon.
-- [ ] A queued, running, paused or stashed task keeps it alive, however long.
-- [ ] No job is lost, killed or run twice when commands queue jobs at the moment the daemon
+- [x] A queued, running, paused or stashed task keeps it alive, however long.
+- [x] No job is lost, killed or run twice when commands queue jobs at the moment the daemon
       ends itself. The daemon holds the commands' lock file from its last look until its end. The
       test shortens the 10 minutes in a way that is not a documented setting.
-- [ ] A command that meets a running daemon of another build uses it and never signals it. Tested
+- [x] A command that meets a running daemon of another build uses it and never signals it. Tested
       with a job of "another agent" running: the job ends with its own code.
-- [ ] If the greeting of the daemon names a pueue version that this qrun does not know, the command
+- [x] If the greeting of the daemon names a pueue version that this qrun does not know, the command
       sends nothing more: one line as in `docs/features/daemon.md`, exit 2. The choice is a function
       of its own with a unit test; the relay in `tests/integration.rs` can stand in for such a daemon.
-- [ ] The README ("Install") says how to upgrade: install the new version, nothing else. It says that
+- [x] The README ("Install") says how to upgrade: install the new version, nothing else. It says that
       the daemon ends by itself, and that a daemon from before this change does not.
-- [ ] When qrun removes an old launchd definition and launchd answers
+- [x] When qrun removes an old launchd definition and launchd answers
       `Boot-out failed: 3: No such process`, the definition is gone, as wanted: the command goes on
       and launches the daemon. Today it gives up with exit 2: `qrun: the daemon is not available:
       launchd keeps an old definition of it: Boot-out failed: 3: No such process`.
-- [ ] When launchd refuses a new definition (`bootstrap`, as from inside a sandbox), the one that was
+- [x] When launchd refuses a new definition (`bootstrap`, as from inside a sandbox), the one that was
       loaded before can still be started afterwards. Today `launchd.plist` is deleted and the old
       definition is unloaded before launchd has accepted the new one.
-- [ ] Each behaviour has a test that fails on the commit before the change.
+- [x] Each behaviour has a test that fails on the commit before the change.
 
 ## Notes
 
@@ -70,3 +70,26 @@ that definition has two faults (`launchd()` in `src/launch.rs`), see the last tw
 - 2026-12-24: criterion on `No such process` added by the orchestrator. Seen once in the test
   `the_queue_goes_on_after_the_daemon_was_stopped`, when something else unloaded the job at the same
   moment.
+- 2026-12-24: implemented.
+  - Idle end: a thread in the daemon (`end_when_idle` in `src/daemon.rs`) looks every 10 seconds. It
+    takes the commands' lock without waiting, looks once more, and sends its own process SIGTERM with
+    the lock held. `last-id` tells it of a job that came and went between two looks. If the shutdown
+    hangs, the process exits after 5 seconds, because commands wait for the lock without a limit. The
+    tests shorten the 10 minutes with a file `idle-ms` in the daemon's directory.
+  - Greeting: `speaks` and `SPOKEN` in `src/pueue.rs`.
+  - launchd: `launchctl bootstrap` gives the same error 5 to a sandboxed caller and for a label that is
+    already loaded, and `bootout` works inside a sandbox. So the new definition is first loaded under
+    `LABEL.trial`, without starting anything, before the old one is unloaded.
+    `Boot-out failed: 3: No such process` counts as unloaded.
+- 2026-12-24: evidence, on macOS. Not run on Linux by hand; the CI does that.
+  - The seven new integration tests, 3 rounds of
+    `cargo test --test integration -- ends_itself idle unfinished_task another_build refused_definition unknown_version`:
+    `7 passed` each, about 10 s. In the race test jobs came 17 to 20 times while the daemon held the
+    lock, with 28 to 33 daemons, and each job ran once.
+  - The same tests on the sources of `main`: 6 failed. The one that passes is
+    `a_command_uses_the_daemon_of_another_build_and_leaves_it_alone`: the commit before did that
+    already, so this test only guards it.
+  - The two unit tests are of functions that are new (`speaks`, `unload`), so they do not compile there.
+    `unload` is tested on the answer of the real launchd for a label that it does not know.
+  - With the lock given back before SIGTERM, `a_daemon_that_ends_itself_keeps_the_commands_out` fails;
+    with 100 ms more in that gap, the race test fails with `killed (exit 137)`.

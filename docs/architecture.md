@@ -22,7 +22,7 @@ last `status` call showed.
 |---|---|
 | `src/main.rs` | The clap CLI: parses arguments, calls one function in `cmd`, exits with its code. |
 | `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning, the printed report. |
-| `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, and starting it on demand ([daemon](features/daemon.md)). |
+| `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, starting it on demand, and its end when it is idle ([daemon](features/daemon.md)). |
 | `src/jobs.rs` | The process group that each job records, and ending the jobs that a dead daemon left running ([daemon](features/daemon.md), "After a crash"). |
 | `src/deadlock.rs` | Which job waits for which task, and whether one more wait would close a circle ([inside a job](#inside-a-job)). |
 | `src/holders.rs` | The jobs that hold a place while a command runs inside them ([inside a job](#inside-a-job)). |
@@ -47,7 +47,9 @@ last `status` call showed.
 2. It takes an exclusive file lock on the lock file, so that two qrun processes cannot
    both start a daemon, or both miss each other's task and queue a duplicate. The other
    commands take it when the daemon has to be started or a group to be resumed, and while
-   they collect or cancel a task or copy its output.
+   they collect or cancel a task or copy its output. A daemon that ends itself because it is idle
+   takes it before its last look at its tasks and keeps it until its end, so that no job is queued
+   in between (`end_when_idle` in `src/daemon.rs`).
 3. It starts the daemon if it is not running, waits until it answers, and resumes paused
    groups, each with its limit from the config.
 4. It gives the group the limit of the config, and creates it if missing (see
@@ -129,7 +131,8 @@ started it ([daemon](features/daemon.md), "After an upgrade"). So the things the
 their meaning from one version to the next: the lock file, `last-id`, `daemon.lock`, the form of a
 task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names and fields of the saved files, and the launchd label. A new field or file
 must be one that an older qrun can ignore. A new pueue version must read the queue file of the one
-before it.
+before it. `SPOKEN` in `src/pueue.rs` lists the versions of `pueue-lib` whose daemon a command talks to;
+whoever moves the pin decides which older ones stay in it.
 
 ## Where data lives
 

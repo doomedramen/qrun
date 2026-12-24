@@ -18,6 +18,9 @@ const START_LIMIT: Duration = Duration::from_secs(10);
 /// command that started it still sees why it gave up.
 const HANDOVER_LIMIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(20);
+/// A daemon that has held no unfinished task for this long ends itself. Only so does an upgrade of
+/// qrun reach the daemon: no command ever stops one.
+const IDLE_LIMIT: Duration = Duration::from_secs(600);
 /// A `daemon.log` larger than this is started afresh with the next daemon.
 const LOG_LIMIT: u64 = 1_000_000;
 
@@ -50,22 +53,37 @@ fn create_dir(dir: &Path) -> io::Result<()> {
     }
 }
 
-/// Held by one qrun process at a time, while it starts the daemon and while it queues a task.
+/// Held by one qrun process at a time, while it starts the daemon and while it queues a task, and by
+/// a daemon that ends itself.
 pub struct Lock {
     _file: File,
 }
 
+fn open_lock() -> io::Result<File> {
+    let dir = config::cache_dir();
+    fs::create_dir_all(&dir)?;
+    let path = dir.join("lock");
+    OpenOptions::new().create(true).append(true).open(path)
+}
+
 pub fn lock() -> Result<Lock> {
     check_socket_path()?;
-    let dir = config::cache_dir();
-    let path = dir.join("lock");
     let open = || {
-        fs::create_dir_all(&dir)?;
-        let file = OpenOptions::new().create(true).append(true).open(&path)?;
+        let file = open_lock()?;
         file.lock()?;
         Ok(Lock { _file: file })
     };
-    open().map_err(|e: io::Error| Error::daemon(&format!("cannot lock {}: {e}", path.display())))
+    open().map_err(|e: io::Error| {
+        let path = config::cache_dir().join("lock");
+        Error::daemon(&format!("cannot lock {}: {e}", path.display()))
+    })
+}
+
+/// The lock, if nobody holds it.
+fn try_lock() -> Option<Lock> {
+    let file = open_lock().ok()?;
+    file.try_lock().ok()?;
+    Some(Lock { _file: file })
 }
 
 /// See to it that a daemon answers and that all its groups run. Starts one if there is none.
@@ -268,7 +286,52 @@ fn raise_open_files_limit() {
     }
 }
 
-/// `qrun daemon`: run pueue's daemon in this process until SIGTERM, which ends the process.
+/// Whether the daemon answers and holds only finished tasks. Those are in the queue file, and the
+/// next daemon still has them.
+fn idle(client: &Client) -> bool {
+    let tasks = client.status();
+    tasks.is_ok_and(|tasks| tasks.iter().all(|t| t.state.is_done()))
+}
+
+/// See to it that this daemon ends, as on SIGTERM, once it has been idle for `IDLE_LIMIT`.
+fn end_when_idle() {
+    // The tests put a shorter limit in this file, in milliseconds.
+    let limit = fs::read_to_string(file("idle-ms")).ok();
+    let limit = limit.and_then(|ms| ms.trim().parse().ok());
+    let limit = limit.map_or(IDLE_LIMIT, Duration::from_millis);
+    let pause = (limit / 60).max(POLL);
+    // Changes with every job, also with one that came and went between two looks.
+    let newest = || fs::read_to_string(config::last_id()).ok();
+    let mut seen = newest();
+    let mut since = Instant::now();
+    std::thread::spawn(move || {
+        let client = Client::new();
+        loop {
+            std::thread::sleep(pause);
+            let now = newest();
+            if now != seen || !idle(&client) {
+                (seen, since) = (now, Instant::now());
+                continue;
+            }
+            if since.elapsed() < limit {
+                continue;
+            }
+            // Whoever queues a job holds this lock. So none can come between the last look and the
+            // end of this process, which gives the lock back.
+            let Some(_lock) = try_lock() else { continue };
+            if newest() == seen && idle(&client) {
+                // SAFETY: neither call has preconditions.
+                unsafe { libc::kill(libc::getpid(), libc::SIGTERM) };
+                // Commands wait for the lock without a limit, so the end must not hang.
+                std::thread::sleep(HANDOVER_LIMIT);
+                std::process::exit(1);
+            }
+        }
+    });
+}
+
+/// `qrun daemon`: run pueue's daemon in this process until SIGTERM, which ends the process, or until
+/// it has been idle for long.
 pub fn run() -> Result<i32> {
     check_socket_path()?;
     let dir = config::daemon_dir();
@@ -285,6 +348,7 @@ pub fn run() -> Result<i32> {
     // Before pueue starts, because pueue takes these jobs for dead and starts the next ones.
     let jobs = jobs::take_over(&dir).map_err(|e| Error::fail(format!("qrun: {e}")))?;
     jobs::keep_tidy(jobs.clone());
+    end_when_idle();
 
     let config = config::daemon_config();
     settings(&jobs)

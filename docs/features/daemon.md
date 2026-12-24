@@ -39,7 +39,9 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     Nothing is written to `~/Library/LaunchAgents`.
   - The definition stays loaded after the daemon has ended. The next command starts it from
     there, which launchd allows inside a sandbox too. If it was made by another path of the
-    binary, it is replaced first.
+    binary, launchd is first asked, under the label with `.trial` added, whether it takes the new
+    definition from this caller, and only then the old one is replaced. Inside a sandbox launchd
+    refuses, and the old one can still be started.
 - Linux: as a transient systemd user unit when a systemd user manager answers.
   Otherwise, as in most containers, as a detached background process.
 - A start never stops or replaces a daemon that runs, whichever `qrun` binary started it. If

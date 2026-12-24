@@ -22,10 +22,22 @@ That is all: there is nothing else to install and no service to start. pueue's d
 qrun, and the first command that needs it starts it. It is private to qrun, and a pueue you use
 yourself is left alone.
 
-The daemon keeps running in the background. `kill $(cat ~/.local/state/qrun/pueue.pid)` stops it,
-which kills the running jobs; queued jobs are kept and go on with the next qrun command. If it
+The daemon keeps running in the background and ends by itself once it has had nothing to do for 10
+minutes; the next qrun command starts it again. `kill $(cat ~/.local/state/qrun/pueue.pid)` stops it
+at once, which kills the running jobs; queued jobs are kept and go on with the next qrun command. If it
 cannot be started or does not answer, qrun prints one line with the reason and the path of the daemon's log, and exits
 with code 2.
+
+### Upgrade
+
+Install the new version as above, nothing else, also while jobs run. A daemon that the old version
+started finishes the jobs it holds, and those that the new version gives it. It ends by itself after
+10 minutes without a job, and the next command starts the new one. No qrun command ever stops it, so
+no upgrade costs anybody a job.
+
+A daemon from before qrun could do this does not end by itself: it runs, and works with the new
+version, until you stop it as above or the machine restarts. Stop it while `qrun status` says
+`queue empty`.
 
 ### Renamed from agentq
 

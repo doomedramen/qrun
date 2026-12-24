@@ -107,8 +107,54 @@ fn pid(print: &str) -> Option<u32> {
         .find_map(|l| l.trim().strip_prefix("pid = ")?.parse().ok())
 }
 
+/// Have launchd forget a job. One that it does not know is forgotten already: something else can have
+/// unloaded it since it was seen.
+fn unload(target: &str) -> Result<(), String> {
+    match launchctl(&["bootout", target]) {
+        Err(e) if !e.ends_with(": 3: No such process") => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Write a definition to `file` and have launchd load it.
+fn load(domain: &str, file: &Path, definition: &str) -> Result<(), String> {
+    let _ = fs::remove_file(file);
+    // launchd refuses a file that others can write to.
+    OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(file)
+        .and_then(|mut f| f.write_all(definition.as_bytes()))
+        .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+    launchctl(&["bootstrap", domain, &file.to_string_lossy()]).map_err(|e| {
+        let _ = fs::remove_file(file);
+        format!(
+            "launchd refuses to start it ({e}), as it does inside an agent's sandbox: \
+             allow qrun to run outside the sandbox"
+        )
+    })?;
+    Ok(())
+}
+
+/// Whether launchd takes this daemon's definition from this process. It is loaded under another
+/// label, does not start anything, and is unloaded again.
+fn try_load(domain: &str, daemon: &Daemon, label: &str) -> Result<(), String> {
+    let label = format!("{label}.trial");
+    let target = format!("{domain}/{label}");
+    let definition = definition(daemon, &label, false)?;
+    let file = daemon.dir.join("launchd.trial.plist");
+    // Left by a command that was killed at this point. launchd would refuse a second one.
+    let _ = unload(&target);
+    load(domain, &file, &definition)?;
+    let _ = unload(&target);
+    let _ = fs::remove_file(&file);
+    Ok(())
+}
+
 /// A job stays loaded in launchd after its process has ended. `launchd.plist` holds the definition
-/// that is loaded; it is deleted before that one is given up.
+/// that is loaded. That one is given up only after launchd has shown that it takes the new one: a
+/// caller inside a sandbox may unload a definition, but not load one.
 fn launchd(daemon: &Daemon) -> Result<Launched, String> {
     // SAFETY: getuid has no preconditions and cannot fail.
     let uid = unsafe { libc::getuid() };
@@ -127,7 +173,7 @@ fn launchd(daemon: &Daemon) -> Result<Launched, String> {
         return Ok(Launched::Running(pid));
     }
 
-    let definition = definition(daemon, &label)?;
+    let definition = definition(daemon, &label, true)?;
     let file = daemon.dir.join("launchd.plist");
     if loaded.is_some() {
         // launchd allows this to a caller inside a sandbox, which may not load a definition.
@@ -137,36 +183,23 @@ fn launchd(daemon: &Daemon) -> Result<Launched, String> {
             return Ok(Launched::Started(None));
         }
     }
-    let _ = fs::remove_file(&file);
+    if loaded.is_some() || other_loaded.is_some() {
+        try_load(&domain, daemon, &label)?;
+    }
     for (target, loaded) in [(&target, loaded), (&other_target, other_loaded)] {
         if loaded.is_some() {
-            launchctl(&["bootout", target])
-                .map_err(|e| format!("launchd keeps an old definition of it: {e}"))?;
+            unload(target).map_err(|e| format!("launchd keeps an old definition of it: {e}"))?;
         }
     }
-    // launchd refuses a file that others can write to.
-    OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(&file)
-        .and_then(|mut f| f.write_all(definition.as_bytes()))
-        .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
-    launchctl(&["bootstrap", &domain, &file.to_string_lossy()]).map_err(|e| {
-        let _ = fs::remove_file(&file);
-        format!(
-            "launchd refuses to start it ({e}), as it does inside an agent's sandbox: \
-             allow qrun to run outside the sandbox"
-        )
-    })?;
+    load(&domain, &file, &definition)?;
     Ok(Launched::Started(None))
 }
 
-/// The daemon's launchd definition.
+/// The daemon's launchd definition. With `start`, launchd starts the daemon when it loads it.
 /// - `ProcessType`: without it launchd throttles the daemon and all its jobs.
 /// - `ThrottleInterval`: launchd would wait up to 10 seconds before it starts the daemon again.
 /// - `LimitLoadToSessionType`: the domain `user/UID` takes only what names `Background`.
-fn definition(daemon: &Daemon, label: &str) -> Result<String, String> {
+fn definition(daemon: &Daemon, label: &str, start: bool) -> Result<String, String> {
     let string = |s: &OsStr| {
         let s = s
             .to_str()
@@ -194,7 +227,7 @@ fn definition(daemon: &Daemon, label: &str) -> Result<String, String> {
 <key>ProcessType</key><string>Interactive</string>
 <key>ThrottleInterval</key><integer>1</integer>
 <key>LimitLoadToSessionType</key><array><string>Aqua</string><string>Background</string></array>
-<key>RunAtLoad</key><true/>
+<key>RunAtLoad</key><{start}/>
 </dict>
 </plist>
 "#
@@ -339,19 +372,30 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
+    fn a_job_that_launchd_does_not_know_counts_as_unloaded() {
+        // SAFETY: getuid has no preconditions and cannot fail.
+        let [domain, _] = domains(unsafe { libc::getuid() }, false);
+        let target = format!("{domain}/{}", label(Path::new("/no such dir/q")));
+        assert_eq!(unload(&target), Ok(()));
+        assert!(unload("no-domain/x").is_err());
+    }
+
+    #[test]
     fn the_definition_escapes_paths_and_asks_for_full_priority() {
-        let d = definition(&daemon(), "the-label").unwrap();
+        let d = definition(&daemon(), "the-label", true).unwrap();
         for part in [
             "<key>Label</key><string>the-label</string>",
             "<array><string>/opt/a &amp; b/&lt;qrun&gt;</string><string>daemon</string></array>",
             "<key>HOME</key><string>/home/me</string>",
             "<key>ProcessType</key><string>Interactive</string>",
+            "<key>RunAtLoad</key><true/>",
         ] {
             assert!(d.contains(part), "{part} is not in {d}");
         }
         let mut odd = daemon();
         odd.exe = OsStr::from_bytes(b"/\xff").into();
-        assert!(definition(&odd, "x").unwrap_err().contains("UTF-8"));
+        assert!(definition(&odd, "x", true).unwrap_err().contains("UTF-8"));
     }
 
     #[test]
