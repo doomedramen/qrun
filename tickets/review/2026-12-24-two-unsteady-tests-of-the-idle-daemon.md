@@ -1,6 +1,6 @@
 ---
 title: Make two tests of the idle daemon independent of the machine's load
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: tests
