@@ -86,7 +86,8 @@ default group.
 - `125`: an error of qrun itself.
 - `130`: the task was cancelled while queued (see [cancel](features/cancel.md)).
 - `2`: the daemon cannot be started or reached. One line with the reason is printed.
-- Every line qrun itself writes starts with `qrun:`. Errors and the notes of `run` and
+- Every message of qrun starts with `qrun:`. The bare answers do not: the id of `submit`, the
+  table and JSON of `status`, the path of `log`. Errors and the notes of `run` and
   `submit` go to stderr. What a command was asked for goes to stdout: the report of
   `run` and `wait`, the output of `status` (also `queue empty` and the repeat line),
   the path or log of `log`, and `cancelled task ID`.

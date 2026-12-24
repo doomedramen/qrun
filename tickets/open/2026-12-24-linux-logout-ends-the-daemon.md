@@ -26,7 +26,10 @@ how systemd works and was not run.
       without lingering.
 - [ ] `docs/features/daemon.md` ("Starting") says it for Linux as it does for macOS, and the README
       names `loginctl enable-linger` if it is needed.
+- [ ] The README also says that logging out of macOS ends the daemon and its running jobs. Today it
+      says only that the daemon "keeps running in the background".
 
 ## Log
 
 - 2026-12-24: filed while building the launch through systemd.
+- 2026-12-24: criterion on the README and macOS added by the research turn on docs against code.

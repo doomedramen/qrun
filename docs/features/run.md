@@ -29,7 +29,7 @@ Header, one of:
 Result line:
 
 ```
-qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500-12.log
+qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500.482913Z-12.log
 ```
 
 `waited` is time in the queue; `ran` is the job's run time. The result word

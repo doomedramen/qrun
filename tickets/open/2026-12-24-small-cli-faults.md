@@ -25,6 +25,14 @@ Found by using every command as an agent would. Each is small; together they are
    call it the job's run time.
 5. A job that was ended by any signal is reported as `killed (exit 137)`. No doc says so, and an agent
    takes a segfault for a cancel.
+6. With `QRUN_CONFIG` set but empty, the config file is left out without a word, and every group gets
+   limit 1.
+7. `cancel` on a job that has already ended, but was not collected, prints `cancelled task ID`, exit 0.
+   A `wait` after it reports the job's own result, for example `ok (exit 0)`.
+8. True, but in no doc: the command line is run by `sh`, so `qrun run -- A=1 CMD` and shell builtins
+   work; the job also gets `PUEUE_GROUP` and `PUEUE_WORKER_ID` in its environment; the caller's umask,
+   nice value and `ulimit` do not reach it; `wait` answers `task ID is gone` when the saved `.log` was
+   deleted and only the `.json` is left. `submit --help` does not explain its options.
 
 ## Acceptance criteria
 
@@ -35,13 +43,20 @@ Found by using every command as an agent would. Each is small; together they are
 - [ ] `docs/features/run.md` says how exact `ran` is, and what `killed (exit 137)` can mean.
 - [ ] `docs/features/run.md`, `groups.md` and `status.md` match, and the README where it speaks of
       these.
-- [ ] Items 1 to 3 have tests that fail on the commit before the change.
+- [ ] An empty `QRUN_CONFIG` counts as not set.
+- [ ] `cancel` does not say "cancelled" about a job that ended by itself. What it says, and its exit
+      code, are chosen and written in `docs/features/cancel.md`.
+- [ ] The facts in item 8 are in `docs/features/run.md` and `log.md`, and `submit --help` explains its
+      options as `run --help` does.
+- [ ] Items 1 to 3, 6 and 7 have tests that fail on the commit before the change.
 
 ## Notes
 
-- `docs/research/2026-12-24-use-it-as-an-agent.md`, part 5.
+- `docs/research/2026-12-24-use-it-as-an-agent.md`, part 5, and for items 6 to 8
+  `docs/research/2026-12-24-docs-against-code.md`, part 3.
 - `src/main.rs` (`Cli::parse` ends the process with 2), `status` and `saved_line` in `src/cmd.rs`.
 
 ## Log
 
 - 2026-12-24: filed from the research turn on using qrun as an agent.
+- 2026-12-24: items 6 to 8 and their criteria added by the research turn on docs against code.

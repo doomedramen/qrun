@@ -51,7 +51,7 @@ qrun cancel ID                                      # cancel a queued or running
 `run` and `wait` print one header line, the last N lines (default 60) of output, then:
 
 ```
-qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500-12.log
+qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500.482913Z-12.log
 ```
 
 The exit code is the job's own. If the task is cancelled while it is still queued, the exit code is 130 and
@@ -77,7 +77,7 @@ Behaviour notes:
   from the saved result. Ids are used again, so its first line then says which task that was:
   `qrun: saved result of task 12, created 2026-12-18 21:15:00: cargo test --release`.
   `log` says the same, on stderr unless `--print` is given.
-- If `run` is killed (for example by an agent harness timeout) the task stays queued; run the same
+- If `run` is killed (for example by an agent harness timeout) the task stays queued or running; run the same
   command again to re-attach, or `qrun cancel ID`.
 - `status` shows queued and running tasks. When stdout is not a terminal and nothing has changed since
   the table was last printed, less than 5 minutes ago, it prints one line instead:
@@ -147,7 +147,7 @@ through `qrun` so jobs run one at a time and the output stays small.
   running: do not start another, and do not poll with sleep loops or `qrun status`. Each extra wait
   wakes you again for nothing. With nothing else to do, stop and let the one wait wake you.
 - Put steps that belong together in one script and queue it as one job, not one job per step.
-- Running the same command twice attaches to the first instead of queueing a copy.
+- Running a command that is already queued or running attaches to that task instead of queueing a copy.
 - `qrun status` shows the queue, `qrun cancel ID` removes a task. A `status` that answers
   `qrun: no change since 20s ago; do not poll, ...` means nothing changed: do not ask again, let your
   wait wake you.

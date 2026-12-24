@@ -1,0 +1,48 @@
+---
+title: Do not report a job that never started as a job that failed with exit 1
+status: open
+milestone: 2. Hardened
+priority: P2
+area: cli
+created: 2026-12-24
+raised-by: agent
+owner: unassigned
+branch:
+rejections: 0
+---
+
+## Problem
+
+`docs/features/run.md` ("Errors") says that a bad directory is one line, exit 125. That holds
+only for a directory that does not exist when the job is queued. In these cases pueue cannot
+start the job, and `run` and `wait` print pueue's text as if it were the job's output, then
+`task N error (exit 1)`, and exit with 1:
+
+- `-C` names a file, or a directory the user may not enter:
+  `echo > f; qrun run -C f -- true`.
+- the directory is deleted while the job is queued, as happens with a git worktree:
+  `mkdir d; qrun submit -- sleep 2; (sleep 1; rmdir d) & qrun run -C d -- true`.
+
+An agent takes exit 1 for a failed test. The README says "The exit code is the job's own", and no
+doc mentions the word `error`.
+
+## Acceptance criteria
+
+- [ ] `-C` with a file, or with a directory that cannot be entered: one line that starts with
+      `qrun: bad directory`, exit 125, and nothing is queued.
+- [ ] When a job cannot be started once its turn has come, `run` and `wait` say in qrun's words that
+      it was not started and why, and do not exit with 1. Exit 125, unless you decide otherwise and
+      record it.
+- [ ] A later `wait` gives the same answer from the saved result.
+- [ ] `docs/features/run.md` and `docs/features/log.md` say it, and list the result words.
+- [ ] Each behaviour has a test that fails on the commit before the change.
+
+## Notes
+
+- `docs/research/2026-12-24-docs-against-code.md`, part 1.
+- `queue` in `src/cmd.rs` checks the directory with `canonicalize` only. `Outcome::Other` in
+  `src/pueue.rs` stands for pueue's `FailedToSpawn`, `Errored` and `DependencyFailed`.
+
+## Log
+
+- 2026-12-24: filed from the research turn on docs against code.

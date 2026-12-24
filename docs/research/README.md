@@ -84,7 +84,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
   does.
 - **Looking for**: any statement that is not true, and any behaviour that is not
   written down.
-- **Last run**: never
+- **Last run**: 2026-12-24
 
 ## Topics
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-24, track docs against code: which statements in the README and the feature docs are not true of the binary, and what is not written down? [Finding](2026-12-24-docs-against-code.md)
 - 2026-12-24, track use it as an agent: what does an agent get back that is wrong, confusing or too long? [Finding](2026-12-24-use-it-as-an-agent.md)
 - 2026-12-24, track races and identity: can one qrun process get, or end, the job of another? [Finding](2026-12-24-one-id-two-jobs.md)
 - 2026-12-24, track job queues: which faults of the built-in pueue can hang the queue, lose or double a job, or report a wrong result? [Finding](2026-12-24-pueue-faults-that-reach-qrun.md)
