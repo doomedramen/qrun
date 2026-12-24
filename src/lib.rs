@@ -5,6 +5,7 @@ pub mod fmt;
 pub mod holders;
 pub mod jobs;
 pub mod launch;
+pub mod out;
 pub mod pueue;
 pub mod quote;
 pub mod status_last;

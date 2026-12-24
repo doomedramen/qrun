@@ -63,6 +63,7 @@ qrun: task 12 cancelled (exit 130), waited 3m12s, ran 0s, no log
 ```
 
 Errors of qrun itself exit with 125; a daemon that cannot be started or reached exits with 2.
+A reader that closes the output early (`| head`, `| grep -q`) does not change the exit code.
 
 Behaviour notes:
 

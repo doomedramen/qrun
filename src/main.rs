@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use qrun::{cmd, config, daemon};
+use qrun::{cmd, config, daemon, out};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -82,7 +82,7 @@ fn main() {
     match result {
         Ok(code) => std::process::exit(code),
         Err(e) => {
-            eprintln!("{}", e.msg);
+            out::error(&e);
             std::process::exit(e.code);
         }
     }

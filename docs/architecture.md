@@ -29,6 +29,7 @@ last `status` call showed.
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
 | `src/config.rs` | Group limits from the config file, and the paths. |
 | `src/fmt.rs` | Durations, tail of a text, truncation for the status table. |
+| `src/out.rs` | Writes to stdout and stderr, where a reader that went away is not an error ("Exit codes" below). |
 | `src/quote.rs` | Shell-quotes an argument list into one command line. |
 | `src/status_last.rs` | What `status` showed last: its file, and whether a call only repeats it. |
 | `tests/integration.rs` | End-to-end tests. |
@@ -137,7 +138,11 @@ default group.
 - `2`: the daemon cannot be started or reached. One line with the reason is printed.
 - A reader that goes away (`| head`) changes nothing: no message, and the exit code is the one
   the command would have had. Any other failure to write is one line on stderr; `run` and
-  `wait` then still exit with the job's code, the other commands with 125.
+  `wait` then still exit with the job's code, the other commands with 125. What the command did
+  stands: a `submit` that exits with 125 because of its note has queued the job and printed the id.
+  Shown by `run_and_wait_keep_the_exit_code_when_stdout_is_closed`, `a_closed_stderr_ends_no_command`,
+  `the_other_commands_say_nothing_when_stdout_is_closed`, `output_that_cannot_be_written_is_one_line`
+  and `a_note_that_cannot_be_written_loses_no_answer`.
 - Every message of qrun starts with `qrun:`. The bare answers do not: the id of `submit`, the
   table and JSON of `status`, the path of `log`. Errors and the notes of `run` and
   `submit` go to stderr. What a command was asked for goes to stdout: the report of

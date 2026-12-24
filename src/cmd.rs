@@ -1,8 +1,11 @@
 //! The qrun commands.
+// A write that fails must not end a command: see `out`.
+#![deny(clippy::print_stdout, clippy::print_stderr)]
 use crate::config::{self, Config};
 use crate::daemon;
 use crate::fmt;
 use crate::holders::Holders;
+use crate::out;
 use crate::pueue::{self, Client, Error, Result, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
@@ -10,7 +13,7 @@ use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, IsTerminal, Read, Write};
+use std::io::{self, ErrorKind, IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -305,8 +308,9 @@ fn color() -> bool {
     std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none()
 }
 
-/// Print header, tail of the log and the final line. Returns the exit code.
-fn report(fin: &Finished, tail: usize) -> i32 {
+/// Print `first`, a header, the tail of the log and the final line. Returns the exit code, which is that
+/// of the job also when nothing can be printed.
+fn report(first: String, fin: &Finished, tail: usize) -> i32 {
     let text = fin
         .log
         .as_ref()
@@ -318,15 +322,17 @@ fn report(fin: &Finished, tail: usize) -> i32 {
         None => ("0s".to_string(), "no log".to_string()),
     };
     let (shown, total) = fmt::tail_lines(&text, tail);
+    let mut text = first;
     if total == 0 {
-        println!("qrun: no output");
+        text += "qrun: no output\n";
     } else if total > tail {
-        println!("qrun: last {tail} of {total} lines, full {log}");
+        text += &format!("qrun: last {tail} of {total} lines, full {log}\n");
     } else {
-        println!("qrun: {total} line{}", if total == 1 { "" } else { "s" });
+        let s = if total == 1 { "" } else { "s" };
+        text += &format!("qrun: {total} line{s}\n");
     }
     if !shown.is_empty() {
-        println!("{shown}");
+        text += &format!("{shown}\n");
     }
     let line = format!(
         "qrun: task {} {} (exit {}), waited {}, ran {ran}, {log}",
@@ -337,9 +343,12 @@ fn report(fin: &Finished, tail: usize) -> i32 {
     );
     if color() {
         let c = if fin.exit == 0 { "32" } else { "31" };
-        println!("\x1b[{c}m{line}\x1b[0m");
+        text += &format!("\x1b[{c}m{line}\x1b[0m\n");
     } else {
-        println!("{line}");
+        text += &format!("{line}\n");
+    }
+    if let Err(e) = out::stdout(text) {
+        out::error(&e);
     }
     fin.exit
 }
@@ -411,30 +420,33 @@ fn queue(
     })
 }
 
-fn note_queued(q: &Queued, group: &str) {
-    if q.attached {
-        eprintln!(
-            "qrun: identical command already queued or running, attached to task {}",
+fn note_queued(q: &Queued, group: &str) -> Result<bool> {
+    out::stderr(if q.attached {
+        format!(
+            "qrun: identical command already queued or running, attached to task {}\n",
             q.id
-        );
+        )
     } else {
-        eprintln!("qrun: queued task {} in group {group}", q.id);
-    }
+        format!("qrun: queued task {} in group {group}\n", q.id)
+    })
 }
 
 pub fn run(group: &str, tail: usize, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     let client = Client::new();
     let q = queue(&client, group, dir, cmd, true)?;
-    note_queued(&q, group);
+    if let Err(e) = note_queued(&q, group) {
+        out::error(&e);
+    }
     let fin = wait_for(&client, q.id, &mut Some(q.created_at))?;
-    Ok(report(&fin, tail))
+    Ok(report(String::new(), &fin, tail))
 }
 
 pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     let client = Client::new();
     let q = queue(&client, group, dir, cmd, false)?;
-    note_queued(&q, group);
-    println!("{}", q.id);
+    let noted = note_queued(&q, group);
+    out::stdout(format!("{}\n", q.id))?;
+    noted?;
     Ok(0)
 }
 
@@ -447,10 +459,11 @@ pub fn wait(id: u64, tail: usize) -> Result<i32> {
     }
     let mut created = None;
     let fin = wait_for(&client, id, &mut created)?;
-    if created.is_none() {
-        println!("{}", saved_line(&fin));
-    }
-    Ok(report(&fin, tail))
+    let first = match created {
+        None => saved_line(&fin) + "\n",
+        Some(_) => String::new(),
+    };
+    Ok(report(first, &fin, tail))
 }
 
 fn home_short(p: &str) -> String {
@@ -497,36 +510,35 @@ pub fn status(json_out: bool) -> Result<i32> {
                 "waited_s": r.3, "ran_s": r.4, "dir": r.5, "command": r.6})
             })
             .collect();
-        println!("{}", Value::Array(arr));
+        out::stdout(format!("{}\n", Value::Array(arr)))?;
         return Ok(0);
     }
     let last = status_last::path();
     let shown = Shown::new(&tasks, now);
     let terminal = io::stdout().is_terminal();
     if let Some(ago) = shown.repeats(Shown::load(&last).as_ref(), terminal) {
-        println!(
-            "qrun: no change since {} ago; do not poll, a wait returns when its task is done",
+        out::stdout(format!(
+            "qrun: no change since {} ago; do not poll, a wait returns when its task is done\n",
             fmt::duration(ago)
-        );
+        ))?;
         return Ok(0);
     }
-    if rows.is_empty() {
-        println!("qrun: queue empty");
-        shown.save(&last);
-        return Ok(0);
-    }
-    println!(
-        "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} COMMAND",
-        "ID", "GROUP", "STATE", "WAITED", "RAN", "DIR"
-    );
+    let mut text = if rows.is_empty() {
+        "qrun: queue empty\n".to_string()
+    } else {
+        format!(
+            "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} COMMAND\n",
+            "ID", "GROUP", "STATE", "WAITED", "RAN", "DIR"
+        )
+    };
     for r in &rows {
         let ran = if r.2 == "running" || r.2 == "paused" {
             fmt::duration(r.4)
         } else {
             "-".into()
         };
-        println!(
-            "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} {}",
+        text += &format!(
+            "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} {}\n",
             r.0,
             fmt::truncate(&r.1, 8),
             r.2,
@@ -536,7 +548,10 @@ pub fn status(json_out: bool) -> Result<i32> {
             fmt::truncate(&r.6, COMMAND_WIDTH)
         );
     }
-    shown.save(&last);
+    // What nobody has seen is not repeated.
+    if out::stdout(text)? {
+        shown.save(&last);
+    }
     Ok(0)
 }
 
@@ -557,15 +572,12 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
     if print {
         let text = fs::read(&path)
             .map_err(|e| Error::fail(format!("qrun: cannot read {}: {e}", path.display())))?;
-        let mut stdout = io::stdout();
-        stdout
-            .write_all(line.as_bytes())
-            .and_then(|()| stdout.write_all(&text))
-            .and_then(|()| stdout.flush())
-            .map_err(|e| Error::fail(format!("qrun: cannot print the log: {e}")))?;
+        out::stdout(line)?;
+        out::stdout(text)?;
     } else {
-        eprint!("{line}");
-        println!("{}", path.display());
+        let noted = out::stderr(line);
+        out::stdout(format!("{}\n", path.display()))?;
+        noted?;
     }
     Ok(0)
 }
@@ -623,7 +635,7 @@ pub fn cancel(id: u64) -> Result<i32> {
     ask_alone(&client, || stop(&client, id, &mut so_far.borrow_mut()))?;
     // Collects a task that was running. For one that was queued this finds the saved result.
     wait_for(&client, id, &mut so_far.into_inner().created)?;
-    println!("qrun: cancelled task {id}");
+    out::stdout(format!("qrun: cancelled task {id}\n"))?;
     Ok(0)
 }
 

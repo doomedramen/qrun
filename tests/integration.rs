@@ -5,9 +5,12 @@ use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBl
 use pueue_lib::{BlockingClient, Request, Response};
 use serde_json::Value;
 use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{Seek, SeekFrom};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
@@ -383,6 +386,217 @@ fn submit_writes_its_note_before_the_id() {
     assert!(c.status().unwrap().success());
     let text = std::fs::read_to_string(&path).unwrap();
     assert_eq!(text, "qrun: queued task 0 in group test\n0\n");
+}
+
+/// What only the tests of output that cannot be written need.
+impl Env {
+    /// Runs qrun after `set` has given it a stdout or stderr. What is not set is captured.
+    fn qrun_with(&self, args: &[&str], set: impl FnOnce(&mut Command)) -> Output {
+        let mut c = self.command();
+        c.args(args);
+        set(&mut c);
+        c.output().unwrap()
+    }
+
+    /// A file that `c` cannot write to, as on a full disk: it already has the size that `c` may give
+    /// to a file. The daemon has to run, so that it does not get this limit too.
+    fn full_file(&self, c: &mut Command) -> File {
+        const MOST: libc::rlim_t = 1 << 20;
+        let mut file = File::create(self.home.join("full")).unwrap();
+        file.seek(SeekFrom::Start(MOST)).unwrap();
+        let limit = || {
+            let most = libc::rlimit {
+                rlim_cur: MOST,
+                rlim_max: MOST,
+            };
+            // SAFETY: both calls are allowed between fork and exec, and `most` outlives the second.
+            let set = unsafe {
+                libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+                libc::setrlimit(libc::RLIMIT_FSIZE, &most)
+            };
+            if set == 0 {
+                Ok(())
+            } else {
+                Err(std::io::Error::last_os_error())
+            }
+        };
+        // SAFETY: `limit` allocates nothing and takes no lock.
+        unsafe { c.pre_exec(limit) };
+        file
+    }
+}
+
+/// The write end of a pipe whose reader is gone.
+fn closed_pipe() -> Stdio {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    writer.into()
+}
+
+fn close_stdout(c: &mut Command) {
+    c.stdout(closed_pipe());
+}
+
+fn close_stderr(c: &mut Command) {
+    c.stderr(closed_pipe());
+}
+
+/// Two jobs with output, and their exit codes.
+const JOBS: [(&str, i32); 2] = [("echo hi", 0), ("echo hi; exit 7", 7)];
+
+#[test]
+fn run_and_wait_keep_the_exit_code_when_stdout_is_closed() {
+    let e = Env::new("gone-out");
+    for (script, code) in JOBS {
+        let run = ["run", "-g", "test", "--", "sh", "-c", script];
+        let o = e.qrun_with(&run, close_stdout);
+        assert_eq!(o.status.code(), Some(code), "{}", err(&o));
+        let note = err(&o);
+        assert!(note.starts_with("qrun: queued task "), "{note}");
+        assert_eq!(note.lines().count(), 1, "{note}");
+
+        let id = e.submit("test", script);
+        for what in ["the first wait", "a wait for a saved result"] {
+            let o = e.qrun_with(&["wait", &id], close_stdout);
+            assert_eq!(
+                (o.status.code(), err(&o)),
+                (Some(code), "".into()),
+                "{what}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_closed_stderr_ends_no_command() {
+    let e = Env::new("gone-err");
+    for (script, code) in JOBS {
+        let run = ["run", "-g", "test", "--", "sh", "-c", script];
+        let o = e.qrun_with(&run, close_stderr);
+        assert_eq!(o.status.code(), Some(code), "{}", out(&o));
+        assert!(out(&o).contains(&format!("(exit {code})")), "{}", out(&o));
+    }
+
+    let o = e.qrun_with(&["submit", "-g", "test", "--", "true"], close_stderr);
+    assert_eq!(o.status.code(), Some(0));
+    let id = out(&o).trim().to_string();
+    assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(0), "id {id:?}");
+
+    // `log` says on stderr that the result is a saved one.
+    let o = e.qrun_with(&["log", &id], close_stderr);
+    assert_eq!(o.status.code(), Some(0));
+    assert!(out(&o).ends_with(&format!("-{id}.log\n")), "{}", out(&o));
+
+    let o = e.qrun_with(&["wait", "99"], close_stderr);
+    assert_eq!(o.status.code(), Some(125), "the code of an error");
+}
+
+#[test]
+fn the_other_commands_say_nothing_when_stdout_is_closed() {
+    let e = Env::new("gone-rest");
+    let submit = ["submit", "-g", "test", "--", "sleep", "60"];
+    let o = e.qrun_with(&submit, close_stdout);
+    let note = "qrun: queued task 0 in group test\n";
+    assert_eq!((o.status.code(), err(&o)), (Some(0), note.into()));
+
+    wait_for_states(&e, &["running"]);
+    let rest: [&[&str]; 5] = [
+        &["status"],
+        &["status", "--json"],
+        &["log", "0"],
+        &["log", "--print", "0"],
+        &["cancel", "0"],
+    ];
+    for args in rest {
+        if args == ["cancel", "0"] {
+            assert_status(&e, "  ID", "nobody has seen the table yet");
+        }
+        let o = e.qrun_with(args, close_stdout);
+        assert_eq!((o.status.code(), err(&o)), (Some(0), "".into()), "{args:?}");
+    }
+    let o = e.qrun_with(&["log", "--print", "0"], close_stdout);
+    assert_eq!((o.status.code(), err(&o)), (Some(0), "".into()), "saved");
+}
+
+#[test]
+fn output_that_cannot_be_written_is_one_line() {
+    let e = Env::new("full");
+    let full = |args: &[&str]| {
+        e.qrun_with(args, |c| {
+            let file = e.full_file(c);
+            c.stdout(file);
+        })
+    };
+    let line = |o: &Output| {
+        let text = err(o);
+        let own: Vec<_> = text
+            .lines()
+            .filter(|l| !l.contains(" queued task "))
+            .collect();
+        assert_eq!(own.len(), 1, "{text}");
+        assert!(
+            own[0].starts_with("qrun: cannot write to stdout: "),
+            "{text}"
+        );
+    };
+    for (script, code) in JOBS {
+        let id = e.submit("test", script);
+        for args in [
+            &["wait", &id] as &[&str],
+            &["wait", &id],
+            &["run", "-g", "test", "--", "sh", "-c", script],
+        ] {
+            let o = full(args);
+            assert_eq!(o.status.code(), Some(code), "{args:?}: {}", err(&o));
+            line(&o);
+        }
+    }
+
+    let o = full(&["submit", "-g", "test", "--", "sleep", "60"]);
+    assert_eq!(o.status.code(), Some(125), "{}", err(&o));
+    line(&o);
+    let note = err(&o);
+    let id = note.split(' ').nth(3).unwrap();
+    wait_for_states(&e, &["running"]);
+    for args in [
+        &["status"] as &[&str],
+        &["status", "--json"],
+        &["log", id],
+        &["log", "--print", id],
+        &["cancel", id],
+    ] {
+        // An empty log needs no room.
+        let code = if args.contains(&"--print") { 0 } else { 125 };
+        let o = full(args);
+        assert_eq!(o.status.code(), Some(code), "{args:?}: {}", err(&o));
+        if code != 0 {
+            line(&o);
+        }
+    }
+    let o = full(&["log", "--print", id]);
+    assert_eq!(o.status.code(), Some(125), "saved: {}", err(&o));
+    line(&o);
+}
+
+#[test]
+fn a_note_that_cannot_be_written_loses_no_answer() {
+    let e = Env::new("full-err");
+    let full = |args: &[&str]| {
+        e.qrun_with(args, |c| {
+            let file = e.full_file(c);
+            c.stderr(file);
+        })
+    };
+    e.submit("test", "true"); // Starts the daemon.
+    for (script, code) in JOBS {
+        let o = full(&["run", "-g", "test", "--", "sh", "-c", script]);
+        assert_eq!(o.status.code(), Some(code), "{}", out(&o));
+        assert!(out(&o).contains(&format!("(exit {code})")), "{}", out(&o));
+    }
+    let o = full(&["submit", "-g", "test", "--", "true"]);
+    assert_eq!(o.status.code(), Some(125));
+    let id = out(&o).trim().to_string();
+    assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(0), "id {id:?}");
 }
 
 #[test]
