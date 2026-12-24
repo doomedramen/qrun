@@ -48,3 +48,14 @@ crash. The code for it (`Way::Systemd` and `Way::Detached` in `src/launch.rs`, t
 ## Log
 
 - 2026-12-24: filed in the plan of milestone 2.
+- 2026-12-24 (orchestrator): the first CI run on `main` (`gh run view 51626061519 --log-failed`, commit
+  fc0005c) builds on Linux and passes 70 of 76 integration tests. The same six fail with and without a
+  user manager. One is the test's own fault on every system (`2026-12-24-mac-test-red-on-github.md`). The
+  other five are the crash tests:
+  - `a_job_is_ended_before_the_next_one_starts_after_a_crash` and `the_next_command_ends_what_a_crash_left`:
+    3 processes of the job are still there when the next one starts, so the protection itself may not work
+    on Linux;
+  - `a_job_is_ended_after_a_panic_of_the_daemon`: the test finds no process of the job at all;
+  - `a_process_of_somebody_else_is_never_ended`: `NotFound` at tests/integration.rs:1304;
+  - `what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon`: 0 processes left, 1 expected (see
+    the note on `KillMode`).
