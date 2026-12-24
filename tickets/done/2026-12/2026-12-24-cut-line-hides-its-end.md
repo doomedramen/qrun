@@ -1,6 +1,6 @@
 ---
 title: Show the start and the end of a cut line, and fix what else the review of the output limit found
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: cli
@@ -67,3 +67,4 @@ The review of `2026-12-24-long-lines-unbounded-output.md` found four faults in t
     8.2 MB of memory; 0.5 s and 1.4 s for plain text, 3.5 s and 6.7 s for random bytes.
   - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: pass.
     `scripts/q run -g heavy -- cargo test`: exit 0 (108 integration and 6 `q` tests shown; `cargo test --lib`: 56 passed).
+- 2026-12-24: closed by the merger. A cut line shows its start and its end, and `run` and `wait` always print the result line. Review: approve with changes, the changes filed as item 10 of `2026-12-24-small-cli-faults.md`. After the rebase onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` exit 0, 116 integration and 4 `scripts/q` tests and the unit tests passed.

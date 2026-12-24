@@ -40,6 +40,15 @@ Found by using every command as an agent would. Each is small; together they are
    `docs/decisions/2026-12-24-refuse-the-wait-that-closes-a-circle.md` and "neither would end" in the
    message claim too much, and the time-limit case is in no doc. Soften the message and `run.md`; correct
    the decision by a new record.
+10. A cut line can leave the terminal changed (`src/tail.rs`, `Display for Line`).
+    a. A cut line also loses a reset. After a short line opens red,
+       `perl -e 'print "\e[31mred starts\n", "z" x 600, "\e[0m\nplain\n"; exit 3'` prints `ESC[31m` and
+       never `ESC[0m`, so at a terminal later lines and the result line stay red.
+       `docs/features/run.md` ("it cannot change how the lines after it look") and the decision
+       overlook this. Fix: end the output with a reset if a printed line had a code, or keep the
+       resets of a cut line.
+    b. Only `ESC` codes are removed, so U+009B (one-character CSI) and `\x0e` (shift out) in a cut
+       line still reach the terminal. Rare, and no text is lost.
 
 ## Acceptance criteria
 
@@ -62,6 +71,10 @@ Found by using every command as an agent would. Each is small; together they are
       end, `run.md` names the job left in the background and the `run` with a time limit, and a new
       decision record corrects "Nobody is refused by a guess" in
       `docs/decisions/2026-12-24-refuse-the-wait-that-closes-a-circle.md`. A test checks the message.
+- [ ] After a cut line, a colour or other setting that the output opened does not stay on for later lines or
+      the result line, U+009B and `\x0e` in a cut line do not reach the terminal, `docs/features/run.md`
+      and `docs/decisions/2026-12-24-how-a-cut-line-looks.md` match (a changed decision by a new
+      record), and a test checks it.
 
 ## Notes
 
@@ -76,3 +89,4 @@ Found by using every command as an agent would. Each is small; together they are
 - 2026-12-24: criteria added from the review of `2026-12-24-submit-prints-queued-note`.
 - 2026-12-24: plan of milestone 2: the answer of `cancel` decided.
 - 2026-12-24: item 9 and its criterion added from the review of `2026-12-24-two-jobs-wait-for-each-other`.
+- 2026-12-24: item 10 and its criterion added from the review of `2026-12-24-cut-line-hides-its-end`.
