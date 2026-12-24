@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- Two tests of the idle daemon no longer fail because of the machine's load.
 - A daemon that has nothing to do ends itself, so that an upgraded qrun takes effect without a restart of the machine.
 - The loop's heavy commands are queued in qrun alone: `scripts/q` no longer puts them inside agentq's queue.
 - Every job has an empty input, so a job that reads it ends and no longer holds up its group.

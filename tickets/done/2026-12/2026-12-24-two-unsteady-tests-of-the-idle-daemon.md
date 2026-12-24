@@ -1,6 +1,6 @@
 ---
 title: Make two tests of the idle daemon independent of the machine's load
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: tests
@@ -67,3 +67,7 @@ idle daemon. The daemon did nothing wrong in either, as far as is known.
   - `scripts/q run -g heavy -- cargo test`: exit 0. `cargo build`, `cargo clippy --all-targets -- -D
     warnings`, `cargo fmt --check`: exit 0. macOS only; nothing in the change is special to it.
   - Raised: `2026-12-24-test-commands-wait-for-foreign-children.md`.
+- 2026-12-24: review: approve with changes; the changes are follow-ups, added to
+  `2026-12-24-tests-for-the-daemon.md`. Merged by the merger; after the rebase onto `main`, `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and
+  `scripts/q run -g heavy -- cargo test` (116 and 4 passed): all exit 0.

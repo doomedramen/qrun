@@ -31,6 +31,14 @@ of launching, and has no "Works when" section. The milestone asks for a named te
       main`). The log names the run.
 - [ ] The whole suite still takes less than 5 minutes in the queue (`.loop/local.md`). The log gives the
       time.
+- [ ] `a_daemon_that_ends_itself_keeps_the_commands_out` fails for a daemon that takes the lock in only some
+      of its ends. It now allows 100 rounds (`round < 100`), so that a daemon that takes it in 1 of 8 ends would
+      nearly always pass; about 20 rounds would do.
+- [ ] Every test that waits for a job has a limit after which it fails and says what it waited for. Seen:
+      with a daemon that ends under its jobs, `no_job_is_lost_or_run_twice...` hung for more than 5 minutes
+      instead of failing.
+- [ ] A test fails when the daemon ends itself long before its idle limit. None does now (tried with the
+      limit divided by 1000).
 
 ## Notes
 
@@ -40,3 +48,5 @@ of launching, and has no "Works when" section. The milestone asks for a named te
 
 - 2026-12-24: filed in the plan of milestone 2. It comes last, after the tickets that change this doc.
 - 2026-12-24: waits for `2026-12-24-end-what-a-finished-job-leaves.md` too, which changes this doc.
+- 2026-12-24: three criteria added from the review of
+  `2026-12-24-two-unsteady-tests-of-the-idle-daemon.md`.
