@@ -59,6 +59,14 @@ impl Background {
     fn output(mut self) -> Output {
         self.0.take().unwrap().wait_with_output().unwrap()
     }
+
+    /// Fails if the command does not end by itself. Its input stays open until then.
+    fn output_within_10s(mut self) -> Output {
+        let c = self.0.as_mut().unwrap();
+        let ended = within_10s(|| matches!(c.try_wait(), Ok(Some(_))));
+        assert!(ended, "the command still runs");
+        self.output()
+    }
 }
 
 impl Drop for Background {
@@ -1358,6 +1366,68 @@ fn a_job_does_not_notice_that_it_is_recorded() {
         .output()
         .unwrap();
     assert_eq!(job, out(&plain));
+}
+
+/// The input of a job is empty, whatever that of the `run` is.
+#[test]
+fn a_job_that_reads_its_input_ends_at_once() {
+    let e = Env::new("input");
+    let text = e.home.join("text");
+    std::fs::write(&text, "not for the job\n").unwrap();
+    let file = std::fs::File::open(&text).unwrap();
+    // Nobody writes to the pipe, and it stays open until the `run` has ended.
+    for input in [Stdio::null(), file.into(), Stdio::piped()] {
+        let mut c = e.command();
+        c.args(["run", "-g", "test", "--", "cat"]).stdin(input);
+        let o = Background::start(c).output_within_10s();
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        assert!(out(&o).starts_with("qrun: no output\n"), "{}", out(&o));
+    }
+}
+
+/// ripgrep without a path does this: it searches its input if that is a pipe, and else the directory.
+#[test]
+fn a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it() {
+    let e = Env::new("pipe");
+    let script = "if [ -p /dev/stdin ]; then cat; echo input; else echo directory; fi";
+    let mut c = e.command();
+    c.args(["run", "-g", "test", "--", "sh", "-c", script]);
+    let o = Background::start(c).output_within_10s();
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("\ndirectory\n"), "{}", out(&o));
+}
+
+/// The empty input shows neither in the command nor in the exit code, and dedupe still works.
+#[test]
+fn a_job_that_reads_its_input_is_reported_as_it_was_given() {
+    let e = Env::new("given");
+    let script = "cat; echo read; while [ ! -e go ]; do sleep 0.1; done; exit 7";
+    let given = format!("sh -c '{script}'");
+    let submit = || {
+        let mut c = e.command();
+        c.args(["submit", "-g", "test", "--", "sh", "-c", script]);
+        c.current_dir(&e.home).output().unwrap()
+    };
+    let first = submit();
+    let id = out(&first).trim().to_string();
+    let so_far = || out(&e.qrun(&["log", "--print", &id]));
+    assert!(within_10s(|| so_far() == "read\n"), "{}", so_far());
+
+    let status = e.qrun(&["status", "--json"]);
+    let status: Value = serde_json::from_slice(&status.stdout).unwrap();
+    assert_eq!(status[0]["command"], *given);
+    let second = submit();
+    assert_eq!(out(&second), out(&first));
+    assert!(
+        err(&second).contains("attached to task"),
+        "{}",
+        err(&second)
+    );
+
+    std::fs::write(e.home.join("go"), "").unwrap();
+    let o = e.wait_beside(&id).output_within_10s();
+    assert_eq!(o.status.code(), Some(7), "{}{}", out(&o), err(&o));
+    assert_eq!(e.results(&id)[0]["command"], *given);
 }
 
 /// Jobs that cannot be recorded do not run, and say what to do about it.

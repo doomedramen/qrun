@@ -93,4 +93,7 @@ JSON result file are kept (see [log](log.md)).
 `tests/integration.rs`: `run_reports_exit_codes`, `arguments_survive_quoting`,
 `tail_limits_output_and_keeps_full_log`, `caller_environment_reaches_the_job`,
 `a_blocked_run_survives_a_stopped_daemon`,
-`run_and_wait_return_within_a_second_of_the_end`, `a_variable_that_is_not_utf8_is_left_out`.
+`run_and_wait_return_within_a_second_of_the_end`, `a_variable_that_is_not_utf8_is_left_out`,
+`a_job_that_reads_its_input_ends_at_once`,
+`a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it`,
+`a_job_that_reads_its_input_is_reported_as_it_was_given`.

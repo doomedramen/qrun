@@ -68,6 +68,7 @@ Behaviour notes:
 
 - The job runs in the caller's directory (or `-C DIR`) with the caller's environment
   (`CARGO_TARGET_DIR` and friends are passed through). A variable that is not UTF-8 is left out.
+- A job has an empty input: what is piped into `qrun run` does not reach it.
 - Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as written.
 - Dedupe: same command, directory and group while queued or running means attach to that task
   (a note goes to stderr).

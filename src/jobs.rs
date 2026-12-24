@@ -121,6 +121,9 @@ fn group(pgid: i32) -> io::Result<Vec<Process>> {
 /// the `sh -c COMMAND` that pueue would have started, in the same process. It sets no variable, as
 /// that could change one of the job's. If the record is not there afterwards the job must not run:
 /// nobody could end it, or a new daemon has already looked for such jobs.
+///
+/// The job's input is empty: pueue gives it a pipe that is never closed, and a job that reads that would
+/// never end.
 pub fn shell_command(dir: &Path) -> Vec<String> {
     let dir = dir.to_string_lossy().replace('\'', r"'\''");
     // pueue replaces what is in double braces.
@@ -132,7 +135,7 @@ echo "qrun: this job did not run, because it cannot be recorded in $2" >&2
 echo "qrun: if that directory was deleted, wait until no job runs and stop the daemon (kill {pid}); the next command starts a new one" >&2
 exit 125
 }}
-exec sh -c "$1""#,
+exec sh -c "$1" </dev/null"#,
         stat = platform::READ_STAT,
         pid = std::process::id(),
     );
