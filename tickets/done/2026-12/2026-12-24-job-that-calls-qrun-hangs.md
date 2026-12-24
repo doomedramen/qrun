@@ -1,6 +1,6 @@
 ---
 title: Do not let a job that calls qrun wait for itself
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: queue
@@ -65,3 +65,8 @@ The behaviour is decided: `docs/features/run.md`, "Inside a job".
 - 2026-12-24: rebased onto `main`. `cargo build`, `cargo clippy --all-targets -- -D warnings` and
   `cargo fmt --check` pass. `scripts/q run -g heavy -- cargo test` passes, also with `QRUN_HOLDERS` set
   to two jobs of another daemon, as the queue will set it once this is merged.
+- 2026-12-24: closed. Review verdict: approve, no follow-ups. A `run` or `wait` inside a job that
+  would wait for a group the job holds now exits 125 with one line. On the branch rebased onto
+  `main`: `cargo build`, `scripts/q run -g heavy -- cargo test` (88 integration and 6 other tests
+  passed, qrun task 68 exit 0), `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`
+  all passed.
