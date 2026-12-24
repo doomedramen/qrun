@@ -44,6 +44,12 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
       `daemon/task_logs` while a job runs in one group, then queue a job in another.
 - [ ] A process left behind by a job that had already ended well does not keep the next
       daemon from running jobs.
+- [ ] When a restarted daemon has jobs left to start, every group has the limit from the
+      config file (1 if it is not in the file) before any command lets its jobs go on. That
+      holds for `status`, `wait`, `log`, `cancel` and a `run` in another group too, not only
+      for `run` and `submit` in that group. What these commands do when the config file is
+      bad is decided and written in `docs/features/groups.md`; jobs never overlap because
+      of it.
 
 ## Notes
 
@@ -65,3 +71,10 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
   (`docs/research/2026-12-24-pueue-faults-that-reach-qrun.md`, parts 3 and 5). The panic was
   run: a new job started in the group of a job that was still alive. The process left
   behind matters if jobs inherit a lock: it holds that lock too. That was not run.
+- 2026-12-24: one criterion added (the limit of every group after a restart), passed on by
+  the orchestrator from the review of `2026-12-24-config-sets-group-limit.md`, because it is
+  the same code. Steps that show the fault: `t = 2` in the config; submit two `sleep 30.N`
+  and two different 2-second jobs to `t`; SIGTERM the daemon; set `t = 1`; run
+  `qrun status`, `qrun wait 3` or `qrun run -g u -- echo hi`. Each time both 2-second jobs
+  start within 10 ms of each other. With `qrun submit -g t -- true` they run one after the
+  other.
