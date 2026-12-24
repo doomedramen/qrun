@@ -33,7 +33,8 @@ offer against a long or a hung job that holds up the others?
 | qrun | `QRUN_HOME`, else `HOME` (`home` in `src/config.rs`), and the group | their `HOME` differs |
 
 Users did meet this, and near relatives of it. Two nq jobs of two users with one `NQDIR` ran at once on one GPU, and both
-crashed, because neither could open the files of the other
+crashed: the files belong to the user who made them, so the lock of one did not hold up the other
+([nq #43](https://github.com/leahneukirchen/nq/issues/43)). A task-spooler queue started from PHP was invisible
 from a shell, because systemd had given PHP a `/tmp` of its own
 ([#65](https://github.com/justanhduc/task-spooler/issues/65)). In
 [#68](https://github.com/justanhduc/task-spooler/issues/68) jobs vanish from the list and run on; the reporter
