@@ -29,22 +29,22 @@ installed `qrun` share one daemon"
 
 ## Acceptance criteria
 
-- [ ] `scripts/q run ARGS...` runs `QRUN run ARGS...` directly. It never looks for or
+- [x] `scripts/q run ARGS...` runs `QRUN run ARGS...` directly. It never looks for or
       starts `agentq`, also when one is on `PATH`.
-- [ ] Which qrun it uses stays as it is: the one built from `main` when it works, else, or
+- [x] Which qrun it uses stays as it is: the one built from `main` when it works, else, or
       with `QRUN_DOGFOOD=0`, the `qrun` on `PATH`. With neither: one line on stderr that
       does not name agentq, exit 125.
-- [ ] `tests/q.rs` shows both, with a stand-in `agentq` on `PATH` that must not be called.
+- [x] `tests/q.rs` shows both, with a stand-in `agentq` on `PATH` that must not be called.
       The tests of the nested case are gone.
-- [ ] `.loop/config.toml`: `queue = "qrun"`, and the comments beside `queue` and `prefix`
+- [x] `.loop/config.toml`: `queue = "qrun"`, and the comments beside `queue` and `prefix`
       name qrun. The prefix itself stays.
-- [ ] "Dogfooding" in `docs/architecture.md` and the first and third rule in
+- [x] "Dogfooding" in `docs/architecture.md` and the first and third rule in
       `.loop/local.md` describe one queue: a job is cancelled with the built
       `qrun cancel ID` and the id that `run` printed.
-- [ ] `.loop/local.md` also says that this one daemon serves every project on the machine:
+- [x] `.loop/local.md` also says that this one daemon serves every project on the machine:
       no agent stops it, restarts it or tries things out on it. A trial gets a `QRUN_HOME`
       of its own.
-- [ ] `rg agentq scripts .loop docs/architecture.md` finds nothing.
+- [x] `rg agentq scripts .loop docs/architecture.md` finds nothing.
 
 ## Notes
 
@@ -58,3 +58,21 @@ installed `qrun` share one daemon"
 
 - 2026-12-24: filed by the orchestrator, from the human's request to move all projects to
   qrun.
+- 2026-12-24: worked by an implementer. `scripts/q` lost its agentq branch and runs the qrun it
+  picked directly. `tests/q.rs`: every test has an `agentq` on `PATH` that leaves a file when it
+  is started, and fails if that file is there; the two tests of the nested case are gone.
+  `.loop/config.toml`, `.loop/local.md` and "Dogfooding" in `docs/architecture.md` describe one
+  queue. Evidence, from the worktree:
+  - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: pass.
+  - `cargo test` through the wrapper of the main checkout: exit 0, 80 integration tests and the
+    4 of `tests/q.rs` pass. An earlier run at 16:11 had 4 failures in `tests/integration.rs`: a
+    clean-up script of the coordinator unloaded the launchd jobs of test daemons while it ran
+    (the coordinator said so). That run is not used as evidence, and the suite was repeated once.
+  - `cargo test --test q` with the `scripts/q` of `main`: exit 101, 3 of 4 fail, as they should.
+  - Tried for real with a `QRUN_HOME` of its own and the real `agentq` on `PATH`:
+    `scripts/q run -g heavy -- sh -c 'echo trial; exit 3'` printed qrun's report only, exit 3
+    (`sh -x` shows the direct `exec` of the built qrun). With `QRUN_DOGFOOD=0` and no `qrun` on
+    `PATH`: the one line, exit 125. The trial daemon was stopped.
+  - `rg agentq scripts .loop docs/architecture.md`: nothing.
+  - For the merge: no `qrun` is on `PATH` on this machine yet, so until one is installed there is
+    no fallback when the built one does not work.

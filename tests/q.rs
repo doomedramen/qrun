@@ -1,4 +1,5 @@
-//! Runs `scripts/q` in a git repository of its own, with stand-ins for `qrun` and `agentq`.
+//! Runs `scripts/q` in a git repository of its own, with stand-ins for `qrun`, and for an `agentq`
+//! that it must never call.
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -7,19 +8,13 @@ use std::process::{Command, Output};
 const QRUN: &str = r#"[ "$1" = --version ] && { echo version; exit 0; }
 printf '%s' "$NAME"; printf ' [%s]' "$@"; echo; echo "$NAME err" >&2; exit 3"#;
 
-/// The same, but it first runs the command after `--`, if that is a qrun, and exits with its code.
-const AGENTQ: &str = r#"printf 'agentq'; printf ' [%s]' "$@"; echo
-while [ "$1" != -- ]; do shift; done; shift
-case $1 in */qrun) "$@"; exit $?;; esac
-echo 'agentq err' >&2; exit 4"#;
-
 struct Repo {
     dir: PathBuf,
 }
 
 impl Repo {
-    /// A main checkout in `main`, a worktree of it in `tree` that holds the script, and an empty
-    /// `bin` for the `PATH`.
+    /// A main checkout in `main`, a worktree of it in `tree` that holds the script, and a `bin`
+    /// for the `PATH` with nothing but an `agentq` that leaves a file `called` when it is started.
     fn new(name: &str) -> Repo {
         let dir = std::env::temp_dir().join(format!("qrun-q-{name}-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("bin")).unwrap();
@@ -39,6 +34,8 @@ impl Repo {
             let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/q");
             std::fs::copy(script, scripts.join("q")).unwrap();
         }
+        let body = format!("echo \"$@\" >>'{}'; exit 4", repo.path("called"));
+        repo.stand_in("bin/agentq", "agentq", &body);
         repo
     }
 
@@ -76,10 +73,6 @@ impl Repo {
         self.stand_in("bin/qrun", "installed", QRUN);
     }
 
-    fn agentq(&self) {
-        self.stand_in("bin/agentq", "agentq", AGENTQ);
-    }
-
     /// `scripts/q run -g heavy -- echo 'a  b'` in the worktree.
     fn q(&self) -> Command {
         let mut c = self.command("scripts/q");
@@ -91,7 +84,11 @@ impl Repo {
 
 impl Drop for Repo {
     fn drop(&mut self) {
+        let called = self.dir.join("called").exists();
         let _ = std::fs::remove_dir_all(&self.dir);
+        if !std::thread::panicking() {
+            assert!(!called, "scripts/q started agentq");
+        }
     }
 }
 
@@ -144,41 +141,15 @@ fn an_unusable_built_qrun_is_passed_over() {
 }
 
 #[test]
-fn with_agentq_the_qrun_runs_inside_its_queue() {
-    let r = Repo::new("nested");
-    r.agentq();
-    r.installed();
-    let bin = r.path("bin/qrun");
-    let nested = format!(
-        "agentq [run] [-g] [heavy] [--tail] [1000000] [--] [{bin}] {ARGS}\ninstalled {ARGS}\n"
-    );
-    check(r.q().output().unwrap(), &nested, "installed err\n", 3);
-
-    r.built();
-    let bin = r.path("main/target/release/qrun");
-    let nested =
-        format!("agentq [run] [-g] [heavy] [--tail] [1000000] [--] [{bin}] {ARGS}\nbuilt {ARGS}\n");
-    check(r.q().output().unwrap(), &nested, "built err\n", 3);
-}
-
-#[test]
-fn with_agentq_and_no_usable_qrun_agentq_runs_the_command() {
-    let r = Repo::new("agentq");
-    r.agentq();
-    let agentq = format!("agentq {ARGS}\n");
-    check(r.q().output().unwrap(), &agentq, "agentq err\n", 4);
+fn with_no_qrun_at_all_it_says_so() {
+    let r = Repo::new("none");
+    let line = "scripts/q: no usable qrun built from main, and no qrun on PATH\n";
+    check(r.q().output().unwrap(), "", line, 125);
 
     r.built();
     let mut off = r.q();
     off.env("QRUN_DOGFOOD", "0");
-    check(off.output().unwrap(), &agentq, "agentq err\n", 4);
-}
-
-#[test]
-fn with_no_tool_at_all_it_says_so() {
-    let r = Repo::new("none");
-    let line = "scripts/q: no usable qrun, and neither qrun nor agentq on PATH\n";
-    check(r.q().output().unwrap(), "", line, 125);
+    check(off.output().unwrap(), "", line, 125);
 }
 
 #[test]

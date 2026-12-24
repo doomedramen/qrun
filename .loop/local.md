@@ -11,14 +11,14 @@ of the loop never replaces this file, and the human may edit it at any time.
   tool. The project dogfoods
   ([decision](../docs/decisions/2026-12-24-dogfood-the-queue.md)): the prefix in
   `.loop/config.toml` is `scripts/q run -g heavy --`, run from the root of your
-  worktree. `scripts/q` uses the `qrun` built from `main` when it works, and the
-  globally installed tool when it does not. While `agentq` is installed, because other
-  projects on the machine still use it, that `qrun` runs inside agentq's queue
-  ([how it picks](../docs/architecture.md#dogfooding)).
-  Cancel a nested job with the built `qrun cancel ID`, never with `agentq cancel`, which
-  would leave the job running outside the queue. `ID` is not the number that agentq
-  prints. While the job runs, take it from the built `qrun status`, or from the
-  `qrun: queued task ID` line in the file that `agentq log AGENTQ_ID` names.
+  worktree. `scripts/q` uses the `qrun` built from `main` when it works, and the `qrun`
+  on `PATH` when it does not ([how it picks](../docs/architecture.md#dogfooding)). Both
+  use the same daemon, so there is one queue. Cancel a job with the built
+  `qrun cancel ID` (`target/release/qrun` in the main checkout). `ID` is the number that
+  `run` printed when it started: `qrun: queued task ID in group heavy`.
+- Every role: that one daemon serves every project on this machine. Never stop it, never
+  restart it, and try nothing out on it. A trial gets a `QRUN_HOME` of its own, and with
+  it a daemon of its own, which you stop when you are done.
 - Merger brief: here, after each merge the merger also runs
   `cargo build --release` in the main checkout (not a heavy command), so that
   `scripts/q` finds a `qrun` built from the new `main`. A failed build is reported in
@@ -26,7 +26,10 @@ of the loop never replaces this file, and the human may edit it at any time.
 - Every role: a failure that looks like the queue's own fault (exit 125, a job lost,
   a wrong exit code, two heavy jobs overlapping) is a finding about this project. File
   a P1 ticket with the exact command and output, then rerun the command with the
-  installed tool (`QRUN_DOGFOOD=0 scripts/q ...`).
+  installed `qrun` (`QRUN_DOGFOOD=0 scripts/q ...`). That one talks to the same daemon, so
+  it helps against a fault in the command `qrun`, not against one in the daemon. If the
+  job is still queued or running, cancel it first, with the built `qrun cancel ID` and the
+  id that `run` printed. Otherwise the rerun attaches to it.
 - Every role: a queued job holds up every other agent on the machine, so keep it under 5
   minutes. To show that a fault is gone, repeat the one test for as many rounds as fit in
   that time, and prefer a test that provokes the fault directly over more rounds.

@@ -203,24 +203,16 @@ output and the exit code of the tool.
 
 1. The qrun to use is `target/release/qrun` in the main checkout, whichever worktree the
    script is in, if `--version` exits 0 there. `QRUN_DOGFOOD=0` skips it. Otherwise it is
-   the `qrun` on `PATH`, if there is one.
-2. With `agentq` on `PATH`, that qrun runs inside agentq's queue:
-   `agentq run -g heavy --tail 1000000 -- QRUN run ARGS...`. qrun's daemon knows nothing of the jobs that
-   other projects queue with agentq, so the job holds a place in both queues. With no
-   usable qrun it is `agentq run ARGS...`. The `--tail` makes agentq print all that qrun
-   prints. The full log of the job is the one named in the `qrun: task` line; agentq's log
-   holds only what qrun printed.
-3. Without `agentq`, that qrun runs directly. With no tool at all: one line on stderr,
-   exit 125.
+   the `qrun` on `PATH`.
+2. That qrun runs directly: `QRUN run ARGS...`. With neither: one line on stderr, exit 125.
 
-A nested job is cancelled with `qrun cancel ID` of the same qrun, and the agentq job then
-ends by itself. While the job runs, `scripts/q` has printed only agentq's id, which is a
-different number: `qrun cancel` answers `no task N` to it, or cancels another job that has
-that number. The right id is in the table of `qrun status` of the same qrun, and in the
-file that `agentq log AGENTQ_ID` names. `agentq cancel` would end only the waiting `qrun run`: the job would run on
-in qrun's daemon while its place in agentq's queue is free.
+The built and the installed qrun use the same daemon, that of the machine's user, unless
+`QRUN_HOME` is set ([where data lives](#where-data-lives)). So there is one queue, and
+the jobs of this loop take turns with those that other projects queue in the same group. A
+job is cancelled with the built `qrun cancel ID` and the id that `run` printed.
 
-`tests/q.rs` runs the script with stand-ins for both tools in a temporary repository.
+`tests/q.rs` runs the script with stand-ins for the built and the installed qrun in a
+temporary repository.
 
 ## Constraints
 
