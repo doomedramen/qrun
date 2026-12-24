@@ -1,6 +1,6 @@
 ---
 title: Keep one queue for a user when a command has another HOME
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: queue
