@@ -44,3 +44,7 @@ fail about once in many runs, with nothing wrong in qrun. No failure has been tr
 - 2026-12-24: new test `a_command_of_a_test_keeps_no_pipe_of_another_test_open` makes such a pipe itself,
   so it does not depend on luck. `cargo test --test integration keeps_no_pipe`: passes; with the line in
   `Env::command` taken out it fails with "the pipe was open until the command ended".
+- 2026-12-24: checks after the rebase onto `main`: `scripts/q run -g heavy -- cargo test` ok (59, 120 and 4
+  passed), `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` ok. Time
+  of `tests/integration.rs` before the rebase: 41.6 s with 117 tests, against 41.5 s with 116 in an
+  earlier run without this change. After it: 44.8 s with 120 tests.
