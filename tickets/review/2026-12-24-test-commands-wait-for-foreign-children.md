@@ -1,6 +1,6 @@
 ---
 title: Keep the tests' commands from waiting for the children of other tests
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P3
 area: tests
