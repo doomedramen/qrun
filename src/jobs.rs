@@ -5,6 +5,8 @@
 //! `jobs/` in the daemon's directory holds one directory for each daemon: `BOOT.FAMILY.PID`, with
 //! `.ended` after it once the next daemon has taken it over. In it is a file for each job, named after
 //! its process group.
+//!
+//! This code sends SIGKILL, so when something cannot be read it sends no signal, and no job starts.
 use chrono::Local;
 use pueue_lib::{State, Task, TaskResult, TaskStatus};
 use std::cmp::Reverse;
@@ -21,14 +23,19 @@ const TIDY_EVERY: Duration = Duration::from_secs(3600);
 const TIDY_AGE: Duration = Duration::from_secs(60);
 const ENDED: &str = ".ended";
 
-/// A live process.
+/// The name of a boot or family that could not be found out.
+const UNKNOWN: &str = "unknown";
+
+/// A live process. What the system does not let us read is `None`.
 #[derive(Clone, Debug, PartialEq)]
 struct Process {
     pid: i32,
-    /// What all processes that come from one daemon share, and others do not.
-    family: u64,
+    /// What all processes that come from one daemon share. On macOS those of the next daemon under
+    /// the same launchd label have it too, so it says that a process comes from this queue's daemon,
+    /// not from which one.
+    family: Option<u64>,
     /// In a unit of the platform's own, the same as in `Record`.
-    start: u64,
+    start: Option<u64>,
 }
 
 /// What a job wrote down before it started.
@@ -45,28 +52,69 @@ struct Record {
 }
 
 impl Record {
-    fn read(path: &Path) -> Option<Record> {
-        let pgid = path.file_name()?.to_str()?.parse().ok()?;
-        let text = fs::read_to_string(path).ok()?;
-        let meta = fs::metadata(path).ok()?;
-        let (stat, place) = text.split_once('\n')?;
-        let (worker, group) = place.split_once(' ')?;
-        Some(Record {
+    /// `None` for a file that is no record: a job runs only once it has seen its whole record.
+    fn read(path: &Path) -> io::Result<Option<Record>> {
+        let name = path.file_name().and_then(|n| n.to_str());
+        let Some(pgid) = name.and_then(|n| n.parse().ok()).filter(|p| may_end(*p)) else {
+            return Ok(None);
+        };
+        let text = fs::read(path)?;
+        let text = String::from_utf8_lossy(&text);
+        let meta = fs::metadata(path)?;
+        let time = meta.modified()?;
+        let parts = text.split_once('\n');
+        let parts = parts.and_then(|(stat, place)| Some((stat, place.split_once(' ')?)));
+        Ok(parts.map(|(stat, (worker, group))| Record {
             pgid,
             group: group.into(),
             worker: worker.into(),
-            time: meta.modified().ok()?,
+            time,
             start: platform::recorded_start(stat, &meta),
-        })
+        }))
     }
 }
 
 fn records(dir: &Path) -> io::Result<Vec<Record>> {
     let mut all = vec![];
     for entry in fs::read_dir(dir)? {
-        all.extend(Record::read(&entry?.path()));
+        all.extend(Record::read(&entry?.path())?);
     }
     Ok(all)
+}
+
+/// Whether this can be the process group of a job of an earlier daemon. To `kill`, 0 means our own
+/// group, -1 every process of the user, and 1 is the group of the system's first process.
+fn may_end(pgid: i32) -> bool {
+    // SAFETY: no pointers.
+    pgid > 1 && pgid != unsafe { libc::getpgrp() }
+}
+
+/// The only place that sends a signal.
+fn kill_group(pgid: i32) {
+    if may_end(pgid) {
+        // SAFETY: no pointers, and the number is that of one process group, not our own.
+        unsafe { libc::kill(-pgid, libc::SIGKILL) };
+    }
+}
+
+/// Whether the process group exists, also if we may not send it a signal.
+fn exists(pgid: i32) -> bool {
+    // SAFETY: no pointers. Signal 0 is not sent.
+    let r = unsafe { libc::kill(-pgid, 0) };
+    r == 0 || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+}
+
+/// The live processes of a process group.
+fn group(pgid: i32) -> io::Result<Vec<Process>> {
+    if pgid <= 1 {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let found = platform::group(pgid)?;
+    // The list is also empty when the system could not make it.
+    if found.is_none() && exists(pgid) {
+        return Err(io::Error::other("the process group cannot be listed"));
+    }
+    Ok(found.unwrap_or_default())
 }
 
 /// The shell command by which pueue starts a job: it writes the record into `dir` and then becomes
@@ -80,11 +128,13 @@ pub fn shell_command(dir: &Path) -> Vec<String> {
     let script = format!(
         r#"set -- "$1" '{dir}'/$$
 ({stat} printf '%s\n%s %s' "$stat" "$PUEUE_WORKER_ID" "$PUEUE_GROUP") >|"$2" && [ -e "$2" ] || {{
-echo "qrun: cannot record this job in $2" >&2
+echo "qrun: this job did not run, because it cannot be recorded in $2" >&2
+echo "qrun: if that directory was deleted, wait until no job runs and stop the daemon (kill {pid}); the next command starts a new one" >&2
 exit 125
 }}
 exec sh -c "$1""#,
         stat = platform::READ_STAT,
+        pid = std::process::id(),
     );
     let command = "{{ pueue_command_string }}".into();
     vec!["sh".into(), "-c".into(), script, "sh".into(), command]
@@ -136,7 +186,12 @@ fn mark_killed(state: &mut State, record: &Record) {
 }
 
 /// End the jobs that have their records in `dir`, and see to it that none of them runs again.
-fn end_all(dir: &Path, family: u64, state_file: &Path, deadline: Instant) -> Result<(), String> {
+fn end_all(
+    dir: &Path,
+    family: Option<u64>,
+    state_file: &Path,
+    deadline: Instant,
+) -> Result<(), String> {
     let failed = |e: io::Error| format!("cannot use {}: {e}", dir.display());
     let records = records(dir).map_err(failed)?;
     let Some((mut state, saved)) = saved_state(state_file) else {
@@ -160,28 +215,73 @@ fn end_all(dir: &Path, family: u64, state_file: &Path, deadline: Instant) -> Res
     Ok(())
 }
 
-/// Whether the live processes of a process group are those of the recorded job, and not of somebody
-/// who was given its number later. No number is given out while a process group has it.
-fn is_job(record: &Record, family: u64, group: &[Process]) -> bool {
-    let fits =
-        |p: &Process| p.family == family && (p.pid != record.pgid || p.start <= record.start);
-    !group.is_empty() && group.iter().all(fits)
+#[derive(Debug, PartialEq)]
+enum Whose {
+    Gone,
+    /// All its processes are those of the recorded job.
+    Job,
+    /// The number was given out again.
+    Other,
+    /// Something could not be read, or it is a mix.
+    Unknown,
+}
+
+/// Whose the live processes of a process group are. `family` is that of the daemon that started the
+/// recorded job. No number is given out while a process group has it.
+fn whose(record: &Record, family: Option<u64>, group: &[Process]) -> Whose {
+    if group.is_empty() {
+        return Whose::Gone;
+    }
+    let foreign = |p: &Process| family.is_some() && p.family.is_some() && p.family != family;
+    let newer = |p: &Process| p.pid == record.pgid && p.start.is_some_and(|s| s > record.start);
+    if !may_end(record.pgid) || group.iter().any(newer) || group.iter().all(foreign) {
+        return Whose::Other;
+    }
+    let own = |p: &Process| family.is_some() && p.family == family && p.start.is_some();
+    if group.iter().all(own) {
+        Whose::Job
+    } else {
+        Whose::Unknown
+    }
 }
 
 /// End a job the way `cancel` does, and wait until its processes are gone.
-fn end(record: &Record, family: u64, deadline: Instant) -> Result<(), String> {
-    while is_job(record, family, &platform::group(record.pgid)) {
+fn end(record: &Record, family: Option<u64>, deadline: Instant) -> Result<(), String> {
+    let pgid = record.pgid;
+    loop {
+        let known = match group(pgid).map(|g| whose(record, family, &g)) {
+            Ok(Whose::Gone | Whose::Other) => return Ok(()),
+            Ok(Whose::Job) => {
+                kill_group(pgid);
+                true
+            }
+            Ok(Whose::Unknown) | Err(_) => false,
+        };
         if Instant::now() > deadline {
-            return Err(format!(
-                "cannot end process group {}, a job of a daemon that died",
-                record.pgid
-            ));
+            return Err(if known {
+                format!("cannot end process group {pgid}, a job of a daemon that died")
+            } else {
+                format!(
+                    "cannot tell whether process group {pgid} is a job of a daemon that died; \
+                     no job starts before it is gone"
+                )
+            });
         }
-        // SAFETY: no pointers. A failure shows in the next round.
-        unsafe { libc::kill(-record.pgid, libc::SIGKILL) };
         std::thread::sleep(POLL);
     }
-    Ok(())
+}
+
+/// The family that the processes of an earlier daemon have, from the name of its directory, or
+/// `None` if the machine was restarted since, so that there are none. The inner `None` means that
+/// it is not known.
+fn family_of(dir_name: &str, boot: Option<&str>) -> Option<Option<u64>> {
+    let mut parts = dir_name.split('.');
+    let old_boot = parts.next().filter(|b| *b != UNKNOWN);
+    match (old_boot, boot) {
+        (Some(old), Some(now)) if old != now => None,
+        (Some(_), Some(_)) => Some(parts.next().and_then(|f| f.parse().ok())),
+        _ => Some(None),
+    }
 }
 
 /// End what the daemons before this one left running, and make the directory for the records of this
@@ -207,15 +307,15 @@ pub fn take_over(daemon_dir: &Path) -> Result<PathBuf, String> {
     let deadline = Instant::now() + END_LIMIT;
     for dir in old {
         let name = dir.file_name().unwrap_or_default().to_string_lossy();
-        let mut parts = name.split('.');
-        let same_boot = parts.next() == Some(&boot);
-        if let (true, Some(Ok(family))) = (same_boot, parts.next().map(str::parse)) {
+        if let Some(family) = family_of(&name, boot.as_deref()) {
             end_all(&dir, family, &daemon_dir.join("state.json"), deadline)?;
         }
         fs::remove_dir_all(&dir).map_err(failed)?;
     }
     let pid = std::process::id();
-    let dir = jobs.join(format!("{boot}.{}.{pid}", platform::family(pid as i32)));
+    let boot = boot.unwrap_or(UNKNOWN.into());
+    let family = platform::family(pid as i32).map_or(UNKNOWN.into(), |f| f.to_string());
+    let dir = jobs.join(format!("{boot}.{family}.{pid}"));
     fs::create_dir(&dir).map_err(failed)?;
     Ok(dir)
 }
@@ -236,7 +336,7 @@ pub fn keep_tidy(dir: PathBuf) {
 
 fn tidy(dir: &Path, before: SystemTime) {
     for r in records(dir).unwrap_or_default() {
-        if r.time < before && platform::group(r.pgid).is_empty() {
+        if r.time < before && group(r.pgid).is_ok_and(|g| g.is_empty()) {
             let _ = fs::remove_file(dir.join(r.pgid.to_string()));
         }
     }
@@ -256,7 +356,7 @@ mod platform {
     }
 
     /// Another one after each start of the machine.
-    pub fn boot() -> String {
+    pub fn boot() -> Option<String> {
         let mut text = [0u8; 64];
         let mut size = text.len();
         let name = c"kern.bootsessionuuid".as_ptr();
@@ -265,54 +365,49 @@ mod platform {
             let to = text.as_mut_ptr().cast();
             libc::sysctlbyname(name, to, &mut size, std::ptr::null_mut(), 0)
         };
-        if r != 0 {
-            return "unknown".into();
-        }
-        let text = String::from_utf8_lossy(&text[..size]);
-        text.trim_end_matches('\0').replace('.', "-")
+        let text = String::from_utf8_lossy(&text[..size.min(64)]);
+        let text = text.trim_end_matches('\0').replace('.', "-");
+        (r == 0 && !text.is_empty()).then_some(text)
     }
 
-    /// The process's coalition: launchd gives every job it starts one of its own, its processes stay
-    /// in it for life, and the number is not used again before a restart. All launchd jobs share one
-    /// session, so that would not tell them apart; it is the next best if the call fails.
-    pub fn family(pid: i32) -> u64 {
+    /// The process's coalition: launchd gives every job it starts one of its own, and its processes
+    /// stay in it for life. No other launchd job gets the number before a restart of the machine. All
+    /// launchd jobs share one session, so that would not tell them apart.
+    pub fn family(pid: i32) -> Option<u64> {
         // <sys/proc_info.h> in the kernel's sources; not in the SDK.
         const PROC_PIDCOALITIONINFO: i32 = 20;
         let mut info = [0u64; 5];
         let size = std::mem::size_of_val(&info) as i32;
         // SAFETY: the buffer is a local of the given size.
-        unsafe {
+        let got = unsafe {
             let to = info.as_mut_ptr().cast::<c_void>();
-            if libc::proc_pidinfo(pid, PROC_PIDCOALITIONINFO, 0, to, size) > 0 {
-                info[0]
-            } else {
-                libc::getsid(pid) as u64
-            }
-        }
+            libc::proc_pidinfo(pid, PROC_PIDCOALITIONINFO, 0, to, size)
+        };
+        (got == size && info[0] != 0).then_some(info[0])
     }
 
-    fn process(pid: i32) -> Option<Process> {
+    /// `None` if it has ended. Of another user's process the system tells the family only.
+    pub fn process(pid: i32) -> Option<Process> {
         // Before the other call, which then shows that the process still lived.
         let family = family(pid);
         // SAFETY: the struct is plain numbers, and the buffer is a local of the given size.
-        let info = unsafe {
+        let (info, got, size) = unsafe {
             let mut info: libc::proc_bsdinfo = std::mem::zeroed();
             let size = std::mem::size_of_val(&info) as i32;
             let to = (&raw mut info).cast::<c_void>();
-            if libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, to, size) != size {
-                return None;
-            }
-            info
+            let got = libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, to, size);
+            (info, got, size)
         };
-        (info.pbi_status != libc::SZOMB).then_some(Process {
-            pid,
-            family,
-            start: info.pbi_start_tvsec,
-        })
+        let start = (got == size).then_some(info.pbi_start_tvsec);
+        let gone = match start {
+            Some(_) => info.pbi_status == libc::SZOMB,
+            None => io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH),
+        };
+        (!gone).then_some(Process { pid, family, start })
     }
 
-    /// The live processes of a process group.
-    pub fn group(pgid: i32) -> Vec<Process> {
+    /// `None` if the system lists nothing, not even a process that has ended.
+    pub fn group(pgid: i32) -> io::Result<Option<Vec<Process>>> {
         // <sys/proc_info.h>
         const PROC_PGRP_ONLY: u32 = 2;
         let mut pids = vec![0i32; 1024];
@@ -328,7 +423,8 @@ mod platform {
             pids = vec![0; pids.len() * 2];
         }
         pids.retain(|p| *p > 0);
-        pids.into_iter().filter_map(process).collect()
+        let any = !pids.is_empty();
+        Ok(any.then(|| pids.into_iter().filter_map(process).collect()))
     }
 }
 
@@ -355,37 +451,62 @@ mod platform {
     }
 
     /// Another one after each start of the machine or the container.
-    pub fn boot() -> String {
-        let read = |path| fs::read_to_string(path).unwrap_or_default();
-        let id = read("/proc/sys/kernel/random/boot_id");
-        let init = start(&fields(&read("/proc/1/stat"))).unwrap_or(0);
-        format!("{}-{init}", id.trim())
+    pub fn boot() -> Option<String> {
+        let id = fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+        let init = start(&fields(&fs::read_to_string("/proc/1/stat").ok()?))?;
+        Some(format!("{}-{init}", id.trim()))
     }
 
     /// The process's session. The daemon leads one of its own.
-    pub fn family(pid: i32) -> u64 {
+    pub fn family(pid: i32) -> Option<u64> {
         // SAFETY: no pointers.
-        unsafe { libc::getsid(pid) as u64 }
+        u64::try_from(unsafe { libc::getsid(pid) }).ok()
     }
 
-    /// The live processes of a process group.
-    pub fn group(pgid: i32) -> Vec<Process> {
-        let process = |entry: fs::DirEntry| {
-            let pid = entry.file_name().to_str()?.parse().ok()?;
-            let stat = fs::read_to_string(entry.path().join("stat")).ok()?;
-            let fields = fields(&stat);
-            let zombie = matches!(*fields.first()?, "Z" | "X");
-            let own = fields.get(2)?.parse() == Ok(pgid);
-            (own && !zombie).then_some(Process {
+    /// Its process group, and the process unless it has only its exit code left. `None` if it is
+    /// gone.
+    fn look(pid: i32) -> Option<(i32, Option<Process>)> {
+        let unread = || {
+            // SAFETY: no pointers.
+            let pgid = unsafe { libc::getpgid(pid) };
+            let process = Process {
                 pid,
-                family: fields.get(3)?.parse().ok()?,
-                start: start(&fields)?,
-            })
+                family: family(pid),
+                start: None,
+            };
+            (pgid > 0).then_some((pgid, Some(process)))
         };
-        let Ok(entries) = fs::read_dir("/proc") else {
-            return vec![];
+        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+            return unread();
         };
-        entries.flatten().filter_map(process).collect()
+        let fields = fields(&stat);
+        let number = |i: usize| fields.get(i).and_then(|f| f.parse::<u64>().ok());
+        let (Some(state), Some(pgid)) = (fields.first(), number(2)) else {
+            return unread();
+        };
+        let process = Process {
+            pid,
+            family: number(3),
+            start: start(&fields),
+        };
+        let ended = matches!(*state, "Z" | "X");
+        Some((pgid as i32, (!ended).then_some(process)))
+    }
+
+    /// `None` if the system lists nothing, not even a process that has ended.
+    pub fn group(pgid: i32) -> io::Result<Option<Vec<Process>>> {
+        let mut found = None;
+        for entry in fs::read_dir("/proc")? {
+            let Some(pid) = entry?.file_name().to_str().and_then(|n| n.parse().ok()) else {
+                continue;
+            };
+            if let Some((of, process)) = look(pid) {
+                if of == pgid {
+                    found.get_or_insert_with(Vec::new).extend(process);
+                }
+            }
+        }
+        Ok(found)
     }
 }
 
@@ -427,22 +548,115 @@ mod tests {
     }
 
     fn process(pid: i32, family: u64, start: u64) -> Process {
-        Process { pid, family, start }
+        Process {
+            pid,
+            family: Some(family),
+            start: Some(start),
+        }
     }
 
     #[test]
     fn only_the_processes_of_the_job_count_as_the_job() {
         let r = record(100, "g", "0", 50);
-        let is = |group: &[Process]| is_job(&r, 7, group);
-        assert!(is(&[process(100, 7, 50), process(101, 7, 60)]));
+        let is = |group: &[Process]| whose(&r, Some(7), group);
+        assert_eq!(is(&[]), Whose::Gone);
+        assert_eq!(is(&[process(100, 7, 50), process(101, 7, 60)]), Whose::Job);
         // Its first process is gone.
-        assert!(is(&[process(101, 7, 60)]));
-        assert!(!is(&[]));
+        assert_eq!(is(&[process(101, 7, 60)]), Whose::Job);
         // Another program's.
-        assert!(!is(&[process(100, 8, 50)]));
-        assert!(!is(&[process(101, 8, 60)]));
+        assert_eq!(is(&[process(100, 8, 50)]), Whose::Other);
+        assert_eq!(is(&[process(101, 8, 60)]), Whose::Other);
         // The number was given out again, to a process of another job.
-        assert!(!is(&[process(100, 7, 51), process(101, 7, 60)]));
+        assert_eq!(
+            is(&[process(100, 7, 51), process(101, 7, 60)]),
+            Whose::Other
+        );
+        // A program that is not the job's has joined its group.
+        assert_eq!(
+            is(&[process(100, 7, 50), process(101, 8, 60)]),
+            Whose::Unknown
+        );
+    }
+
+    #[test]
+    fn a_group_that_cannot_be_read_is_not_the_job() {
+        let r = record(100, "g", "0", 50);
+        let job = process(100, 7, 50);
+        let without = |family, start| Process {
+            pid: 101,
+            family,
+            start,
+        };
+        for unread in [
+            without(None, None),
+            without(None, Some(60)),
+            without(Some(7), None),
+            without(Some(8), None),
+        ] {
+            assert_eq!(
+                whose(&r, Some(7), &[job.clone(), unread.clone()]),
+                Whose::Unknown,
+                "{unread:?}"
+            );
+        }
+        let first = Process {
+            pid: 100,
+            ..without(Some(7), None)
+        };
+        assert_eq!(whose(&r, Some(7), &[first]), Whose::Unknown);
+        // It is not known what to look for.
+        assert_eq!(whose(&r, None, &[job]), Whose::Unknown);
+        assert_eq!(whose(&r, None, &[process(100, 7, 51)]), Whose::Other);
+    }
+
+    /// Another user's process, here launchd, tells its family and nothing else.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_process_that_cannot_be_read_is_not_taken_for_a_gone_one() {
+        let launchd = platform::process(1).unwrap();
+        assert!(launchd.family.is_some());
+        // SAFETY: no pointers.
+        assert_eq!(launchd.start.is_some(), unsafe { libc::geteuid() } == 0);
+    }
+
+    /// No signal is sent here: the numbers are refused before that.
+    #[test]
+    fn no_record_names_a_group_that_must_not_be_ended() {
+        let dir = Dir::new("qrun-unit-names");
+        // SAFETY: no pointers.
+        let own = unsafe { libc::getpgrp() };
+        for pgid in [0, 1, -1, -2, i32::MIN, own] {
+            assert!(!may_end(pgid), "{pgid}");
+            let r = record(pgid, "g", "0", 50);
+            assert_eq!(whose(&r, Some(7), &[process(pgid, 7, 50)]), Whose::Other);
+            let path = dir.0.join(pgid.to_string());
+            fs::write(&path, "\n0 g").unwrap();
+            assert_eq!(Record::read(&path).unwrap(), None, "{pgid}");
+        }
+        assert_eq!(records(&dir.0).unwrap(), []);
+        for pgid in [0, 1, -1, i32::MIN] {
+            assert!(group(pgid).is_err(), "{pgid}");
+        }
+        assert!(may_end(own + 1));
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_is_an_error() {
+        let dir = Dir::new("qrun-unit-unread");
+        // A directory in the place of the file.
+        fs::create_dir(dir.0.join("12345678")).unwrap();
+        assert!(records(&dir.0).is_err());
+    }
+
+    #[test]
+    fn nothing_is_known_of_a_daemon_whose_boot_is_not() {
+        assert_eq!(family_of("a.7.1.ended", Some("a")), Some(Some(7)));
+        assert_eq!(family_of("a.7.1.ended", Some("b")), None);
+        assert_eq!(family_of("a.unknown.1.ended", Some("a")), Some(None));
+        for boot in [Some("a"), Some(UNKNOWN), None] {
+            assert_eq!(family_of("unknown.7.1.ended", boot), Some(None));
+        }
+        assert_eq!(family_of("a.7.1.ended", None), Some(None));
     }
 
     fn state(tasks: Vec<(TaskStatus, &str, &str)>) -> State {
@@ -570,7 +784,9 @@ mod tests {
         assert_eq!(o.status.code(), Some(125));
         assert_eq!(o.stdout, b"");
         let text = String::from_utf8(o.stderr).unwrap();
-        assert!(text.contains("qrun: cannot record this job in "), "{text}");
+        assert!(text.contains("qrun: this job did not run, "), "{text}");
+        let kill = format!("(kill {})", std::process::id());
+        assert!(text.contains(&kill), "{text}");
     }
 
     #[test]
@@ -582,21 +798,24 @@ mod tests {
             .spawn()
             .unwrap();
         let pid = child.id() as i32;
-        let found = platform::group(pid);
+        let found = group(pid).unwrap();
         child.kill().unwrap();
         // Not waited for: it is a zombie now, and that is as good as gone.
         let deadline = Instant::now() + Duration::from_secs(10);
-        while !platform::group(pid).is_empty() && Instant::now() < deadline {
+        while !group(pid).unwrap().is_empty() && Instant::now() < deadline {
             std::thread::sleep(POLL);
         }
-        let zombie = platform::group(pid);
+        let zombie = group(pid).unwrap();
         child.wait().unwrap();
+        let gone = group(pid).unwrap();
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].pid, pid);
         assert_eq!(found[0].family, platform::family(std::process::id() as i32));
+        assert!(found[0].start.is_some() && found[0].family.is_some());
         assert_eq!(zombie, []);
+        assert_eq!(gone, []);
         assert_eq!(platform::boot(), platform::boot());
-        assert_ne!(platform::boot(), "unknown");
+        assert!(platform::boot().is_some());
     }
 }

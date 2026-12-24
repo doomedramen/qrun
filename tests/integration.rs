@@ -1343,7 +1343,7 @@ fn a_job_does_not_notice_that_it_is_recorded() {
         group: "default".into(),
         ..AddRequest::default()
     }));
-    let o = e.qrun(&["wait", "0"]);
+    let o = e.qrun(&["wait", "1000000000"]);
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     let job = std::fs::read_to_string(log_path(&o)).unwrap();
     let plain = Command::new("sh")
@@ -1358,6 +1358,23 @@ fn a_job_does_not_notice_that_it_is_recorded() {
         .output()
         .unwrap();
     assert_eq!(job, out(&plain));
+}
+
+/// Jobs that cannot be recorded do not run, and say what to do about it.
+#[test]
+fn a_job_does_not_run_when_the_records_were_deleted() {
+    let e = Env::new("norec");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    std::fs::remove_dir_all(e.daemon_file("jobs")).unwrap();
+    let o = e.run(&[], &["echo", "it ran"]);
+    assert_eq!(o.status.code(), Some(125), "{}{}", out(&o), err(&o));
+    assert!(!out(&o).contains("it ran\n"), "{}", out(&o));
+    let pid = e.daemon_pid().unwrap();
+    let advice = format!("stop the daemon (kill {pid}); the next command starts a new one\n");
+    assert!(out(&o).contains(&advice), "{}", out(&o));
+    e.stop_daemon();
+    let o = e.run(&[], &["echo", "it ran"]);
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
 }
 
 /// `daemon/` was deleted under a daemon, so a second one could start. When the first one ends it

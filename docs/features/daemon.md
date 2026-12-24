@@ -96,9 +96,11 @@ Queued jobs are kept, as above.
 - A process that has nothing to do with qrun is never ended, also when it has been given a
   process id that an old job had.
 - If the processes of the job cannot be ended within 3 seconds, no job starts: one line that
-  names the process group, exit 2 (see "Errors"). The next command tries again.
+  names the process group, exit 2 (see "Errors"). The next command tries again. The same holds
+  if qrun cannot tell whether the processes are those of the job: it does not end them then.
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
-  daemon's directory is gone or full, does not run: exit 125, with the reason in its output.
+  daemon's directory is full or its `jobs/` was deleted, does not run: exit 125, and its output
+  says what to do.
 
 ([Decision](../decisions/2026-12-24-end-jobs-of-a-dead-daemon.md).)
 

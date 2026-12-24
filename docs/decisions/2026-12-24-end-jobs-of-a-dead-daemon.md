@@ -19,7 +19,9 @@ does not run and ends with exit 125.
 **The files** are in `jobs/BOOT.FAMILY.PID/` in the daemon's directory, one such directory for
 each daemon. `BOOT` changes with each start of the machine. `FAMILY` is something all processes
 that come from the daemon share: on macOS the coalition, which launchd makes for each of its
-jobs, on Linux the session.
+jobs, on Linux the session. The coalition belongs to the launchd label and stays the same when
+the daemon is started again, so it says that a process comes from this queue's daemon, not from
+which one. Either is `unknown` if the system does not tell.
 
 **The next daemon**, once it has the lifetime lock and before pueue starts:
 
@@ -38,6 +40,16 @@ jobs, on Linux the session.
 **Whose process it is.** A process group is ended only if the machine has not been restarted,
 all its processes are of the daemon's family, and its first process, if it still lives, started
 no later than the record was written.
+
+**When something cannot be read**, no signal is sent and no job starts: a live process of the
+group that the system does not let us read (one that runs as another user, for example), a group
+that holds the job's processes and others, a list that cannot be made, a record that cannot be
+opened, a boot or family that is not known. After the 3 seconds there is one line that names the
+process group. It goes on by itself once that group is gone.
+
+**Numbers that are never used**: 1 and below, and the daemon's own group. `kill` takes -1 for
+every process of the user. They are refused when a record is read and again right before the one
+call that sends the signal.
 
 **What a job that had ended left behind** is not touched, and nobody waits for it.
 
@@ -77,8 +89,16 @@ Priority 1 in [goals](../goals.md), correctness: no overlap. The rest follows
 - If it dies in the moment (up to 0.3 s) between the end of a job and saving that, the job is
   reported as killed, as before, and what it left behind is ended.
 - The number of the macOS call for the coalition is in the kernel's published sources, not in
-  the SDK. If it stops working, the session takes its place. Then only the start time tells a
-  job from a program that launchd started.
+  the SDK. If it stops working, the job of a dead daemon is not ended any more: no job starts
+  until it has ended by itself or was ended by hand.
+- The same holds for a job that runs a program as another user (`sudo`). `cancel` cannot end
+  such a program either.
+- If somebody deletes `jobs/` under a live daemon, no further job runs: each ends with exit 125
+  and says to stop the daemon once no job runs, after which the next command starts a new one.
+  The jobs that run at that moment go on as usual. But their records are gone: if the daemon is
+  then killed too, they are not ended, and the next job overlaps with them (tried on 2026-12-24).
+- With `SHELLOPTS=xtrace` exported by the caller, the lines before the job are traced into its
+  output. Turning that off for them would change the variable that the job inherits.
 - With `qrun daemon` started by hand in a terminal, the family is that of the terminal. There,
   too, the start time is what is left.
 - A job that leaves its process group is not ended; `cancel` does not end it either.
