@@ -51,6 +51,17 @@ the daemon can reach it: its directory has mode 0700.
 - A `run` or `wait` that is blocked at that moment starts the daemon again and goes on
   waiting.
 
+## After a crash
+
+When the daemon dies without stopping its jobs (`kill -9`, out of memory, a bug), the job
+it was running is ended as well, at the latest when the next command starts the daemon
+again. It is reported as killed (exit 137): its own exit code can no longer be known. No
+queued job starts before the processes of that job are gone, so jobs never overlap.
+Queued jobs are kept, as above.
+
+Not yet built: see the ticket named in the
+[decision](../decisions/2026-12-24-crash-fix-in-milestone-1.md).
+
 ## Errors
 
 - The daemon cannot be started or reached: one line with the reason and the path of the

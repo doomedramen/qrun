@@ -27,6 +27,9 @@ milestone, or `unattended <date>` when the loop runs without the pause.
     `qrun run` from an ordinary shell (not inside an agent's sandbox) works with no
     setup, and on macOS a queued job has the priority of an ordinary shell
     ([daemon](docs/features/daemon.md));
+  - when the daemon is killed hard while a job runs, that job's processes are gone before
+    the next queued job starts, and no queued job is lost
+    ([decision](docs/decisions/2026-12-24-crash-fix-in-milestone-1.md));
   - the loop queues its heavy commands through `scripts/q`, which uses the qrun built
     from `main` when it works ([decision](docs/decisions/2026-12-24-dogfood-the-queue.md));
   - the config file sets a group's limit on every queueing command
@@ -43,7 +46,8 @@ milestone, or `unattended <date>` when the loop runs without the pause.
   - each of the five has a test that failed before the change, and the README matches.
 - **Shown by**: a terminal transcript of each of the five behaviours, before and
   after, with exit codes; a first `qrun run` with no `pueue` on `PATH`, with the job's
-  priority; and the overlap demo: two benchmark runs started at the same
+  priority; the daemon killed hard while one job runs and another waits, with timestamps
+  showing no overlap; and the overlap demo: two benchmark runs started at the same
   moment through qrun, with timestamps showing they ran one after the other, beside
   the same two started directly and overlapping.
 - **Planned**: 2026-12-24
@@ -58,8 +62,8 @@ milestone, or `unattended <date>` when the loop runs without the pause.
   - none of the "Must never happen" items in [goals](docs/goals.md) can be produced by
     the cases the research audit lists (races, reused ids, cancel during wait, killed
     `run`, odd output);
-  - the built-in daemon works on Linux, with and without systemd, and recovers from a
-    crash without two jobs overlapping;
+  - the built-in daemon works on Linux, with and without systemd, also after a
+    crash;
   - CI on GitHub runs build, tests, clippy and fmt on macOS and
     Linux, and is green.
 - **Shown by**: command transcripts of each fixed edge case, before and after; the
