@@ -1,10 +1,11 @@
 //! The built-in daemon: pueue's daemon run inside qrun, and starting it when a command needs it.
-use crate::config;
+use crate::config::{self, Config};
+use crate::jobs;
 use crate::launch::{self, Daemon, Launched};
 use crate::pueue::{Client, Error, Probe, Result};
 use pueue_lib::Settings;
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -76,23 +77,22 @@ pub fn ready(client: &Client) -> Result<()> {
 }
 
 /// `ready` for a caller that holds the lock.
-pub fn ensure(client: &Client, lock: &Lock) -> Result<()> {
-    ensure_with_limit(client, lock, None)
-}
-
-/// `ensure` for a caller that is to set the limit of a group. If the group is paused, it gets the
-/// limit here, because its queued jobs start as soon as it is resumed.
-pub fn ensure_with_limit(client: &Client, _lock: &Lock, limit: Option<(&str, u32)>) -> Result<()> {
+pub fn ensure(client: &Client, _lock: &Lock) -> Result<()> {
     let paused = match client.probe()? {
         Probe::Answers { paused } => paused,
         Probe::Silent(_) => start(client)?,
     };
     // pueue pauses a group that held unfinished jobs when its daemon stopped. qrun never pauses
     // one, so every paused group is such a leftover, whoever started the daemon.
+    if paused.is_empty() {
+        return Ok(());
+    }
+    // Its queued jobs start as soon as a group is resumed, so it gets its limit before that. With a
+    // bad config file nobody knows the limit. 1 is never too many, and `run` and `submit` report the
+    // file.
+    let config = Config::load().unwrap_or_default();
     for group in paused {
-        if let Some((_, n)) = limit.filter(|(name, _)| *name == group) {
-            client.set_limit(&group, n)?;
-        }
+        client.set_limit(&group, config.limit(&group))?;
         client.resume(&group)?;
     }
     Ok(())
@@ -145,6 +145,9 @@ fn start(client: &Client) -> Result<Vec<String>> {
         }
         if Instant::now() > deadline {
             let secs = START_LIMIT.as_secs();
+            if from.is_empty() && alive() {
+                from = holder().map_or(from, |pid| format!(" from process {pid}"));
+            }
             return Err(Error::daemon(&format!(
                 "no answer in {secs}s{from}: {silent}"
             )));
@@ -187,7 +190,13 @@ fn alive() -> bool {
         .is_ok_and(|f| matches!(f.try_lock(), Err(TryLockError::WouldBlock)))
 }
 
-fn settings() -> Settings {
+/// The process id of the daemon that holds the lifetime lock.
+fn holder() -> Option<u32> {
+    fs::read_to_string(file("daemon.lock")).ok()?.parse().ok()
+}
+
+/// `jobs` is where the jobs record their process groups.
+fn settings(jobs: &Path) -> Settings {
     let dir = config::daemon_dir();
     let mut s = Settings::default();
     s.shared.pueue_directory = Some(dir.clone());
@@ -195,6 +204,7 @@ fn settings() -> Settings {
     s.shared.unix_socket_path = Some(config::daemon_socket());
     // Left unset, pueue would apply the aliases of the user's own pueue to our jobs.
     s.shared.alias_file = Some(dir.join("no-aliases"));
+    s.daemon.shell_command = Some(jobs::shell_command(jobs));
     s
 }
 
@@ -204,7 +214,7 @@ fn settings() -> Settings {
 fn lifetime_lock() -> Result<File> {
     let path = file("daemon.lock");
     let failed = |e| Error::fail(format!("qrun: cannot lock {}: {e}", path.display()));
-    let file = OpenOptions::new()
+    let mut file = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
@@ -212,12 +222,18 @@ fn lifetime_lock() -> Result<File> {
     let deadline = Instant::now() + HANDOVER_LIMIT;
     loop {
         match file.try_lock() {
-            Ok(()) => return Ok(file),
+            Ok(()) => {
+                // For the messages that have to name this process.
+                file.set_len(0).map_err(failed)?;
+                write!(file, "{}", std::process::id()).map_err(failed)?;
+                return Ok(file);
+            }
             Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
                 std::thread::sleep(POLL);
             }
             Err(TryLockError::WouldBlock) => {
-                return Err(Error::fail("qrun: another daemon is running"));
+                let pid = holder().map_or(String::new(), |pid| format!(" (process {pid})"));
+                return Err(Error::fail(format!("qrun: another daemon is running{pid}")));
             }
             Err(TryLockError::Error(e)) => return Err(failed(e)),
         }
@@ -266,9 +282,12 @@ pub fn run() -> Result<i32> {
     raise_open_files_limit();
     // Left by a daemon that was killed. pueue refuses to start if any process has this id by now.
     let _ = fs::remove_file(file("pueue.pid"));
+    // Before pueue starts, because pueue takes these jobs for dead and starts the next ones.
+    let jobs = jobs::take_over(&dir).map_err(|e| Error::fail(format!("qrun: {e}")))?;
+    jobs::keep_tidy(jobs.clone());
 
     let config = config::daemon_config();
-    settings()
+    settings(&jobs)
         .save(&Some(config.clone()))
         .map_err(|e| failed("cannot write the daemon's config", e.to_string()))?;
     pueue::tracing::install_tracing(1).map_err(|e| failed("cannot log", format!("{e:#}")))?;
@@ -324,7 +343,7 @@ mod tests {
     #[test]
     fn every_path_of_the_daemon_is_in_its_directory() {
         let dir = config::daemon_dir();
-        let s = settings().shared;
+        let s = settings(&dir).shared;
         for p in [
             s.pueue_directory(),
             s.runtime_directory(),

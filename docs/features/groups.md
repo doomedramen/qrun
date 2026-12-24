@@ -25,8 +25,11 @@ cpu = 2
   - it applies on a dedupe attach too, and to every group including `heavy` and
     groups not in the file (limit 1), even if the group had another limit;
   - lowering a limit never kills or pauses running tasks; it holds for later starts;
-  - jobs that a stopped daemon left queued in the group go on under the new limit: it is
-    set before the group is resumed;
+  - jobs that a stopped daemon left queued go on under the limit of the config, whichever
+    command starts the daemon again: each group's limit is set before it is resumed. If the
+    config file is bad, `status`, `wait`, `log` and `cancel` work all the same, say nothing
+    about it, and the limit is 1 until the next `run` or `submit`
+    ([decision](../decisions/2026-12-24-limit-before-resume.md));
   - nothing is printed when a limit is set or changed;
   - if the limit cannot be set, the command fails with one line and exit 125 before
     anything is queued;

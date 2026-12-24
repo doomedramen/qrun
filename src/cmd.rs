@@ -366,7 +366,7 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
     // Held until the task is queued: two processes must not both start a daemon, nor both miss each
     // other's identical task.
     let lock = daemon::lock()?;
-    let ensure = || daemon::ensure_with_limit(client, &lock, Some((group, limit)));
+    let ensure = || daemon::ensure(client, &lock);
     // Tells our own task from an identical one.
     let now = Utc::now().timestamp_nanos_opt().unwrap_or_default();
     let mark = format!("{}{}-{now}", pueue::MARK, std::process::id());

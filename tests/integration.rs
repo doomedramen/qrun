@@ -190,17 +190,22 @@ impl Env {
         paths.iter().map(read).collect()
     }
 
-    /// Ask the daemon for something that qrun never asks for.
-    fn ask_daemon(&self, request: Request) -> Response {
+    /// A connection to the daemon, for one request.
+    fn connect(&self) -> BlockingClient {
         let secret = std::fs::read(self.daemon_file("shared_secret")).unwrap();
         let stream = UnixStream::connect(self.daemon_file("socket")).unwrap();
         let mut stream: GenericBlockingStream = Box::new(stream);
         send_bytes(&secret, &mut stream).unwrap();
         let version = receive_bytes(&mut stream).unwrap();
-        let mut client = BlockingClient {
+        BlockingClient {
             stream,
             daemon_version: String::from_utf8(version).unwrap(),
-        };
+        }
+    }
+
+    /// Ask the daemon for something that qrun never asks for.
+    fn ask_daemon(&self, request: Request) -> Response {
+        let mut client = self.connect();
         client.send_request(request).unwrap();
         let answer = client.receive_response().unwrap();
         assert!(!matches!(answer, Response::Failure(_)), "{answer:?}");
@@ -1064,7 +1069,8 @@ fn a_second_daemon_gives_up() {
     let first = e.daemon_pid();
     let o = e.qrun(&["daemon"]);
     assert_eq!(o.status.code(), Some(125));
-    assert_eq!(err(&o), "qrun: another daemon is running\n");
+    let line = "qrun: another daemon is running (process ";
+    assert!(err(&o).starts_with(line), "{}", err(&o));
     assert!(first.is_some());
     assert_eq!(e.daemon_pid(), first);
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
@@ -1096,6 +1102,307 @@ fn the_daemon_runs_in_the_foreground() {
     assert_eq!(e.daemon_pid(), Some(pid.clone()));
     signal(&pid, "-TERM");
     assert_eq!(daemon.output().status.code(), Some(0));
+}
+
+/// The process group of a job. What is left of it at the end of the test is ended.
+struct JobGroup(String);
+
+impl JobGroup {
+    /// The ids of its live processes.
+    fn processes(&self) -> Vec<String> {
+        let o = Command::new("ps")
+            .args(["-A", "-o", "pgid=,pid=,stat="])
+            .output()
+            .unwrap();
+        out(&o)
+            .lines()
+            .map(|l| l.split_whitespace().collect::<Vec<_>>())
+            .filter(|f| f[0] == self.0 && !f[2].starts_with('Z'))
+            .map(|f| f[1].to_string())
+            .collect()
+    }
+}
+
+impl Drop for JobGroup {
+    fn drop(&mut self) {
+        for pid in self.processes() {
+            let _ = Command::new("kill").args(["-KILL", &pid]).status();
+        }
+    }
+}
+
+/// What the tests of a daemon that died need.
+impl Env {
+    /// The start of a script that says which process group its job has.
+    fn note_group(&self, name: &str) -> String {
+        format!("echo $$ >{}/{name}", self.home.display())
+    }
+
+    fn job_group(&self, name: &str) -> JobGroup {
+        let mut pgid = String::new();
+        let noted = within_10s(|| {
+            pgid = std::fs::read_to_string(self.home.join(name)).unwrap_or_default();
+            pgid.ends_with('\n')
+        });
+        assert!(noted, "job {name} has not started");
+        JobGroup(pgid.trim().to_string())
+    }
+
+    /// Kill the daemon, so that it cannot stop its jobs. Returns once it is gone.
+    fn crash(&self) {
+        let pid = self.daemon_pid().expect("a running daemon");
+        signal(&pid, "-KILL");
+        assert!(within_10s(|| process(&pid).is_none()), "still running");
+    }
+
+    /// A script that prints `alone` if nothing is left of the process group noted under `name`.
+    fn check_alone(&self, name: &str) -> String {
+        format!(
+            "ps -A -o pgid=,stat= | grep -v Z | grep -q \"^ *$(cat {}/{name}) \" || echo alone",
+            self.home.display()
+        )
+    }
+
+    fn assert_wait(&self, id: &str, code: i32, text: &str) {
+        let o = self.qrun(&["wait", id]);
+        assert_eq!(o.status.code(), Some(code), "{}{}", out(&o), err(&o));
+        assert!(out(&o).contains(text), "{}", out(&o));
+    }
+}
+
+const KILLED: &str = " killed (exit 137), ";
+
+/// Both `run` are blocked when the daemon is killed, and start it again.
+#[test]
+fn a_job_is_ended_before_the_next_one_starts_after_a_crash() {
+    let e = Env::new("crash");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let script = format!("{}; sleep 60 & sleep 61; true", e.note_group("a"));
+    let (first, first_id) = e.run_beside(&script);
+    let group = e.job_group("a");
+    assert!(within_10s(|| group.processes().len() == 3), "3 processes");
+    let (second, _) = e.run_beside(&e.check_alone("a"));
+    e.crash();
+
+    let o = first.output();
+    assert_eq!(o.status.code(), Some(137), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains(KILLED), "{}", out(&o));
+    let o = second.output();
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("\nalone\n"), "{}", out(&o));
+    assert_eq!(group.processes(), [""; 0]);
+    e.assert_wait(&first_id, 137, KILLED);
+}
+
+/// Nobody waits, and by the time of the next command the first process of the job has ended.
+#[test]
+fn the_next_command_ends_what_a_crash_left() {
+    for leader_ends in [false, true] {
+        let e = Env::new(&format!("crash2-{leader_ends}"));
+        let script = format!("{}; sleep 60 & sleep 61; true", e.note_group("a"));
+        let first = e.submit("test", &script);
+        let second = e.submit("test", &e.check_alone("a"));
+        let group = e.job_group("a");
+        assert!(within_10s(|| group.processes().len() == 3), "3 processes");
+        e.crash();
+        if leader_ends {
+            signal(&group.0, "-KILL");
+            assert!(within_10s(|| group.processes().len() == 2), "2 processes");
+        }
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        assert_eq!(group.processes(), [""; 0]);
+        e.assert_wait(&second, 0, "\nalone\n");
+        e.assert_wait(&first, 137, KILLED);
+    }
+}
+
+/// pueue panics when it cannot create the file for a job's output. It removes its socket and
+/// `pueue.pid` then, and leaves the jobs running.
+#[test]
+fn a_job_is_ended_after_a_panic_of_the_daemon() {
+    let e = Env::new("panic");
+    let script = format!("{}; sleep 60 & sleep 61; true", e.note_group("a"));
+    let first = e.submit("test", &script);
+    let second = e.submit("test", &e.check_alone("a"));
+    let group = e.job_group("a");
+    let pid = e.daemon_pid().unwrap();
+    let logs = e.daemon_file("task_logs");
+    let set_mode = |m| std::fs::set_permissions(&logs, std::fs::Permissions::from_mode(m)).unwrap();
+    set_mode(0o500);
+    // Not through qrun, which would start the next daemon while the directory cannot be used.
+    let mut client = e.connect();
+    let add = AddRequest {
+        command: "true".into(),
+        path: e.home.clone(),
+        envs: std::env::vars().collect(),
+        group: "default".into(),
+        ..AddRequest::default()
+    };
+    client.send_request(add).unwrap();
+    let ended = within_10s(|| process(&pid).is_none());
+    set_mode(0o700);
+    assert!(ended, "the daemon did not panic");
+    assert!(!e.daemon_file("pueue.pid").exists());
+    assert!(!group.processes().is_empty());
+
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_eq!(group.processes(), [""; 0]);
+    e.assert_wait(&second, 0, "\nalone\n");
+    e.assert_wait(&first, 137, KILLED);
+}
+
+/// The number of the job's process group belongs to somebody else by now.
+#[test]
+fn a_process_of_somebody_else_is_never_ended() {
+    use std::os::unix::process::CommandExt;
+    let e = Env::new("foreign");
+    // Older than the job, so that its start does not give it away.
+    let other = Command::new("sleep").arg("60").process_group(0).spawn();
+    let mut other = other.unwrap();
+    let other_group = JobGroup(other.id().to_string());
+    let first = e.submit("test", &format!("{}; sleep 60; true", e.note_group("a")));
+    let second = e.submit("test", "echo second");
+    let group = e.job_group("a");
+    e.crash();
+    let jobs = std::fs::read_dir(e.daemon_file("jobs")).unwrap();
+    let dirs: Vec<PathBuf> = jobs.map(|d| d.unwrap().path()).collect();
+    assert_eq!(dirs.len(), 1);
+    std::fs::rename(dirs[0].join(&group.0), dirs[0].join(&other_group.0)).unwrap();
+    drop(group);
+
+    e.assert_wait(&second, 0, "\nsecond\n");
+    e.assert_wait(&first, 137, KILLED);
+    let ended = other.try_wait().unwrap();
+    drop(other_group);
+    let _ = other.wait();
+    assert_eq!(ended, None);
+}
+
+#[test]
+fn what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon() {
+    let e = Env::new("behind");
+    let script = format!(
+        "{}; sleep 60 >/dev/null 2>&1 & echo done",
+        e.note_group("a")
+    );
+    let o = e.run(&[], &["sh", "-c", &script]);
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    let left = e.job_group("a");
+    assert_eq!(left.processes().len(), 1);
+    let running = e.submit("test", &format!("{}; sleep 60; true", e.note_group("b")));
+    let group = e.job_group("b");
+    let queued = e.submit("test", "echo third");
+    e.crash();
+
+    e.assert_wait(&queued, 0, "\nthird\n");
+    e.assert_wait(&running, 137, KILLED);
+    assert_eq!(group.processes(), [""; 0]);
+    assert_eq!(left.processes().len(), 1);
+}
+
+/// How a job is started must not show in the job. The reference is what pueue does by itself.
+#[test]
+fn a_job_does_not_notice_that_it_is_recorded() {
+    let e = Env::new("same");
+    let line = "echo \"$0 $#\"; ps -o command= -p $$; ls /dev/fd | wc -l; env | sort";
+    let envs = || {
+        let odd = [("stat", "a"), ("s", "b"), ("QRUN_ODD", "{{ x }} 'y'\nz")];
+        std::env::vars().chain(odd.map(|(k, v)| (k.to_string(), v.to_string())))
+    };
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    e.ask_daemon(Request::Add(AddRequest {
+        command: line.into(),
+        path: e.home.clone(),
+        envs: envs().collect(),
+        group: "default".into(),
+        ..AddRequest::default()
+    }));
+    let o = e.qrun(&["wait", "0"]);
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    let job = std::fs::read_to_string(log_path(&o)).unwrap();
+    let plain = Command::new("sh")
+        .args(["-c", line])
+        .current_dir(&e.home)
+        .env_clear()
+        .envs(envs())
+        .env("PUEUE_GROUP", "default")
+        .env("PUEUE_WORKER_ID", "0")
+        .stdin(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(job, out(&plain));
+}
+
+/// `daemon/` was deleted under a daemon, so a second one could start. When the first one ends it
+/// removes the socket of the second, which then has to be ended by hand.
+#[test]
+fn the_daemon_to_end_by_hand_is_named() {
+    let e = Env::new("name");
+    let by_hand = || {
+        let mut c = e.command();
+        c.arg("daemon");
+        let daemon = Background::start(c);
+        assert!(within_10s(|| e.daemon_file("socket").exists()));
+        assert!(within_10s(|| e.daemon_pid().is_some()));
+        daemon
+    };
+    let first = by_hand();
+    let first_pid = e.daemon_pid().unwrap();
+    std::fs::remove_dir_all(e.home.join("daemon")).unwrap();
+    let second = by_hand();
+    let pid = e.daemon_pid().unwrap();
+    assert_ne!(pid, first_pid);
+    signal(&first_pid, "-TERM");
+    first.output();
+    assert!(!e.daemon_file("socket").exists());
+
+    let status = e.qrun(&["status"]);
+    let daemon = e.qrun(&["daemon"]);
+    signal(&pid, "-TERM");
+    second.output();
+    assert_one_error_line(&status, 2);
+    let named = format!(" from process {pid}: ");
+    assert!(err(&status).contains(&named), "{}", err(&status));
+    assert_one_error_line(&daemon, 125);
+    let line = format!("qrun: another daemon is running (process {pid})\n");
+    assert_eq!(err(&daemon), line);
+}
+
+/// Two jobs are queued in a group when the daemon stops, and the limit is lowered from 2 to 1 before
+/// it starts again. Whichever command starts it, the two run one after the other.
+#[test]
+fn every_command_sets_the_limit_before_queued_jobs_go_on() {
+    let cases: [(&str, &str, &[&str]); 6] = [
+        ("status", "test = 1", &["status"]),
+        ("wait", "test = 1", &["wait", "0"]),
+        ("log", "test = 1", &["log", "0"]),
+        ("cancel", "test = 1", &["cancel", "4"]),
+        ("run", "test = 1", &["run", "-g", "other", "--", "true"]),
+        // Nobody knows the limit now.
+        ("bad", "test = ", &["status"]),
+    ];
+    for (name, limits, command) in cases {
+        let e = Env::new(&format!("lower-{name}"));
+        e.set_limits("test = 2");
+        // `mkdir` fails if the other job is between its `mkdir` and its `rmdir`.
+        let busy = e.home.join("busy");
+        let job = format!("mkdir {0} && sleep 0.5 && rmdir {0}", busy.display());
+        for script in ["sleep 60", "sleep 61", &job, &format!("{job} "), "true"] {
+            e.submit("test", script);
+        }
+        let running = |id| e.task_state(id).as_deref() == Some("Running");
+        assert!(within_10s(|| running("0") && running("1")), "two jobs run");
+        e.stop_daemon();
+        e.set_limits(limits);
+        let o = e.qrun(command);
+        let code = if name == "wait" { 137 } else { 0 };
+        assert_eq!(o.status.code(), Some(code), "{name}: {}", err(&o));
+        assert_eq!(e.limit("test"), 1, "{name}");
+        for id in ["2", "3"] {
+            e.assert_wait(id, 0, " ok ");
+        }
+    }
 }
 
 /// The path at the end of a report.

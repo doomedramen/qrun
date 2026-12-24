@@ -18,7 +18,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   exception: as a detached process on Linux (see "How it is launched") it cannot raise a
   nice value or a hard resource limit that the command had lowered.
 - `qrun daemon`, which `--help` does not list, is the daemon itself, in the foreground.
-  If another one is running it gives up after 5 seconds: one line, exit 125.
+  If another one is running it gives up after 5 seconds: one line with the process id of
+  that one, exit 125.
 - It keeps running until it is stopped, the user logs out of macOS, or the machine shuts
   down. It is not a login item: after that the next command starts it.
 - It is stopped with SIGTERM. Its process id is in `pueue.pid` in its directory.
@@ -88,8 +89,16 @@ again. It is reported as killed (exit 137): its own exit code can no longer be k
 queued job starts before the processes of that job are gone, so jobs never overlap.
 Queued jobs are kept, as above.
 
-Not yet built: see the ticket named in the
-[decision](../decisions/2026-12-24-crash-fix-in-milestone-1.md).
+- The processes of a job are those of its process group, the ones `cancel` ends.
+- What a job that had already ended left running is not touched, and holds nothing up.
+- A process that has nothing to do with qrun is never ended, also when it has been given a
+  process id that an old job had.
+- If the processes of the job cannot be ended within 3 seconds, no job starts: one line that
+  names the process group, exit 2 (see "Errors"). The next command tries again.
+- A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
+  daemon's directory is gone or full, does not run: exit 125, with the reason in its output.
+
+([Decision](../decisions/2026-12-24-end-jobs-of-a-dead-daemon.md).)
 
 ## Errors
 
@@ -99,6 +108,8 @@ Not yet built: see the ticket named in the
   seconds, tries again for 10 more, and then ends as above, after about 20 seconds in all.
   It never starts a second daemon beside one that is alive.
   ([Decision](../decisions/2026-12-24-client-time-limit-and-lock.md).)
+- The daemon is alive but its socket is gone, because its directory was deleted and made
+  again: as above, and the line names the process to end.
 - The daemon answers with an error: one line with its reason, exit 125.
 - launchd refuses to start the daemon: one line that says so, that a sandbox does this,
   and that `qrun` has to be allowed to run outside the sandbox, exit 2. It does not tell
