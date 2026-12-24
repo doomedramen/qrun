@@ -724,25 +724,33 @@ fn a_blocked_run_survives_a_stopped_daemon() {
 }
 
 /// A daemon that was told to stop answers for a moment longer. Commands that come in that moment
-/// must not fail when it goes away under them.
+/// must not fail when it goes away under them. They keep coming until it has ended: one that still
+/// answered the next `status` could be gone, with its `pueue.pid`, right after that.
 #[test]
 fn commands_do_not_fail_while_the_daemon_stops() {
     let e = Env::new("stop");
+    let mut batch = 0;
     for round in 0..5 {
         assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-        signal(&e.daemon_pid().unwrap(), "-TERM");
-        let submits: Vec<_> = (0..6)
-            .map(|i| {
-                let mut c = e.command();
-                c.args(["submit", "-g", &format!("g{i}"), "--", "true"])
-                    .arg(round.to_string());
-                Background::start(c)
-            })
-            .collect();
-        for s in submits {
-            let o = s.output();
-            assert_eq!(o.status.code(), Some(0), "round {round}: {}", err(&o));
-        }
+        let pid = e.daemon_pid().unwrap();
+        signal(&pid, "-TERM");
+        let ended = within_10s(|| {
+            batch += 1;
+            let submits: Vec<_> = (0..6)
+                .map(|i| {
+                    let mut c = e.command();
+                    c.args(["submit", "-g", &format!("g{i}"), "--", "true"])
+                        .arg(batch.to_string());
+                    Background::start(c)
+                })
+                .collect();
+            for s in submits {
+                let o = s.output();
+                assert_eq!(o.status.code(), Some(0), "round {round}: {}", err(&o));
+            }
+            process(&pid).is_none()
+        });
+        assert!(ended, "round {round}: still running");
     }
 }
 
