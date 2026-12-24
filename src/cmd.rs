@@ -2,15 +2,16 @@
 // A write that fails must not end a command: see `out`.
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 use crate::config::{self, Config};
-use crate::daemon;
+use crate::daemon::{self, Lock};
 use crate::deadlock::{self, Target, Wait};
 use crate::fmt;
 use crate::holders::Holders;
+use crate::jobs;
 use crate::out;
 use crate::pueue::{self, Client, Error, Outcome, Result, Snapshot, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
-use crate::tail::{self, Lines, Tail, PIECE};
+use crate::tail::{self, Tail, PIECE};
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -178,20 +179,59 @@ fn save_cancelled(t: &Task) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// Why a job did not run that says it could not be recorded, if `t` is one. The daemon says only that it
+/// ended with 125, which a job can do as well.
+fn not_recorded(client: &Client, t: &Task) -> Result<Option<String>> {
+    if t.state != State::Done(Outcome::Failed(Error::QRUN)) {
+        return Ok(None);
+    }
+    let Some(output) = client.output(t)? else {
+        // Collected before, and the daemon could not save that it removed it.
+        let saved = read_meta(&log_file(t.created_at, t.id).with_extension("json"));
+        return Ok(saved.and_then(|fin| fin.reason));
+    };
+    let mut text = vec![];
+    // Such a job prints much less.
+    let read = output.take(PIECE as u64).read_to_end(&mut text);
+    read.map_err(|e| {
+        Error::fail(format!(
+            "qrun: cannot read the output of task {}: {e}",
+            t.id
+        ))
+    })?;
+    let text = String::from_utf8_lossy(&text);
+    Ok(jobs::not_recorded(&text).map(|place| {
+        // The process id is not named: this is saved, and read when another process may have it.
+        fmt::one_line(&format!(
+            "did not run, because it cannot be recorded in {place}; if that directory was deleted, wait \
+             until no job runs and stop the daemon with kill (its process id is in {}); the next \
+             command starts a new one",
+            config::daemon_dir().join("pueue.pid").display()
+        ))
+    }))
+}
+
 /// Save the log and metadata of a done task, then remove it from the daemon. The caller holds the
 /// lock.
 fn finalize(client: &Client, t: &Task) -> Result<Finished> {
     let State::Done(outcome) = &t.state else {
         return Err(Error::fail(format!("qrun: task {} is not done", t.id)));
     };
-    let (path, reason, log) = match outcome {
+    let reason = match outcome {
         Outcome::NotStarted(why) => {
-            let reason = format!("cannot start in {}: {why}", fmt::one_line(&t.path));
-            (result_without_log(t)?, Some(reason), None)
+            let dir = fmt::one_line(&t.path);
+            Some(format!("cannot start in {dir}: {why}"))
         }
-        _ => {
+        _ => not_recorded(client, t)?,
+    };
+    let (path, outcome, log) = match &reason {
+        Some(why) => {
+            let outcome = Outcome::NotStarted(why.clone());
+            (result_without_log(t)?, outcome, None)
+        }
+        None => {
             let log = save_output(client, t)?;
-            (log.with_extension("json"), None, Some(log))
+            (log.with_extension("json"), outcome.clone(), Some(log))
         }
     };
     let fin = Finished {
@@ -254,12 +294,16 @@ fn newest_log_file(id: u64) -> Option<PathBuf> {
         .max()
 }
 
+fn last_id() -> Option<u64> {
+    let last = fs::read_to_string(config::last_id()).ok()?;
+    last.parse().ok()
+}
+
 /// A number that no task has had. The file with the last one is enough for that; the live tasks and
 /// the saved results count too, in case it was deleted. The caller holds the lock.
 fn next_id(live: &[Task]) -> Result<u64> {
     let path = config::last_id();
-    let last = fs::read_to_string(&path).ok().and_then(|s| s.parse().ok());
-    let used = live.iter().map(|t| t.id).chain(last);
+    let used = live.iter().map(|t| t.id).chain(last_id());
     let used = used.chain(saved_files().map(|(id, _)| id));
     let used = used.filter(|id| *id < pueue::OTHERS);
     let id = used.max().map_or(0, |n: u64| n + 1);
@@ -280,9 +324,14 @@ fn saved_result(id: u64, created: Option<DateTime<Utc>>) -> Result<Finished> {
         // The result of a task that ran is of no use once its log is gone.
         .filter(|fin| fin.log.as_ref().is_none_or(|p| p.exists()))
         .ok_or_else(|| {
-            Error::fail(format!(
-                "qrun: task {id} is gone (cancelled or already removed?)"
-            ))
+            Error::fail(match daemon::unreadable_queues() {
+                // A number that was never given was in no queue.
+                Some(kept) if last_id().is_none_or(|last| id <= last) => format!(
+                    "qrun: task {id} is gone and may have run: it was cancelled, already removed, or in a \
+                     queue that could not be read, kept as {kept}"
+                ),
+                _ => format!("qrun: task {id} is gone (cancelled or already removed?)"),
+            })
         })
 }
 
@@ -418,8 +467,7 @@ fn print_report<R: Read + Seek>(
             let read = || {
                 let mut file = open(path)?;
                 let tail = Tail::of(&mut file, tail, around)?;
-                let lines = Lines::after(tail.total - tail.shown, file)?;
-                Ok((tail.header(), lines))
+                Ok((tail.header(), tail.lines(file)?))
             };
             match read() {
                 // The result is known all the same.
@@ -543,6 +591,68 @@ fn note(t: &Task, attached: bool, now: &Snapshot) -> String {
     }
 }
 
+/// An error if this command runs in a job and must not wait (docs/features/run.md, "Inside a job"): for
+/// `task`, or without one for a new task in `group`. Only `run` gives a group; its `task` is the same
+/// command. The line says what can be done instead, and never to run what is queued or running already.
+fn check_in_job(
+    holders: &Holders,
+    group: Option<&str>,
+    task: Option<&Task>,
+    now: &Snapshot,
+    lock: &Lock,
+) -> Result<()> {
+    let target = match (task, group) {
+        (Some(t), _) => Target::Task(t.id),
+        (None, Some(group)) => Target::New(group),
+        (None, None) => return Ok(()),
+    };
+    let job = holders.job();
+    let circle = job.and_then(|job| {
+        let id = deadlock::in_the_way(job, target, now, lock)?;
+        (id != job).then_some((id, job))
+    });
+    let holder = match (group, task) {
+        (Some(group), _) => holders.of_group(group, &now.tasks),
+        (None, Some(t)) => holders.of_task(t, &now.tasks),
+        (None, None) => None,
+    };
+    let place = |t: &Task, whose: &str| {
+        let Task { id, group, .. } = t;
+        format!("task {id}, {whose}, already holds a place in group {group}")
+    };
+    let (why, instead) = match (circle, holder) {
+        (Some((id, job)), _) => (
+            format!(
+                "task {id} waits for task {job}, the job this command runs in, and they could wait \
+                 for each other for ever"
+            ),
+            "run this command without qrun",
+        ),
+        (None, Some(t)) if Some(t.id) == job => (
+            place(t, "the job this command runs in"),
+            "run this command without qrun",
+        ),
+        // As far as is known here, that job goes on meanwhile, so the two would overlap without qrun.
+        (None, Some(t)) => (
+            place(t, "which the job of this command was queued from"),
+            "queue this command with qrun submit, which does not wait",
+        ),
+        (None, None) => return Ok(()),
+    };
+    let instead = match task {
+        None => instead.to_string(),
+        Some(t) => {
+            let (id, state) = (t.id, t.state.word());
+            let what = match group {
+                Some(_) => format!("the same command is already task {id}, still {state}"),
+                None => format!("task {id} is still {state}"),
+            };
+            format!("{what}: once this job has ended, qrun wait {id} prints its result")
+        }
+    };
+    Err(Error::fail(format!("qrun: {why}; {instead}")))
+}
+
 /// Queue a command, or attach to an identical one that is already queued or running. With `waits`, the
 /// caller is going to wait for it, which is refused where that would never end.
 fn queue(
@@ -578,9 +688,6 @@ fn queue(
     let job = holders.job().filter(|_| waits);
     let mut queued = retry(ensure, || {
         let mut now = client.snapshot()?;
-        if waits {
-            holders.check_group(group, &now.tasks)?;
-        }
         client.set_limit(group, limit)?;
         now.groups.insert(group.to_string(), limit as usize);
         let tasks = &now.tasks;
@@ -590,9 +697,8 @@ fn queue(
         // Our own is there if the daemon queued it and went away before it said so.
         let found = tasks.iter().find(|t| own(t));
         let found = found.or_else(|| tasks.iter().find(|t| identical(t)));
-        if let Some(job) = job.filter(|_| !found.is_some_and(own)) {
-            let target = found.map_or(Target::New(group), |t| Target::Task(t.id));
-            deadlock::check(job, target, &now, &lock)?;
+        if waits && !found.is_some_and(own) {
+            check_in_job(&holders, Some(group), found, &now, &lock)?;
         }
         if let Some(t) = found {
             return Ok(Queued {
@@ -658,12 +764,9 @@ fn check_wait(client: &Client, id: u64) -> Result<Option<Wait>> {
     let now = retry(|| daemon::ensure(client, &lock), || client.snapshot())?;
     // Once is enough: a group that is not held now will not be held later, and a circle is closed by
     // the last wait in it.
-    holders.check_task(id, &now.tasks)?;
-    let Some(job) = holders.job() else {
-        return Ok(None);
-    };
-    deadlock::check(job, Target::Task(id), &now, &lock)?;
-    Ok(Wait::begin(job, id, &lock))
+    let task = now.tasks.iter().find(|t| t.id == id);
+    check_in_job(&holders, None, task, &now, &lock)?;
+    Ok(holders.job().and_then(|job| Wait::begin(job, id, &lock)))
 }
 
 pub fn wait(id: u64, tail: Option<usize>) -> Result<i32> {
@@ -775,6 +878,7 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
     let (path, saved) = ask_alone(&client, || match client.task(id)? {
         // What the daemon has as its output is a text of pueue.
         Some(t) if matches!(t.state, State::Done(Outcome::NotStarted(_))) => Err(none()),
+        Some(t) if not_recorded(&client, &t)?.is_some() => Err(none()),
         // A live (or not yet collected) task: snapshot what it has printed so far.
         Some(t) => Ok((save_output(&client, &t)?, None)),
         None => {

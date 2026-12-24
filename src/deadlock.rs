@@ -1,9 +1,9 @@
 //! Jobs that would wait for each other for ever (docs/features/run.md, "Two jobs that wait for each
 //! other"). Every `run` and `wait` inside a job writes down which job waits for which task, and is
-//! refused if no job of the circle that it closes could end.
+//! refused if, for all that is known here, no job of the circle that it closes could end.
 use crate::config;
 use crate::daemon::Lock;
-use crate::pueue::{Error, Snapshot, State};
+use crate::pueue::{Snapshot, State};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
@@ -15,8 +15,10 @@ pub enum Target<'a> {
     New(&'a str),
 }
 
-/// An error if `job` can never end once it waits for `target`, and could before.
-pub fn check(job: u64, target: Target, now: &Snapshot, lock: &Lock) -> Result<(), Error> {
+/// The job, `job` itself or another, whose end `target` needs and that can only end after `job`. A wait
+/// in the background of a job and one with a time limit count like any other, though the job may end
+/// without them.
+pub fn in_the_way(job: u64, target: Target, now: &Snapshot, lock: &Lock) -> Option<u64> {
     let open: Vec<Open> = (now.tasks.iter())
         .filter(|t| !t.state.is_done())
         .map(|t| Open {
@@ -30,13 +32,7 @@ pub fn check(job: u64, target: Target, now: &Snapshot, lock: &Lock) -> Result<()
         limits: &now.groups,
         waits: going_on(&config::waits(), lock),
     };
-    match queue.in_the_way(job, target) {
-        None => Ok(()),
-        Some(id) => Err(Error::fail(format!(
-            "qrun: task {id} waits for task {job}, the job this command runs in, and neither would \
-             end; run this command without qrun"
-        ))),
-    }
+    queue.in_the_way(job, target)
 }
 
 /// A wait that goes on. Its file is named `JOB-TASK-PID` and locked by the process that waits. The

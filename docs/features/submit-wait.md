@@ -24,10 +24,16 @@ queues and returns at once, `wait` blocks until the task is done.
   task, whoever collected it, and says so in one line first: see "Which task" in
   [log](log.md).
 - On a task that is cancelled while this `wait` blocks: see [cancel](cancel.md).
-- Inside a job, on a task that could only end after that job: one line, exit 125. See "Inside a job"
-  and "Two jobs that wait for each other" in [run](run.md).
+- Inside a job, on a task that could only end after that job: one line, exit 125. It names the state of the
+  task, which goes on, and says that `qrun wait ID` prints its result once this job has ended. See
+  "Inside a job" and "Two jobs that wait for each other" in [run](run.md).
 - On an id with no live task and no saved result:
   `qrun: task ID is gone (cancelled or already removed?)`, exit 125.
+- The same, when a queue file that could not be read was kept in the daemon's directory
+  ([daemon](daemon.md), "After an upgrade"): the task may have been in it, which qrun cannot look up. PATH is a
+  pattern for all such files, `.../state.json.unreadable-*`. An id that was never given gets the line above.
+  `qrun: task ID is gone and may have run: it was cancelled, already removed, or in a queue that could not be
+  read, kept as PATH`, exit 125.
 
 ## Intended use by an agent
 
@@ -45,5 +51,5 @@ polling.
 `a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice`,
 `a_task_that_qrun_did_not_queue_shares_no_id`,
 `an_id_that_cannot_be_written_down_queues_nothing`,
-`a_wait_that_would_never_end_is_refused`,
+`a_wait_that_would_never_end_is_refused`, `a_queue_file_that_cannot_be_read_is_kept_and_named_once`,
 `a_job_and_the_task_it_attached_to_do_not_wait_for_each_other`.

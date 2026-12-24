@@ -135,7 +135,8 @@ a file for each `run` and `wait` that goes on inside a job: `waits/JOB-TASK-PID`
 An installed qrun and a newer one can use the same daemon at the same time, and either may have
 started it ([daemon](features/daemon.md), "After an upgrade"). So the things they share keep
 their meaning from one version to the next: the lock file, `last-id`, `daemon.lock`, the form of a
-task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names and fields of the saved files, and the launchd label. A new field or file
+task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names and fields of the saved files, the launchd label, and the two
+lines by which a command knows a job that could not be recorded (`not_recorded` in `src/jobs.rs`). A new field or file
 must be one that an older qrun can ignore. A new pueue version must read the queue file of the one
 before it. A qrun from before 2026-12-24 finds the queue by `HOME`. It shares the daemon of a newer one
 unless its `HOME` is not the user's folder in the user database; then it has a queue of its own. `SPOKEN` in `src/pueue.rs` lists the versions of `pueue-lib` whose daemon a command talks to;

@@ -182,8 +182,9 @@ Queued jobs are kept, as above.
 - A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that
   runs a program as another user (`sudo`) is a case for that line.
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
-  daemon's directory is full or its `jobs/` was deleted, does not run: exit 125, and its output
-  says what to do.
+  daemon's directory is full or its `jobs/` was deleted, does not run: it is `not started`, exit 125, and
+  the line with the reason says what to do. If the disk has no room for that reason either, or the command is
+  an older qrun, it is `failed (exit 125)`.
 
 ([Decision](../decisions/2026-12-24-end-jobs-of-a-dead-daemon.md),
 [setuid programs](../decisions/2026-12-24-setuid-programs-and-the-kept-queue-file.md).)

@@ -126,6 +126,21 @@ fn group(pgid: i32) -> io::Result<Vec<Process>> {
     Ok(found.unwrap_or_default())
 }
 
+/// The two lines that a job which could not be recorded prints, up to what differs. The commands know it by
+/// them, also with a daemon of another version, so they stay as they are.
+const NOT_RECORDED: &str = "qrun: this job did not run, because it cannot be recorded in ";
+const IF_DELETED: &str = "qrun: if that directory was deleted, ";
+
+/// Where a job could not be recorded, if all that `output` says is that this is why it did not run. Its
+/// shell may have complained before. Anything else was printed by a job that ran.
+pub fn not_recorded(output: &str) -> Option<&str> {
+    let mut lines = output.strip_suffix('\n')?.split('\n');
+    let line = lines.find(|l| !l.starts_with("sh: "))?;
+    let place = line.strip_prefix(NOT_RECORDED)?;
+    let last = lines.next()?;
+    (last.starts_with(IF_DELETED) && lines.next().is_none()).then_some(place)
+}
+
 /// The shell command by which pueue starts a job: it writes the record into `dir` and then becomes
 /// the `sh -c COMMAND` that pueue would have started, in the same process. The shell has its path, because
 /// the `PATH` here is that of the caller and may hold none. It sets no variable, as that could change one
@@ -141,8 +156,8 @@ pub fn shell_command(dir: &Path) -> Vec<String> {
     let script = format!(
         r#"set -- "$1" '{dir}'/$$
 ({stat} printf '%s\n%s %s' "$stat" "$PUEUE_WORKER_ID" "$PUEUE_GROUP") >|"$2" && [ -e "$2" ] || {{
-echo "qrun: this job did not run, because it cannot be recorded in $2" >&2
-echo "qrun: if that directory was deleted, wait until no job runs and stop the daemon (kill {pid}); the next command starts a new one" >&2
+echo "{NOT_RECORDED}$2" >&2
+echo "{IF_DELETED}wait until no job runs and stop the daemon (kill {pid}); the next command starts a new one" >&2
 exit 125
 }}
 exec /bin/sh -c "$1" </dev/null"#,
@@ -950,6 +965,23 @@ mod tests {
         // Its directory was deleted.
         let nothing = settled(&Left::default(), false, tasks());
         assert_eq!(nothing, ["Errored", "Errored", "Success", "-", "-"]);
+    }
+
+    #[test]
+    fn a_job_that_could_not_be_recorded_is_known_by_its_output() {
+        let two = format!("{NOT_RECORDED}/d/jobs/7\n{IF_DELETED}wait\n");
+        assert_eq!(not_recorded(&two), Some("/d/jobs/7"));
+        assert_eq!(not_recorded(&format!("sh: no\n{two}")), Some("/d/jobs/7"));
+        // A job that prints what another one has said.
+        for other in [
+            format!("{two}more\n"),
+            format!("more\n{two}"),
+            two.replace('\n', "\n> "),
+            two.trim_end().into(),
+        ] {
+            assert_eq!(not_recorded(&other), None, "{other}");
+        }
+        assert_eq!(not_recorded(""), None);
     }
 
     #[test]

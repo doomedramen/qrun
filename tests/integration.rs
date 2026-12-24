@@ -577,7 +577,7 @@ fn a_result_that_nobody_has_read_is_named() {
     assert_notes(&err(&o), Some(&second));
     let third = submit(None);
 
-    // One that was cancelled before it ran is not newer: it has no result.
+    // One that was cancelled before it ran is not newer: it never ran.
     let blocker = e.submit("test", "sleep 60");
     e.wait_for_state(&blocker, "Running");
     let (cancelled, notes) = e.notes(script);
@@ -1821,6 +1821,20 @@ fn a_queue_file_that_cannot_be_read_is_kept_and_named_once() {
     assert_eq!(text, "{\"tasks\": ");
     // Nothing of the job is left, and the next one does not take its id.
     assert_eq!(group.processes(), [""; 0]);
+    let pattern = e.daemon_file("state.json.unreadable-*");
+    for id in [&first, &second] {
+        let o = e.qrun(&["wait", id]);
+        assert_one_error_line(&o, 125);
+        let line = format!(
+            "qrun: task {id} is gone and may have run: it was cancelled, already removed, or in a queue that \
+             could not be read, kept as {}\n",
+            pattern.display()
+        );
+        assert_eq!(err(&o), line);
+    }
+    // Nobody has queued this one.
+    let never = "qrun: task 77 is gone (cancelled or already removed?)\n";
+    assert_eq!(err(&e.qrun(&["wait", "77"])), never);
     let o = e.qrun(&["status"]);
     assert_eq!((o.status.code(), err(&o)), (Some(0), String::new()));
     let third = e.submit("test", "echo third");
@@ -2134,12 +2148,40 @@ fn a_job_does_not_run_when_the_records_were_deleted() {
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
     std::fs::remove_dir_all(e.daemon_file("jobs")).unwrap();
     let o = e.run(&[], &["echo", "it ran"]);
-    assert_eq!(o.status.code(), Some(125), "{}{}", out(&o), err(&o));
-    assert!(!out(&o).contains("it ran\n"), "{}", out(&o));
-    let pid = e.daemon_pid().unwrap();
-    let advice = format!("stop the daemon (kill {pid}); the next command starts a new one\n");
-    assert!(out(&o).contains(&advice), "{}", out(&o));
+    let id = e.submit("test", "echo it ran");
+    e.wait_for_state(&id, "Done");
+    let log = e.qrun(&["log", &id]);
+    assert_one_error_line(&log, 125);
+    assert_eq!(err(&log), format!("qrun: no log for task {id}\n"));
+    let waits = [(); 2].map(|()| e.qrun(&["wait", &id]));
+    let pid_file = e.daemon_file("pueue.pid");
+    let advice = format!(
+        "; if that directory was deleted, wait until no job runs and stop the daemon with kill (its process \
+         id is in {}); the next command starts a new one",
+        pid_file.display()
+    );
+    for (o, id) in [(&o, "0"), (&waits[0], &*id), (&waits[1], &*id)] {
+        assert_eq!(o.status.code(), Some(125), "{}{}", out(o), err(o));
+        let text = out(o);
+        let report = text.strip_prefix("qrun: saved result of task ");
+        let report = report.map_or(&*text, |t| t.split_once('\n').unwrap().1);
+        let [why, result] = report.lines().collect::<Vec<_>>()[..] else {
+            panic!("{text}");
+        };
+        let start = format!("qrun: task {id} did not run, because it cannot be recorded in ");
+        assert!(why.starts_with(&start) && why.ends_with(&advice), "{why}");
+        let start = format!("qrun: task {id} not started (exit 125), waited ");
+        assert!(result.starts_with(&start), "{result}");
+        assert!(result.ends_with(", ran 0s, no log"), "{result}");
+        let saved = &e.results(id)[0];
+        assert_eq!(saved["result"], "not started");
+        assert_eq!(saved["log"], Value::Null);
+    }
+    // A job that ends with 125 itself has run.
     e.stop_daemon();
+    let o = e.run(&[], &["sh", "-c", "echo it ran; exit 125"]);
+    assert_eq!(o.status.code(), Some(125));
+    assert!(out(&o).contains(" failed (exit 125), "), "{}", out(&o));
     let o = e.run(&[], &["echo", "it ran"]);
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
 }
@@ -2265,17 +2307,24 @@ fn only_linux_lets_a_job_empty_its_own_log() {
         let script = format!("seq 1000; echo oops {write}; echo last; exit 3");
         let o = e.run(&[], &["sh", "-c", &script]);
         assert_eq!(o.status.code(), Some(3), "{write}: {}", err(&o));
-        std::fs::read_to_string(log_path(&o)).unwrap()
+        (std::fs::read_to_string(log_path(&o)).unwrap(), out(&o))
     };
-    assert_eq!(saved(">&2"), format!("{numbers}oops\nlast\n"));
+    assert_eq!(saved(">&2").0, format!("{numbers}oops\nlast\n"));
     for (write, message) in [
         ("> /dev/stderr", "oops\n"),
         ("> /dev/stdout", "oops\n"),
         ("| tee /dev/stderr", "oops\noops\n"),
     ] {
-        let log = saved(write);
+        let (log, printed) = saved(write);
         if cfg!(target_os = "linux") {
             assert_eq!(log.replace('\0', ""), format!("{message}last\n"), "{write}");
+            let nuls = log.matches('\0').count();
+            let text = printed.split_once('\n').unwrap().1;
+            let start = format!(
+                "qrun: {nuls} NUL bytes left out; if the job wrote to /dev/stderr or /dev/stdout with > or \
+                 tee, the output before that is lost (>&2 is safe)\n{message}last\nqrun: task "
+            );
+            assert!(text.starts_with(&start), "{write}: {text:?}");
         } else {
             assert_eq!(log, format!("{numbers}{message}last\n"), "{write}");
         }
@@ -2345,6 +2394,21 @@ fn a_cut_line_does_not_colour_what_comes_after_it() {
     assert!(lines.next().unwrap().ends_with("..end"), "{rest}");
     assert_eq!(lines.next(), Some("next"));
     assert!(lines.next().unwrap().starts_with("qrun: task "), "{rest}");
+}
+
+#[test]
+fn a_cut_line_does_not_leave_a_colour_on() {
+    let e = Env::new("cutreset");
+    let script = r#"print "\e[31mred\n", "z" x 600, "\e[0m\x0e\xc2\x9b32m\nplain\n""#;
+    let o = e.run(&[], &["perl", "-e", script]);
+    let half = "z".repeat(250);
+    let cut = format!("{half} [100 more characters] {half}\u{1b}(B\u{f}\u{1b}[0m");
+    let start = format!("\u{1b}[31mred\n{cut}\nplain\nqrun: task ");
+    let (_, text) = out(&o)
+        .split_once('\n')
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .unwrap();
+    assert!(text.starts_with(&start), "{text:?}");
 }
 
 #[test]
@@ -3932,11 +3996,17 @@ impl Env {
     }
 }
 
-fn refusal(id: &str, group: &str) -> String {
-    format!(
-        "qrun: task {id} already holds a place in group {group} and would wait for itself; \
-         run this command without qrun\n"
-    )
+const OWN: &str = "the job this command runs in";
+const OUTER: &str = "which the job of this command was queued from";
+const ALONE: &str = "run this command without qrun";
+
+/// `whose` job it is, and what the command can do `instead`.
+fn refusal(id: &str, whose: &str, group: &str, instead: &str) -> String {
+    format!("qrun: task {id}, {whose}, already holds a place in group {group}; {instead}\n")
+}
+
+fn later(id: &str, state: &str) -> String {
+    format!("still {state}: once this job has ended, qrun wait {id} prints its result")
 }
 
 #[test]
@@ -3945,7 +4015,8 @@ fn a_run_in_the_group_of_its_own_job_is_refused() {
     let script = format!("{QRUN} run -g test -- echo inner; echo \"exit $?\"");
     let outer = e.submit("test", &script);
     let next = e.submit("test", "echo next");
-    assert_eq!(e.printed(&outer), refusal(&outer, "test") + "exit 125\n");
+    let refused = refusal(&outer, OWN, "test", ALONE) + "exit 125\n";
+    assert_eq!(e.printed(&outer), refused);
     assert_eq!(e.printed(&next), "next\n");
     assert_eq!(e.last_id(), next, "the inner run queued something");
 }
@@ -3956,9 +4027,45 @@ fn a_run_in_the_group_of_an_outer_job_is_refused() {
     let inner = format!("{QRUN} run -g test -- echo inner; echo \"exit $?\"");
     let outer = e.submit("test", &format!("{QRUN} run -g gpu -- sh -c '{inner}'"));
     let printed = e.printed(&outer);
-    let refused = refusal(&outer, "test") + "exit 125\n";
+    let refused = circle(&outer, "1", ALONE);
     assert!(printed.contains(&refused), "{printed}");
     assert_eq!(e.last_id(), "1", "the inner run queued something");
+}
+
+/// The outer job waits for nobody, so it ends, and nobody waits for himself.
+#[test]
+fn a_run_in_the_group_of_an_outer_job_that_waits_for_nobody_is_told_to_submit() {
+    let e = Env::new("outer2");
+    let (tried, run) = (e.home.join("tried"), format!("{QRUN} run -g test --"));
+    let inner = format!(
+        "{run} echo inner; echo \"exit $?\"; {QRUN} submit -g test -- echo later 2>/dev/null; touch {}",
+        tried.display()
+    );
+    let outer = format!("{QRUN} submit -g gpu -- sh -c '{inner}'; {}", until(&tried));
+    let outer = e.submit("test", &outer);
+    let instead = "queue this command with qrun submit, which does not wait";
+    let refused = refusal(&outer, OUTER, "test", instead) + "exit 125\n2\n";
+    e.printed(&outer);
+    assert_eq!(e.printed("1"), refused);
+    assert_eq!(e.printed("2"), "later\n");
+}
+
+/// Whoever ran the command without qrun would run it twice.
+#[test]
+fn a_refused_run_of_a_command_that_is_already_queued_names_its_task() {
+    let e = Env::new("twice");
+    let script = format!(
+        "{QRUN} submit -g test -- echo later 2>/dev/null; {QRUN} run -g test -- echo later; echo \"exit $?\""
+    );
+    let outer = e.submit("test", &script);
+    let instead = format!(
+        "the same command is already task 1, {}",
+        later("1", "queued")
+    );
+    let refused = refusal(&outer, OWN, "test", &instead);
+    assert_eq!(e.printed(&outer), format!("1\n{refused}exit 125\n"));
+    assert_eq!(e.printed("1"), "later\n");
+    assert_eq!(e.last_id(), "1");
 }
 
 #[test]
@@ -3975,9 +4082,14 @@ fn a_wait_that_would_never_end_is_refused() {
     let outer = e.submit("test", &script);
     assert_eq!(outer, "0");
     let printed = e.printed(&outer);
-    let refused = refusal("0", "test") + "exit 125\n";
-    assert!(printed.starts_with(&refused.repeat(2)), "{printed}");
-    assert_eq!(printed.matches(&refused).count(), 3, "{printed}");
+    let refused = |id, state| {
+        let instead = format!("task {id} is {}", later(id, state));
+        refusal("0", OWN, "test", &instead) + "exit 125\n"
+    };
+    let own = refused("1", "queued") + &refused("0", "running");
+    let rest = printed.strip_prefix(&own).expect(&printed);
+    let instead = format!("task 0 is {}", later("0", "running"));
+    assert!(rest.contains(&circle("0", "2", &instead)), "{rest}");
     assert_eq!(e.printed("1"), "later\n");
 }
 
@@ -4006,7 +4118,8 @@ fn a_job_that_has_ended_holds_nothing() {
     std::fs::write(&ended, "").unwrap();
 
     let printed = e.printed("1");
-    let refused = refusal(&first, "test") + "exit 125\n";
+    let instead = "queue this command with qrun submit, which does not wait";
+    let refused = refusal(&first, OUTER, "test", instead) + "exit 125\n";
     let rest = printed.strip_prefix(&refused).expect(&printed);
     assert!(rest.contains("ok (exit 0)"), "{rest}");
     // The job that queued it and itself. The first one has ended, and the list must not grow for ever.
@@ -4045,10 +4158,10 @@ fn until(path: &Path) -> String {
     format!("until [ -e {} ]; do sleep 0.05; done", path.display())
 }
 
-fn circle(blocker: &str, job: &str) -> String {
+fn circle(blocker: &str, job: &str, instead: &str) -> String {
     format!(
-        "qrun: task {blocker} waits for task {job}, the job this command runs in, and neither would \
-         end; run this command without qrun\nexit 125\n"
+        "qrun: task {blocker} waits for task {job}, the job this command runs in, and they could wait for \
+         each other for ever; {instead}\nexit 125\n"
     )
 }
 
@@ -4083,7 +4196,7 @@ fn of_two_jobs_that_wait_for_each_others_group_the_second_is_refused() {
     std::fs::write(waits, "").unwrap();
 
     let printed = e.all_printed(&[&second, &first]);
-    assert_eq!(printed[0], circle(&first, &second));
+    assert_eq!(printed[0], circle(&first, &second, ALONE));
     assert!(printed[1].contains("\ninner\n"), "{}", printed[1]);
     assert_eq!(e.last_id(), "2", "the refused run queued something");
 }
@@ -4117,15 +4230,26 @@ fn a_job_and_the_task_it_attached_to_do_not_wait_for_each_other() {
             std::fs::write(go, "").unwrap();
             let printed = e.all_printed(&["1"]);
             // Its first call prints what the refused task printed.
-            assert!(printed[0].contains(&circle("1", "0")), "{}", printed[0]);
+            assert!(
+                printed[0].contains(&circle("1", "0", ALONE)),
+                "{}",
+                printed[0]
+            );
         } else {
             std::fs::write(go, "").unwrap();
             e.wait_for_state("2", "Queued");
             std::fs::write(calls, "").unwrap();
             let printed = e.all_printed(&["1", "0"]);
-            let refused = circle("0", "1");
-            let (line, exit) = refused.split_at(refused.find("exit 125").unwrap());
-            assert_eq!(printed[0], format!("{exit}{line}{refused}"));
+            // The `run` would attach to task 0, and running it without qrun would be a second one.
+            let state = later("0", "running");
+            let run = circle(
+                "0",
+                "1",
+                &format!("the same command is already task 0, {state}"),
+            );
+            let (line, exit) = run.split_at(run.find("exit 125").unwrap());
+            let wait = circle("0", "1", &format!("task 0 is {state}"));
+            assert_eq!(printed[0], format!("{exit}{line}{wait}"));
             assert!(printed[1].contains("\ninner\n"), "{}", printed[1]);
         }
     }

@@ -47,7 +47,8 @@ On Ubuntu 24.04, with `seq 1000`, then `oops` written in the way named, then `ec
 - **Open the log in append mode for the job.** One more redirection in the shell line that starts each job.
   It removes the NUL bytes and makes `>> /dev/stderr` right, but `>` still empties the log: the
   1000 lines were gone in this trial too. If the log could not be opened again, the job would not start.
-  Too little for a change to how every job starts.
+  Too little for a change to how every job starts. So the log is not opened in append mode: the NUL bytes
+  stay in it, and the report leaves them out ([decision](2026-12-24-what-a-report-leaves-out.md)).
 - **A terminal instead of a file.** Programs would print colours and progress bars, and what is
   detached has the same trouble as with a pipe.
 

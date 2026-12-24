@@ -23,7 +23,9 @@ A job writes straight into its log file. On Linux, opening `/dev/stderr` or `/de
 again from its start. So in a job there:
 
 - `echo message > /dev/stderr`, the same with `/dev/stdout`, and `| tee /dev/stderr` empty the log. What the
-  job printed before is lost, and NUL bytes can stand in its place.
+  job printed before is lost, and NUL bytes can stand in its place. `run` and `wait` then leave them out and
+  say so ([run](run.md), "Output"). If the job prints nothing after that, there are no NUL bytes, and nothing
+  tells of the loss.
 - `>> /dev/stderr` loses no earlier line, but the next output can overwrite the message.
 - `echo message >&2` is safe. Use that in scripts.
 
@@ -38,8 +40,8 @@ For every collected task, in `~/.cache/qrun/logs/` (or `$QRUN_HOME/logs/`):
   created, to the microsecond and in UTC (hence the `Z`), not in local time.
 - The same name with `.json`: `id`, `group`, `command`, `dir`, `created_at` (in UTC),
   `result`, `exit`, `reason`, `waited_s`, `ran_s`, `log`. A task that was cancelled before it ran or
-  could not be started has only this file, with `log` null. `reason` says why a task could not be
-  started, and is null for every other.
+  is `not started` has only this file, with `log` null. `reason` says why a task is `not started`, and is
+  null for every other.
 
 No two tasks have the same id ([architecture](../architecture.md), "Task identity"), so they
 never share a file, and every process finds the same name whatever its time zone
@@ -54,10 +56,10 @@ The word in the result line of `run` and `wait`, which is also `result` in the `
 | Word | Exit code | What it means |
 |---|---|---|
 | `ok` | 0 | The job ended with 0. |
-| `failed` | the job's own | The job ended with another code. Also a job that could not be recorded, with 125 and the reason in its output ([daemon](daemon.md), "After a crash"). |
+| `failed` | the job's own | The job ended with another code. |
 | `killed` | 137 | The job was ended by a signal, whichever it was, by `cancel`, or together with its daemon ([run](run.md), "Output"). |
 | `cancelled` | 130 | The task was cancelled before it ran ([cancel](cancel.md)). |
-| `not started` | 125 | The job's turn came, but it could not be started ([run](run.md), "Errors"). It did nothing. |
+| `not started` | 125 | The job's turn came, but it could not be started ([run](run.md), "Errors") or recorded ([daemon](daemon.md), "After a crash"). It did nothing. |
 | `result unknown` | 125 | The job ran, but nobody knows how it ended: the daemon could neither save nor note it ([daemon](daemon.md), "When the queue cannot be saved"). |
 
 ## Which task
@@ -107,5 +109,6 @@ finished task that nobody collected and that ended more than 7 days ago. Until t
 `a_log_is_never_held_in_memory`,
 `a_finished_task_that_nobody_collected_is_removed_after_a_week`,
 `pruning_leaves_queued_and_running_tasks_alone_however_old`,
-`a_job_that_never_started_is_not_reported_as_failed`. `src/cmd.rs`:
+`a_job_that_never_started_is_not_reported_as_failed`,
+`a_job_does_not_run_when_the_records_were_deleted`. `src/cmd.rs`:
 `only_a_task_that_ended_more_than_a_week_ago_is_old`. `src/pueue.rs`: `every_result_has_a_word_and_an_exit_code`.

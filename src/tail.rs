@@ -22,6 +22,16 @@ pub fn size(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
+/// Takes back what a code for the terminal has set: colours and the like, and the character set. The same
+/// as `tput sgr0` prints.
+const RESET: &str = "\x1b(B\x0f\x1b[0m";
+
+/// Whether a character can change how the terminal shows what comes after it. In a cut line it is left out.
+/// U+0080 to U+009F are codes too: U+009B means `ESC [`. `\x0e` and `\x0f` switch the character set.
+fn is_control(c: char) -> bool {
+    matches!(c, '\x1b' | '\x0e' | '\x0f' | '\u{80}'..='\u{9f}')
+}
+
 /// Where in a colour code, or another code for the terminal, a line is.
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Code {
@@ -31,7 +41,7 @@ enum Code {
     Begun,
     /// After `ESC (` or `ESC )`, which choose a character set.
     Charset,
-    /// After `ESC [`, up to a letter.
+    /// After `ESC [` or U+009B, up to a letter.
     Control,
 }
 
@@ -40,6 +50,8 @@ impl Code {
     fn is_text(&mut self, c: char) -> bool {
         let (next, text) = match (*self, c) {
             (_, '\x1b') => (Code::Begun, false),
+            (_, '\u{9b}') => (Code::Control, false),
+            (_, c) if is_control(c) => (Code::None, false),
             (Code::Begun, '[') => (Code::Control, false),
             (Code::Begun, '(' | ')') => (Code::Charset, false),
             (Code::Charset, '0'..='9' | 'A'..='Z') => (Code::None, false),
@@ -67,6 +79,8 @@ pub struct Line {
     code: Code,
     /// It ended in `\r`, so what comes now is written over it.
     over: bool,
+    /// Its codes are left out, and one of them may have taken back what a line before it has set.
+    reset: bool,
 }
 
 impl Line {
@@ -115,7 +129,8 @@ impl Display for Line {
             write!(f, "{start} [{} more characters] {end}", self.text - LINE)
         } else {
             write!(f, "{start}{end}")
-        }
+        }?;
+        f.write_str(if self.reset { RESET } else { "" })
     }
 }
 
@@ -124,17 +139,25 @@ pub struct Lines<R> {
     from: BufReader<R>,
     /// What has been read and is not in a line yet.
     piece: Vec<u8>,
+    /// NUL bytes are left out.
+    no_nuls: bool,
+    /// A line had codes that are printed, and none after it had to be reset.
+    codes: bool,
 }
 
 impl<R: Read + Seek> Lines<R> {
-    pub fn after(skip: usize, mut log: R) -> io::Result<Lines<R>> {
+    fn after(skip: usize, no_nuls: bool, mut log: R) -> io::Result<Lines<R>> {
         log.rewind()?;
         let mut from = BufReader::with_capacity(PIECE, log);
         for _ in 0..skip {
             from.skip_until(b'\n')?;
         }
-        let piece = vec![];
-        Ok(Lines { from, piece })
+        Ok(Lines {
+            from,
+            piece: vec![],
+            no_nuls,
+            codes: false,
+        })
     }
 }
 
@@ -152,11 +175,19 @@ impl<R: Read> Iterator for Lines<R> {
             };
             begun |= read > 0;
             let ended = read == 0 || self.piece.pop_if(|b| *b == b'\n').is_some();
+            if self.no_nuls {
+                self.piece.retain(|b| *b != 0);
+            }
             let rest = if ended { 0 } else { begun_char(&self.piece) };
             let whole = self.piece.len() - rest;
             line.add(&self.piece[..whole]);
             self.piece.drain(..whole);
             if ended {
+                if line.chars <= LINE {
+                    self.codes |= line.whole.contains(is_control);
+                } else if line.chars > line.text {
+                    line.reset = std::mem::take(&mut self.codes);
+                }
                 return begun.then_some(Ok(line));
             }
         }
@@ -172,6 +203,34 @@ fn begun_char(bytes: &[u8]) -> usize {
     (1..=bytes.len().min(3)).find(begun).unwrap_or(0)
 }
 
+/// A log that is read once, with a count of its NUL bytes. On Linux a job can empty its log and write on
+/// at the old place, and what lies before that place is then read as NUL bytes.
+struct CountNuls<R> {
+    log: R,
+    count: u64,
+    last_is_nul: bool,
+    /// Two of them stood side by side. One alone is a separator, as `find -print0` writes it.
+    run: bool,
+}
+
+impl<R: Read> Read for CountNuls<R> {
+    fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
+        let n = self.log.read(to)?;
+        let bytes = &to[..n];
+        // Most logs have none, and this look is fast.
+        if bytes.contains(&0) {
+            for b in bytes {
+                self.count += u64::from(*b == 0);
+                self.run |= *b == 0 && self.last_is_nul;
+                self.last_is_nul = *b == 0;
+            }
+        } else if n > 0 {
+            self.last_is_nul = false;
+        }
+        Ok(n)
+    }
+}
+
 /// Which lines of a log are printed: the last `shown` of `total`.
 #[derive(Debug, Default, PartialEq)]
 pub struct Tail {
@@ -179,6 +238,8 @@ pub struct Tail {
     pub shown: usize,
     /// One of the last lines is longer than what is printed of it.
     cut: bool,
+    /// How many NUL bytes the log has, if some stand side by side. Then none is printed.
+    nuls: u64,
 }
 
 impl Tail {
@@ -190,18 +251,26 @@ impl Tail {
         around: usize,
     ) -> io::Result<Tail> {
         log.rewind()?;
-        let mut all = BufReader::with_capacity(PIECE, &mut *log);
+        let counted = CountNuls {
+            log: &mut *log,
+            count: 0,
+            last_is_nul: false,
+            run: false,
+        };
+        let mut all = BufReader::with_capacity(PIECE, counted);
         let mut total = 0;
         while all.skip_until(b'\n')? > 0 {
             total += 1;
         }
+        let CountNuls { count, run, .. } = all.into_inner();
         let mut tail = Tail {
             total,
             shown: total.min(lines.unwrap_or(LINES)),
             cut: false,
+            nuls: if run { count } else { 0 },
         };
         let mut sizes = vec![];
-        for line in Lines::after(total - tail.shown, log)? {
+        for line in tail.lines(log)? {
             let line = line?;
             tail.cut |= line.is_cut();
             if lines.is_none() {
@@ -209,7 +278,8 @@ impl Tail {
             }
         }
         if lines.is_none() {
-            let mut room = REPORT.saturating_sub(around + HEADER);
+            let around = around + HEADER + size(&tail.nuls_line());
+            let mut room = REPORT.saturating_sub(around);
             let fits = |size: &&usize| match room.checked_sub(**size) {
                 Some(rest) => {
                     room = rest;
@@ -222,16 +292,36 @@ impl Tail {
         Ok(tail)
     }
 
-    /// The line above the output.
+    /// The lines that are printed.
+    pub fn lines<R: Read + Seek>(&self, log: R) -> io::Result<Lines<R>> {
+        Lines::after(self.total - self.shown, self.nuls > 0, log)
+    }
+
+    /// Says that NUL bytes are left out, and on Linux what they can mean. Empty if none are.
+    fn nuls_line(&self) -> String {
+        let why = if cfg!(target_os = "linux") {
+            "; if the job wrote to /dev/stderr or /dev/stdout with > or tee, the output before that is \
+             lost (>&2 is safe)"
+        } else {
+            ""
+        };
+        match self.nuls {
+            0 => String::new(),
+            n => format!("qrun: {n} NUL bytes left out{why}\n"),
+        }
+    }
+
+    /// What stands above the output: one line, and one more if NUL bytes are left out.
     pub fn header(&self) -> String {
-        let Tail { total, shown, cut } = self;
+        let Tail { total, shown, .. } = self;
         let s = if *total == 1 { "" } else { "s" };
-        match (total, cut) {
+        let header = match (total, self.cut) {
             (0, _) => "qrun: no output\n".into(),
             _ if shown < total => format!("qrun: last {shown} of {total} lines\n"),
             (_, true) => format!("qrun: {total} line{s}, long lines cut\n"),
             (_, false) => format!("qrun: {total} line{s}\n"),
-        }
+        };
+        header + &self.nuls_line()
     }
 }
 
@@ -244,7 +334,7 @@ mod tests {
     fn printed(log: impl AsRef<[u8]>, lines: Option<usize>) -> (String, Vec<String>) {
         let mut log = Cursor::new(log.as_ref());
         let tail = Tail::of(&mut log, lines, 0).unwrap();
-        let shown = Lines::after(tail.total - tail.shown, &mut log).unwrap();
+        let shown = tail.lines(&mut log).unwrap();
         let shown: Vec<_> = shown.map(|l| l.unwrap().to_string()).collect();
         assert_eq!(shown.len(), tail.shown);
         (tail.header(), shown)
@@ -318,7 +408,17 @@ mod tests {
     fn a_cut_line_has_no_codes_for_the_terminal() {
         let (a, b) = ("a".repeat(LINE), "b".repeat(LINE));
         let cut = format!("{} [500 more characters] {}", &a[..HALF], &b[..HALF]);
-        for code in ["\x1b[31m", "\x1b[1;38:5:9m", "\x1b[m", "\x1b[K", "\x1b(B"] {
+        for code in [
+            "\x1b[31m",
+            "\x1b[1;38:5:9m",
+            "\x1b[m",
+            "\x1b[K",
+            "\x1b(B",
+            "\u{9b}31m",
+            "\u{9d}",
+            "\x0e",
+            "\x0f",
+        ] {
             // At the start, where the start and the end are cut, and last.
             for at in [0, 1, HALF - 1, HALF, HALF + 1, 2 * LINE - HALF, 2 * LINE] {
                 let mut text = format!("{a}{b}");
@@ -350,6 +450,54 @@ mod tests {
             let text = format!(" {}{text}", &b[text.chars().count()..HALF]);
             assert!(line(format!("{a}{b}{code}")).ends_with(&text), "{code:?}");
         }
+    }
+
+    #[test]
+    fn a_cut_line_with_codes_takes_back_what_a_line_before_it_has_set() {
+        let long = "z".repeat(LINE);
+        let cut = format!("{} [1 more characters] {}", &long[..HALF], &long[..HALF]);
+        for opened in ["\x1b[31mred", "\x1b(0lqk", "\x0elqk", "\u{9b}31mred"] {
+            for closing in ["\x1b[0m", "\x1b(B", "\x0f", "\u{9b}0m"] {
+                let log = format!("{opened}\nz{long}{closing}\nz{long}{closing}\nplain");
+                let (_, lines) = printed(&log, None);
+                let reset = format!("{cut}{RESET}");
+                assert_eq!(lines, [opened, &reset, &cut, "plain"]);
+                // The line that sets it is not printed.
+                assert_eq!(printed(&log, Some(3)).1, [&cut, &cut, "plain"]);
+            }
+            // The job itself has not taken it back.
+            let (_, lines) = printed(format!("{opened}\nz{long}\nplain"), None);
+            assert_eq!(lines, [opened, &cut, "plain"]);
+        }
+        // All of the text fits, but the codes are left out all the same.
+        let codes = "\x1b[0m".repeat(LINE);
+        let (_, lines) = printed(format!("\x1b[31mred\n{codes}text\nplain"), None);
+        assert_eq!(lines[1..], [format!("text{RESET}"), "plain".into()]);
+    }
+
+    /// As a job on Linux leaves them that empties its log.
+    #[test]
+    fn nul_bytes_side_by_side_are_left_out_and_counted() {
+        for nuls in [2, LINE + 1, PIECE - 5, PIECE, 2 * PIECE + 1] {
+            let log = format!("oops\n{}last\n", "\0".repeat(nuls));
+            let (header, lines) = printed(&log, None);
+            let (first, second) = header.split_once('\n').unwrap();
+            assert_eq!(first, "qrun: 2 lines");
+            let left_out = format!("qrun: {nuls} NUL bytes left out");
+            assert!(second.starts_with(&left_out), "{second}");
+            let lost = "lost (>&2 is safe)\n";
+            assert_eq!(second.ends_with(lost), cfg!(target_os = "linux"));
+            assert_eq!(second.matches('\n').count(), 1);
+            assert_eq!(lines, ["oops", "last"]);
+            // Said also when they are before the lines that are printed.
+            let (header, lines) = printed(log + "a\nb\n", Some(1));
+            assert!(header.contains(&left_out), "{header}");
+            assert_eq!(lines, ["b"]);
+        }
+        // Separators are the job's own.
+        let (header, lines) = printed("a\0b\0\n\0c", None);
+        assert_eq!((&*header, &*lines[0]), ("qrun: 2 lines\n", "a\0b\0"));
+        assert_eq!(lines[1], "\0c");
     }
 
     #[test]
@@ -407,7 +555,14 @@ mod tests {
         let most = usize::MAX;
         for (shown, cut) in [(most, true), (LINES, false)] {
             let total = most;
-            let header = Tail { total, shown, cut }.header();
+            let nuls = 0;
+            let tail = Tail {
+                total,
+                shown,
+                cut,
+                nuls,
+            };
+            let header = tail.header();
             assert!(header.len() < HEADER, "{header}");
         }
     }

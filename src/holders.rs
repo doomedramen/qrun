@@ -1,7 +1,7 @@
 //! The jobs whose places a command may not wait for: the job it runs in, and those that job was queued
 //! from. Every job carries them in its environment (docs/features/run.md, "Inside a job").
 use crate::config;
-use crate::pueue::{self, Error, State, Task};
+use crate::pueue::{self, State, Task};
 
 /// Holds a JSON list of `[directory of the daemon, label of the task]`, the job itself last. It names
 /// jobs of every daemon on the way, because a job of another `QRUN_HOME` can call this one again.
@@ -50,26 +50,19 @@ impl Holders {
         labels.filter_map(|(_, l)| unfinished(l, tasks)).collect()
     }
 
-    /// An error if a new task in `group` would have to wait for one of these.
-    pub fn check_group(&self, group: &str, tasks: &[Task]) -> Result<(), Error> {
+    /// The one that holds a place in `group`.
+    pub fn of_group<'a>(&self, group: &str, tasks: &'a [Task]) -> Option<&'a Task> {
         let holding = self.holding(tasks);
-        match holding.iter().find(|t| t.group == group) {
-            Some(t) => Err(refusal(t)),
-            None => Ok(()),
-        }
+        holding.into_iter().find(|t| t.group == group)
     }
 
-    /// An error if the end of task `id` has to wait for one of these.
-    pub fn check_task(&self, id: u64, tasks: &[Task]) -> Result<(), Error> {
-        if let Some(t) = self.holding(tasks).iter().find(|t| t.id == id) {
-            return Err(refusal(t));
-        }
-        match tasks.iter().find(|t| t.id == id) {
-            Some(t) if matches!(t.state, State::Queued | State::Stashed) => {
-                self.check_group(&t.group, tasks)
-            }
-            _ => Ok(()),
-        }
+    /// The one that is task `t`, or that holds a place in the group in which `t` is queued.
+    pub fn of_task<'a>(&self, t: &Task, tasks: &'a [Task]) -> Option<&'a Task> {
+        let itself = self.holding(tasks).into_iter().find(|h| h.id == t.id);
+        itself.or_else(|| match t.state {
+            State::Queued | State::Stashed => self.of_group(&t.group, tasks),
+            _ => None,
+        })
     }
 
     /// The variable for a new task with this label. Those that have ended are left out, so that it
@@ -81,12 +74,4 @@ impl Holders {
         all.push((here, label.to_string()));
         serde_json::json!(all).to_string()
     }
-}
-
-fn refusal(t: &Task) -> Error {
-    Error::fail(format!(
-        "qrun: task {} already holds a place in group {} and would wait for itself; \
-         run this command without qrun",
-        t.id, t.group
-    ))
 }

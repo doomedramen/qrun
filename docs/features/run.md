@@ -47,9 +47,21 @@ qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/lo
 ```
 
 At most 500 characters of a line are printed. Of a longer one these are the first 250 and the last 250,
-with ` [N more characters] ` between them. It is printed without its colour codes, which do not count, so
-it cannot change how the lines after it look; if its text then fits, all of it is printed.
-([Decision](../decisions/2026-12-24-how-a-cut-line-looks.md).)
+with ` [N more characters] ` between them. It is printed without its colour codes and other codes for the
+terminal, which do not count, so it cannot change how the lines after it look; if its text then fits, all of
+it is printed. One of the codes left out may have ended a colour, or another character set, that a printed line
+before it had begun. So if both had codes, the line ends with the codes that take colours, styles and the
+character set back (`ESC ( B`, `\x0f`, `ESC [ 0 m`).
+([Decision](../decisions/2026-12-24-how-a-cut-line-looks.md),
+[amended](../decisions/2026-12-24-what-a-report-leaves-out.md).)
+
+If NUL bytes stand side by side anywhere in the log, no NUL byte is printed, and one line after the header says
+so. On Linux it also says what they can mean: a job that emptied its own log leaves them
+([log](log.md), "A job that empties its own log"). On macOS the line ends after `left out`.
+
+```
+qrun: 3888 NUL bytes left out; if the job wrote to /dev/stderr or /dev/stdout with > or tee, the output before that is lost (>&2 is safe)
+```
 
 Of a line that was overwritten with `\r`, as a progress bar does, only the last text written over it is
 printed; a line that ends in `\r\n` is whole. The saved log keeps every byte, unless the job empties it itself,
@@ -116,11 +128,26 @@ before it ran does not count as newer: it never ran.
 ## Inside a job
 
 A job that queues a command in its own group and waits for it would wait for itself. So inside a
-job, a `run` in a group that is held prints one line and exits 125, and nothing is queued:
+job, a `run` in a group that is held prints one line and exits 125, and nothing is queued. The line names the
+job that holds the group and what can be done instead. The first is for a group that the job itself holds,
+the second for one held by a job that this one was queued from:
 
 ```
-qrun: task 12 already holds a place in group heavy and would wait for itself; run this command without qrun
+qrun: task 12, the job this command runs in, already holds a place in group heavy; run this command without qrun
+qrun: task 12, which the job of this command was queued from, already holds a place in group heavy; queue this command with qrun submit, which does not wait
 ```
+
+The second does not say to run the command without qrun, because task 12 may go on meanwhile and the two would
+overlap. If task 12 waits for this job, the line is the one under "Two jobs that wait for each other".
+
+A refused `wait`, and a refused `run` whose command is already queued or running, end in another way, so that
+nobody runs that command a second time. The state is the one in [status](status.md):
+
+```
+qrun: task 12, the job this command runs in, already holds a place in group heavy; task 13 is still queued: once this job has ended, qrun wait 13 prints its result
+qrun: task 12, the job this command runs in, already holds a place in group heavy; the same command is already task 13, still queued: once this job has ended, qrun wait 13 prints its result
+```
+([Decision](../decisions/2026-12-24-what-a-refused-command-is-told.md).)
 
 - A group is held by the job itself, and by every unfinished job that this one was queued from,
   directly or through others. Once such a job has ended it holds nothing.
@@ -139,18 +166,22 @@ in `gpu` calls `run -g heavy`. The first of the two calls waits as usual. The se
 circle, so it prints one line and exits 125, and nothing is queued:
 
 ```
-qrun: task 12 waits for task 14, the job this command runs in, and neither would end; run this command without qrun
+qrun: task 12 waits for task 14, the job this command runs in, and they could wait for each other for ever; run this command without qrun
 ```
 
-Task 14 then goes on, and once it has ended, so does task 12.
-([Decision](../decisions/2026-12-24-refuse-the-wait-that-closes-a-circle.md).)
+Task 14 then goes on, and once it has ended, so can task 12. A refused `wait`, and a `run` of a command that is
+already queued or running, end as under "Inside a job".
+([Decision](../decisions/2026-12-24-refuse-the-wait-that-closes-a-circle.md),
+[corrected](../decisions/2026-12-24-what-a-refused-command-is-told.md).)
 
 - The same holds for a `run` that attaches to a task which waits for this job, for a `run` in the group of
   a job that has attached to this one, for `wait`, and for a circle of more than two jobs.
 - A call is refused only if it closes the circle. While a place in the group is free, or is held by a job
   that can still end, it waits as usual.
-- A job counts as waiting while a `run` or `wait` in it goes on, also one in the background. One that was
-  killed counts no longer.
+- A job counts as waiting while a `run` or `wait` in it goes on. One that was killed counts no longer.
+- So a call can be refused although both jobs would have ended. qrun cannot see that a job goes on without a
+  `run` that it left in the background (`qrun run -g gpu -- CMD & sleep 4`), nor that a `run` has a time limit
+  (`timeout 60 qrun run ...`) and will give up. The same goes for the refused call itself.
 - Not noticed, so that the jobs stand still until one is cancelled: a circle through jobs of two
   `QRUN_HOME`s, one with a job that clears its environment or runs an older qrun, and one that a lowered
   limit closes.
@@ -200,6 +231,8 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
   exit 125, and nothing is queued.
 - An error answer from the daemon: one line, exit 125. If the daemon cannot save its queue, nothing is
   queued ([daemon](daemon.md), "When the queue cannot be saved").
+- The job cannot be recorded ([daemon](daemon.md), "After a crash") when its turn comes: as in the next point,
+  with the reason `did not run, because it cannot be recorded in PATH`, and what to do.
 - The job cannot be started when its turn comes, for example because its directory was deleted: exit 125,
   and a line with the reason takes the place of the header and the output. There is no log.
 
@@ -242,17 +275,22 @@ JSON result file are kept (see [log](log.md)).
 "A result nobody has read": `a_result_that_nobody_has_read_is_named`.
 
 "Output": `a_long_line_is_cut_and_the_log_keeps_it`, `a_cut_line_shows_the_error_at_its_end`,
-`a_cut_line_does_not_colour_what_comes_after_it`,
+`a_cut_line_does_not_colour_what_comes_after_it`, `a_cut_line_does_not_leave_a_colour_on`,
+`only_linux_lets_a_job_empty_its_own_log` (NUL bytes),
 `of_an_overwritten_line_only_the_last_text_is_printed`, `ordinary_output_is_printed_as_it_is`,
 `a_report_has_at_most_25000_characters_by_default`, `a_log_is_never_held_in_memory`,
 `a_log_that_cannot_be_read_is_one_line_and_keeps_the_exit_code`, and the unit tests in `src/tail.rs`.
 In `src/cmd.rs`: `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.
 
 "Errors": `a_bad_directory_is_one_line_and_queues_nothing`,
-`a_job_that_never_started_is_not_reported_as_failed`.
+`a_job_that_never_started_is_not_reported_as_failed`,
+`a_job_does_not_run_when_the_records_were_deleted`.
 
 "Inside a job": `a_run_in_the_group_of_its_own_job_is_refused`,
-`a_run_in_the_group_of_an_outer_job_is_refused`, `a_wait_that_would_never_end_is_refused`,
+`a_run_in_the_group_of_an_outer_job_is_refused`,
+`a_run_in_the_group_of_an_outer_job_that_waits_for_nobody_is_told_to_submit`,
+`a_refused_run_of_a_command_that_is_already_queued_names_its_task`,
+`a_wait_that_would_never_end_is_refused`,
 `a_job_that_has_ended_holds_nothing`, `inside_a_job_only_a_wait_for_itself_is_refused`.
 
 "Two jobs that wait for each other":

@@ -191,9 +191,10 @@ through `qrun` so jobs run one at a time and the output stays small.
   running: do not start another, and do not poll with sleep loops or `qrun status`. Each extra wait
   wakes you again for nothing. With nothing else to do, stop and let the one wait wake you.
 - Put steps that belong together in one script and queue it as one job, not one job per step.
-- A script or make target that you queue must not call `qrun run` itself: the job would wait for its own
-  place in the queue. qrun refuses that (`already holds a place in group ...`, exit 125); run the inner
-  command without qrun.
+- A script or make target that you queue must not call `qrun run` or `qrun wait` itself: the job would wait for
+  its own place in the queue. qrun refuses that (`already holds a place in group ...`, exit 125) and says what
+  to do instead: run the inner command without qrun, or, for a task that is already queued, `qrun wait ID` once
+  the job has ended. Do not run that command a second time.
 - Running a command that is already queued or running attaches to that task instead of queueing a copy.
   `does not see later changes`: the result is for the code before your latest edits.
 - `qrun status` shows the queue, `qrun cancel ID` removes a task. A `status` that answers

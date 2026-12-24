@@ -207,6 +207,15 @@ fn last_line(log: &Path, from: u64, start: &str) -> Option<String> {
         .map(String::from)
 }
 
+/// The queue files that could not be read (`jobs::keep_unreadable`), as a pattern for the shell. `None` if
+/// there are none.
+pub fn unreadable_queues() -> Option<String> {
+    let start = "state.json.unreadable-";
+    let mut files = fs::read_dir(config::daemon_dir()).ok()?.flatten();
+    let found = files.any(|f| f.file_name().to_string_lossy().starts_with(start));
+    found.then(|| format!("{}*", file(start).display()))
+}
+
 /// How `qrun daemon` is launched, with nothing of the caller in it.
 fn definition() -> io::Result<Daemon> {
     let mut env = vec![
