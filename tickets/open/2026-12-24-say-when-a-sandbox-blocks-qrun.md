@@ -3,7 +3,7 @@ title: Say that a sandbox blocks qrun instead of that the daemon is not running
 status: open
 milestone: 2. Hardened
 priority: P2
-area: daemon
+area: queue
 created: 2026-12-24
 raised-by: agent
 owner: unassigned
@@ -55,3 +55,4 @@ and Codex are in the finding.
   should repair it.
 - 2026-12-24: plan of milestone 2: wording of the problem brought up to date with the code; the criterion on
   launchd's definition moved to `2026-12-24-daemon-upgrade.md`.
+- 2026-12-24 (orchestrator): area `queue` instead of `daemon`: it changes how a command finds and reaches the queue.

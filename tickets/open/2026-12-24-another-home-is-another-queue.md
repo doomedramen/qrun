@@ -3,7 +3,7 @@ title: Keep one queue for a user when a command has another HOME
 status: open
 milestone: 2. Hardened
 priority: P1
-area: daemon
+area: queue
 created: 2026-12-24
 raised-by: agent
 owner: unassigned
@@ -56,3 +56,4 @@ Evidence: `docs/research/2026-12-24-what-names-the-queue.md`, part 1.
 ## Log
 
 - 2026-12-24: filed from the research turn on job queues.
+- 2026-12-24 (orchestrator): area `queue` instead of `daemon`: it changes how a command finds and reaches the queue.

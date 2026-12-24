@@ -3,7 +3,7 @@ title: Never delete the log of a daemon that is alive
 status: open
 milestone: 2. Hardened
 priority: P2
-area: daemon
+area: queue
 created: 2026-12-24
 raised-by: agent
 owner: unassigned
@@ -47,3 +47,4 @@ status` (20 s, exit 2); the log is gone. `kill -CONT` it afterwards.
 ## Log
 
 - 2026-12-24: filed from the research turn on the pueue boundary.
+- 2026-12-24 (orchestrator): area `queue` instead of `daemon`: it changes how a command finds and reaches the queue.

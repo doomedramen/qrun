@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-closed-pipe-exit-code.md, 2026-12-24-long-lines-unbounded-output.md, 2026-12-24-job-that-calls-qrun-hangs.md, 2026-12-24-job-that-never-started.md, 2026-12-24-small-cli-faults.md, 2026-12-24-uncollected-tasks-stay-for-ever.md, 2026-12-24-first-status-shows-no-queue.md, 2026-12-24-notes-of-run-and-submit.md
+blocked-by: 2026-12-24-closed-pipe-exit-code.md, 2026-12-24-long-lines-unbounded-output.md, 2026-12-24-job-that-calls-qrun-hangs.md, 2026-12-24-job-that-never-started.md, 2026-12-24-small-cli-faults.md, 2026-12-24-uncollected-tasks-stay-for-ever.md, 2026-12-24-first-status-shows-no-queue.md, 2026-12-24-notes-of-run-and-submit.md, 2026-12-24-what-run-refuses-and-prints.md, 2026-12-24-cancel-while-queue-cannot-be-saved.md
 ---
 
 ## Problem
