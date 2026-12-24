@@ -4,6 +4,7 @@ use pueue_lib::message::{AddRequest, GroupRequest, ParallelRequest, PauseRequest
 use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
 use pueue_lib::{BlockingClient, Request, Response};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{Seek, SeekFrom};
@@ -283,6 +284,12 @@ impl Drop for Env {
             assert_eq!(jobs, [""; 0], "launchd still holds a job of this test");
         }
     }
+}
+
+/// The variables of this process without those that are not UTF-8. `std::env::vars` would print such a
+/// value when it panics.
+fn own_variables() -> impl Iterator<Item = (String, String)> {
+    std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
 }
 
 fn err(o: &Output) -> String {
@@ -792,7 +799,7 @@ fn a_limit_is_set_before_a_paused_group_goes_on() {
         e.ask_daemon(Request::Add(AddRequest {
             command: job.clone(),
             path: e.home.clone(),
-            envs: std::env::vars().collect(),
+            envs: own_variables().collect(),
             group: "test".into(),
             ..AddRequest::default()
         }));
@@ -1482,7 +1489,7 @@ fn a_job_is_ended_after_a_panic_of_the_daemon() {
     let add = AddRequest {
         command: "true".into(),
         path: e.home.clone(),
-        envs: std::env::vars().collect(),
+        envs: own_variables().collect(),
         group: "default".into(),
         ..AddRequest::default()
     };
@@ -1553,12 +1560,21 @@ fn what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon() {
 fn a_job_does_not_notice_that_it_is_recorded() {
     use std::os::unix::process::CommandExt;
     let e = Env::new("same");
-    let line = "echo \"$0 $#\"; ps -o command= -p $$; ls /dev/fd | wc -l; env | sort";
+    let line = "echo \"$0 $#\"; ps -o command= -p $$; ls /dev/fd | wc -l; env -0 >env";
     let envs = || {
         let odd = [("stat", "a"), ("s", "b"), ("QRUN_ODD", "{{ x }} 'y'\nz")];
-        std::env::vars().chain(odd.map(|(k, v)| (k.to_string(), v.to_string())))
+        own_variables().chain(odd.map(|(k, v)| (k.to_string(), v.to_string())))
     };
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    // Not in the output, because a failed test prints that, and anybody can read the log of the CI.
+    let variables = || -> BTreeSet<(String, String)> {
+        let text = std::fs::read_to_string(e.home.join("env")).unwrap();
+        let split = |v: &str| {
+            let (name, value) = v.split_once('=').unwrap_or(("", v));
+            (name.to_string(), value.to_string())
+        };
+        text.split_terminator('\0').map(split).collect()
+    };
     e.ask_daemon(Request::Add(AddRequest {
         command: line.into(),
         path: e.home.clone(),
@@ -1569,6 +1585,9 @@ fn a_job_does_not_notice_that_it_is_recorded() {
     let o = e.qrun(&["wait", "1000000000"]);
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     let job = std::fs::read_to_string(log_path(&o)).unwrap();
+    let job_variables = variables();
+    let odd = ("QRUN_ODD".to_string(), "{{ x }} 'y'\nz".to_string());
+    assert!(job_variables.contains(&odd), "QRUN_ODD is not as given");
     let mut plain = Command::new("sh");
     plain
         .args(["-c", line])
@@ -1593,6 +1612,10 @@ fn a_job_does_not_notice_that_it_is_recorded() {
     }
     let plain = plain.output().unwrap();
     assert_eq!(job, out(&plain));
+    let plain_variables = variables();
+    let differ = job_variables.symmetric_difference(&plain_variables);
+    let names: BTreeSet<&String> = differ.map(|(name, _)| name).collect();
+    assert!(names.is_empty(), "variables that differ: {names:?}");
 }
 
 /// The input of a job is empty, whatever that of the `run` is.

@@ -30,6 +30,8 @@ would happen to anybody who runs the tests from a program that leaves files open
 - [x] The test still fails if the way qrun starts a job leaves a file open in it, or adds something to
       its environment or its command line. The log shows it for an extra open file.
 - [x] Nothing in `src/` changes.
+- [x] When the test fails because of the environment, it names the variables that differ and prints no
+      value of any variable.
 - [ ] After the merge the macOS job of the CI on `main` is green. The implementer cannot see that; the
       log names it as the one open point.
 
@@ -55,4 +57,19 @@ would happen to anybody who runs the tests from a program that leaves files open
     `scripts/q run -g heavy -- cargo test`: exit 0, 88 passed in `integration`, 6 in `q`.
   - Open: whether the macOS job of the CI on `main` is green shows only after the merge and the push.
     The last criterion stays unticked until then. Linux was not run either.
-  - Raised: `2026-12-24-failed-test-prints-environment.md`.
+- 2026-12-24: criterion on the environment added by the orchestrator, and done. The test used to print the
+  whole environment, twice, when it failed. Now the job and the test's shell write their variables to a
+  file, so that no output holds them, and the test compares the two files and names what differs.
+  - One failing run, with `QRUN_CANARY=canary-given-4711` set for `cargo test` and a temporary fault in
+    `shell_command` that sets `QRUN_CANARY` and `QRUN_EXTRA` to `canary-changed-4712` in the job: FAILED
+    with `variables that differ: {"QRUN_CANARY", "QRUN_EXTRA"}`. Neither value is in the output. Of all
+    variables with 8 characters or more, only the values of `HOME` and `PWD` are in it, as parts of the
+    path that cargo prints when it compiles.
+  - Again with the changed test: ok without and with `7</dev/null 8</dev/null`; FAILED with an extra open
+    file in the job and with an extra argument, also without a value in the output. Faults reverted,
+    `git diff main -- src` is empty.
+  - Other tests: none prints the environment, by a search through `tests/` and the tests in `src/`. Two
+    more used `std::env::vars()`, which prints a value that is not UTF-8 when it panics on it. They and
+    this test now use `own_variables`, which leaves such a variable out, as qrun does.
+  - `cargo build`: ok. `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: ok.
+    `scripts/q run -g heavy -- cargo test`: exit 0, 88 passed in `integration`, 6 in `q`.
