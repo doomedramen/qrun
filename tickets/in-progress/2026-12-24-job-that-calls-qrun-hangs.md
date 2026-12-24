@@ -1,13 +1,13 @@
 ---
 title: Do not let a job that calls qrun wait for itself
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: queue
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-job-that-calls-qrun-hangs
 rejections: 0
 ---
 
