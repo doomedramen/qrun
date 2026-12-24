@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::{File, TryLockError};
 use std::io::{Read, Seek, SeekFrom};
+use std::os::fd::FromRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -49,6 +50,23 @@ fn signal(pid: &str, name: &str) {
     assert!(s.success(), "kill {name} {pid}");
 }
 
+/// Lets a command have no open files but its own stdin, stdout and stderr. On macOS Rust makes a pipe
+/// first and marks it close-on-exec after that. A child that another test starts in between gets the
+/// pipe too, and `output` then returns only when that child has ended. So whatever a test starts that
+/// may live for seconds goes through here.
+fn own_files_only(c: &mut Command) -> &mut Command {
+    // They are not closed, because one of them is how `Command` learns that the start failed.
+    // SAFETY: only async-signal-safe system calls. For a number that is not open the call does nothing.
+    unsafe {
+        c.pre_exec(|| {
+            for fd in 3..1024 {
+                libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+            }
+            Ok(())
+        })
+    }
+}
+
 /// A command that runs beside the test. When the test fails it has ended before `Env` stops the
 /// daemon (locals are dropped in reverse order); otherwise it would start the daemon again. It gets
 /// time to end by itself, because one that is killed may leave a daemon that is still starting.
@@ -56,6 +74,7 @@ struct Background(Option<Child>);
 
 impl Background {
     fn start(mut c: Command) -> Background {
+        own_files_only(&mut c);
         c.stdout(Stdio::piped()).stderr(Stdio::piped());
         Background(Some(c.spawn().unwrap()))
     }
@@ -99,6 +118,7 @@ impl Env {
 
     fn command(&self) -> Command {
         let mut c = Command::new(env!("CARGO_BIN_EXE_qrun"));
+        own_files_only(&mut c);
         c.env("QRUN_HOME", &self.home)
             .env("QRUN_CONFIG", self.home.join("config.toml"))
             .env("NO_COLOR", "1");
@@ -1042,6 +1062,32 @@ fn status_prints_the_table_if_the_last_answer_cannot_be_read() {
     assert_status(&e, EMPTY, "still in the way");
 }
 
+/// The pipe is one that Rust has made for another test and not marked close-on-exec yet.
+#[test]
+fn a_command_of_a_test_keeps_no_pipe_of_another_test_open() {
+    let e = Env::new("fds");
+    let mut fds = [0; 2];
+    // SAFETY: the pointer is valid, and nothing else owns the two new files.
+    let (mut from, to) = unsafe {
+        assert_eq!(libc::pipe(fds.as_mut_ptr()), 0);
+        (File::from_raw_fd(fds[0]), File::from_raw_fd(fds[1]))
+    };
+    let read = e.home.join("read");
+    let mut c = e.command();
+    c.args(["run", "-g", "test", "--", "sh", "-c"])
+        .args(["sleep 2; [ -e \"$0\" ]", read.to_str().unwrap()]);
+    let mut long = c
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    drop(to);
+    from.read_to_end(&mut Vec::new()).unwrap();
+    File::create(read).unwrap();
+    let code = long.wait().unwrap().code();
+    assert_eq!(code, Some(0), "the pipe was open until the command ended");
+}
+
 /// A caller waits for the end of its pipe, so a daemon that held the pipe open would hang it. Checks
 /// stdout and stderr, and a third file such as a shell or make passes on.
 #[test]
@@ -1570,7 +1616,8 @@ fn a_process_of_somebody_else_is_never_ended() {
     use std::os::unix::process::CommandExt;
     let e = Env::new("foreign");
     // Older than the job, so that its start does not give it away.
-    let other = Command::new("sleep").arg("60").process_group(0).spawn();
+    let mut other = Command::new("sleep");
+    let other = own_files_only(other.arg("60")).process_group(0).spawn();
     let mut other = other.unwrap();
     let other_group = JobGroup(other.id().to_string());
     let first = e.submit("test", &format!("{}; sleep 60; true", e.note_group("a")));
@@ -1616,7 +1663,6 @@ fn what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon() {
 /// How a job is started must not show in the job. The reference is what pueue does by itself.
 #[test]
 fn a_job_does_not_notice_that_it_is_recorded() {
-    use std::os::unix::process::CommandExt;
     let e = Env::new("same");
     let line = "echo \"$0 $#\"; ps -o command= -p $$; ls /dev/fd | wc -l; env -0 >env";
     let envs = || {
@@ -1657,17 +1703,8 @@ fn a_job_does_not_notice_that_it_is_recorded() {
         .stdin(Stdio::piped())
         .stderr(Stdio::null());
     // Whoever started the tests may have left files open. The daemon does not have them, so this shell
-    // must not get them either. They are not closed here, because one of them is how `Command` learns
-    // that the start failed.
-    // SAFETY: only async-signal-safe system calls. For a number that is not open the call does nothing.
-    unsafe {
-        plain.pre_exec(|| {
-            for fd in 3..1024 {
-                libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
-            }
-            Ok(())
-        });
-    }
+    // must not get them either.
+    own_files_only(&mut plain);
     let plain = plain.output().unwrap();
     assert_eq!(job, out(&plain));
     let plain_variables = variables();
