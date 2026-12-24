@@ -1,13 +1,13 @@
 ---
 title: Make the built-in daemon and the test suite work on Linux
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: daemon
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-suite-passes-on-linux
 rejections: 0
 blocked-by: 2026-12-24-ci-on-github.md
 ---
