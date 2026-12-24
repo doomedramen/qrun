@@ -61,7 +61,8 @@ qrun cancel ID                                      # cancel a queued or running
 ```
 
 `run` and `wait` print one header line, the last N lines (default 60) of output and a result
-line. At most 500 characters of a line are printed, and without `--tail` at most 25,000 in all. The result line:
+line. At most 500 characters of a line are printed, half from its start and half from its end, and
+without `--tail` at most 25,000 in all. The result line:
 
 ```
 qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500.482913Z-12.log

@@ -1867,10 +1867,10 @@ impl Env {
 fn a_long_line_is_cut_and_the_log_keeps_it() {
     let e = Env::new("long");
     let script = "echo a; head -c 2000000 /dev/zero | tr '\\0' x";
-    let start = "x".repeat(500);
+    let half = "x".repeat(250);
     for (text, log) in e.reports(script) {
         let header = format!("qrun: 2 lines, long lines cut, full log {log}");
-        let cut = format!("{header}\na\n{start} [1999500 more characters]\n");
+        let cut = format!("{header}\na\n{half} [1999500 more characters] {half}\n");
         assert!(text == cut, "{} bytes", text.len());
         let all = "a\n".to_string() + &"x".repeat(2_000_000);
         assert!(std::fs::read(&log).unwrap() == all.as_bytes());
@@ -1878,6 +1878,31 @@ fn a_long_line_is_cut_and_the_log_keeps_it() {
         let printed = out(&e.qrun(&["log", "--print", id]));
         assert!(printed.split_once('\n').unwrap().1 == all);
     }
+}
+
+#[test]
+fn a_cut_line_shows_the_error_at_its_end() {
+    let e = Env::new("cutend");
+    let script = r#"print "." x 3000, " error: E0425\n"; exit 15"#;
+    let o = e.run(&[], &["perl", "-e", script]);
+    assert_eq!(o.status.code(), Some(15));
+    let (start, end) = (".".repeat(250), ".".repeat(237));
+    let line = format!("\n{start} [2513 more characters] {end} error: E0425\n");
+    assert!(out(&o).contains(&line), "{}", out(&o));
+}
+
+#[test]
+fn a_cut_line_does_not_colour_what_comes_after_it() {
+    let e = Env::new("cutcolour");
+    let script = r#"print "\e[1;31mred", "." x 3000, "\e[4mend\nnext\n""#;
+    let o = e.run(&[], &["perl", "-e", script]);
+    let text = out(&o);
+    assert!(!text.contains('\u{1b}'), "{text:?}");
+    let rest = text.split_once("more characters] ").unwrap().1;
+    let mut lines = rest.lines();
+    assert!(lines.next().unwrap().ends_with("..end"), "{rest}");
+    assert_eq!(lines.next(), Some("next"));
+    assert!(lines.next().unwrap().starts_with("qrun: task "), "{rest}");
 }
 
 #[test]
@@ -1903,21 +1928,30 @@ fn ordinary_output_is_printed_as_it_is() {
     }
 }
 
-/// Claude Code shows an agent only the start of an output of more than 30,000 characters.
+/// Claude Code shows an agent only the start of an output of more than 30,000 characters. Its docs do
+/// not say what it counts, so this holds for UTF-16 units, of which there are never fewer.
 #[test]
 fn a_report_has_at_most_25000_characters_by_default() {
     let e = Env::new("whole");
-    let line = |i: usize| format!("{i:02}{}\n", "é".repeat(598));
+    // The second is two units.
+    for c in ["é", "😀"] {
+        a_report_of_long_lines_has_at_most_25000_characters(&e, c);
+    }
+}
+
+fn a_report_of_long_lines_has_at_most_25000_characters(e: &Env, c: &str) {
+    let line = |i: usize| format!("{i:02}{}{i:02}\n", c.repeat(596));
     let text: String = (1..=60).map(line).collect();
     std::fs::write(e.home.join("text"), &text).unwrap();
     let cat = format!("cat {}", e.home.join("text").display());
 
-    let cut = |i: usize| format!("{i:02}{} [100 more characters]\n", "é".repeat(498));
+    let half = c.repeat(248);
+    let cut = |i: usize| format!("{i:02}{half} [100 more characters] {half}{i:02}\n");
     let id = e.submit("test", &cat);
     let waits = [["wait", &id], ["wait", &id]].map(|a| e.qrun(&a));
     for o in [e.run(&[], &["sh", "-c", &cat])].iter().chain(&waits) {
-        let size = out(o).chars().count();
-        assert!((24_000..=25_000).contains(&size), "{size}");
+        let size = out(o).encode_utf16().count();
+        assert!((23_500..=25_000).contains(&size), "{size}");
         let (text, log) = report(o);
         let text = &text[text.find("qrun: last ").unwrap()..];
         let (header, lines) = text.split_once('\n').unwrap();

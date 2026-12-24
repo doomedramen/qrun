@@ -32,18 +32,18 @@ The review of `2026-12-24-long-lines-unbounded-output.md` found four faults in t
 
 ## Acceptance criteria
 
-- [ ] A line longer than the limit is printed with its start and its end, and between them a note of how
+- [x] A line longer than the limit is printed with its start and its end, and between them a note of how
       many characters are missing. The `perl` command above shows `error: E0425`. A test covers it.
-- [ ] A decision records how a cut line looks and how much of each end is kept, and
+- [x] A decision records how a cut line looks and how much of each end is kept, and
       `docs/features/run.md`, "Output", says so.
-- [ ] When reading the log fails after lines were already printed, one line on stderr gives the reason,
+- [x] When reading the log fails after lines were already printed, one line on stderr gives the reason,
       the result line is still printed and the exit code is that of the job. A test covers it.
-- [ ] A cut line that leaves a colour or other attribute open does not change how the lines after it or
+- [x] A cut line that leaves a colour or other attribute open does not change how the lines after it or
       the result line look. A test covers it.
-- [ ] With the default `--tail`, a report of 60 long lines of emoji stays within the limit in whichever
+- [x] With the default `--tail`, a report of 60 long lines of emoji stays within the limit in whichever
       unit Claude Code counts, or in both code points and UTF-16 units if that cannot be found out. The
       ticket log says how the unit was found out, `docs/features/run.md` names it, and a test covers it.
-- [ ] Ordinary output is printed exactly as before.
+- [x] Ordinary output is printed exactly as before.
 
 ## Notes
 
@@ -53,3 +53,17 @@ The review of `2026-12-24-long-lines-unbounded-output.md` found four faults in t
 ## Log
 
 - 2026-12-24: filed by the merger from the review of `2026-12-24-long-lines-unbounded-output.md`.
+- 2026-12-24 (implementer): a cut line is its first 250 characters, ` [N more characters] ` and its last
+  250, without colour codes (`src/tail.rs`). A read error in the middle prints what was read, the reason
+  and the result line (`src/cmd.rs`, `report_to`; `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`
+  provokes it with a reader that fails in its third pass). Decision
+  `docs/decisions/2026-12-24-how-a-cut-line-looks.md`; `docs/features/run.md` and `README.md` updated.
+  - Unit of Claude Code: not found out. Its docs (tools reference, "Output limits", and the environment
+    variable `BASH_MAX_OUTPUT_LENGTH`), read today, only say "characters". So the report is counted in
+    UTF-16 units, of which there are never fewer than code points: both fit.
+    `a_report_has_at_most_25000_characters_by_default` covers 60 long lines of emoji.
+  - `qrun run -- perl -e 'print "." x 3000, " error: E0425\n"; exit 15'` shows `error: E0425`, exit 15.
+  - Lines of 200 MB, `qrun wait ID` on the saved result, release build, before and after: 7.8 MB and
+    8.2 MB of memory; 0.5 s and 1.4 s for plain text, 3.5 s and 6.7 s for random bytes.
+  - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: pass.
+    `scripts/q run -g heavy -- cargo test`: exit 0 (108 integration and 6 `q` tests shown; `cargo test --lib`: 56 passed).

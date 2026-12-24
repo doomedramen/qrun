@@ -10,12 +10,12 @@ use crate::out;
 use crate::pueue::{self, Client, Error, Result, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
-use crate::tail::{Lines, Tail, PIECE};
+use crate::tail::{self, Lines, Tail, PIECE};
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, IsTerminal, Read};
+use std::io::{self, ErrorKind, IsTerminal, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -339,13 +339,33 @@ fn cannot_read(path: &Path, e: io::Error) -> Error {
 /// Print `first`, a header, the tail of the log and the final line. Returns the exit code, which is that
 /// of the job also when something cannot be read or printed.
 fn report(first: String, fin: &Finished, tail: Option<usize>) -> i32 {
-    if let Err(e) = print_report(first, fin, tail) {
-        out::error(&e);
+    let open = |path: &Path| File::open(path);
+    report_to(first, fin, tail, open, |t| out::stdout(t), out::error)
+}
+
+/// `report` with what it reads from and writes to. `print` is false if the reader went away.
+fn report_to<R: Read + Seek>(
+    first: String,
+    fin: &Finished,
+    tail: Option<usize>,
+    open: impl Fn(&Path) -> io::Result<R>,
+    print: impl Fn(&str) -> Result<bool>,
+    error: impl Fn(&Error),
+) -> i32 {
+    if let Err(e) = print_report(first, fin, tail, open, print, &error) {
+        error(&e);
     }
     fin.exit
 }
 
-fn print_report(first: String, fin: &Finished, tail: Option<usize>) -> Result<()> {
+fn print_report<R: Read + Seek>(
+    first: String,
+    fin: &Finished,
+    tail: Option<usize>,
+    open: impl Fn(&Path) -> io::Result<R>,
+    print: impl Fn(&str) -> Result<bool>,
+    error: impl Fn(&Error),
+) -> Result<()> {
     let (ran, log) = match &fin.log {
         Some(p) => (fmt::duration(fin.ran), format!("log {}", p.display())),
         None => ("0s".to_string(), "no log".to_string()),
@@ -367,23 +387,33 @@ fn print_report(first: String, fin: &Finished, tail: Option<usize>) -> Result<()
     match &fin.log {
         None => text += &Tail::default().header(&log),
         Some(path) => {
-            let around = [&text, &log, &last].map(|t| t.chars().count()).iter().sum();
-            let open = || {
-                let mut file = File::open(path)?;
+            let around = [&text, &log, &last].map(|t| tail::size(t)).iter().sum();
+            let read = || {
+                let mut file = open(path)?;
                 let tail = Tail::of(&mut file, tail, around)?;
                 let lines = Lines::after(tail.total - tail.shown, file)?;
                 Ok((tail.header(&log), lines))
             };
-            match open() {
+            match read() {
                 // The result is known all the same.
-                Err(e) => out::error(&cannot_read(path, e)),
+                Err(e) => error(&cannot_read(path, e)),
                 Ok((header, lines)) => {
                     text += &header;
                     for line in lines {
-                        let line = line.map_err(|e| cannot_read(path, e))?;
+                        let line = match line {
+                            Ok(line) => line,
+                            Err(e) => {
+                                if !print(&text)? {
+                                    return Ok(());
+                                }
+                                text.clear();
+                                error(&cannot_read(path, e));
+                                break;
+                            }
+                        };
                         text += &format!("{line}\n");
                         if text.len() >= PIECE {
-                            if !out::stdout(&text)? {
+                            if !print(&text)? {
                                 return Ok(());
                             }
                             text.clear();
@@ -393,7 +423,7 @@ fn print_report(first: String, fin: &Finished, tail: Option<usize>) -> Result<()
             }
         }
     }
-    out::stdout(text + &last)?;
+    print(&(text + &last))?;
     Ok(())
 }
 
@@ -722,6 +752,65 @@ pub fn cancel(id: u64) -> Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A log that can be read `reads` times from its start, and once more only in part.
+    struct Failing {
+        log: io::Cursor<&'static [u8]>,
+        reads: usize,
+    }
+
+    impl Read for Failing {
+        fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
+            if self.reads == 0 && self.log.position() > 0 {
+                return Err(io::Error::other("the disk is gone"));
+            }
+            let n = if self.reads == 0 { 4 } else { to.len() };
+            self.log.read(&mut to[..n])
+        }
+    }
+
+    impl Seek for Failing {
+        fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+            self.reads = self.reads.saturating_sub(1);
+            self.log.seek(to)
+        }
+    }
+
+    #[test]
+    fn a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code() {
+        let now = Utc::now();
+        let fin = Finished {
+            id: 5,
+            created_at: now,
+            command: "false".into(),
+            word: "failed".into(),
+            exit: 7,
+            waited: 0.0,
+            ran: 0.0,
+            log: Some("LOG".into()),
+        };
+        // It is read to count the lines, to measure them and to print them.
+        let open = |_: &Path| {
+            let log = io::Cursor::new(&b"a\nb\nc\n"[..]);
+            Ok(Failing { log, reads: 3 })
+        };
+        let printed = RefCell::new(String::new());
+        let print = |text: &str| {
+            *printed.borrow_mut() += text;
+            Ok(true)
+        };
+        let error = |e: &Error| *printed.borrow_mut() += &format!("stderr: {}\n", e.msg);
+        let exit = report_to(String::new(), &fin, None, open, print, error);
+        assert_eq!(exit, 7);
+        let printed = printed.into_inner();
+        let (before, result) = printed.trim_end().rsplit_once('\n').unwrap();
+        let reason = "stderr: qrun: cannot read LOG: the disk is gone";
+        assert_eq!(before, format!("qrun: 3 lines\na\nb\n{reason}"));
+        assert!(
+            result.contains("qrun: task 5 failed (exit 7), "),
+            "{result}"
+        );
+    }
 
     #[test]
     fn names_of_saved_results_ignore_the_time_zone_and_sort_by_creation() {

@@ -39,13 +39,18 @@ Result line:
 qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500.482913Z-12.log
 ```
 
-At most 500 characters of a line are printed. A longer one ends in ` [N more characters]`. Of a line
-that was overwritten with `\r`, as a progress bar does, only the last text written over it is printed;
-a line that ends in `\r\n` is whole. The saved log keeps every byte.
+At most 500 characters of a line are printed. Of a longer one these are the first 250 and the last 250,
+with ` [N more characters] ` between them. It is printed without its colour codes, which do not count, so
+it cannot change how the lines after it look; if its text then fits, all of it is printed.
+([Decision](../decisions/2026-12-24-how-a-cut-line-looks.md).)
+
+Of a line that was overwritten with `\r`, as a progress bar does, only the last text written over it is
+printed; a line that ends in `\r\n` is whole. The saved log keeps every byte.
 
 Without `--tail`, all that `run` or `wait` prints to stdout, header and result line included, has at
-most 25,000 characters. If the last 60 lines do not fit, the oldest are left out, and the header
-counts those that are shown. With `--tail N` the caller has chosen the size: N lines are printed, long
+most 25,000 characters, counted in UTF-16 units: Claude Code shows about 30,000 characters and does not
+say how it counts them, and a text never has fewer UTF-16 units than code points. If the last 60 lines do
+not fit, the oldest are left out, and the header counts those that are shown. With `--tail N` the caller has chosen the size: N lines are printed, long
 lines cut as always. ([Decision](../decisions/2026-12-24-limit-on-the-whole-report.md).)
 
 A log is read in pieces, so its size does not matter for the memory qrun needs.
@@ -155,7 +160,8 @@ qrun: task 12 still running, 4m10s
 - The job cannot be started when its turn comes, for example because its directory was deleted:
   the result line says `not started (exit 125)`, and a line before it gives the reason.
 - The saved log cannot be read: one line on stderr with the reason, in place of the header and the
-  output. The result line and the exit code are those of the job.
+  output. If reading fails after some lines were printed, the reason comes after them. Either way the
+  result line and the exit code are those of the job.
 - If `run` itself is killed (for example by a harness timeout), the task stays queued
   or running. Running the same command again re-attaches; `qrun cancel ID` removes
   it. If the job has ended by then, see "A result nobody has read".
@@ -178,10 +184,12 @@ JSON result file are kept (see [log](log.md)).
 `a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it`,
 `a_job_that_reads_its_input_is_reported_as_it_was_given`.
 
-"Output": `a_long_line_is_cut_and_the_log_keeps_it`,
+"Output": `a_long_line_is_cut_and_the_log_keeps_it`, `a_cut_line_shows_the_error_at_its_end`,
+`a_cut_line_does_not_colour_what_comes_after_it`,
 `of_an_overwritten_line_only_the_last_text_is_printed`, `ordinary_output_is_printed_as_it_is`,
 `a_report_has_at_most_25000_characters_by_default`, `a_log_is_never_held_in_memory`,
 `a_log_that_cannot_be_read_is_one_line_and_keeps_the_exit_code`, and the unit tests in `src/tail.rs`.
+In `src/cmd.rs`: `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.
 
 "Inside a job": `a_run_in_the_group_of_its_own_job_is_refused`,
 `a_run_in_the_group_of_an_outer_job_is_refused`, `a_wait_that_would_never_end_is_refused`,

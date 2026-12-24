@@ -5,22 +5,66 @@ use std::io::{self, BufRead, BufReader, Read, Seek};
 
 /// How many characters of a line are printed.
 const LINE: usize = 500;
+/// How many of them are from the start of a line that is cut, and how many from its end.
+const HALF: usize = LINE / 2;
 /// How many lines are printed when the caller names no number.
 const LINES: usize = 60;
-/// How many characters all of a report may have when the caller names no number of lines.
+/// The size that a report may have when the caller names no number of lines, as `size` counts it.
 const REPORT: usize = 25_000;
 /// More characters than a header has, without the path in it.
 const HEADER: usize = 60;
 /// How much of a log is held at once, in bytes.
 pub const PIECE: usize = 64 * 1024;
 
-/// A line without its end. Of one that was overwritten with `\r`, the last text.
+/// The size of a text in UTF-16 units. There are never fewer of them than characters, so a limit on
+/// them holds for a harness that counts either.
+pub fn size(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// Where in a colour code, or another code for the terminal, a line is.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Code {
+    #[default]
+    None,
+    /// After `ESC`.
+    Begun,
+    /// After `ESC (` or `ESC )`, which choose a character set.
+    Charset,
+    /// After `ESC [`, up to a letter.
+    Control,
+}
+
+impl Code {
+    /// Whether `c` is text. A code that is not well-formed ends at once, so that it hides nothing.
+    fn is_text(&mut self, c: char) -> bool {
+        let (next, text) = match (*self, c) {
+            (_, '\x1b') => (Code::Begun, false),
+            (Code::Begun, '[') => (Code::Control, false),
+            (Code::Begun, '(' | ')') => (Code::Charset, false),
+            (Code::Charset, '0'..='9' | 'A'..='Z') => (Code::None, false),
+            (Code::Control, '0'..='?') => (Code::Control, false),
+            (Code::Control, '@'..='~') => (Code::None, false),
+            _ => (Code::None, true),
+        };
+        *self = next;
+        text
+    }
+}
+
+/// A line without its line break. Of one that was overwritten with `\r`, the last text.
 #[derive(Default)]
 pub struct Line {
-    /// The first `LINE` characters.
-    start: String,
+    /// The first `LINE` characters, as they are.
+    whole: String,
     /// How many characters it has.
     chars: usize,
+    /// Without the codes for the terminal: the first `HALF` characters, the last `HALF` of the others,
+    /// and how many there are in all.
+    start: String,
+    end: String,
+    text: usize,
+    code: Code,
     /// It ended in `\r`, so what comes now is written over it.
     over: bool,
 }
@@ -35,38 +79,43 @@ impl Line {
             if self.over {
                 *self = Line::default();
             }
-            for part in text.utf8_chunks() {
-                self.add_text(part.valid());
-                if !part.invalid().is_empty() {
-                    self.add_text("\u{fffd}");
-                }
-            }
+            self.add_text(&String::from_utf8_lossy(text));
         }
     }
 
     fn add_text(&mut self, text: &str) {
         let room = LINE.saturating_sub(self.chars);
-        let count = text.chars().count();
-        if count <= room {
-            self.start.push_str(text);
-        } else {
-            self.start.extend(text.chars().take(room));
-        }
-        self.chars += count;
+        self.whole.extend(text.chars().take(room));
+        self.chars += text.chars().count();
+
+        let text: String = text.chars().filter(|c| self.code.is_text(*c)).collect();
+        let mut rest = text.chars();
+        let room = HALF.saturating_sub(self.text);
+        self.start.extend(rest.by_ref().take(room));
+        self.end.push_str(rest.as_str());
+        let extra = self.end.chars().count().saturating_sub(HALF);
+        let from = self.end.char_indices().nth(extra).map_or(0, |(i, _)| i);
+        self.end.drain(..from);
+        self.text += text.chars().count();
     }
 
+    /// Text is missing in what is printed.
     fn is_cut(&self) -> bool {
-        self.chars > LINE
+        self.text > LINE
     }
 }
 
 impl Display for Line {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(&self.start)?;
-        if self.is_cut() {
-            write!(f, " [{} more characters]", self.chars - LINE)?;
+        let Line { start, end, .. } = self;
+        if self.chars <= LINE {
+            f.write_str(&self.whole)
+        } else if self.is_cut() {
+            // Without codes: one that is cut off, or not taken back, would change what comes after it.
+            write!(f, "{start} [{} more characters] {end}", self.text - LINE)
+        } else {
+            write!(f, "{start}{end}")
         }
-        Ok(())
     }
 }
 
@@ -133,8 +182,8 @@ pub struct Tail {
 }
 
 impl Tail {
-    /// The last `lines` lines, or as many as a report has by default. `around` is how many characters
-    /// the report has besides them and the words of the header.
+    /// The last `lines` lines, or as many as a report has by default. `around` is the size of what the
+    /// report has besides them and the words of the header.
     pub fn of(
         log: &mut (impl Read + Seek),
         lines: Option<usize>,
@@ -156,7 +205,7 @@ impl Tail {
             let line = line?;
             tail.cut |= line.is_cut();
             if lines.is_none() {
-                sizes.push(line.to_string().chars().count() + 1);
+                sizes.push(size(&line.to_string()) + 1);
             }
         }
         if lines.is_none() {
@@ -230,9 +279,10 @@ mod tests {
     fn a_long_line_is_cut_at_a_character() {
         let whole = "é".repeat(LINE);
         assert_eq!(line(&whole), whole);
+        let half = "é".repeat(HALF);
         assert_eq!(
-            line(format!("{whole}é€")),
-            format!("{whole} [2 more characters]")
+            line(format!("{whole}😀€")),
+            format!("{half} [2 more characters] {}😀€", "é".repeat(HALF - 2))
         );
         let (header, _) = printed(format!("a\n{whole}b\n"), None);
         assert_eq!(header, "qrun: 2 lines, long lines cut, full PATH\n");
@@ -247,15 +297,58 @@ mod tests {
             for before in 0..4 {
                 let count = 2 * PIECE;
                 let text = "a".repeat(before) + &c.repeat(count);
-                let start: String = text.chars().take(LINE).collect();
+                let start: String = text.chars().take(HALF).collect();
                 let more = before + count - LINE;
-                assert_eq!(line(text), format!("{start} [{more} more characters]"));
+                let cut = format!("{start} [{more} more characters] {}", c.repeat(HALF));
+                assert_eq!(line(&text), cut);
+                let end = "error: E0425";
+                let end = c.repeat(HALF - end.len()) + end;
+                assert!(line(text + &end).ends_with(&format!("characters] {end}")));
 
                 // The same place, where the characters are printed.
                 let text = "a".repeat(PIECE - 5 + before) + "\r" + &c.repeat(9) + "\nend";
                 let (_, lines) = printed(text, None);
                 assert_eq!(lines, [c.repeat(9), "end".into()]);
             }
+        }
+    }
+
+    /// Nor is a code for the terminal cut in two, or left without the one that takes it back.
+    #[test]
+    fn a_cut_line_has_no_codes_for_the_terminal() {
+        let (a, b) = ("a".repeat(LINE), "b".repeat(LINE));
+        let cut = format!("{} [500 more characters] {}", &a[..HALF], &b[..HALF]);
+        for code in ["\x1b[31m", "\x1b[1;38:5:9m", "\x1b[m", "\x1b[K", "\x1b(B"] {
+            // At the start, where the start and the end are cut, and last.
+            for at in [0, 1, HALF - 1, HALF, HALF + 1, 2 * LINE - HALF, 2 * LINE] {
+                let mut text = format!("{a}{b}");
+                text.insert_str(at, code);
+                assert_eq!(line(&text), cut, "{code:?} at {at}");
+            }
+            // Where a piece ends.
+            for before in 1..=code.len() {
+                let text = "a".repeat(PIECE - before) + code + &b;
+                assert!(line(text).ends_with(&format!(
+                    "[{} more characters] {}",
+                    PIECE - before,
+                    &b[..HALF]
+                )));
+            }
+            // All of the text fits, so nothing is missing, and a short line stays as it is.
+            let (header, lines) = printed(code.repeat(LINE) + "text", None);
+            assert_eq!((header.as_str(), &*lines[0]), ("qrun: 1 line\n", "text"));
+            assert_eq!(line(format!("{code}text")), format!("{code}text"));
+        }
+        // What only looks like a code hides nothing.
+        for (code, text) in [
+            ("\x1b[31 error", " error"),
+            ("\x1b]error", "]error"),
+            ("\x1b[31\x1b[merror", "error"),
+            ("\x1b(é", "é"),
+            ("\x1b", ""),
+        ] {
+            let text = format!(" {}{text}", &b[text.chars().count()..HALF]);
+            assert!(line(format!("{a}{b}{code}")).ends_with(&text), "{code:?}");
         }
     }
 
@@ -295,13 +388,21 @@ mod tests {
     #[test]
     fn a_report_has_a_limit_unless_the_caller_names_a_number_of_lines() {
         let log = format!("{}\n", "é".repeat(LINE + 1)).repeat(LINES);
-        let size = LINE + " [1 more characters]\n".len();
+        let size = LINE + " [1 more characters] \n".len();
         for around in [0, 300, 2 * REPORT] {
             let tail = Tail::of(&mut Cursor::new(&log), None, around).unwrap();
             let room = REPORT.saturating_sub(around + HEADER);
             assert_eq!((tail.total, tail.shown), (LINES, room / size));
         }
         assert_eq!(printed(&log, Some(LINES)).1.len(), LINES);
+
+        // Each of these characters is two UTF-16 units.
+        let (_, lines) = printed(log.replace('é', "😀"), None);
+        let sizes: usize = lines.iter().map(|l| super::size(l) + 1).sum();
+        assert!(
+            (REPORT - 1200..=REPORT - HEADER).contains(&sizes),
+            "{sizes}"
+        );
 
         let most = usize::MAX;
         for (shown, cut) in [(most, true), (LINES, false)] {
