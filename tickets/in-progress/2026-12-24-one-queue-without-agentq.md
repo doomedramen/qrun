@@ -1,13 +1,13 @@
 ---
 title: Queue this project's heavy commands in qrun alone, without agentq
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: tests
 created: 2026-12-24
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-one-queue-without-agentq
 rejections: 0
 ---
 
