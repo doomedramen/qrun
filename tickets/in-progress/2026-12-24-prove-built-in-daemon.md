@@ -1,13 +1,13 @@
 ---
 title: Prove that pueue's daemon can run inside our own binary
-status: open
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
 created: 2026-12-24
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-prove-built-in-daemon
 rejections: 0
 ---
 
