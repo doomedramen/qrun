@@ -1,13 +1,13 @@
 ---
 title: Do not let a cancelled job's own jobs go on without a word
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: cli
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-cancel-leaves-what-the-job-queued
 rejections: 0
 ---
 
