@@ -1,0 +1,400 @@
+//! Launching the daemon through the operating system, so that it takes on neither the priority nor
+//! the sandbox of the command that needs it.
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+/// The daemon to launch: a program, and what it needs to know.
+pub struct Daemon {
+    pub exe: PathBuf,
+    /// Its directory, which has to exist.
+    pub dir: PathBuf,
+    /// The file that takes its stdout and stderr.
+    pub log: PathBuf,
+    /// Its whole environment, as far as qrun has a say in it.
+    pub env: Vec<(&'static str, OsString)>,
+}
+
+pub enum Launched {
+    /// It was started. A plain process is a child of this one.
+    Started(Option<Child>),
+    /// Nothing was done: the system still runs this process as the daemon.
+    Running(u32),
+}
+
+#[derive(Debug, PartialEq)]
+enum Way {
+    Launchd,
+    Systemd,
+    Detached,
+}
+
+fn way(macos: bool, user_manager_answers: impl FnOnce() -> bool) -> Way {
+    if macos {
+        Way::Launchd
+    } else if user_manager_answers() {
+        Way::Systemd
+    } else {
+        Way::Detached
+    }
+}
+
+/// Launch the daemon, unless the system still runs it. The caller sees to it that this happens once
+/// at a time.
+pub fn launch(daemon: &Daemon) -> Result<Launched, String> {
+    match way(cfg!(target_os = "macos"), user_manager_answers) {
+        Way::Launchd => launchd(daemon),
+        Way::Systemd => output(Command::new("systemd-run").args(systemd_args(daemon)))
+            .map(|_| Launched::Started(None))
+            .map_err(|e| format!("systemd does not start it: {e}")),
+        Way::Detached => detached(daemon)
+            .map(|child| Launched::Started(Some(child)))
+            .map_err(|e| format!("cannot start it: {e}")),
+    }
+}
+
+/// What a command prints, or the first line of its error.
+fn output(cmd: &mut Command) -> Result<String, String> {
+    let o = cmd
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("{}: {e}", cmd.get_program().to_string_lossy()))?;
+    if o.status.success() {
+        return Ok(String::from_utf8_lossy(&o.stdout).into_owned());
+    }
+    let err = String::from_utf8_lossy(&o.stderr);
+    Err(err.lines().next().unwrap_or("no reason given").to_string())
+}
+
+fn launchctl(args: &[&str]) -> Result<String, String> {
+    output(Command::new("/bin/launchctl").args(args))
+}
+
+/// The launchd label of the daemon in `dir`. Every qrun binary has to find the same one, so the hash
+/// (FNV-1a) must never change.
+pub fn label(dir: &Path) -> String {
+    let dir = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let hash = dir
+        .as_os_str()
+        .as_bytes()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("dev.qrun.daemon.{hash:016x}")
+}
+
+/// launchd's domains of a user: the one to launch in, and the other one. `gui` exists only while the
+/// user is logged in graphically.
+fn domains(uid: u32, gui_exists: bool) -> [String; 2] {
+    let (gui, user) = (format!("gui/{uid}"), format!("user/{uid}"));
+    if gui_exists {
+        [gui, user]
+    } else {
+        [user, gui]
+    }
+}
+
+/// The process of a job, from what `launchctl print` says about it.
+fn pid(print: &str) -> Option<u32> {
+    print
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("pid = ")?.parse().ok())
+}
+
+/// A job stays loaded in launchd after its process has ended. `launchd.plist` holds the definition
+/// that is loaded; it is deleted before that one is given up.
+fn launchd(daemon: &Daemon) -> Result<Launched, String> {
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let gui_exists = launchctl(&["print", &format!("gui/{uid}")]).is_ok();
+    let [domain, other] = domains(uid, gui_exists);
+    let label = label(&daemon.dir);
+    let target = format!("{domain}/{label}");
+    let other_target = format!("{other}/{label}");
+    let loaded = launchctl(&["print", &target]).ok();
+    let other_loaded = launchctl(&["print", &other_target]).ok();
+    if let Some(pid) = [&loaded, &other_loaded]
+        .into_iter()
+        .flatten()
+        .find_map(|p| pid(p))
+    {
+        return Ok(Launched::Running(pid));
+    }
+
+    let definition = definition(daemon, &label)?;
+    let file = daemon.dir.join("launchd.plist");
+    if loaded.is_some() {
+        // launchd allows this to a caller inside a sandbox, which may not load a definition.
+        if fs::read_to_string(&file).is_ok_and(|f| f == definition)
+            && launchctl(&["kickstart", &target]).is_ok()
+        {
+            return Ok(Launched::Started(None));
+        }
+    }
+    let _ = fs::remove_file(&file);
+    for (target, loaded) in [(&target, loaded), (&other_target, other_loaded)] {
+        if loaded.is_some() {
+            launchctl(&["bootout", target])
+                .map_err(|e| format!("launchd keeps an old definition of it: {e}"))?;
+        }
+    }
+    // launchd refuses a file that others can write to.
+    OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(&file)
+        .and_then(|mut f| f.write_all(definition.as_bytes()))
+        .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+    launchctl(&["bootstrap", &domain, &file.to_string_lossy()]).map_err(|e| {
+        let _ = fs::remove_file(&file);
+        format!(
+            "launchd refuses to start it ({e}), as it does inside an agent's sandbox: \
+             allow qrun to run outside the sandbox"
+        )
+    })?;
+    Ok(Launched::Started(None))
+}
+
+/// The daemon's launchd definition.
+/// - `ProcessType`: without it launchd throttles the daemon and all its jobs.
+/// - `ThrottleInterval`: launchd would wait up to 10 seconds before it starts the daemon again.
+/// - `LimitLoadToSessionType`: the domain `user/UID` takes only what names `Background`.
+fn definition(daemon: &Daemon, label: &str) -> Result<String, String> {
+    let string = |s: &OsStr| {
+        let s = s
+            .to_str()
+            .ok_or_else(|| format!("launchd takes no path that is not UTF-8: {s:?}"))?;
+        let s = s.replace('&', "&amp;").replace('<', "&lt;");
+        Ok::<_, String>(format!("<string>{}</string>", s.replace('>', "&gt;")))
+    };
+    let exe = string(daemon.exe.as_os_str())?;
+    let log = string(daemon.log.as_os_str())?;
+    let mut env = String::new();
+    for (key, value) in &daemon.env {
+        env += &format!("<key>{key}</key>{}\n", string(value)?);
+    }
+    Ok(format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+<key>Label</key><string>{label}</string>
+<key>ProgramArguments</key><array>{exe}<string>daemon</string></array>
+<key>EnvironmentVariables</key><dict>
+{env}</dict>
+<key>StandardOutPath</key>{log}
+<key>StandardErrorPath</key>{log}
+<key>ProcessType</key><string>Interactive</string>
+<key>ThrottleInterval</key><integer>1</integer>
+<key>LimitLoadToSessionType</key><array><string>Aqua</string><string>Background</string></array>
+<key>RunAtLoad</key><true/>
+</dict>
+</plist>
+"#
+    ))
+}
+
+/// Whether a systemd user manager runs and can be reached.
+fn user_manager_answers() -> bool {
+    output(Command::new("systemctl").args(["--user", "show", "--property=Version"]))
+        .is_ok_and(|version| !version.trim().is_empty())
+}
+
+/// Arguments of `systemd-run`. systemd picks the name of the unit, so that one that is just ending is
+/// never in the way: the daemon's own lock keeps it single.
+fn systemd_args(daemon: &Daemon) -> Vec<OsString> {
+    let with = |start: &str, value: &OsStr| {
+        let mut arg = OsString::from(start);
+        arg.push(value);
+        arg
+    };
+    let mut args: Vec<OsString> = ["--user", "--quiet", "--collect", "--working-directory=/"]
+        .map(OsString::from)
+        .into();
+    args.push(with(
+        "--description=qrun daemon in ",
+        daemon.dir.as_os_str(),
+    ));
+    for (key, value) in &daemon.env {
+        args.push(with(&format!("--setenv={key}="), value));
+    }
+    args.push("--property=Type=exec".into());
+    for stream in ["StandardOutput", "StandardError"] {
+        let start = format!("--property={stream}=append:");
+        args.push(with(&start, daemon.log.as_os_str()));
+    }
+    args.extend(["--".into(), daemon.exe.clone().into(), "daemon".into()]);
+    args
+}
+
+/// Run the daemon as a process of its own, detached from everything that belongs to the caller.
+fn detached(daemon: &Daemon) -> io::Result<Child> {
+    let out = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&daemon.log)?;
+    let err = out.try_clone()?;
+    keep_open_files_from_children();
+    let mut cmd = Command::new(&daemon.exe);
+    cmd.arg("daemon")
+        .current_dir("/")
+        .env_clear()
+        .envs(daemon.env.iter().map(|(k, v)| (k, v)))
+        .stdin(Stdio::null())
+        .stdout(out)
+        .stderr(err);
+    detach(&mut cmd);
+    cmd.spawn()
+}
+
+/// Give a command a session of its own and the usual umask, signal actions and nice value. A nice
+/// value above 0 stays unless the system lets this user lower it.
+fn detach(cmd: &mut Command) {
+    // SAFETY: only async-signal-safe system calls, and no memory of the parent is touched. The calls
+    // whose result is ignored change nothing when they fail.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            libc::umask(0o022);
+            for signal in 1..32 {
+                libc::signal(signal, libc::SIG_DFL);
+            }
+            libc::setpriority(libc::PRIO_PROCESS, 0, 0);
+            Ok(())
+        });
+    }
+}
+
+/// Files the caller passed on beside stdin, stdout and stderr (a shell's `3>&1`, make's jobserver)
+/// would stay open in the daemon, and whoever reads such a pipe would wait for the daemon's end.
+fn keep_open_files_from_children() {
+    let Ok(open) = fs::read_dir("/dev/fd") else {
+        return;
+    };
+    let fds: Vec<i32> = open
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse().ok())
+        .filter(|fd| *fd > 2)
+        .collect();
+    for fd in fds {
+        // SAFETY: only sets a flag. A descriptor closed in the meantime gives an ignored error.
+        unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::process::ExitStatusExt;
+
+    fn daemon() -> Daemon {
+        Daemon {
+            exe: "/opt/a & b/<qrun>".into(),
+            dir: "/no such dir/q".into(),
+            log: "/no such dir/q/daemon.log".into(),
+            env: vec![("HOME", "/home/me".into()), ("NO_COLOR", "1".into())],
+        }
+    }
+
+    #[test]
+    fn macos_always_uses_launchd_and_linux_systemd_if_it_answers() {
+        assert_eq!(way(true, || panic!("asked systemd")), Way::Launchd);
+        assert_eq!(way(false, || true), Way::Systemd);
+        assert_eq!(way(false, || false), Way::Detached);
+    }
+
+    #[test]
+    fn the_user_domain_is_used_without_a_graphical_login() {
+        assert_eq!(domains(501, true), ["gui/501", "user/501"]);
+        assert_eq!(domains(501, false), ["user/501", "gui/501"]);
+    }
+
+    #[test]
+    fn each_directory_has_its_own_label_that_never_changes() {
+        assert_eq!(
+            label(Path::new("/no/a")),
+            "dev.qrun.daemon.672002c9c8d07c25"
+        );
+        assert_ne!(label(Path::new("/no/a")), label(Path::new("/no/b")));
+        assert_eq!(
+            label(Path::new("/usr/bin/../lib")),
+            label(Path::new("/usr/lib"))
+        );
+    }
+
+    #[test]
+    fn finds_the_process_of_a_job() {
+        let print = "gui/501/x = {\n\tstate = running\n\truns = 1\n\tpid = 123\n}\n";
+        assert_eq!(pid(print), Some(123));
+        assert_eq!(pid("gui/501/x = {\n\tstate = not running\n}\n"), None);
+    }
+
+    #[test]
+    fn the_definition_escapes_paths_and_asks_for_full_priority() {
+        let d = definition(&daemon(), "the-label").unwrap();
+        for part in [
+            "<key>Label</key><string>the-label</string>",
+            "<array><string>/opt/a &amp; b/&lt;qrun&gt;</string><string>daemon</string></array>",
+            "<key>HOME</key><string>/home/me</string>",
+            "<key>ProcessType</key><string>Interactive</string>",
+        ] {
+            assert!(d.contains(part), "{part} is not in {d}");
+        }
+        let mut odd = daemon();
+        odd.exe = OsStr::from_bytes(b"/\xff").into();
+        assert!(definition(&odd, "x").unwrap_err().contains("UTF-8"));
+    }
+
+    #[test]
+    fn systemd_gets_a_transient_user_unit() {
+        let args: Vec<String> = systemd_args(&daemon())
+            .into_iter()
+            .map(|a| a.into_string().unwrap())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "--user",
+                "--quiet",
+                "--collect",
+                "--working-directory=/",
+                "--description=qrun daemon in /no such dir/q",
+                "--setenv=HOME=/home/me",
+                "--setenv=NO_COLOR=1",
+                "--property=Type=exec",
+                "--property=StandardOutput=append:/no such dir/q/daemon.log",
+                "--property=StandardError=append:/no such dir/q/daemon.log",
+                "--",
+                "/opt/a & b/<qrun>",
+                "daemon",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_detached_process_has_the_usual_umask_and_signals() {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "umask; kill -QUIT $$; echo survived"]);
+        // SAFETY: both calls are async-signal-safe.
+        unsafe {
+            cmd.pre_exec(|| {
+                libc::umask(0o077);
+                libc::signal(libc::SIGQUIT, libc::SIG_IGN);
+                Ok(())
+            });
+        }
+        detach(&mut cmd);
+        let o = cmd.output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&o.stdout), "0022\n");
+        assert_eq!(o.status.signal(), Some(libc::SIGQUIT));
+    }
+}

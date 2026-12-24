@@ -4,9 +4,6 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
 `qrun` binary. Nobody has to install, start or configure anything.
 ([Decision](../decisions/2026-12-24-built-in-daemon.md).)
 
-Not yet built, with a ticket named in the decision: qrun starts the daemon as a detached
-background process on every platform, not as "How it is launched" says.
-
 ## Starting
 
 - Every command that needs the queue (`run`, `submit`, `wait`, `status`, `log`,
@@ -17,11 +14,13 @@ background process on every platform, not as "How it is launched" says.
   one does nothing before it has that lock
   ([decision](../decisions/2026-12-24-daemon-lifetime-lock.md)).
 - The daemon keeps nothing of the command that started it: not its terminal, directory,
-  open files or environment.
+  open files, environment, priority, umask, resource limits or ignored signals. One
+  exception: as a detached process on Linux (see "How it is launched") it cannot raise a
+  nice value or a hard resource limit that the command had lowered.
 - `qrun daemon`, which `--help` does not list, is the daemon itself, in the foreground.
   If another one is running it gives up after 5 seconds: one line, exit 125.
-- It keeps running until it is stopped or the machine shuts down. It is not a login
-  item: after a restart of the machine the next command starts it.
+- It keeps running until it is stopped, the user logs out of macOS, or the machine shuts
+  down. It is not a login item: after that the next command starts it.
 - It is stopped with SIGTERM. Its process id is in `pueue.pid` in its directory.
 
 ## How it is launched
@@ -31,14 +30,29 @@ background process on every platform, not as "How it is launched" says.
   load ([finding](../research/2026-12-24-queued-job-priority.md)). If launchd refuses,
   as it does to a caller inside a sandbox, qrun does not fall back to a plain process: it
   prints one line and exits 2 (see "Errors").
+  - The domain is `gui/<uid>`, or `user/<uid>` where nobody is logged in graphically, as
+    over SSH.
+  - The label is `dev.qrun.daemon.` and a hash of the path of the daemon's directory, so
+    each `QRUN_HOME` has its own. The definition is `launchd.plist` in that directory.
+    Nothing is written to `~/Library/LaunchAgents`.
+  - The definition stays loaded after the daemon has ended. The next command starts it from
+    there, which launchd allows inside a sandbox too. If it was made by another path of the
+    binary, it is replaced first.
 - Linux: as a transient systemd user unit when a systemd user manager answers.
   Otherwise, as in most containers, as a detached background process.
+- A start never stops or replaces a daemon that runs, whichever `qrun` binary started it. If
+  launchd still runs one that cannot be reached, because its directory was deleted, qrun
+  prints its process id and exits 2.
+  ([Decision](../decisions/2026-12-24-launch-details.md).)
 
 ## Jobs
 
 - A job runs in the directory and with the environment of the `run` or `submit` that
   queued it, never with those of the command that happened to start the daemon.
 - On macOS a queued job has the same priority as a process in an ordinary shell.
+- On macOS a job's limit on open files (`ulimit -n`) is `kern.maxfilesperproc`, the most the
+  system lets one process open, and not launchd's default of 256. On Linux it is what
+  systemd gives a user unit, or what the command that started a detached daemon had.
 
 ## Sandboxed agents
 

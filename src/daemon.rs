@@ -1,14 +1,14 @@
 //! The built-in daemon: pueue's daemon run inside qrun, and starting it when a command needs it.
 use crate::config;
+use crate::launch::{self, Daemon, Launched};
 use crate::pueue::{Client, Error, Probe, Result};
 use pueue_lib::Settings;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::SocketAddr;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 use std::time::{Duration, Instant};
 
 /// How long a command waits for a daemon it started.
@@ -100,26 +100,27 @@ fn start(client: &Client) -> Result<Vec<String>> {
         let _ = fs::remove_file(&log);
         log_start = 0;
     }
+    let definition =
+        definition().map_err(|e| Error::daemon(&format!("cannot find this program: {e}")))?;
+    let mut launched = false;
     let mut child = None;
+    let mut from = String::new();
     let deadline = Instant::now() + START_LIMIT;
     loop {
         // Something that accepts connections but does not answer is a daemon in trouble: wait for
         // it to answer or to end, never start a second one beside it.
-        if child.is_none() && client.unreachable().is_some() {
-            let out = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&log)
-                .map_err(|e| Error::daemon(&format!("cannot write its log: {e}")))?;
-            let started =
-                spawn(out).map_err(|e| Error::daemon(&format!("cannot start it: {e}")))?;
-            child = Some(started);
+        if !launched && client.unreachable().is_some() && !alive() {
+            match launch::launch(&definition).map_err(|e| Error::daemon(&e))? {
+                Launched::Started(c) => (launched, child) = (true, c),
+                Launched::Running(pid) => from = format!(" from process {pid}"),
+            }
         }
-        // Asked before the probe: when the child has ended because another daemon was faster, that
-        // one answers now.
-        let ended = child
-            .as_mut()
-            .and_then(|c: &mut Child| c.try_wait().ok().flatten());
+        // Asked before the probe: when the daemon has ended because another one was faster, that one
+        // answers now.
+        let mut ended = launched.then(|| last_error(&log, log_start)).flatten();
+        if let Some(Ok(Some(status))) = child.as_mut().map(Child::try_wait) {
+            ended = ended.or(Some(format!("it ended at once ({status})")));
+        }
         let silent = match client.probe()? {
             Probe::Answers { paused } => {
                 if let Some(mut c) = child {
@@ -130,14 +131,14 @@ fn start(client: &Client) -> Result<Vec<String>> {
             }
             Probe::Silent(reason) => reason,
         };
-        if let Some(status) = ended {
-            let reason = last_error(&log, log_start)
-                .unwrap_or_else(|| format!("it ended at once ({status})"));
+        if let Some(reason) = ended {
             return Err(Error::daemon(&reason));
         }
         if Instant::now() > deadline {
             let secs = START_LIMIT.as_secs();
-            return Err(Error::daemon(&format!("no answer in {secs}s: {silent}")));
+            return Err(Error::daemon(&format!(
+                "no answer in {secs}s{from}: {silent}"
+            )));
         }
         std::thread::sleep(POLL);
     }
@@ -153,49 +154,28 @@ fn last_error(log: &Path, from: u64) -> Option<String> {
         .map(String::from)
 }
 
-/// Run `qrun daemon` detached from everything that belongs to the caller: its terminal session, its
-/// directory, its open files and its environment.
-fn spawn(out: File) -> io::Result<Child> {
-    let err = out.try_clone()?;
-    keep_open_files_from_children();
-    let mut cmd = Command::new(std::env::current_exe()?);
-    cmd.arg("daemon")
-        .current_dir("/")
-        .env_clear()
-        .env("HOME", config::home())
-        .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-        .env("NO_COLOR", "1")
-        .stdin(Stdio::null())
-        .stdout(out)
-        .stderr(err);
+/// How `qrun daemon` is launched, with nothing of the caller in it.
+fn definition() -> io::Result<Daemon> {
+    let mut env = vec![
+        ("HOME", config::home().into_os_string()),
+        ("PATH", "/usr/bin:/bin:/usr/sbin:/sbin".into()),
+        ("NO_COLOR", "1".into()),
+    ];
     if let Some(home) = config::qrun_home() {
-        cmd.env("QRUN_HOME", home);
+        env.push(("QRUN_HOME", home.into_os_string()));
     }
-    // SAFETY: setsid is async-signal-safe, and the closure touches no memory of the parent.
-    unsafe {
-        cmd.pre_exec(|| match libc::setsid() {
-            -1 => Err(io::Error::last_os_error()),
-            _ => Ok(()),
-        });
-    }
-    cmd.spawn()
+    Ok(Daemon {
+        exe: std::env::current_exe()?,
+        dir: config::daemon_dir(),
+        log: config::daemon_log(),
+        env,
+    })
 }
 
-/// Files the caller passed on beside stdin, stdout and stderr (a shell's `3>&1`, make's jobserver)
-/// would stay open in the daemon, and whoever reads such a pipe would wait for the daemon's end.
-fn keep_open_files_from_children() {
-    let Ok(open) = fs::read_dir("/dev/fd") else {
-        return;
-    };
-    let fds: Vec<i32> = open
-        .flatten()
-        .filter_map(|e| e.file_name().to_str()?.parse().ok())
-        .filter(|fd| *fd > 2)
-        .collect();
-    for fd in fds {
-        // SAFETY: only sets a flag. A descriptor closed in the meantime gives an ignored error.
-        unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
-    }
+/// Whether a daemon lives, also one that does not answer because it is just stopping.
+fn alive() -> bool {
+    File::open(file("daemon.lock"))
+        .is_ok_and(|f| matches!(f.try_lock(), Err(TryLockError::WouldBlock)))
 }
 
 fn settings() -> Settings {
@@ -235,6 +215,34 @@ fn lifetime_lock() -> Result<File> {
     }
 }
 
+/// Jobs inherit the daemon's limit on open files, and launchd's default is 256. macOS never lets a
+/// process open more than `kern.maxfilesperproc`, whatever its own limit says.
+#[cfg(target_os = "macos")]
+fn raise_open_files_limit() {
+    let mut most: libc::c_int = 0;
+    let mut size = std::mem::size_of_val(&most);
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: the pointers are to locals of the size the calls expect. A call that fails leaves the
+    // limit as it was.
+    unsafe {
+        let name = c"kern.maxfilesperproc".as_ptr();
+        let most_ptr = (&raw mut most).cast();
+        if libc::sysctlbyname(name, most_ptr, &mut size, std::ptr::null_mut(), 0) != 0
+            || libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) != 0
+        {
+            return;
+        }
+        let most = limit.rlim_max.min(most as libc::rlim_t);
+        if limit.rlim_cur < most {
+            limit.rlim_cur = most;
+            libc::setrlimit(libc::RLIMIT_NOFILE, &limit);
+        }
+    }
+}
+
 /// `qrun daemon`: run pueue's daemon in this process until SIGTERM, which ends the process.
 pub fn run() -> Result<i32> {
     check_socket_path()?;
@@ -245,6 +253,8 @@ pub fn run() -> Result<i32> {
     };
     create_dir(&dir).map_err(|e| failed("cannot create the directory", e.to_string()))?;
     let _lock = lifetime_lock()?;
+    #[cfg(target_os = "macos")]
+    raise_open_files_limit();
     // Left by a daemon that was killed. pueue refuses to start if any process has this id by now.
     let _ = fs::remove_file(file("pueue.pid"));
 

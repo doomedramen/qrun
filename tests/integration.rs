@@ -142,9 +142,14 @@ impl Drop for Env {
                 left = Some(pid);
             }
         }
+        // launchd keeps a job after its process has ended.
+        #[cfg(target_os = "macos")]
+        let jobs = self.unload_jobs();
         let _ = std::fs::remove_dir_all(&self.home);
         if !std::thread::panicking() {
             assert_eq!(left, None, "the daemon did not stop on SIGTERM");
+            #[cfg(target_os = "macos")]
+            assert_eq!(jobs, [""; 0], "launchd still holds a job of this test");
         }
     }
 }
@@ -859,4 +864,194 @@ fn a_frozen_daemon_does_not_block_for_ever() {
     // The same daemon is used again once it answers.
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
     assert_eq!(e.daemon_pid(), Some(pid));
+}
+
+/// The operating system launches the daemon, outside the sandbox and the priority of the caller.
+#[cfg(target_os = "macos")]
+mod launchd {
+    use super::*;
+
+    fn launchctl(args: &[&str]) -> Output {
+        Command::new("launchctl").args(args).output().unwrap()
+    }
+
+    impl Env {
+        /// What launchd calls this test's daemon, in each of the two domains of the user.
+        fn targets(&self) -> [String; 2] {
+            let uid = out(&Command::new("id").arg("-u").output().unwrap());
+            let label = qrun::launch::label(&self.home.join("daemon"));
+            ["gui", "user"].map(|domain| format!("{domain}/{}/{label}", uid.trim()))
+        }
+
+        fn loaded(&self) -> Vec<String> {
+            let mut targets = self.targets().to_vec();
+            targets.retain(|t| launchctl(&["print", t]).status.success());
+            targets
+        }
+
+        /// Unload this test's jobs and return those that are still there.
+        pub(super) fn unload_jobs(&self) -> Vec<String> {
+            for t in self.loaded() {
+                launchctl(&["bootout", &t]);
+            }
+            within_10s(|| self.loaded().is_empty());
+            self.loaded()
+        }
+
+        /// `qrun ARGS` started by another program, such as `nice -n 5`.
+        fn qrun_under(&self, program: &[&str], args: &[&str]) -> Output {
+            let qrun = self.command();
+            let mut c = Command::new(program[0]);
+            c.args(&program[1..]).arg(qrun.get_program()).args(args);
+            for (key, value) in qrun.get_envs() {
+                c.env(key, value.unwrap());
+            }
+            c.output().unwrap()
+        }
+
+        /// A job from an ordinary caller, which has to end well. Returns its report.
+        fn job(&self, script: &str) -> String {
+            let o = self.run(&[], &["sh", "-c", script]);
+            assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+            out(&o)
+        }
+    }
+
+    #[test]
+    fn a_job_has_full_priority_whatever_started_the_daemon() {
+        let e = Env::new("pri");
+        let o = e.qrun_under(&["taskpolicy", "-c", "utility"], &["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        // 31 is the priority of an ordinary process, 20 that of a throttled one.
+        let report = e.job("echo \"[$(ps -o pri= -p $$ | tr -d ' ')]\"");
+        assert!(report.contains("[31]\n"), "{report}");
+    }
+
+    #[test]
+    fn a_job_has_usual_limits_whatever_started_the_daemon() {
+        let e = Env::new("limits");
+        let script = "trap '' QUIT; umask 077; ulimit -n 300; exec nice -n 5 \"$@\"";
+        let o = e.qrun_under(&["sh", "-c", script, "sh"], &["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let files = Command::new("sysctl")
+            .args(["-n", "kern.maxfilesperproc"])
+            .output()
+            .unwrap();
+        let report = e.job("echo \"[$(umask) $(ps -o ni= -p $$ | tr -d ' ') $(ulimit -n)]\"");
+        let expected = format!("[0022 0 {}]\n", out(&files).trim());
+        assert!(report.contains(&expected), "{report}");
+        let o = e.run(&[], &["sh", "-c", "kill -QUIT $$; echo survived"]);
+        assert!(!out(&o).contains("survived"), "{}", out(&o));
+    }
+
+    /// A sandbox profile that allows all but `rules`.
+    fn sandbox(rules: &str) -> [String; 3] {
+        let profile = format!("(version 1)(allow default){rules}");
+        ["sandbox-exec".into(), "-p".into(), profile]
+    }
+
+    #[test]
+    fn a_job_is_outside_the_sandbox_that_started_the_daemon() {
+        let e = Env::new("sbox");
+        let dir = e.home.canonicalize().unwrap().join("closed");
+        std::fs::create_dir(&dir).unwrap();
+        let dir = dir.to_str().unwrap();
+        // launchd takes a definition from a sandboxed caller only with `job-creation`.
+        let profile = sandbox(&format!(
+            "(allow job-creation)(deny file-write* (subpath \"{dir}\"))"
+        ));
+        let profile = profile.each_ref().map(String::as_str);
+        let touch = Command::new(profile[0])
+            .args(&profile[1..])
+            .args(["touch", &format!("{dir}/a")])
+            .output()
+            .unwrap();
+        assert!(!touch.status.success(), "the sandbox is open");
+        assert_eq!(e.daemon_pid(), None);
+        let o = e.qrun_under(&profile, &["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        e.job(&format!("touch '{dir}/b'"));
+        assert!(Path::new(dir).join("b").exists());
+    }
+
+    #[test]
+    fn a_sandboxed_command_starts_only_a_daemon_that_launchd_knows() {
+        let e = Env::new("refuse");
+        let profile = sandbox("");
+        let profile = profile.each_ref().map(String::as_str);
+        let o = e.qrun_under(&profile, &["status"]);
+        assert_one_error_line(&o, 2);
+        for part in ["launchd refuses", "allow qrun to run outside the sandbox"] {
+            assert!(err(&o).contains(part), "{}", err(&o));
+        }
+        assert_eq!(e.daemon_pid(), None);
+        assert!(!e.daemon_file("daemon.lock").exists(), "a daemon ran");
+        assert_eq!(e.loaded(), [""; 0]);
+
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        e.stop_daemon();
+        let o = e.qrun_under(&profile, &["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(e.daemon_pid().is_some());
+    }
+
+    /// Another path of the binary uses the running daemon as it is, and replaces the definition of
+    /// one that has ended.
+    #[test]
+    fn only_a_daemon_that_has_ended_is_replaced() {
+        let e = Env::new("other");
+        let other = e.home.join("qrun");
+        std::fs::copy(env!("CARGO_BIN_EXE_qrun"), &other).unwrap();
+        let other = other.to_str().unwrap();
+        let status = || {
+            let mut c = Command::new(other);
+            for (key, value) in e.command().get_envs() {
+                c.env(key, value.unwrap());
+            }
+            let o = c.arg("status").output().unwrap();
+            assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        };
+        let command = || process(&e.daemon_pid().unwrap()).unwrap();
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        let first = e.daemon_pid();
+        status();
+        assert_eq!(e.daemon_pid(), first);
+        assert!(!command().contains(other), "{}", command());
+        e.stop_daemon();
+        status();
+        assert!(command().contains(other), "{}", command());
+        assert_eq!(e.loaded().len(), 1);
+    }
+
+    /// The daemon still runs, but its directory is gone, so nobody can reach it. It is left alone,
+    /// and the message names its process.
+    #[test]
+    fn a_running_daemon_is_never_stopped() {
+        let e = Env::new("lost");
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        let pid = e.daemon_pid().unwrap();
+        std::fs::remove_dir_all(e.home.join("daemon")).unwrap();
+        let o = e.qrun(&["status"]);
+        assert_one_error_line(&o, 2);
+        assert!(err(&o).contains(&format!("process {pid}")), "{}", err(&o));
+        assert!(process(&pid).is_some());
+    }
+
+    #[test]
+    fn each_home_has_its_own_daemon() {
+        let (a, b) = (Env::new("a"), Env::new("b"));
+        for e in [&a, &b] {
+            assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        }
+        assert!(a.daemon_pid().is_some() && b.daemon_pid().is_some());
+        assert_ne!(a.daemon_pid(), b.daemon_pid());
+        assert_ne!(a.loaded(), b.loaded());
+        // Not a login item, and nothing that lasts beyond a restart.
+        let agents = PathBuf::from(std::env::var_os("HOME").unwrap()).join("Library/LaunchAgents");
+        for e in [&a, &b] {
+            let label = qrun::launch::label(&e.home.join("daemon"));
+            assert!(!agents.join(format!("{label}.plist")).exists());
+            assert!(e.daemon_file("launchd.plist").exists());
+        }
+    }
 }

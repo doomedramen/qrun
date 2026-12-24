@@ -1,9 +1,5 @@
 # Architecture
 
-Not yet built: the launch through the operating system. Until the last ticket named in the
-[decision](decisions/2026-12-24-built-in-daemon.md) lands, the daemon is started as a
-detached background process on every platform.
-
 ## Stack
 
 - Rust, edition 2021, Rust 1.89 or newer. One binary crate `qrun` with a library
@@ -27,6 +23,7 @@ call showed.
 | `src/main.rs` | The clap CLI: parses arguments, calls one function in `cmd`, exits with its code. |
 | `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning logs, the printed report. |
 | `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, and starting it on demand ([daemon](features/daemon.md)). |
+| `src/launch.rs` | Launching the daemon through launchd, systemd or as a detached process. |
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
 | `src/config.rs` | Group limits from the config file, and the paths. |
 | `src/fmt.rs` | Durations, tail of a text, truncation for the status table. |
@@ -73,7 +70,7 @@ file.
 | `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS-ID.log` (full output) and `.json` (result) per collected task. Pruned after 7 days. |
 | `~/.cache/qrun/status-last` | The tasks and states shown by the last `status` call, and when (see [status](features/status.md)). |
 | `~/.cache/qrun/lock` | The lock file. |
-| `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `daemon.lock` (held by the daemon while it lives), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
+| `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
 
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,
 `status-last`, `lock`, and the daemon's files in `daemon/`. `QRUN_GROUP` sets the
@@ -93,8 +90,9 @@ default group.
 ## Testing
 
 Each integration test has its own `QRUN_HOME`, and with it its own daemon, which it
-stops at the end, also when it fails. No test uses the machine's pueue or qrun daemon,
-and none is skipped.
+stops at the end, also when it fails. On macOS it also unloads its launchd job. There
+`cargo test` has to run outside an agent's sandbox, because launchd refuses a sandboxed
+caller. No test uses the machine's pueue or qrun daemon, and none is skipped.
 
 ## Constraints
 

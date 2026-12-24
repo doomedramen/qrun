@@ -87,6 +87,24 @@ cpu = 2
 A missing group is created with its limit on first use. Groups not in the file get a
 limit of 1. The default group is `heavy` (limit 1).
 
+## Sandboxed agents
+
+The sandboxes of Claude Code and Codex keep qrun from its daemon. Let the command `qrun` itself run
+outside the sandbox:
+
+- Claude Code, in `~/.claude/settings.json`: `{"sandbox": {"excludedCommands": ["qrun *"]}}`
+- Codex, in `~/.codex/rules/default.rules`: `prefix_rule(pattern = ["qrun"], decision = "allow")`
+- Cursor: add `qrun` to the terminal allowlist.
+
+This opens a lot: `qrun run -- ANYTHING` then runs anything with your full access, because the daemon
+and its jobs run outside every sandbox. In Codex, `decision = "prompt"` asks you each time.
+
+Codex with network access on can reach a running daemon with no setting at all, and so can run
+commands outside its sandbox. Any daemon that runs commands, such as Docker's, has the same gap.
+
+The settings match only a plain call. Agents should write `qrun run -C DIR -- CMD`, not
+`cd DIR && qrun run`, and use no redirections.
+
 ## For agents
 
 Paste this into a project's CLAUDE.md / AGENTS.md:
