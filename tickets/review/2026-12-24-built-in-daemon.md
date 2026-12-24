@@ -1,6 +1,6 @@
 ---
 title: Run jobs through a built-in, private daemon that starts by itself
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
