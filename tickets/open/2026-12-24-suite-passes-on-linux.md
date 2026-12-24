@@ -31,6 +31,9 @@ crash. The code for it (`Way::Systemd` and `Way::Detached` in `src/launch.rs`, t
       `docs/features/daemon.md` names), and each `QRUN_HOME` has its own daemon.
 - [ ] In a container without systemd, a job submitted by one `docker exec` finishes after that command
       has ended, and a second `docker exec` gets its result.
+- [ ] When the daemon ends, by itself after 10 idle minutes or by a signal, what a finished job left running
+      stays, as on macOS (systemd's default `KillMode` would kill it; `KillMode=process` does not), or
+      `docs/features/daemon.md` says that Linux differs.
 - [ ] `scripts/overlap-demo.sh` exits 0 on Linux. Its output is in the log.
 - [ ] After the merge, the run of the CI on `main` is green on all jobs. The implementer cannot see that;
       the log names it as the one open point, and a red run is a new `P1` ticket.
