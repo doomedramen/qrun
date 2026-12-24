@@ -15,6 +15,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -106,9 +107,14 @@ impl Drop for Background {
 impl Env {
     /// Keep `name` short: the path of the daemon's socket may have about 100 characters, and a
     /// temporary directory on macOS takes 50 of them.
+    ///
+    /// The number keeps tests with the same name apart, which run at the same time in one process.
     fn new(name: &str) -> Env {
-        let home = std::env::temp_dir().join(format!("q-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&home).unwrap();
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let home = format!("q-{name}-{}-{number}", std::process::id());
+        let home = std::env::temp_dir().join(home);
+        std::fs::create_dir(&home).unwrap();
         std::fs::write(home.join("config.toml"), "[groups]\ntest = 1\n").unwrap();
         Env {
             group: "test",
@@ -1569,6 +1575,14 @@ fn a_daemon_that_fails_gives_its_reason() {
         "{}",
         err(&o)
     );
+}
+
+#[test]
+fn tests_with_the_same_name_share_no_home() {
+    let (a, b) = (Env::new("twin"), Env::new("twin"));
+    assert_ne!(a.home, b.home);
+    drop(a);
+    assert!(b.home.join("config.toml").exists());
 }
 
 #[test]

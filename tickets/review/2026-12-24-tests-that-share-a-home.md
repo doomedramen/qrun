@@ -32,12 +32,25 @@ other in its `status`. These pairs are still there on macOS:
 
 ## Acceptance criteria
 
-- [ ] Two calls of `Env::new` in one run of the tests never give the same directory, also with the same
+- [x] Two calls of `Env::new` in one run of the tests never give the same directory, also with the same
       name (a counter in the name, for example, or a panic if the directory is there).
-- [ ] The path of the daemon's socket stays short enough (see the comment at `Env::new`).
+- [x] The path of the daemon's socket stays short enough (see the comment at `Env::new`).
 
 ## Notes
 
 - Found while working on `2026-12-24-unreadable-queue-file.md`. Names made with `format!` were not checked.
 
 ## Log
+
+- 2026-12-24, implementer: `Env::new` puts a number after the process id, which counts the calls in one run
+  (`q-NAME-PID-NUMBER`), and makes the directory with `create_dir`, so it panics if the directory is there.
+  No test changed: those that use two homes call `Env::new` with two names. The new test
+  `tests_with_the_same_name_share_no_home` makes two with one name, and drops the first. Names made with
+  `format!` are covered as well, because the number does not depend on the name. A sixth pair on macOS,
+  which the ticket does not list, was `ended`.
+- Length of the socket's path: the temporary directory of macOS (49) + `q-` (2) + the longest name (12,
+  `lower-status`) + `-` and a process id of 5 digits (6) + `-` and a number of 3 digits (4) +
+  `/daemon/socket` (14) = 87 bytes. macOS allows 103, Linux 107, where `/tmp/` is shorter still.
+- Evidence: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: exit 0.
+  `scripts/q run -g heavy -- cargo test` (task 316): exit 0, 149 passed in `tests/integration.rs` and 4 in
+  `tests/q.rs`. Only run on macOS.
