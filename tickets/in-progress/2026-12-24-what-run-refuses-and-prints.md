@@ -1,13 +1,13 @@
 ---
 title: Say only what is true when run refuses, and print no more than the job wrote
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: cli
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-what-run-refuses-and-prints
 rejections: 0
 blocked-by: 2026-12-24-small-cli-faults.md, 2026-12-24-unreadable-queue-file.md
 ---
