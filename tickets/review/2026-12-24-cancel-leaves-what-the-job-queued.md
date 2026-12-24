@@ -62,3 +62,6 @@ Steps to see it, with a `QRUN_HOME` of your own. `build.sh`: `v=$(cat version); 
   - `cargo test --test integration -- cancel_names cancel_does a_crash_ends` with `src/` of `2b819ea`: the
     two `cancel_names_...` tests fail, because the lines are missing; the other two pass. With the change all
     four pass.
+  - After the rebase onto `c55b2bb`: `cargo build` ok; `scripts/q run -g heavy -- cargo test` exit 0 (129
+    integration tests); `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` ok. macOS only, not
+    run on Linux.
