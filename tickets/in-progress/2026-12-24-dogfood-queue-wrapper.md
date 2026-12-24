@@ -1,13 +1,13 @@
 ---
 title: Add scripts/q so the loop queues heavy commands through its own qrun
-status: open
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P1
 area: tests
 created: 2026-12-24
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-dogfood-queue-wrapper
 rejections: 0
 blocked-by: 2026-12-24-daemon-reduced-priority.md
 ---
