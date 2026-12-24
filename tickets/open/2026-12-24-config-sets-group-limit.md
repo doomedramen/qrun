@@ -35,6 +35,10 @@ above 32 bits wraps and can become 0.
       queued nothing.
 - [ ] A limit that does not fit in 32 bits is rejected with the existing
       `qrun: bad config: group NAME needs an integer limit >= 1` message. Unit test.
+- [ ] A limit too big for the TOML parser (`gpu = 99999999999999999999`, which now prints
+      `line 2: number too large to fit in target type`) and `docs/features/groups.md`,
+      which calls any limit over 32 bits a bad limit with the message above, agree: fix
+      the code or the doc.
 - [ ] Each new test fails on the commit before the change; the log names the command
       that showed it.
 - [ ] The "Groups" section of `README.md` matches `docs/features/groups.md`, and the

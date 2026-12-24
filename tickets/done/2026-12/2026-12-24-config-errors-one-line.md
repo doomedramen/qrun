@@ -1,6 +1,6 @@
 ---
 title: Print config errors as one line with the qrun prefix
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P2
 area: cli
@@ -41,3 +41,7 @@ bad config is one line. This predates the rename.
   - `qrun run -- true` with `gpu = = 1` on line 2 of the config printed only
     ``qrun: bad config: line 2: invalid string, expected `"`, `'` ``, exit 125.
   - Raised `2026-12-24-config-silently-ignored.md`.
+- 2026-12-24: merged. Review approved. Rebased onto `main`; `cargo build`,
+  `agentq run -g heavy -- cargo test`, `cargo clippy --all-targets -- -D warnings` and
+  `cargo fmt --check` all exit 0. Follow-ups: `2026-12-24-config-error-empty-reason.md`
+  and a criterion in `2026-12-24-config-sets-group-limit.md`.
