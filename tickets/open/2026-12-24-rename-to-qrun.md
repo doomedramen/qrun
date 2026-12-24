@@ -1,0 +1,51 @@
+---
+title: Rename the tool from agentq to qrun
+status: open
+milestone: 1. Agreed behaviour
+priority: P1
+area: cli
+created: 2026-12-24
+raised-by: agent
+owner: unassigned
+branch:
+rejections: 0
+---
+
+## Problem
+
+The human renamed the tool to `qrun` (`docs/decisions/2026-12-24-rename-to-qrun.md`):
+the crate name `agentq` is taken on crates.io. The docs already say `qrun`; the code,
+the tests and `README.md` still say agentq. Every other ticket of this milestone is
+blocked by this one so that nothing is written twice.
+
+## Acceptance criteria
+
+- [ ] `Cargo.toml`: package and binary are `qrun`; `license = "MIT"`; a `LICENSE` file
+      with the MIT text (copyright line: the git author name and 2026).
+- [ ] Every message prefix is `qrun:`; the clap name is `qrun`.
+- [ ] Environment variables are `QRUN_GROUP`, `QRUN_CONFIG`, `QRUN_HOME`,
+      `QRUN_PUEUE`. Directories are `~/.config/qrun` and `~/.cache/qrun`. The old
+      names are not read.
+- [ ] The library crate is `qrun` (`use qrun::...`); tests use `CARGO_BIN_EXE_qrun`
+      and private groups named `qrun-test-...`.
+- [ ] `README.md` says `qrun` throughout, including the "For agents" block, and has a
+      short "Renamed from agentq" note: install `qrun`, move
+      `~/.config/agentq/config.toml` to `~/.config/qrun/config.toml`, switch while
+      the queue is empty (the two binaries do not see each other's saved results), and
+      old logs stay in `~/.cache/agentq`.
+- [ ] The note at the top of `docs/goals.md` no longer says the code and README still
+      say agentq.
+- [ ] `rg -i agentq` over `src/`, `tests/`, `Cargo.toml` and `README.md` finds only
+      that note.
+- [ ] `.loop/config.toml` is not changed: its queue prefix names the installed
+      `agentq`, which the human replaces.
+- [ ] Build, test (through the queue prefix), clippy and fmt pass.
+
+## Notes
+
+`docs/goals.md`, `docs/architecture.md`. Do not rename the GitHub repository or the
+project folder. Do not add a pueue version check here; that is milestone 2.
+
+## Log
+
+- 2026-12-24: filed.

@@ -6,8 +6,8 @@ files point here.
 
 ## Now
 
-- **Current milestone**: <name>
-- **Spec**: not signed off
+- **Current milestone**: 1. Agreed behaviour
+- **Spec**: signed off 2026-12-24
 
 ## Waiting on you
 
@@ -27,4 +27,6 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 | Milestone | State | Review pack |
 |---|---|---|
-| <name> | in progress | |
+| 1. Agreed behaviour | not started | |
+| 2. Hardened | not started | |
+| 3. Released | not started | |

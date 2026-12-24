@@ -16,21 +16,74 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 - **Looking for**: what a useful finding would be.
 - **Last run**: the date of its last research turn. The researcher keeps this current.
 
-### References
+### Job queues
 
 - **Kind**: outside
-- **Look at**: projects similar to this one. <Name them.>
-- **Looking for**: ideas worth borrowing, and how others solved problems this project
-  has ahead of it.
+- **Look at**: pueue itself (changelog, open issues, since qrun depends on it),
+  task-spooler, nq, GNU parallel's `sem`, `flock`.
+- **Looking for**: edge cases they hit, features their users ask for, how they report
+  results, and anything in a new pueue release that qrun must follow.
 - **Last run**: never
 
-### Audit
+### Agent harness conventions
+
+- **Kind**: outside
+- **Look at**: how Claude Code, Codex, Cursor and other agent harnesses handle long
+  commands, timeouts, background jobs and `AGENTS.md`.
+- **Looking for**: what qrun's output and its instructions block must do to suit
+  each harness.
+- **Last run**: never
+
+### CLI release practice
+
+- **Kind**: outside
+- **Look at**: how small Rust CLIs (ripgrep, hyperfine, just) do CI, cross-platform
+  binaries, Homebrew and install scripts.
+- **Looking for**: the simplest sound release path for qrun.
+- **Last run**: never
+
+### Benchmark isolation
+
+- **Kind**: outside
+- **Look at**: how benchmarking tools (hyperfine, criterion) and CI systems keep runs
+  from disturbing each other: CPU pinning, load checks, warm-up.
+- **Looking for**: what else, beyond not overlapping, makes a queued benchmark's
+  result trustworthy. Findings are ideas for the human, not scope.
+- **Last run**: never
+
+### Use it as an agent
 
 - **Kind**: inside
-- **Look at**: this project as it is now. Run it, use it the way a user would, look at
-  it, and read the code of the areas that changed most recently.
-- **Looking for**: anything wrong or weak: defects, things that look or feel off, rough
-  edges, slow spots, code that will cause trouble later.
+- **Look at**: every command, run with real jobs the way an agent would. Count the
+  output.
+- **Looking for**: anything wrong, confusing, or wordier than it needs to be.
+- **Last run**: never
+
+### Races and identity
+
+- **Kind**: inside
+- **Look at**: two qrun processes at once, pueue reusing ids, cancel during wait, a
+  killed `run`.
+- **Looking for**: any way a job can be lost, doubled, or reported with the wrong
+  result (see "Must never happen" in `docs/goals.md`).
+- **Last run**: never
+
+### The pueue boundary
+
+- **Kind**: inside
+- **Look at**: `src/pueue.rs` and every place that parses pueue's output or depends on
+  its flags.
+- **Looking for**: what breaks on another pueue version, and what is assumed but not
+  checked.
+- **Last run**: never
+
+### Docs against code
+
+- **Kind**: inside
+- **Look at**: each feature doc and the README, checked against what the binary really
+  does.
+- **Looking for**: any statement that is not true, and any behaviour that is not
+  written down.
 - **Last run**: never
 
 ## Topics
@@ -46,4 +99,4 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
-- (none yet)
+- 2026-12-24, spec interview: name, pueue versions, Linux, edge cases and release options. [Finding](2026-12-24-spec-research.md)

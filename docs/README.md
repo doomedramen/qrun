@@ -22,7 +22,12 @@ disagree, the docs are right (L1).
 
 The values a ticket's `area` field may take. Add an area here before using it.
 
-- <area>
+- `cli`: arguments and printed output.
+- `queue`: the pueue client, queueing, dedupe, groups.
+- `logs`: saved logs and results, pruning.
+- `tests`: test code and test tooling.
+- `docs`: the docs and the README.
+- `release`: CI, packaging, install.
 
 ## Writing a doc
 

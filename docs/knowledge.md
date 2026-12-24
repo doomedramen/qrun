@@ -1,0 +1,145 @@
+# Knowledge
+
+Everything known about what qrun is. Items under "In scope" are chosen by the human;
+proposals sit under "Ideas" marked `PROPOSED:` until chosen.
+
+## In scope
+
+### A terse job queue for agents, on top of pueue
+
+One machine is shared by several AI coding agents. Heavy jobs must not overlap, and an
+agent must not pay tokens for thousands of lines of output. qrun queues the job
+through pueue and returns a small, fixed-shape report. (README, as built.)
+
+### Become the standard for non-overlapping agent tasks
+
+The human's goal (2026-12-24): qrun is what any AI agent reaches for to run a task
+that must not overlap with another, such as a benchmark, whose results are wrong when
+two run at once.
+
+### What exists today (v0.1.0)
+
+`run`, `submit`, `wait`, `status`, `log`, `cancel`, groups with limits, dedupe, saved
+logs with 7-day pruning.
+
+### Harden what exists
+
+Chosen 2026-12-24. Edge cases fixed, a test for every command, and the behaviour the
+docs describe confirmed. Comes first.
+
+### Release it for other people
+
+Chosen 2026-12-24. Packaging, install and docs so that someone else can use qrun.
+Comes after hardening.
+
+### macOS and Linux
+
+Chosen 2026-12-24. Both are supported, so that Linux agents and cloud sandboxes are
+covered. CI on both arrives in milestone 2; install on both in milestone 3.
+
+### One-command install
+
+Chosen 2026-12-24, for the release milestone. `cargo install qrun` from crates.io,
+plus prebuilt binaries (a Homebrew tap or an install script), so that an agent or a
+person installs it in one step.
+
+### Self-setup of pueue
+
+Chosen 2026-12-24, for the release milestone. Nobody should have to learn pueue first:
+qrun detects a missing pueue or a stopped daemon and gives the exact fix for the
+platform, or starts the daemon itself. Which of the two, per case, is settled when the
+release milestone becomes current.
+
+### Harness-neutral instructions
+
+Chosen 2026-12-24, for the release milestone. The agent instructions are not tied to
+Claude Code: a command (for example `qrun instructions`) prints the block for
+`AGENTS.md`, and the docs cover Claude Code, Codex, Cursor and others.
+
+### Renamed to qrun
+
+Chosen 2026-12-24, for milestone 1. The crate name `agentq` is taken on crates.io by
+another project in the same niche, so the tool is renamed everywhere: crate, binary,
+message prefix (`qrun:`), environment variables (`QRUN_*`), config and cache
+directories (`~/.config/qrun`, `~/.cache/qrun`).
+
+### pueue 4.0.0 and newer
+
+Chosen 2026-12-24. Older versions are refused with one clear line. pueue 3.x reports
+task state in another shape and is not supported.
+
+### MIT licence
+
+Chosen 2026-12-24, for the public release.
+
+## Out of scope
+
+### pueue 3.x
+
+Considered 2026-12-24 and not taken: more code and a second test matrix for a version
+few package managers still ship.
+
+
+
+## Features
+
+- [run](features/run.md): queue, wait, print the tail, exit with the job's code.
+- [submit and wait](features/submit-wait.md): the same in two steps, for long waits.
+- [status](features/status.md): what is queued and running.
+- [log](features/log.md): the full log of a task.
+- [cancel](features/cancel.md): remove a queued task or kill a running one.
+- [groups](features/groups.md): named queues with parallel limits.
+
+## Functionality
+
+### Dedupe
+
+The same command, directory and group while queued or running attaches to the existing
+task. Detail in [run](features/run.md).
+
+### Queue wait and run time are reported apart
+
+So that an agent does not read time in the queue as slowness of the job.
+
+### Small output everywhere
+
+Tail of N lines, one result line, one-line errors, no colour unless on a terminal.
+
+### Agents poll instead of waiting (known problem)
+
+The human, 2026-12-24: one of the biggest issues in real use was agents constantly
+checking `qrun status` instead of waiting for the task to finish. Each check wakes
+the agent and costs tokens, which is what qrun exists to avoid. Today the only
+defence is the wording of the instructions block in the README.
+
+### A repeated status check gets one line
+
+Chosen 2026-12-24, for milestone 1. A `status` call with nothing changed since the
+last one prints a single "no change, do not poll" line. It works even on an agent
+that ignores its instructions. Detail in [status](features/status.md).
+
+### Agent instructions in the README
+
+A block to paste into a project's `AGENTS.md`, teaching agents to use qrun: one wait
+per task, no polling, compile outside the queue.
+
+## Ideas
+
+### Other answers to polling (not chosen 2026-12-24)
+
+Offered with the repeat-check line and not picked: the queued notes of `submit` and
+`run` telling the agent to start one wait and stop; `status --wait`, which blocks
+until the queue changes; removing `status` from the agent instructions block. Not
+rejected; not to be built unless the human moves them to "In scope".
+
+### New features
+
+Not wanted before hardening and release (2026-12-24). None named yet.
+
+## Rejected
+
+### Keeping the name agentq (2026-12-24)
+
+Publishing as `agentq-cli` with a binary called `agentq`, or skipping crates.io to
+keep the name: both turned down in favour of a rename, because the crate `agentq`
+already exists in the same niche.

@@ -16,11 +16,63 @@ milestone, or `unattended <date>` when the loop runs without the pause.
 
 <!-- One section per milestone, in build order. -->
 
-### 1. <milestone name>
+### 1. Agreed behaviour
 
-- **Goal**: what exists when this is finished, in one or two sentences.
-- **Done when**: the conditions that make it finished. Each one can be checked.
-- **Shown by**: what the human will be shown at the review: the project running, a
-  video of a behaviour, screenshots of named screens, a sound, sample output.
+- **Goal**: qrun behaves as the feature docs say. The five changes the human chose
+  on 2026-12-24 are built, each with tests.
+- **Done when**:
+  - the tool is called `qrun` everywhere in code, tests and README
+    ([decision](docs/decisions/2026-12-24-rename-to-qrun.md));
+  - the config file sets a group's limit on every queueing command
+    ([groups](docs/features/groups.md));
+  - a `run` or `wait` whose queued task is cancelled prints the `cancelled` result
+    line and exits 130, and `cancel` saves that result
+    ([cancel](docs/features/cancel.md));
+  - `wait` and `log` print the "saved result of task" line when answering from a
+    saved result ([log](docs/features/log.md));
+  - `submit` prints the "queued" note on stderr
+    ([submit and wait](docs/features/submit-wait.md));
+  - a repeated `status` with nothing changed prints the one "do not poll" line
+    ([status](docs/features/status.md));
+  - each of the five has a test that failed before the change, and the README matches.
+- **Shown by**: a terminal transcript of each of the five behaviours, before and
+  after, with exit codes; and the overlap demo: two benchmark runs started at the same
+  moment through qrun, with timestamps showing they ran one after the other, beside
+  the same two started directly and overlapping.
+- **Planned**: 2026-12-24
+- **Signed off**: not yet
+
+### 2. Hardened
+
+- **Goal**: what exists is solid. Every behaviour a feature doc states has a test,
+  the known edge cases are fixed, and the suite passes on macOS and Linux in CI.
+- **Done when**:
+  - every statement of behaviour in `docs/features/` is covered by a named test;
+  - none of the "Must never happen" items in [goals](docs/goals.md) can be produced by
+    the cases the research audit lists (races, reused ids, cancel during wait, killed
+    `run`, odd output);
+  - qrun refuses a pueue older than 4.0.0 with one line;
+  - CI on GitHub runs build, tests (with a pueue daemon), clippy and fmt on macOS and
+    Linux, and is green.
+- **Shown by**: command transcripts of each fixed edge case, before and after; the
+  overlap demo run on Linux as well as macOS.
+- **Planned**: not yet
+- **Signed off**: not yet
+
+### 3. Released
+
+- **Goal**: anyone can install qrun in one command on macOS or Linux and have an
+  agent using it without learning pueue.
+- **Done when**:
+  - the repository is public under the MIT licence;
+  - `cargo install qrun` works from crates.io, and prebuilt binaries install in one
+    command (a Homebrew tap or an install script);
+  - qrun detects a missing pueue or a stopped daemon and gives the exact fix for the
+    platform, or starts the daemon itself;
+  - a command prints the agent instructions block, and the docs cover Claude Code,
+    Codex, Cursor and others;
+  - the README is written for someone who has never seen the project.
+- **Shown by**: a transcript of installing qrun and running a first job on a clean
+  macOS machine and a clean Linux container; the overlap demo run from that install.
 - **Planned**: not yet
 - **Signed off**: not yet

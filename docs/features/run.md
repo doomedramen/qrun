@@ -1,0 +1,66 @@
+# run
+
+`qrun run [-g GROUP] [--tail N] [-C DIR] -- CMD...`
+
+Queues a command, waits for it, prints the tail of its output, and exits with the
+job's exit code. This is the main command.
+
+## Behaviour
+
+1. The job runs in the caller's directory, or `-C DIR`, with the caller's environment
+   (`CARGO_TARGET_DIR` and the like pass through).
+2. Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as
+   written.
+3. To stderr: `qrun: queued task ID in group GROUP`.
+4. It blocks until the job is done, queue time included.
+5. To stdout: a header line, the last N lines of output (default 60), then the result
+   line.
+
+## Output
+
+Header, one of:
+
+- `qrun: no output`
+- `qrun: 1 line` / `qrun: K lines` when everything is shown
+- `qrun: last N of K lines, full log PATH` when output was cut
+
+Result line:
+
+```
+qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500-12.log
+```
+
+`waited` is time in the queue; `ran` is the job's run time. The result word
+is `ok` for exit 0 and otherwise names what happened (failed, killed and so on). The
+result line is green on exit 0 and red otherwise, when colour is on.
+
+## Dedupe
+
+The same command line, directory and group as a task that is queued or running means
+attach to that task and do not queue a copy. To stderr:
+`qrun: identical command already queued or running, attached to task ID`.
+
+## Options
+
+- `-g GROUP`: the queue group. Default `heavy`, or `QRUN_GROUP`. See
+  [groups](groups.md).
+- `--tail N`: lines to print. Default 60.
+- `-C DIR`: directory to run in.
+
+## Errors
+
+- Daemon down: one line with the fix, exit 2.
+- Bad directory, bad config, unexpected pueue output: one line, exit 125.
+- If `run` itself is killed (for example by a harness timeout), the task stays queued
+  or running. Running the same command again re-attaches; `qrun cancel ID` removes
+  it.
+
+## After the job
+
+The finished task is removed from pueue once its result is read. The full log and a
+JSON result file are kept (see [log](log.md)).
+
+## Works when
+
+`tests/integration.rs`: `run_reports_exit_codes`, `arguments_survive_quoting`,
+`tail_limits_output_and_keeps_full_log`, `caller_environment_reaches_the_job`.
