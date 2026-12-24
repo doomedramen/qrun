@@ -1,6 +1,6 @@
 ---
 title: End all of a cancelled job, also what `timeout` or cargo-nextest started
-status: review
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -8,7 +8,7 @@ created: 2026-12-24
 raised-by: agent
 owner: loop-implementer
 branch: 2026-12-24-cancelled-job-goes-on
-rejections: 0
+rejections: 1
 ---
 
 ## Problem
