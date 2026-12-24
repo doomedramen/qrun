@@ -30,6 +30,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - A job that calls `run` or `wait` for a group it holds is refused (exit 125) instead of waiting for itself for ever.
 - A reader of the output that goes away no longer makes qrun panic; `run` and `wait` still exit with the job's code.
 - The test that compares a job with a shell no longer fails when the test program has extra files open, as on GitHub's macOS machine.
+- A finished job that nobody collected leaves the daemon, with its output and environment, after 7 days.
 
 ### 1. Agreed behaviour
 

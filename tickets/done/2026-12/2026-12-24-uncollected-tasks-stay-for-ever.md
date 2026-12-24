@@ -1,6 +1,6 @@
 ---
 title: Clean up finished jobs that nobody waited for
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: logs
@@ -62,3 +62,7 @@ of `$QRUN_HOME/daemon/task_logs/*` back three weeks, `qrun run -- true`: the fil
   - Known limit: a `run` or `wait` that is itself stopped (Ctrl-Z, or a sleeping machine) from before
     the job's end until more than 7 days after it can find the result pruned by another command. It
     then says `task ID is gone`, exit 125. The docs promise the result for 7 days, so this is left.
+- 2026-12-24: closed by the merger. Finished tasks that nobody collected are removed from the daemon after
+  7 days. Review verdict: approve, no follow-ups. After rebasing onto `main`: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` exit 0;
+  `scripts/q run -g heavy -- cargo test` exit 0 (95 integration tests and 6 of `tests/q.rs` passed).
