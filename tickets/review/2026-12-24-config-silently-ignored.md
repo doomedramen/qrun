@@ -28,16 +28,30 @@ empty, and the output is `qrun: bad config: line 2:` with no reason, although
 
 ## Acceptance criteria
 
-- [ ] A config file that exists but cannot be read prints one line starting
+- [x] A config file that exists but cannot be read prints one line starting
       `qrun: bad config:`, exit 125, and queues nothing. Test.
-- [ ] A `groups` value that is not a table does the same. Test.
-- [ ] A missing config file is still not an error. Test.
-- [ ] When the parser's message is empty, the line carries a fallback reason. A unit test
+- [x] A `groups` value that is not a table does the same. Test.
+- [x] A missing config file is still not an error. Test.
+- [x] When the parser's message is empty, the line carries a fallback reason. A unit test
       covers a file that ends right after `gpu =` with no final newline.
-- [ ] `docs/features/groups.md` states these cases.
+- [x] `docs/features/groups.md` states these cases.
 
 ## Log
 
 - 2026-12-24: filed.
 - 2026-12-24: took in `2026-12-24-config-error-empty-reason.md`, which changes the same
   few lines.
+- 2026-12-24: done. `Config::load` treats only a missing file as no config; any other
+  read error, and a `groups` that is not a table, is a bad config. A syntax error with
+  no parser message says `not valid TOML`. Messages recorded in
+  `docs/decisions/2026-12-24-config-read-error-lines.md`; `docs/features/groups.md`
+  updated. The bad-config integration tests now point `QRUN_PUEUE` at a path that does
+  not exist, so they also prove that the daemon is never contacted and nothing is queued.
+  Evidence:
+  - `cargo build`: exit 0. `cargo clippy --all-targets -- -D warnings` and
+    `cargo fmt --check`: exit 0.
+  - `agentq run -g heavy -- cargo test`: exit 0, 16 unit and 10 integration tests passed
+    (daemon up, none skipped).
+  - By hand, config file with mode 000, `qrun run -- true`: `qrun: bad config: cannot
+    read PATH: Permission denied (os error 13)`, exit 125. The automated tests use a
+    non-UTF-8 file and a directory instead, because mode 000 does not stop root.

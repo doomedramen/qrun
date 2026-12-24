@@ -6,7 +6,8 @@
 //! cpu = 2
 //! ```
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 pub const DEFAULT_GROUP: &str = "heavy";
 
@@ -26,12 +27,17 @@ fn bad_config(reason: &str) -> String {
 }
 
 fn syntax_error(text: &str, e: &toml::de::Error) -> String {
+    // The parser gives no message for some errors, such as a file that ends after `gpu =`.
+    let reason = match e.message().trim() {
+        "" => "not valid TOML",
+        m => m,
+    };
     match e.span().and_then(|s| text.get(..s.start)) {
         Some(before) => {
             let line = before.matches('\n').count() + 1;
-            bad_config(&format!("line {line}: {}", e.message()))
+            bad_config(&format!("line {line}: {reason}"))
         }
-        None => bad_config(e.message()),
+        None => bad_config(reason),
     }
 }
 
@@ -39,7 +45,10 @@ impl Config {
     pub fn parse(text: &str) -> Result<Config, String> {
         let value: toml::Table = text.parse().map_err(|e| syntax_error(text, &e))?;
         let mut groups = BTreeMap::new();
-        if let Some(t) = value.get("groups").and_then(|v| v.as_table()) {
+        if let Some(v) = value.get("groups") {
+            let t = v
+                .as_table()
+                .ok_or_else(|| bad_config("groups must be a table"))?;
             for (k, v) in t {
                 let n = v
                     .as_integer()
@@ -52,9 +61,17 @@ impl Config {
     }
 
     pub fn load() -> Result<Config, String> {
-        match std::fs::read_to_string(config_path()) {
+        Config::read(&config_path())
+    }
+
+    /// Only a missing file means "no config"; any other read error is a bad config.
+    fn read(path: &Path) -> Result<Config, String> {
+        match std::fs::read_to_string(path) {
             Ok(t) => Config::parse(&t),
-            Err(_) => Ok(Config::default()),
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+                Ok(Config::default())
+            }
+            Err(e) => Err(bad_config(&format!("cannot read {}: {e}", path.display()))),
         }
     }
 
@@ -115,5 +132,42 @@ mod tests {
             Config::parse("[groups]\n\"a\\nb\" = 0\n").unwrap_err(),
             "qrun: bad config: group a, b needs an integer limit >= 1"
         );
+    }
+
+    #[test]
+    fn syntax_error_always_has_a_reason() {
+        assert_eq!(
+            Config::parse("[groups]\ngpu =").unwrap_err(),
+            "qrun: bad config: line 2: not valid TOML"
+        );
+    }
+
+    #[test]
+    fn rejects_groups_that_is_not_a_table() {
+        for text in ["groups = 3\n", "[[groups]]\ngpu = 1\n"] {
+            assert_eq!(
+                Config::parse(text).unwrap_err(),
+                "qrun: bad config: groups must be a table"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_missing_file_is_no_config() {
+        let dir = std::env::temp_dir().join(format!("qrun-unit-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.toml");
+        let missing = Config::read(&file);
+        std::fs::write(&file, "").unwrap();
+        let under_a_file = Config::read(&file.join("config.toml"));
+        // A directory exists but cannot be read as a file, whatever user runs the test.
+        let unreadable = Config::read(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(missing, Ok(Config::default()));
+        assert_eq!(under_a_file, Ok(Config::default()));
+        let err = unreadable.unwrap_err();
+        let want = format!("qrun: bad config: cannot read {}: ", dir.display());
+        assert!(err.starts_with(&want), "{err}");
     }
 }

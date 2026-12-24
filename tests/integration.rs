@@ -172,7 +172,7 @@ fn caller_environment_reaches_the_job() {
 
 /// Queue with the given config text. A bad config fails before the daemon is contacted, so this
 /// needs no daemon and queues nothing.
-fn run_with_config(name: &str, config: &str) -> Output {
+fn run_with_config(name: &str, config: impl AsRef<[u8]>) -> Output {
     let home = std::env::temp_dir().join(format!("qrun-test-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
     std::fs::write(home.join("config.toml"), config).unwrap();
@@ -180,6 +180,7 @@ fn run_with_config(name: &str, config: &str) -> Output {
         .args(["run", "--", "true"])
         .env("QRUN_HOME", &home)
         .env("QRUN_CONFIG", home.join("config.toml"))
+        .env("QRUN_PUEUE", home.join("no-pueue")) // contacting the daemon would change the error
         .output()
         .unwrap();
     let _ = std::fs::remove_dir_all(&home);
@@ -205,4 +206,37 @@ fn config_bad_limit_is_one_line() {
         String::from_utf8_lossy(&o.stderr),
         "qrun: bad config: group gpu needs an integer limit >= 1\n"
     );
+}
+
+#[test]
+fn config_that_cannot_be_read_is_one_line() {
+    let o = run_with_config("unreadable", b"[groups]\n# \xff\n");
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(125), "{err}");
+    assert_eq!(out(&o), "");
+    assert_eq!(err.lines().count(), 1, "{err}");
+    assert!(err.starts_with("qrun: bad config: cannot read "), "{err}");
+}
+
+#[test]
+fn config_groups_not_a_table_is_one_line() {
+    let o = run_with_config("not-table", "groups = 3\n");
+    assert_eq!(o.status.code(), Some(125));
+    assert_eq!(out(&o), "");
+    assert_eq!(
+        String::from_utf8_lossy(&o.stderr),
+        "qrun: bad config: groups must be a table\n"
+    );
+}
+
+#[test]
+fn missing_config_is_not_an_error() {
+    let Some(e) = Env::new("no-config") else {
+        return;
+    };
+    std::fs::remove_file(e.home.join("config.toml")).unwrap();
+    let o = e.run(&[], &["true"]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(0), "{err}");
+    assert!(!err.contains("bad config"), "{err}");
 }

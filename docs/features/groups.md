@@ -33,5 +33,10 @@ cpu = 2
 - A limit must be an integer of 1 or more. Otherwise:
   `qrun: bad config: group NAME needs an integer limit >= 1`, exit 125.
 - A file that is not valid TOML: `qrun: bad config: line N: REASON`, exit 125. `REASON`
-  is the TOML parser's, put on one line.
+  is the TOML parser's, put on one line, or `not valid TOML` when the parser gives none.
+- A `groups` value that is not a table: `qrun: bad config: groups must be a table`,
+  exit 125.
+- A config file that exists but cannot be read (no permission, not UTF-8, a directory):
+  `qrun: bad config: cannot read PATH: REASON`, exit 125. `REASON` is the system's.
+- A bad config of any kind is found before anything is queued.
 - A missing config file is not an error: every group has limit 1.
