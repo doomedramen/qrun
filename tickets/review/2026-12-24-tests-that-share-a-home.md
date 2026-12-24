@@ -1,6 +1,6 @@
 ---
 title: Give every integration test a QRUN_HOME that no other test has
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: tests
