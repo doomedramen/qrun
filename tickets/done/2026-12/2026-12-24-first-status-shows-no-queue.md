@@ -1,6 +1,6 @@
 ---
 title: Say in the "do not poll" line of status what is in the queue
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: cli
@@ -78,3 +78,6 @@ review pack of milestone 1, option 1 above): **yes**.
     `qrun: 1 running, 2 queued, no change since 0.0s ago; do not poll, a wait returns when its task is done`;
     after the last job: `qrun: queue empty, no change since 0.0s ago; do not poll, ...`.
   - The tests were run on macOS only; they use nothing that only macOS has.
+- 2026-12-24: review: approve. Merged by the merger; after the rebase onto `main`, `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and
+  `scripts/q run -g heavy -- cargo test` (120 and 4 passed): all exit 0.
