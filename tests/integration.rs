@@ -6,7 +6,7 @@ use pueue_lib::{BlockingClient, Request, Response};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
@@ -129,11 +129,18 @@ impl Env {
         self.home.join("daemon").join(name)
     }
 
-    /// The process id of this test's daemon, if it runs. The name is checked, because the file of a
-    /// daemon that was killed can hold the id of somebody else's process.
+    /// The process id of this test's daemon, if it runs. The files of a daemon that was killed can hold
+    /// the id of somebody else's process, but nobody holds its `daemon.lock` any more. `ps` cannot tell
+    /// alone: it may print a process without its arguments, as `(qrun)`.
     fn daemon_pid(&self) -> Option<String> {
         let pid = std::fs::read_to_string(self.daemon_file("pueue.pid")).ok()?;
-        process(&pid)?.ends_with("qrun daemon").then_some(pid)
+        let lock = self.daemon_file("daemon.lock");
+        let held = File::open(&lock).ok()?.try_lock();
+        let held = matches!(held, Err(TryLockError::WouldBlock));
+        let holder = std::fs::read_to_string(&lock).ok()?;
+        // A command that looks for a daemon, or a new daemon that has not written its id yet, holds
+        // the lock while the files are still those of the old one.
+        (held && holder == pid && process(&pid)?.contains("qrun")).then_some(pid)
     }
 
     /// Stop the daemon with SIGTERM and wait for its end.
@@ -1344,7 +1351,9 @@ fn a_leftover_pid_file_does_not_stop_the_daemon() {
     let e = Env::new("pid");
     std::fs::create_dir_all(e.home.join("daemon")).unwrap();
     let own = std::process::id().to_string();
-    std::fs::write(e.daemon_file("pueue.pid"), own).unwrap();
+    std::fs::write(e.daemon_file("pueue.pid"), &own).unwrap();
+    std::fs::write(e.daemon_file("daemon.lock"), &own).unwrap();
+    assert_eq!(e.daemon_pid(), None);
     let o = e.qrun(&["status"]);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert!(e.daemon_pid().is_some());
@@ -2653,8 +2662,17 @@ impl Env {
 fn an_idle_daemon_ends_itself_and_keeps_the_results() {
     let e = Env::new("idle");
     e.idle_limit(1000);
-    let id = e.submit("test", "echo kept; exit 7");
-    let pid = e.daemon_pid().unwrap();
+    // The job ends only once the process id is known. `submit` can return seconds late here: on macOS
+    // a child that another test starts at the same moment can inherit its pipe and keep it open. The
+    // daemon could otherwise have ended itself by then, and rightly.
+    let go = e.home.join("go");
+    let script = format!(
+        "until [ -e '{}' ]; do sleep 0.05; done; echo kept; exit 7",
+        go.display()
+    );
+    let id = e.submit("test", &script);
+    let pid = e.daemon_pid().expect("a running daemon");
+    std::fs::write(go, "").unwrap();
     assert!(within_10s(|| process(&pid).is_none()), "it still runs");
     assert!(e.daemon_ended(), "it did not end as on SIGTERM");
     assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
@@ -2764,20 +2782,22 @@ fn sees_the_lock_taken(e: &Env, lock: &std::fs::File) -> bool {
 }
 
 /// The daemon must keep the lock until its end, or a job could be queued after its last look and be
-/// killed with it.
+/// killed with it. A round in which the lock was not seen taken shows nothing, and how many of those
+/// there are depends on the machine. So the rounds go on until enough have shown something.
 #[test]
 fn a_daemon_that_ends_itself_keeps_the_commands_out() {
     let e = Env::new("endlock");
     e.idle_limit(300);
-    let mut seen = 0;
-    for round in 0..6 {
+    let (mut seen, mut round) = (0, 0);
+    while seen < 4 {
+        assert!(round < 100, "seen only {seen} times");
+        round += 1;
         assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
         let lock = std::fs::File::open(e.home.join("lock")).unwrap();
         seen += u32::from(sees_the_lock_taken(&e, &lock));
         lock.lock().unwrap();
         assert!(e.daemon_ended(), "round {round}: the lock came too early");
     }
-    assert!(seen >= 2, "seen only {seen} times");
 }
 
 /// Jobs are queued at the very moment the daemon ends itself: in every other round once it holds the
