@@ -210,7 +210,7 @@ fn last_line(log: &Path, from: u64, start: &str) -> Option<String> {
 /// How `qrun daemon` is launched, with nothing of the caller in it.
 fn definition() -> io::Result<Daemon> {
     let mut env = vec![
-        ("HOME", config::home().into_os_string()),
+        ("HOME", config::user_home().into_os_string()),
         ("PATH", "/usr/bin:/bin:/usr/sbin:/sbin".into()),
         ("NO_COLOR", "1".into()),
     ];

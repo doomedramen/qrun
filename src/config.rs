@@ -7,9 +7,11 @@
 //! ```
 use crate::fmt::one_line;
 use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::ffi::{CStr, OsStr, OsString};
 use std::io::ErrorKind;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 pub const DEFAULT_GROUP: &str = "heavy";
 
@@ -98,15 +100,89 @@ impl Config {
     }
 }
 
+/// What `~` means to the caller. For output only: the queue goes by `user_home`.
 pub fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_default()
 }
 
-pub fn config_path() -> PathBuf {
-    match variable("QRUN_CONFIG") {
-        Some(p) => PathBuf::from(p),
-        None => home().join(".config/qrun/config.toml"),
+/// The home folder that holds the queue, the logs and the group limits. It is the one in the user
+/// database, whatever `HOME` says: another folder would be another queue, and the jobs of the two
+/// would overlap.
+pub fn user_home() -> PathBuf {
+    static HOME: OnceLock<PathBuf> = OnceLock::new();
+    HOME.get_or_init(|| choose_home(database_home(), home()))
+        .clone()
+}
+
+/// `entry` is the folder in the user database. `HOME` counts only where that names no folder that
+/// exists, as for some users in containers. An entry that this process may not look at still counts.
+fn choose_home(entry: Option<PathBuf>, home: PathBuf) -> PathBuf {
+    let missing = |p: &Path| match std::fs::metadata(p) {
+        Ok(m) => !m.is_dir(),
+        Err(e) => matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory),
+    };
+    entry
+        .filter(|p| p.is_absolute() && !missing(p))
+        .unwrap_or(home)
+}
+
+/// The home folder of this process's user in the user database, if it has an entry there.
+fn database_home() -> Option<PathBuf> {
+    let mut buf: Vec<libc::c_char> = vec![0; 1024];
+    loop {
+        // SAFETY: all zeros is a valid `passwd`, whose pointers are then null.
+        let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut found = std::ptr::null_mut();
+        // SAFETY: every pointer is valid for the call, and the length is that of `buf`.
+        let r = unsafe {
+            libc::getpwuid_r(
+                libc::getuid(),
+                &mut entry,
+                buf.as_mut_ptr(),
+                buf.len(),
+                &mut found,
+            )
+        };
+        match r {
+            libc::EINTR => {}
+            libc::ERANGE if buf.len() < 1 << 20 => buf.resize(buf.len() * 2, 0),
+            0 if !found.is_null() && !entry.pw_dir.is_null() => {
+                // SAFETY: `pw_dir` points to a string in `buf` that ends with a zero byte.
+                let dir = unsafe { CStr::from_ptr(entry.pw_dir) };
+                return Some(OsStr::from_bytes(dir.to_bytes()).into());
+            }
+            _ => return None,
+        }
     }
+}
+
+/// Where the files lie that do not depend on the task.
+#[derive(Debug, PartialEq)]
+struct Places {
+    config: PathBuf,
+    cache: PathBuf,
+    daemon: PathBuf,
+}
+
+fn places(qrun_config: Option<PathBuf>, qrun_home: Option<PathBuf>, home: &Path) -> Places {
+    let (cache, daemon) = match qrun_home {
+        Some(p) => (p.clone(), p.join("daemon")),
+        None => (home.join(".cache/qrun"), home.join(".local/state/qrun")),
+    };
+    Places {
+        config: qrun_config.unwrap_or_else(|| home.join(".config/qrun/config.toml")),
+        cache,
+        daemon,
+    }
+}
+
+fn own_places() -> Places {
+    let qrun_config = variable("QRUN_CONFIG").map(PathBuf::from);
+    places(qrun_config, qrun_home(), &user_home())
+}
+
+pub fn config_path() -> PathBuf {
+    own_places().config
 }
 
 /// `QRUN_HOME`, if set. Absolute, because the daemon does not run in the caller's directory.
@@ -117,15 +193,12 @@ pub fn qrun_home() -> Option<PathBuf> {
 
 /// Cache directory (`QRUN_HOME` or `~/.cache/qrun`).
 pub fn cache_dir() -> PathBuf {
-    qrun_home().unwrap_or_else(|| home().join(".cache/qrun"))
+    own_places().cache
 }
 
 /// The daemon's own directory (`QRUN_HOME/daemon` or `~/.local/state/qrun`).
 pub fn daemon_dir() -> PathBuf {
-    match qrun_home() {
-        Some(p) => p.join("daemon"),
-        None => home().join(".local/state/qrun"),
-    }
+    own_places().daemon
 }
 
 pub fn daemon_config() -> PathBuf {
@@ -157,6 +230,95 @@ pub fn log_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
+
+    #[test]
+    fn home_counts_only_without_a_folder_in_the_user_database() {
+        let dir = std::env::temp_dir().join(format!("qrun-unit-home-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("file");
+        std::fs::write(&file, "").unwrap();
+        let choose = |entry: Option<&Path>, home: &str| {
+            choose_home(entry.map(PathBuf::from), PathBuf::from(home))
+        };
+        let same = choose(Some(&dir), dir.to_str().unwrap());
+        let other = ["/a", "/b", ""].map(|home| choose(Some(&dir), home));
+        let missing = dir.join("missing");
+        let none = [
+            None,
+            Some(Path::new("")),
+            Some(Path::new("relative")),
+            Some(&missing),
+            Some(&file),
+        ]
+        .map(|entry| choose(entry, "/a"));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(same, dir);
+        assert_eq!(other, [&dir; 3].map(|d| d.clone()));
+        assert_eq!(none, [(); 5].map(|_| PathBuf::from("/a")));
+    }
+
+    #[test]
+    fn default_places_and_those_of_qrun_home() {
+        let home = Path::new("/home/me");
+        assert_eq!(
+            places(None, None, home),
+            Places {
+                config: "/home/me/.config/qrun/config.toml".into(),
+                cache: "/home/me/.cache/qrun".into(),
+                daemon: "/home/me/.local/state/qrun".into(),
+            }
+        );
+        assert_eq!(
+            places(Some("/c.toml".into()), Some("/q".into()), home),
+            Places {
+                config: "/c.toml".into(),
+                cache: "/q".into(),
+                daemon: "/q/daemon".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn the_user_database_is_read() {
+        let o = Command::new("sh")
+            .args(["-c", "eval \"printf %s ~$(id -un)\""])
+            .output()
+            .unwrap();
+        let want = PathBuf::from(OsStr::from_bytes(&o.stdout));
+        assert_eq!(database_home(), Some(want));
+    }
+
+    /// Runs itself again under another `HOME` and compares the paths. Nothing is opened there, because
+    /// without `QRUN_HOME` they are those of the queue of whoever runs the tests.
+    #[test]
+    fn another_home_is_the_same_queue() {
+        const CHILD: &str = "QRUN_TEST_PRINT_PLACES";
+        if std::env::var_os(CHILD).is_some() {
+            println!("home {:?}, {:?}", home(), own_places());
+            return;
+        }
+        let under = |home: &str| {
+            let o = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "--nocapture"])
+                .arg("config::tests::another_home_is_the_same_queue")
+                .env(CHILD, "1")
+                .env("HOME", home)
+                .env_remove("QRUN_HOME")
+                .env_remove("QRUN_CONFIG")
+                .output()
+                .unwrap();
+            let text = String::from_utf8(o.stdout).unwrap();
+            let start = format!("home {home:?}, ");
+            let (_, places) = text.split_once(&start).expect("the paths");
+            places.lines().next().unwrap().to_string()
+        };
+        let want = places(None, None, &database_home().unwrap());
+        for home in ["/no/a", "/no/b"] {
+            assert_eq!(under(home), format!("{want:?}"));
+        }
+    }
 
     /// Runs itself again with an empty variable, because the tests of one process share theirs.
     #[test]

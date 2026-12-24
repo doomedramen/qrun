@@ -1416,7 +1416,8 @@ fn a_job_sees_nothing_of_the_command_that_started_the_daemon() {
 }
 
 /// The user's own pueue has a config and an alias for `echo`. Neither may be used, and nothing may
-/// be written to the home directory.
+/// be written to the home directory. This is about the command: the daemon has the `HOME` of the user
+/// database, and `every_path_of_the_daemon_is_in_its_directory` shows that it looks for no aliases there.
 #[test]
 fn qrun_home_holds_everything() {
     let e = Env::new("home");
@@ -1448,27 +1449,6 @@ fn qrun_home_holds_everything() {
         .collect();
     names.sort();
     assert_eq!(names, ["config.toml", "daemon", "lock", "logs", "user"]);
-}
-
-/// Without `QRUN_HOME`, the daemon's files go to `~/.local/state/qrun` and the rest to the cache.
-#[test]
-fn default_directories() {
-    let e = Env::new("dirs");
-    let state = e.home.join(".local/state/qrun");
-    // `Env` finds its daemon through `daemon/`.
-    std::os::unix::fs::symlink(&state, e.home.join("daemon")).unwrap();
-    let o = e
-        .command()
-        .arg("status")
-        .env("HOME", &e.home)
-        .env_remove("QRUN_HOME")
-        .output()
-        .unwrap();
-    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
-    assert_eq!(mode(&state), 0o700);
-    assert!(state.join("daemon.log").exists());
-    assert!(e.home.join(".cache/qrun/lock").exists());
-    assert!(e.daemon_pid().is_some());
 }
 
 fn mode(path: &Path) -> u32 {

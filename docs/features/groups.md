@@ -4,7 +4,8 @@ A group is a pueue group: a queue with a limit on how many of its tasks run at o
 
 ## Config
 
-`~/.config/qrun/config.toml` (or `QRUN_CONFIG`):
+`~/.config/qrun/config.toml` (or `QRUN_CONFIG`), where `~` is the user's own home folder whatever `HOME`
+says ([where data lives](../architecture.md#where-data-lives)), because the limits belong to the queue:
 
 ```toml
 [groups]

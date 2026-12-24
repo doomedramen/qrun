@@ -125,6 +125,9 @@ Behaviour notes:
 - `QRUN_GROUP` sets the default group; `QRUN_CONFIG` names another config file.
   `QRUN_HOME` names one directory for everything but the config file: logs and the
   daemon's files. Each `QRUN_HOME` has a daemon and a queue of its own. An empty variable counts as not set.
+- Without `QRUN_HOME` a user has one queue, whatever `HOME` says: `~` in the paths of qrun is the home folder in
+  the user database. `HOME` counts only for a user without such a folder, as in some containers. To keep
+  a trial apart, or in a sandbox that can write only to a `HOME` of its own, set `QRUN_HOME`.
 
 ## Groups
 

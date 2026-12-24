@@ -137,10 +137,17 @@ started it ([daemon](features/daemon.md), "After an upgrade"). So the things the
 their meaning from one version to the next: the lock file, `last-id`, `daemon.lock`, the form of a
 task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names and fields of the saved files, and the launchd label. A new field or file
 must be one that an older qrun can ignore. A new pueue version must read the queue file of the one
-before it. `SPOKEN` in `src/pueue.rs` lists the versions of `pueue-lib` whose daemon a command talks to;
+before it. A qrun from before 2026-12-24 finds the queue by `HOME`. It shares the daemon of a newer one
+unless its `HOME` is not the user's folder in the user database; then it has a queue of its own. `SPOKEN` in `src/pueue.rs` lists the versions of `pueue-lib` whose daemon a command talks to;
 whoever moves the pin decides which older ones stay in it.
 
 ## Where data lives
+
+`~` in this table is the user's home folder in the user database (`getpwuid`), not `HOME`, so that every
+command of a user finds the same queue, lock, limits and results
+([decision](decisions/2026-12-24-the-user-names-the-queue.md)). `HOME` counts only where the user has no
+entry there, or one whose folder does not exist. `user_home` in `src/config.rs` makes that choice. In the
+table of `status`, `~` is the caller's `HOME`, as in the caller's shell.
 
 | Path | Holds |
 |---|---|
@@ -179,7 +186,9 @@ default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not
 ## Testing
 
 Each integration test has its own `QRUN_HOME`, and with it its own daemon, which it
-stops at the end, also when it fails. On macOS it also unloads its launchd job. There
+stops at the end, also when it fails. No test starts qrun without `QRUN_HOME`, also not with another
+`HOME`: it would reach the queue of whoever runs the tests. What happens without it is unit-tested in
+`src/config.rs`, on paths alone. On macOS it also unloads its launchd job. There
 `cargo test` has to run outside an agent's sandbox, because launchd refuses a sandboxed
 caller. No test uses the machine's pueue or qrun daemon, and none is skipped.
 

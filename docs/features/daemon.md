@@ -9,8 +9,16 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
 - Every command that needs the queue (`run`, `submit`, `wait`, `status`, `log`,
   `cancel`) starts the daemon if it is not running, waits until it answers, and goes
   on. Nothing is printed about it.
-- There is one daemon for each `QRUN_HOME`. Commands started at the same moment end up
-  with one daemon, never two. The daemon holds a lock for as long as it lives, and a new
+- A user has one daemon, and with it one queue, whatever `HOME` says: qrun takes the home folder from the
+  user database. A command with another `HOME`, as in a test script or for an agent with a home of its
+  own, waits in the same line as all others.
+  ([Decision](../decisions/2026-12-24-the-user-names-the-queue.md).)
+  - `HOME` counts only for a user who has no entry in the user database, or one whose folder does not
+    exist, as in some containers.
+  - `QRUN_HOME` is the way to a queue of one's own: there is one more daemon for each `QRUN_HOME`.
+  - Where the user's folder cannot be written to, as in a sandbox that opens only its own `HOME`: one line,
+    exit 2. qrun does not turn to another folder by itself.
+- Commands started at the same moment end up with one daemon, never two. The daemon holds a lock for as long as it lives, and a new
   one does nothing before it has that lock
   ([decision](../decisions/2026-12-24-daemon-lifetime-lock.md)).
 - The daemon keeps nothing of the command that started it: not its terminal, directory,
