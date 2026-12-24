@@ -30,16 +30,16 @@ Steps to see it, with a `QRUN_HOME` of your own. `build.sh`: `v=$(cat version); 
 
 ## Acceptance criteria
 
-- [ ] What `cancel` does about such jobs is decided by the procedure in `docs/decisions/README.md` and
+- [x] What `cancel` does about such jobs is decided by the procedure in `docs/decisions/README.md` and
       written in `docs/features/cancel.md`. At the least, `cancel` names each unfinished job that the
       cancelled one was waiting for, with the command that cancels it.
-- [ ] After step 1 the agent knows from the output of `cancel` alone that `build.sh` still runs, or it no
+- [x] After step 1 the agent knows from the output of `cancel` alone that `build.sh` still runs, or it no
       longer does.
-- [ ] A job that the cancelled one handed over with `submit` and did not wait for goes on.
-- [ ] No job that somebody else waits for is ended without being asked for: qrun cannot see a `run` or
+- [x] A job that the cancelled one handed over with `submit` and did not wait for goes on.
+- [x] No job that somebody else waits for is ended without being asked for: qrun cannot see a `run` or
       `wait` at a terminal that has attached to it.
-- [ ] The doc says what happens to such jobs when the outer job is killed in a crash of the daemon.
-- [ ] Tests cover an inner job that runs, one that is queued, and one from `submit`. Those for the first two
+- [x] The doc says what happens to such jobs when the outer job is killed in a crash of the daemon.
+- [x] Tests cover an inner job that runs, one that is queued, and one from `submit`. Those for the first two
       fail on the commit before the change.
 
 ## Notes
@@ -53,3 +53,12 @@ Steps to see it, with a `QRUN_HOME` of your own. `build.sh`: `v=$(cat version); 
 ## Log
 
 - 2026-12-24: filed from the research turn on jobs that call qrun.
+- 2026-12-24: done. `cancel` prints one line for each unfinished job that the cancelled one waited for, and
+  ends none of them ([decision](../../docs/decisions/2026-12-24-cancel-names-the-jobs-left.md)). It reads
+  `waits/` under the lock that it holds until the job is killed. Docs: `cancel.md`, `architecture.md`.
+  - The steps of the ticket, by hand with a private `QRUN_HOME`: `cancel 0` printed `qrun: cancelled task 0` and
+    `qrun: task 1, which it waited for, is still running (qrun cancel 1 ends it): ./build.sh`. After
+    `cancel 1` the second run printed `tested new`.
+  - `cargo test --test integration -- cancel_names cancel_does a_crash_ends` with `src/` of `2b819ea`: the
+    two `cancel_names_...` tests fail, because the lines are missing; the other two pass. With the change all
+    four pass.
