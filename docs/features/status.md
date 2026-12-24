@@ -15,9 +15,9 @@ Empty queue: `qrun: queue empty`.
 
 ## A repeated check
 
-(Human, 2026-12-24, [decision](../decisions/2026-12-24-status-repeat-check.md). Not
-yet built.) Agents tend to poll `status` instead of waiting. To make a poll cheap and
-pointless, `status` prints only this line, exit 0:
+(Human, 2026-12-24, [decision](../decisions/2026-12-24-status-repeat-check.md).)
+Agents tend to poll `status` instead of waiting. To make a poll cheap and pointless,
+`status` prints only this line, exit 0:
 
 ```
 qrun: no change since 20s ago; do not poll, a wait returns when its task is done
@@ -42,12 +42,13 @@ Details ([decision](../decisions/2026-12-24-milestone-1-details.md)):
   running, paused and stashed tasks count; finished ones do not.
 - Exactly 5 minutes, or a remembered time in the future, prints the table.
 - If the state file cannot be written, nothing is said. If the daemon cannot be
-  started, the file is left alone. An empty queue counts as a state like any
-other: the first call prints `qrun: queue empty`, a repeat prints the line above.
-`status --json` is never affected and does not count as a previous call. The previous
-answer is remembered in `<cache>/status-last` (see
-[architecture](../architecture.md)); if that file is missing or unreadable, the table
-is printed.
+  started, the file is left alone.
+
+An empty queue counts as a state like any other: the first call prints
+`qrun: queue empty`, a repeat prints the line above. `status --json` is never affected
+and does not count as a previous call. The previous answer is remembered in
+`<cache>/status-last` (see [architecture](../architecture.md)); if that file is missing
+or unreadable, the table is printed.
 
 ## JSON
 

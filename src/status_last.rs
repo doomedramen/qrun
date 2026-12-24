@@ -1,0 +1,123 @@
+//! What `status` showed last, kept in a file, so that a repeated check can be answered with one line
+//! (docs/features/status.md, "A repeated check").
+use crate::config;
+use crate::pueue::Task;
+use chrono::{DateTime, TimeDelta, Utc};
+use serde_json::{json, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const WINDOW: TimeDelta = TimeDelta::minutes(5);
+
+pub fn path() -> PathBuf {
+    config::cache_dir().join("status-last")
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shown {
+    at: DateTime<Utc>,
+    /// Id, creation time (pueue reuses ids) and state of each task, sorted by id.
+    tasks: Vec<(u64, String, String)>,
+}
+
+impl Shown {
+    pub fn new(tasks: &[Task], at: DateTime<Utc>) -> Shown {
+        let tasks = tasks
+            .iter()
+            .map(|t| (t.id, t.created_at.clone(), t.state.word().to_string()))
+            .collect();
+        Shown { at, tasks }
+    }
+
+    /// `None` if the file is missing or cannot be understood.
+    pub fn load(path: &Path) -> Option<Shown> {
+        let v: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+        let task = |t: &Value| {
+            Some((
+                t["id"].as_u64()?,
+                t["created_at"].as_str()?.to_string(),
+                t["state"].as_str()?.to_string(),
+            ))
+        };
+        Some(Shown {
+            at: v["shown_at"].as_str()?.parse().ok()?,
+            tasks: v["tasks"]
+                .as_array()?
+                .iter()
+                .map(task)
+                .collect::<Option<_>>()?,
+        })
+    }
+
+    /// A file that cannot be written only means that the next call prints the table.
+    pub fn save(&self, path: &Path) {
+        let tasks: Vec<Value> = self
+            .tasks
+            .iter()
+            .map(|(id, created, state)| json!({"id": id, "created_at": created, "state": state}))
+            .collect();
+        let v = json!({"shown_at": self.at.to_rfc3339(), "tasks": tasks});
+        if let Some(dir) = path.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        let _ = fs::write(path, format!("{v}\n"));
+    }
+
+    /// If `self` only repeats `previous`: how many seconds ago that was shown. `None` means that the
+    /// table is to be printed.
+    pub fn repeats(&self, previous: Option<&Shown>, terminal: bool) -> Option<f64> {
+        let previous = previous.filter(|p| !terminal && p.tasks == self.tasks)?;
+        let ago = self.at - previous.at;
+        (ago >= TimeDelta::zero() && ago < WINDOW).then(|| ago.as_seconds_f64())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shown(at: &str, tasks: &[(u64, &str, &str)]) -> Shown {
+        Shown {
+            at: at.parse().unwrap(),
+            tasks: tasks
+                .iter()
+                .map(|(id, created, state)| (*id, created.to_string(), state.to_string()))
+                .collect(),
+        }
+    }
+
+    const NOON: &str = "2026-12-24T12:00:00Z";
+
+    #[test]
+    fn a_terminal_always_gets_the_table() {
+        let previous = shown(NOON, &[(1, "a", "running")]);
+        let now = shown("2026-12-24T12:00:20Z", &[(1, "a", "running")]);
+        assert_eq!(now.repeats(Some(&previous), false), Some(20.0));
+        assert_eq!(now.repeats(Some(&previous), true), None);
+        assert_eq!(now.repeats(None, false), None);
+    }
+
+    #[test]
+    fn only_the_last_five_minutes_count() {
+        let previous = shown(NOON, &[]);
+        let ago = |at: &str| shown(at, &[]).repeats(Some(&previous), false);
+        assert_eq!(ago(NOON), Some(0.0));
+        assert_eq!(ago("2026-12-24T12:04:59Z"), Some(299.0));
+        assert_eq!(ago("2026-12-24T12:05:00Z"), None);
+        assert_eq!(ago("2026-12-24T11:59:59Z"), None, "shown in the future");
+    }
+
+    #[test]
+    fn any_difference_in_the_tasks_counts() {
+        let previous = shown(NOON, &[(1, "a", "running"), (2, "b", "queued")]);
+        let same = |tasks| shown(NOON, tasks).repeats(Some(&previous), false).is_some();
+        assert!(same(&[(1, "a", "running"), (2, "b", "queued")]));
+        assert!(!same(&[(1, "a", "running"), (2, "b", "running")]), "state");
+        assert!(
+            !same(&[(1, "a", "running"), (2, "c", "queued")]),
+            "id used again"
+        );
+        assert!(!same(&[(1, "a", "running")]), "one less");
+        assert!(!same(&[]), "none left");
+    }
+}

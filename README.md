@@ -76,6 +76,10 @@ Behaviour notes:
   and are pruned after 7 days. `wait` on an already collected task answers from the saved result.
 - If `run` is killed (for example by an agent harness timeout) the task stays queued; run the same
   command again to re-attach, or `qrun cancel ID`.
+- `status` shows queued and running tasks. When stdout is not a terminal and nothing has changed since
+  the table was last printed, less than 5 minutes ago, it prints one line instead:
+  `qrun: no change since 20s ago; do not poll, a wait returns when its task is done`.
+  `status --json` always prints everything.
 - Output has no colour unless stdout is a terminal (and `NO_COLOR` is unset).
 - `QRUN_GROUP` sets the default group; `QRUN_CONFIG` names another config file.
   `QRUN_HOME` names one directory for everything but the config file: logs and the
@@ -136,5 +140,7 @@ through `qrun` so jobs run one at a time and the output stays small.
   wakes you again for nothing. With nothing else to do, stop and let the one wait wake you.
 - Put steps that belong together in one script and queue it as one job, not one job per step.
 - Running the same command twice attaches to the first instead of queueing a copy.
-- `qrun status` shows the queue, `qrun cancel ID` removes a task.
+- `qrun status` shows the queue, `qrun cancel ID` removes a task. A `status` that answers
+  `qrun: no change since 20s ago; do not poll, ...` means nothing changed: do not ask again, let your
+  wait wake you.
 ```

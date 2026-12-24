@@ -111,8 +111,8 @@ Tail of N lines, one result line, one-line errors, no colour unless on a termina
 
 The human, 2026-12-24: one of the biggest issues in real use was agents constantly
 checking `qrun status` instead of waiting for the task to finish. Each check wakes
-the agent and costs tokens, which is what qrun exists to avoid. Today the only
-defence is the wording of the instructions block in the README.
+the agent and costs tokens, which is what qrun exists to avoid. The defences are the
+wording of the instructions block in the README and the one-line answer below.
 
 ### A repeated status check gets one line
 

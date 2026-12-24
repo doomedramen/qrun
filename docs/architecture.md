@@ -28,6 +28,7 @@ call showed.
 | `src/config.rs` | Group limits from the config file, and the paths. |
 | `src/fmt.rs` | Durations, tail of a text, truncation for the status table. |
 | `src/quote.rs` | Shell-quotes an argument list into one command line. |
+| `src/status_last.rs` | What `status` showed last: its file, and whether a call only repeats it. |
 | `tests/integration.rs` | End-to-end tests. |
 
 ## How a job flows
@@ -68,7 +69,8 @@ file.
 |---|---|
 | `~/.config/qrun/config.toml` | Group limits. `QRUN_CONFIG` names another file. |
 | `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran. Pruned after 7 days. |
-| `~/.cache/qrun/status-last` | The tasks and states shown by the last `status` call, and when (see [status](features/status.md)). |
+| `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS-ID.log` (full output) and `.json` (result) per collected task. Pruned after 7 days. |
+| `~/.cache/qrun/status-last` | The tasks and states the last printed `status` table showed, and when (see [status](features/status.md)). |
 | `~/.cache/qrun/lock` | The lock file. |
 | `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
 

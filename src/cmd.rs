@@ -4,6 +4,7 @@ use crate::daemon;
 use crate::fmt;
 use crate::pueue::{Client, Error, Result, State, Task};
 use crate::quote;
+use crate::status_last::{self, Shown};
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -442,8 +443,19 @@ pub fn status(json_out: bool) -> Result<i32> {
         println!("{}", Value::Array(arr));
         return Ok(0);
     }
+    let last = status_last::path();
+    let shown = Shown::new(&tasks, now);
+    let terminal = io::stdout().is_terminal();
+    if let Some(ago) = shown.repeats(Shown::load(&last).as_ref(), terminal) {
+        println!(
+            "qrun: no change since {} ago; do not poll, a wait returns when its task is done",
+            fmt::duration(ago)
+        );
+        return Ok(0);
+    }
     if rows.is_empty() {
         println!("qrun: queue empty");
+        shown.save(&last);
         return Ok(0);
     }
     println!(
@@ -467,6 +479,7 @@ pub fn status(json_out: bool) -> Result<i32> {
             fmt::truncate(&r.6, 60)
         );
     }
+    shown.save(&last);
     Ok(0)
 }
 
