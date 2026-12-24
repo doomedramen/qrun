@@ -234,6 +234,13 @@ Its output goes to the log of the outer job, not to an agent. Printed in full th
 count all lines and its "full log" would be full; what the agent sees stays bounded by the outer `run`. The
 output is then saved twice. Not tried. ([Finding](research/2026-12-24-jobs-that-call-qrun.md), part 4.)
 
+### PROPOSED: a low priority for long jobs
+
+Agents of another project asked for it: a run of three hours sat in front of short tests of urgent work, and
+their orchestrator moved it back by hand with `pueue edit`. A pueue client does not see qrun's queue, so that
+way is gone. `run` and `submit` could take `--low`: such a job starts only when no ordinary job waits.
+pueue has priorities (`Task::priority`, higher first). Not tried.
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.

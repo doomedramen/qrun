@@ -82,3 +82,5 @@ installed `qrun` share one daemon"
   command name passes everything on to `qrun`, and the stopgap service is removed. Five jobs started at the
   same moment, from different projects and one of them through the old name, ran one after the other, each
   with its own exit code (exit 3 five times).
+- 2026-12-24 (orchestrator): the old command is gone from this machine, on the human's word; every branch
+  that still called it was changed first. `qrun` is installed again from `main` (the code of 81d02d1).
