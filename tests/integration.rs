@@ -3697,14 +3697,16 @@ mod launchd {
         };
         std::fs::set_permissions(&lock, PermissionsExt::from_mode(0o400)).unwrap();
         plain(&e.qrun(&["run", "--", "true"]), "Permission denied");
-        if can_sandbox() {
-            let profile = sandbox("");
-            let profile = profile.each_ref().map(String::as_str);
-            plain(
-                &e.qrun_under(&profile, &["run", "--", "true"]),
-                "Permission denied",
-            );
+        // Inside a sandbox the second half would blame that.
+        if !can_sandbox() {
+            return;
         }
+        let profile = sandbox("");
+        let profile = profile.each_ref().map(String::as_str);
+        plain(
+            &e.qrun_under(&profile, &["run", "--", "true"]),
+            "Permission denied",
+        );
         std::fs::set_permissions(&lock, PermissionsExt::from_mode(0o600)).unwrap();
         let chflags = |flag| {
             Command::new("chflags")
