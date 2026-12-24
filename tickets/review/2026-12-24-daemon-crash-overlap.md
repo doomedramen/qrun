@@ -22,29 +22,29 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
 
 ## Acceptance criteria
 
-- [ ] The daemon is killed with SIGKILL while one job runs and another waits. The first
+- [x] The daemon is killed with SIGKILL while one job runs and another waits. The first
       job has started a child process of its own. The waiting job does not start before
       all processes of the first job are gone, that is, the ones `cancel` would end.
-- [ ] The first job is reported as killed, exit 137, both to a `run` that was blocked on
+- [x] The first job is reported as killed, exit 137, both to a `run` that was blocked on
       it and to a `wait` that comes later. The waiting job then runs and is reported as
       usual.
-- [ ] The same holds when both jobs came from `submit` and nobody was waiting: the next
+- [x] The same holds when both jobs came from `submit` and nobody was waiting: the next
       command puts it right.
-- [ ] A process that has nothing to do with qrun is never ended, also when it has been
+- [x] A process that has nothing to do with qrun is never ended, also when it has been
       given the process id of an old job.
-- [ ] Each behaviour above has a test on a private daemon, and each fails on the commit
+- [x] Each behaviour above has a test on a private daemon, and each fails on the commit
       before the change. What cannot be provoked is unit-tested (`docs/goals.md`,
       "Quality bar").
-- [ ] The "not yet built" note is gone from "After a crash" in `docs/features/daemon.md`.
-- [ ] When `daemon/` was deleted under a live daemon and a second one was started, the
+- [x] The "not yet built" note is gone from "After a crash" in `docs/features/daemon.md`.
+- [x] When `daemon/` was deleted under a live daemon and a second one was started, the
       "another daemon is running" message names the pid of the process to end (for
       example kept in `daemon.lock`).
-- [ ] The same holds when the daemon ends by a panic. pueue then removes `pueue.pid` and
+- [x] The same holds when the daemon ends by a panic. pueue then removes `pueue.pid` and
       the socket itself and leaves the jobs running. To provoke it: `chmod 500` on
       `daemon/task_logs` while a job runs in one group, then queue a job in another.
-- [ ] A process left behind by a job that had already ended well does not keep the next
+- [x] A process left behind by a job that had already ended well does not keep the next
       daemon from running jobs.
-- [ ] When a restarted daemon has jobs left to start, every group has the limit from the
+- [x] When a restarted daemon has jobs left to start, every group has the limit from the
       config file (1 if it is not in the file) before any command lets its jobs go on. That
       holds for `status`, `wait`, `log`, `cancel` and a `run` in another group too, not only
       for `run` and `submit` in that group. What these commands do when the config file is
@@ -78,3 +78,23 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
   `qrun status`, `qrun wait 3` or `qrun run -g u -- echo hi`. Each time both 2-second jobs
   start within 10 ms of each other. With `qrun submit -g t -- true` they run one after the
   other.
+- 2026-12-24 (implementer): done. Each job writes down its process group before it starts
+  (`shell_command`, `src/jobs.rs`), and `qrun daemon` ends the groups of a dead daemon's jobs
+  under `daemon.lock`, before pueue starts. Decisions, both to review:
+  `2026-12-24-end-jobs-of-a-dead-daemon.md`, `2026-12-24-limit-before-resume.md`.
+  - `scripts/q run -g heavy -- cargo test`, rebased on 696a3b7: exit 0, 77 integration tests
+    passed, and all unit tests and `tests/q.rs`. `cargo build`,
+    `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
+  - The new integration tests on the code of 696a3b7: 7 of 7 fail (crash with a blocked `run`,
+    crash after `submit`, panic, started but not saved, process left behind, daemon named,
+    limits). The one on the process left behind fails there because the crashed job lives on,
+    not because of that process: before the change nothing waited for it.
+  - `a_process_of_somebody_else_is_never_ended` cannot fail for its own reason on the old code,
+    which ended nothing. With the check of the family taken out of `is_job` it fails. The other
+    cases of a number that was given out again are unit-tested.
+  - Trial: 40 jobs in a group with limit 1, the daemon killed with SIGKILL 40 times at random
+    moments, its binary deleted while it ran. First version: no overlap, but 43 starts for 40
+    jobs, because a daemon can die between starting a job and saving that. Now such a job is
+    noted as killed: 40 starts, no overlap, 12 jobs ok and 28 killed.
+  - Not run: anything on Linux. Only `src/jobs.rs` was compiled for it, with clippy, against
+    stand-ins for the types of `pueue-lib`. The trial above was run before the rebase.
