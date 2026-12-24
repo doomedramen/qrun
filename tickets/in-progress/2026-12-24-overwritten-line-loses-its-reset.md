@@ -1,13 +1,13 @@
 ---
 title: Do not lose the end of a colour in a line that was overwritten
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P3
 area: cli
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-overwritten-line-loses-its-reset
 rejections: 0
 ---
 
