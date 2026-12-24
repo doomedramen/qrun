@@ -17,7 +17,8 @@ use std::io::{self, ErrorKind, IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-const LOG_KEEP_DAYS: u64 = 7;
+/// How long saved files stay, and in the daemon a finished task that nobody has collected.
+const KEEP: Duration = Duration::from_secs(7 * 86400);
 /// The pause between two questions to the daemon while a task is waited for. The daemon itself looks
 /// for finished jobs every 300 ms.
 const POLL: Duration = Duration::from_millis(250);
@@ -92,13 +93,30 @@ pub fn prune_logs() {
     let Ok(entries) = fs::read_dir(config::log_dir()) else {
         return;
     };
-    let cutoff = SystemTime::now() - Duration::from_secs(LOG_KEEP_DAYS * 86400);
+    let cutoff = SystemTime::now() - KEEP;
     for e in entries.flatten() {
         if let Ok(m) = e.metadata().and_then(|m| m.modified()) {
             if m < cutoff {
                 let _ = fs::remove_file(e.path());
             }
         }
+    }
+}
+
+/// Whether a task ended more than a week ago. One that is queued or running has no end.
+fn is_old(t: &Task, now: DateTime<Utc>) -> bool {
+    t.state.is_done() && t.end.is_some_and(|end| now - KEEP > end)
+}
+
+/// Remove from the daemon the finished tasks that nobody has collected for a week, with their output
+/// and environment. The caller holds the lock. What fails is left for the next time: it must not hide
+/// the result that the caller has just saved.
+fn prune_tasks(client: &Client) {
+    let now = Utc::now();
+    let mut old = client.status().unwrap_or_default();
+    old.retain(|t| is_old(t, now));
+    if !old.is_empty() {
+        let _ = client.remove_all(&old);
     }
 }
 
@@ -169,6 +187,7 @@ fn finalize(client: &Client, t: &Task) -> Result<Finished> {
         _ => {}
     }
     prune_logs();
+    prune_tasks(client);
     Ok(fin)
 }
 
@@ -652,5 +671,32 @@ mod tests {
         let later = name("2026-10-25T02:10:00.000001+01:00");
         assert_eq!(later, "20261025-011000.000001Z-7.log");
         assert!(earlier < later);
+    }
+
+    #[test]
+    fn only_a_task_that_ended_more_than_a_week_ago_is_old() {
+        let old = |status: Value| {
+            let task: pueue_lib::Task = serde_json::from_value(json!({
+                "id": 1, "created_at": "2026-01-01T00:00:00Z", "original_command": "true",
+                "command": "true", "path": "/tmp", "envs": {}, "group": "gpu",
+                "dependencies": [], "priority": 0, "label": null, "status": status
+            }))
+            .unwrap();
+            is_old(&task.into(), "2026-12-24T12:00:00Z".parse().unwrap())
+        };
+        let (enqueued, start) = ("2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z");
+        let done = |end: &str| {
+            json!({"Done": {"enqueued_at": enqueued, "start": start, "end": end,
+                            "result": "Success"}})
+        };
+        assert!(old(done("2026-12-17T11:59:59Z")));
+        assert!(!old(done("2026-12-17T12:00:01Z")));
+        assert!(!old(json!({"Queued": {"enqueued_at": enqueued}})));
+        assert!(!old(json!({"Stashed": {"enqueue_at": null}})));
+        for word in ["Running", "Paused"] {
+            assert!(!old(
+                json!({word: {"enqueued_at": enqueued, "start": start}})
+            ));
+        }
     }
 }

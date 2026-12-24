@@ -2050,6 +2050,112 @@ fn a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice() {
     }
 }
 
+/// What only the tests of pruning need.
+impl Env {
+    /// Move every time of these tasks into the past, by this many hours. Stops the daemon for that,
+    /// and the next command starts it.
+    fn age(&self, tasks: &[(&str, i64)]) {
+        self.stop_daemon();
+        let mut state = self.state();
+        for (id, hours) in tasks {
+            let mut all = state["tasks"].as_object_mut().unwrap().values_mut();
+            let task = all.find(|t| number(t) == *id).unwrap();
+            let earlier = |time: &mut Value| {
+                let t: chrono::DateTime<chrono::Local> = time.as_str().unwrap().parse().unwrap();
+                *time = (t - chrono::Duration::hours(*hours)).to_rfc3339().into();
+            };
+            earlier(&mut task["created_at"]);
+            let status = task["status"].as_object_mut().unwrap();
+            let fields = status.values_mut().next().unwrap().as_object_mut().unwrap();
+            let times = fields.iter_mut().filter(|(name, _)| *name != "result");
+            times.for_each(|(_, time)| earlier(time));
+        }
+        std::fs::write(self.daemon_file("state.json"), state.to_string()).unwrap();
+    }
+
+    fn wait_for_state(&self, id: &str, word: &str) {
+        let there = within_10s(|| self.task_state(id).as_deref() == Some(word));
+        assert!(there, "task {id}: {:?}, not {word}", self.task_state(id));
+    }
+
+    /// How many files with the output of a task the daemon has.
+    fn outputs(&self) -> usize {
+        std::fs::read_dir(self.daemon_file("task_logs"))
+            .unwrap()
+            .count()
+    }
+}
+
+const WEEK: i64 = 7 * 24;
+
+#[test]
+fn a_finished_task_that_nobody_collected_is_removed_after_a_week() {
+    let e = Env::new("old");
+    let submit = |script: &str| {
+        let args = ["submit", "-g", "test", "--", "sh", "-c", script];
+        let o = e.qrun_with(&args, |c| {
+            c.env("OLD_TEST", format!("environment of {script}"));
+        });
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        out(&o).trim().to_string()
+    };
+    let old = submit("echo old");
+    let asked = submit("echo asked; exit 3");
+    let young = submit("echo young; exit 4");
+    for id in [&old, &asked, &young] {
+        e.wait_for_state(id, "Done");
+    }
+    e.age(&[(&old, WEEK + 1), (&asked, WEEK + 1), (&young, WEEK - 1)]);
+
+    // Until the first pruning even an old one is there. This `wait` collects it, and so it prunes.
+    let o = e.qrun(&["log", "--print", &asked]);
+    assert_eq!(out(&o), "asked\n", "{}", err(&o));
+    e.assert_wait(&asked, 3, "\nasked\n");
+    assert_eq!(e.task_state(&old), None);
+    let state = e.state().to_string();
+    assert!(!state.contains("environment of echo old"));
+    assert!(state.contains("environment of echo young"));
+    assert_eq!(e.outputs(), 1);
+    e.assert_wait(&asked, 3, "\nasked\n");
+    let o = e.qrun(&["wait", &old]);
+    assert_one_error_line(&o, 125);
+    assert!(err(&o).contains(" is gone "), "{}", err(&o));
+
+    // The younger one is as it was.
+    let o = e.qrun(&["log", "--print", &young]);
+    assert_eq!(out(&o), "young\n", "{}", err(&o));
+    e.assert_wait(&young, 4, "\nyoung\n");
+    assert_eq!(e.outputs(), 0);
+}
+
+#[test]
+fn pruning_leaves_queued_and_running_tasks_alone_however_old() {
+    let e = Env::new("oldq");
+    let go = e.home.join("go");
+    let until_go = format!("until [ -e '{}' ]; do sleep 0.05; done", go.display());
+    let old = e.submit("other", "echo old");
+    e.wait_for_state(&old, "Done");
+    // Both are queued when the daemon stops: the first starts once the next daemon runs.
+    let blocker = e.submit("test", "sleep 60");
+    e.wait_for_state(&blocker, "Running");
+    let running = e.submit("test", &format!("{until_go}; exit 5"));
+    let queued = e.submit("test", "exit 6");
+    let year = 365 * 24;
+    e.age(&[(&old, year), (&running, year), (&queued, year)]);
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    e.wait_for_state(&running, "Running");
+    e.wait_for_state(&queued, "Queued");
+
+    let o = e.qrun(&["run", "-g", "other", "--", "true"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(e.task_state(&old), None);
+    assert_eq!(e.task_state(&running).as_deref(), Some("Running"));
+    assert_eq!(e.task_state(&queued).as_deref(), Some("Queued"));
+    std::fs::write(&go, "").unwrap();
+    e.assert_wait(&running, 5, " failed (exit 5), ");
+    e.assert_wait(&queued, 6, " failed (exit 6), ");
+}
+
 #[test]
 fn an_id_that_cannot_be_written_down_queues_nothing() {
     let e = Env::new("noid");

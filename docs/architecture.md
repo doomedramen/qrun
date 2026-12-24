@@ -21,7 +21,7 @@ last `status` call showed.
 | File | Holds |
 |---|---|
 | `src/main.rs` | The clap CLI: parses arguments, calls one function in `cmd`, exits with its code. |
-| `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning logs, the printed report. |
+| `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning, the printed report. |
 | `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, and starting it on demand ([daemon](features/daemon.md)). |
 | `src/jobs.rs` | The process group that each job records, and ending the jobs that a dead daemon left running ([daemon](features/daemon.md), "After a crash"). |
 | `src/holders.rs` | The jobs that hold a place while a command runs inside them ([inside a job](#inside-a-job)). |
@@ -58,7 +58,7 @@ last `status` call showed.
    until the task is done.
 6. `finalize`, under the lock again, copies the daemon's file with the output, byte for
    byte, and a JSON result file to the log directory, removes the task from the daemon, and
-   prunes old logs.
+   prunes ([log](features/log.md), "Pruning"): old saved files, and old finished tasks in the daemon.
 7. `report` prints the header, the tail and the result line, and returns the job's
    exit code.
 

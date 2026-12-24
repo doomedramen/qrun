@@ -406,6 +406,12 @@ impl Client {
         self.ask_about(t, "remove", Request::Remove(vec![t.pueue_id]))
     }
 
+    /// `remove` for several tasks in one request. The daemon leaves out those that it cannot remove.
+    pub fn remove_all(&self, tasks: &[Task]) -> Result<()> {
+        let ids = tasks.iter().map(|t| t.pueue_id).collect();
+        self.ask(Request::Remove(ids)).map(|_| ())
+    }
+
     /// The daemon's file with the output of a task, or `None` if it has not been started.
     pub fn output(&self, t: &Task) -> Result<Option<File>> {
         let path = pueue_lib::log::get_log_path(t.pueue_id, &config::daemon_dir());

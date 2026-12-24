@@ -72,4 +72,7 @@ finished task that nobody collected and that ended more than 7 days ago. Until t
 `wait_log_and_cancel_leave_a_later_job_alone`,
 `a_waiter_does_not_report_the_result_of_another_task`,
 `saved_results_do_not_depend_on_the_time_zone`, `output_is_saved_byte_for_byte`,
-`log_of_a_queued_job_is_empty`.
+`log_of_a_queued_job_is_empty`,
+`a_finished_task_that_nobody_collected_is_removed_after_a_week`,
+`pruning_leaves_queued_and_running_tasks_alone_however_old`. `src/cmd.rs`:
+`only_a_task_that_ended_more_than_a_week_ago_is_old`.
