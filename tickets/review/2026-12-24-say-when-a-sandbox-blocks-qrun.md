@@ -1,6 +1,6 @@
 ---
 title: Say that a sandbox blocks qrun instead of that the daemon is not running
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: queue
