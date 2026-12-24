@@ -16,7 +16,7 @@ pub fn path() -> PathBuf {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shown {
     at: DateTime<Utc>,
-    /// Id, creation time (pueue reuses ids) and state of each task, sorted by id.
+    /// Id, creation time and state of each task, sorted by id.
     tasks: Vec<(u64, String, String)>,
 }
 
@@ -115,7 +115,7 @@ mod tests {
         assert!(!same(&[(1, "a", "running"), (2, "b", "running")]), "state");
         assert!(
             !same(&[(1, "a", "running"), (2, "c", "queued")]),
-            "id used again"
+            "another task"
         );
         assert!(!same(&[(1, "a", "running")]), "one less");
         assert!(!same(&[]), "none left");

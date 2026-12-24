@@ -137,6 +137,12 @@ impl Env {
     }
 }
 
+/// The id that qrun gave to a task in the daemon's state.
+fn number(task: &Value) -> &str {
+    let label = task["label"].as_str().unwrap_or_default();
+    label.split(' ').next().unwrap()
+}
+
 /// What only the tests of `cancel` need.
 impl Env {
     /// `qrun run -g test -- sh -c SCRIPT` beside the test. Returns once its task is queued, with the
@@ -151,7 +157,7 @@ impl Env {
             let mut tasks = state["tasks"].as_object().unwrap().iter();
             id = tasks
                 .find(|(_, t)| t["original_command"].as_str().unwrap().contains(script))
-                .map(|(id, _)| id.clone());
+                .map(|(_, t)| number(t).to_string());
             id.is_some()
         });
         assert!(queued, "no task for {script}");
@@ -167,8 +173,9 @@ impl Env {
     /// The word for the state of a task that the daemon holds.
     fn task_state(&self, id: &str) -> Option<String> {
         let state = self.state();
-        let status = state["tasks"].get(id)?["status"].as_object()?;
-        status.keys().next().cloned()
+        let mut tasks = state["tasks"].as_object()?.values();
+        let task = tasks.find(|t| number(t) == id)?;
+        task["status"].as_object()?.keys().next().cloned()
     }
 
     /// The saved results of an id, oldest first.
@@ -587,7 +594,7 @@ fn every_command_starts_the_daemon() {
             "qrun: 1 line\nhi\nqrun: task 0 ok (exit 0), ",
             "qrun: queued task 0 in group heavy\n",
         ),
-        (&submit, 0, "0\n", ""),
+        (&submit, 0, "1\n", ""),
         (&["status"], 0, "", ""),
         (
             &["wait", "77"],
@@ -795,6 +802,9 @@ fn ten_runs_at_once_start_one_daemon_and_never_overlap() {
         assert_eq!(o.status.code(), Some(0), "{}{}", out(o), err(o));
         assert!(out(o).contains(&format!("job {i}\n")), "{}", out(o));
     }
+    let id = |o: &Output| err(o).split(' ').nth(3).unwrap().to_string();
+    let ids: std::collections::BTreeSet<_> = outputs.iter().map(id).collect();
+    assert_eq!(ids.len(), 10, "{ids:?}");
     let log = std::fs::read_to_string(e.daemon_file("daemon.log")).unwrap();
     assert_eq!(log.matches("Using unix socket").count(), 1, "{log}");
     assert!(!log.contains("qrun: "), "a second daemon gave up: {log}");
@@ -1238,23 +1248,148 @@ fn wait_and_log_say_which_task_a_saved_result_belongs_to() {
     }
 }
 
-/// Several of these tasks are created within one second.
+/// Each of these is collected before the next is queued, and several are created within one second.
 #[test]
-fn tasks_with_the_same_id_do_not_share_saved_files() {
+fn every_task_has_an_id_and_saved_files_of_its_own() {
     let e = Env::new("same");
     for n in 1..=6 {
         let o = e.run(&[], &["sh", "-c", &format!("echo {n}; exit {n}")]);
         assert_eq!(o.status.code(), Some(n), "{}", err(&o));
     }
-    let results = e.results("0");
-    let exits: Vec<_> = results
-        .iter()
-        .map(|r| r["exit"].as_i64().unwrap())
-        .collect();
-    assert_eq!(exits, [1, 2, 3, 4, 5, 6]);
-    for r in results {
-        let log = std::fs::read_to_string(r["log"].as_str().unwrap()).unwrap();
-        assert_eq!(log, format!("{}\n", r["exit"]));
+    for n in 1..=6 {
+        let id = (n - 1).to_string();
+        let results = e.results(&id);
+        assert_eq!(results.len(), 1, "{results:?}");
+        assert_eq!(results[0]["exit"], n);
+        assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(n));
+        let log = out(&e.qrun(&["log", "--print", &id]));
+        assert!(log.ends_with(&format!(": sh -c 'echo {n}; exit {n}'\n{n}\n")));
+    }
+}
+
+/// The first agent looks at its job again while the job of another agent runs.
+#[test]
+fn wait_log_and_cancel_leave_a_later_job_alone() {
+    let e = Env::new("later");
+    let first = e.submit("test", "echo first");
+    assert_eq!(e.qrun(&["wait", &first]).status.code(), Some(0));
+    let other = e.submit("test", "echo other; sleep 2; exit 9");
+    assert_ne!(other, first);
+
+    let o = e.qrun(&["wait", &first]);
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("\nfirst\n"), "{}", out(&o));
+    let o = e.qrun(&["log", "--print", &first]);
+    assert!(out(&o).ends_with("\nfirst\n"), "{}", out(&o));
+    let o = e.qrun(&["cancel", &first]);
+    assert_eq!(o.status.code(), Some(125), "{}", out(&o));
+    assert_eq!(err(&o), format!("qrun: no task {first}\n"));
+
+    let o = e.qrun(&["status", "--json"]);
+    let v: Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v[0]["id"].to_string(), other, "{v}");
+    let o = e.qrun(&["wait", &other]);
+    assert_eq!(o.status.code(), Some(9), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains(&format!("\nqrun: task {other} failed (exit 9)")));
+}
+
+#[test]
+fn a_job_that_an_attached_run_collected_keeps_its_id() {
+    let e = Env::new("attach");
+    let script = "sleep 1; echo first; exit 3";
+    let first = e.submit("test", script);
+    let o = e.run(&[], &["sh", "-c", script]);
+    assert_eq!(o.status.code(), Some(3), "{}", err(&o));
+    let note = format!("attached to task {first}\n");
+    assert!(err(&o).ends_with(&note), "{}", err(&o));
+
+    e.submit("test", "sleep 2; exit 9");
+    let o = e.qrun(&["wait", &first]);
+    assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("\nfirst\n"), "{}", out(&o));
+}
+
+#[test]
+fn ids_go_on_after_a_cancel_and_a_restart_of_the_daemon() {
+    let e = Env::new("goon");
+    e.submit("test", "sleep 60");
+    let cancelled = e.submit("test", "echo cancelled");
+    assert_eq!(e.qrun(&["cancel", &cancelled]).status.code(), Some(0));
+    let queued = e.submit("test", "echo queued");
+    let done = e.submit("other", "exit 4");
+    assert_eq!(e.qrun(&["wait", &done]).status.code(), Some(4));
+    e.stop_daemon();
+    let last = e.submit("other", "exit 5");
+
+    let ids = [&cancelled, &queued, &done, &last].map(|id| id.parse::<u64>().unwrap());
+    assert!(ids.is_sorted_by(|a, b| a < b), "{ids:?}");
+    for (id, code) in [(cancelled, 130), (queued, 0), (done, 4), (last, 5)] {
+        let o = e.qrun(&["wait", &id]);
+        assert_eq!(o.status.code(), Some(code), "{id}: {}{}", out(&o), err(&o));
+    }
+}
+
+/// Each of the places that ids are remembered in can be deleted.
+#[test]
+fn a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice() {
+    let e = Env::new("forget");
+    let submit = |script: &str| e.submit("test", script).parse::<u64>().unwrap();
+    let wait = |id: u64| e.qrun(&["wait", &id.to_string()]).status.code();
+    let go = e.home.join("go");
+    let running = submit(&format!(
+        "until [ -e '{}' ]; do sleep 0.05; done; exit 3",
+        go.display()
+    ));
+    let queued = submit("exit 4");
+    let collected = e.submit("other", "exit 5").parse::<u64>().unwrap();
+    assert_eq!(wait(collected), Some(5));
+
+    // The cache. The id of a result that went with it does not come back either.
+    std::fs::remove_dir_all(e.home.join("logs")).unwrap();
+    std::fs::remove_file(e.home.join("lock")).unwrap();
+    let second = submit("exit 6");
+    assert!(second > collected, "{second}");
+    assert_eq!(wait(collected), Some(125));
+
+    // The last id.
+    std::fs::remove_file(e.daemon_file("last-id")).unwrap();
+    let third = submit("exit 7");
+    assert!(third > second, "{third}");
+    std::fs::write(&go, "").unwrap();
+    for (id, code) in [(running, 3), (queued, 4), (second, 6), (third, 7)] {
+        assert_eq!(wait(id), Some(code), "{id}");
+    }
+
+    // All that the daemon keeps, while the results are still there.
+    e.stop_daemon();
+    std::fs::remove_dir_all(e.home.join("daemon")).unwrap();
+    let fourth = submit("exit 8");
+    assert!(fourth > third, "{fourth}");
+    for (id, code) in [(third, 7), (fourth, 8)] {
+        assert_eq!(wait(id), Some(code), "{id}");
+    }
+}
+
+/// Queued by a qrun from before tasks had numbers of their own, or by somebody else's pueue.
+#[test]
+fn a_task_without_a_number_goes_by_its_id_in_pueue() {
+    let e = Env::new("nonum");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    for (command, label) in [("sleep 60", "qrun-12-34"), ("exit 3", "qrun-12-35")] {
+        e.ask_daemon(Request::Add(AddRequest {
+            command: command.into(),
+            path: e.home.clone(),
+            group: "default".into(),
+            label: Some(label.into()),
+            ..AddRequest::default()
+        }));
+    }
+    wait_for_states(&e, &["running", "queued"]);
+    assert_eq!(e.submit("test", "exit 4"), "2");
+    assert_eq!(e.qrun(&["cancel", "0"]).status.code(), Some(0));
+    for (id, code) in [("0", 137), ("1", 3), ("2", 4)] {
+        let o = e.qrun(&["wait", id]);
+        assert_eq!(o.status.code(), Some(code), "{id}: {}{}", out(&o), err(&o));
     }
 }
 
@@ -1297,20 +1432,9 @@ fn saved_results_do_not_depend_on_the_time_zone() {
         assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
     }
 
-    // In local time the older of these two would have the later name.
-    for (zone, exit) in [("Asia/Tokyo", 4), ("UTC", 5)] {
-        let job = format!("exit {exit}");
-        let o = start(zone, &["run", "--", "sh", "-c", &job]).output();
-        assert_eq!(o.status.code(), Some(exit), "{}", err(&o));
-        assert!(
-            out(&o).contains(&format!("qrun: task {id} ")),
-            "{}",
-            out(&o)
-        );
-    }
     for zone in ["UTC", "Asia/Tokyo"] {
         let o = start(zone, &["wait", &id]).output();
-        assert_eq!(o.status.code(), Some(5), "{}{}", out(&o), err(&o));
+        assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
     }
 }
 
@@ -1643,28 +1767,17 @@ fn a_stashed_task_can_be_cancelled() {
     assert!(result["waited_s"].as_f64().unwrap() >= 1.0, "{result}");
 }
 
+/// Removed by somebody else's pueue. pueue gives it the id that a cancelled task had.
 #[test]
-fn a_reused_id_gives_neither_an_older_log_nor_an_older_cancel() {
-    let e = Env::new("reuse");
+fn a_task_that_disappears_is_not_reported_as_cancelled() {
+    let e = Env::new("vanish");
     e.submit("test", "sleep 60");
-    let old = e.submit("other", "echo old");
-    assert_eq!(e.qrun(&["wait", &old]).status.code(), Some(0));
+    let cancelled = e.submit("test", "echo cancelled");
+    assert_eq!(e.qrun(&["cancel", &cancelled]).status.code(), Some(0));
 
-    let id = e.submit("test", "echo new");
-    assert_eq!(id, old);
-    assert_eq!(e.qrun(&["cancel", &id]).status.code(), Some(0));
-    assert_eq!(e.results(&id).len(), 2);
-    for args in [&["log", &id][..], &["log", "--print", &id]] {
-        let o = e.qrun(args);
-        assert_one_error_line(&o, 125);
-        assert_eq!(err(&o), format!("qrun: no log for task {id}\n"));
-    }
-
-    // Not cancelled by qrun: it just disappears.
-    let (run, newest) = e.run_beside("echo newest");
-    assert_eq!(newest, id);
+    let (run, id) = e.run_beside("echo hi");
     std::thread::sleep(Duration::from_millis(500));
-    e.ask_daemon(Request::Remove(vec![id.parse().unwrap()]));
+    e.ask_daemon(Request::Remove(vec![1]));
     let o = run.output();
     assert_eq!(o.status.code(), Some(125), "{}", out(&o));
     assert_eq!(out(&o), "");

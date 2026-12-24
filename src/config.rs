@@ -120,6 +120,11 @@ pub fn daemon_log() -> PathBuf {
     daemon_dir().join("daemon.log")
 }
 
+/// The file with the number of the newest task. Beside the queue, so that it outlives a cleared cache.
+pub fn last_id() -> PathBuf {
+    daemon_dir().join("last-id")
+}
+
 pub fn log_dir() -> PathBuf {
     cache_dir().join("logs")
 }

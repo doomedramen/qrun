@@ -102,9 +102,23 @@ impl State {
     }
 }
 
+/// The label of a task: the number that qrun gives it, then a mark by which one request to queue a
+/// task finds its own.
+pub fn label(id: u64, mark: &str) -> String {
+    format!("{id} {mark}")
+}
+
+fn number(label: &str) -> Option<u64> {
+    label.split_once(' ')?.0.parse().ok()
+}
+
 #[derive(Debug, Clone)]
 pub struct Task {
+    /// The number in the label, which is never given to another task. A task that qrun did not queue
+    /// has none and goes by its id in pueue.
     pub id: u64,
+    /// Only for requests to the daemon: pueue gives an id again once its task is removed.
+    pueue_id: usize,
     pub group: String,
     pub command: String,
     pub path: String,
@@ -159,7 +173,8 @@ impl From<pueue_lib::Task> for Task {
         };
         let utc = |d: Option<DateTime<Local>>| d.map(|d| d.with_timezone(&Utc));
         Task {
-            id: t.id as u64,
+            id: t.label.as_deref().and_then(number).unwrap_or(t.id as u64),
+            pueue_id: t.id,
             group: t.group,
             command: t.original_command,
             path: t.path.to_string_lossy().into_owned(),
@@ -191,9 +206,11 @@ impl From<pueue_lib::State> for Snapshot {
             .filter(|(_, g)| g.status == GroupStatus::Paused)
             .map(|(name, _)| name.clone())
             .collect();
+        let mut tasks: Vec<Task> = s.tasks.into_values().map(Task::from).collect();
+        tasks.sort_by_key(|t| t.id);
         let limits = s.groups.into_iter().map(|(k, g)| (k, g.parallel_tasks));
         Snapshot {
-            tasks: s.tasks.into_values().map(Task::from).collect(),
+            tasks,
             groups: limits.collect(),
             paused,
         }
@@ -351,8 +368,8 @@ impl Client {
         .map(|_| ())
     }
 
-    pub fn kill(&self, id: u64) -> Result<()> {
-        let tasks = TaskSelection::TaskIds(vec![id as usize]);
+    pub fn kill(&self, t: &Task) -> Result<()> {
+        let tasks = TaskSelection::TaskIds(vec![t.pueue_id]);
         self.ask(KillRequest {
             tasks,
             signal: None,
@@ -361,13 +378,13 @@ impl Client {
     }
 
     /// Remove a task that is not running, and with it the daemon's file with its output.
-    pub fn remove(&self, id: u64) -> Result<()> {
-        self.ask(Request::Remove(vec![id as usize])).map(|_| ())
+    pub fn remove(&self, t: &Task) -> Result<()> {
+        self.ask(Request::Remove(vec![t.pueue_id])).map(|_| ())
     }
 
     /// The daemon's file with the output of a task, or `None` if it has not been started.
-    pub fn output(&self, id: u64) -> Result<Option<File>> {
-        let path = pueue_lib::log::get_log_path(id as usize, &config::daemon_dir());
+    pub fn output(&self, t: &Task) -> Result<Option<File>> {
+        let path = pueue_lib::log::get_log_path(t.pueue_id, &config::daemon_dir());
         match File::open(&path) {
             Ok(f) => Ok(Some(f)),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
@@ -441,6 +458,14 @@ mod tests {
         assert_eq!(tasks[0].command, "false");
         let secs = (tasks[0].end.unwrap() - tasks[0].start.unwrap()).num_seconds();
         assert_eq!(secs, 2);
+    }
+
+    #[test]
+    fn a_task_goes_by_the_number_in_its_label() {
+        assert_eq!(number(&label(12, "qrun-34-56")), Some(12));
+        // As qrun labelled its tasks before they had numbers, and as somebody else may.
+        assert_eq!(number("qrun-34-56"), None);
+        assert_eq!(number("nightly build"), None);
     }
 
     #[test]

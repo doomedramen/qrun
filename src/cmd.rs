@@ -2,7 +2,7 @@
 use crate::config::{self, Config};
 use crate::daemon;
 use crate::fmt;
-use crate::pueue::{Client, Error, Result, State, Task};
+use crate::pueue::{self, Client, Error, Result, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
 use chrono::{DateTime, Local, Utc};
@@ -44,8 +44,8 @@ fn secs_between(a: Option<DateTime<Utc>>, b: Option<DateTime<Utc>>) -> f64 {
     }
 }
 
-/// `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log`, from the task's creation time (pueue reuses ids, the time tells
-/// them apart). In UTC, so that every process finds the same name, and later names sort later.
+/// `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log`, from the task's creation time. In UTC, so that every process
+/// finds the same name, and later names sort later.
 fn log_name(created_at: DateTime<Utc>, id: u64) -> String {
     format!("{}Z-{id}.log", created_at.format("%Y%m%d-%H%M%S%.6f"))
 }
@@ -67,7 +67,7 @@ fn new_log_file(t: &Task) -> Result<PathBuf> {
 /// The caller holds the lock: a task that is collected meanwhile would leave half a log.
 fn save_output(client: &Client, t: &Task) -> Result<PathBuf> {
     let path = new_log_file(t)?;
-    let output = client.output(t.id)?;
+    let output = client.output(t)?;
     let copy = || {
         let mut to = File::create(&path)?;
         if let Some(from) = output {
@@ -159,7 +159,7 @@ fn finalize(client: &Client, t: &Task) -> Result<Finished> {
         log: Some(log),
     };
     save_result(&path, t, &fin)?;
-    match client.remove(t.id) {
+    match client.remove(t) {
         Err(e) if e.code == Error::DAEMON => return Err(e),
         // The result is saved. A task that stays behind in the daemon must not hide it.
         _ => {}
@@ -185,21 +185,36 @@ fn read_meta(path: &Path) -> Option<Finished> {
     })
 }
 
+/// The task id and the path of every saved log and result.
+fn saved_files() -> impl Iterator<Item = (u64, PathBuf)> {
+    let entries = fs::read_dir(config::log_dir()).into_iter().flatten();
+    entries.flatten().filter_map(|e| {
+        let path = e.path();
+        let (_, id) = path.file_stem()?.to_str()?.rsplit_once("Z-")?;
+        Some((id.parse().ok()?, path))
+    })
+}
+
 /// Where the log of the newest saved task with this id is, or would be: a task that was cancelled
 /// before it ran has only a result.
 fn newest_log_file(id: u64) -> Option<PathBuf> {
-    let names = [format!("Z-{id}.log"), format!("Z-{id}.json")];
-    fs::read_dir(config::log_dir())
-        .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| names.iter().any(|end| n.ends_with(end)))
-        })
-        .map(|p| p.with_extension("log"))
+    saved_files()
+        .filter(|(saved, _)| *saved == id)
+        .map(|(_, p)| p.with_extension("log"))
         .max()
+}
+
+/// A number that no task has had. The file with the last one is enough for that; the live tasks and
+/// the saved results count too, in case it was deleted. The caller holds the lock.
+fn next_id(live: &[Task]) -> Result<u64> {
+    let path = config::last_id();
+    let last = fs::read_to_string(&path).ok().and_then(|s| s.parse().ok());
+    let used = live.iter().map(|t| t.id).chain(last);
+    let used = used.chain(saved_files().map(|(id, _)| id));
+    let id = used.max().map_or(0, |n: u64| n + 1);
+    fs::write(&path, id.to_string())
+        .map_err(|e| Error::fail(format!("qrun: cannot write {}: {e}", path.display())))?;
+    Ok(id)
 }
 
 /// The saved result of the task with this id and creation time, or without a time, of the newest task
@@ -220,7 +235,7 @@ fn saved_result(id: u64, created: Option<DateTime<Utc>>) -> Result<Finished> {
         })
 }
 
-/// Says which task a saved result belongs to: ids are reused, so it may not be the one that is meant.
+/// Says which task a saved result belongs to, since the caller has not seen it finish.
 fn saved_line(fin: &Finished) -> String {
     let command = fin.command.replace(['\n', '\r'], " ");
     format!(
@@ -353,8 +368,8 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
     let ensure = || daemon::ensure_with_limit(client, &lock, Some((group, limit)));
     // Tells our own task from an identical one.
     let now = Utc::now().timestamp_nanos_opt().unwrap_or_default();
-    let label = format!("qrun-{}-{now}", std::process::id());
-    let own = |t: &Task| t.label.as_ref() == Some(&label);
+    let mark = format!("qrun-{}-{now}", std::process::id());
+    let own = |t: &Task| t.label.as_ref().is_some_and(|l| l.ends_with(&mark));
     retry(ensure, || {
         client.set_limit(group, limit)?;
         let identical = |t: &Task| {
@@ -370,6 +385,7 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
                 attached: !own(t),
             });
         }
+        let label = pueue::label(next_id(&tasks)?, &mark);
         client.add(group, &dir_s, &line, &label)?;
         let t = client.status()?.into_iter().find(|t| own(t));
         let t = t.ok_or_else(|| Error::fail("qrun: the task vanished after queueing"))?;
@@ -573,10 +589,10 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
         }
         let done = match t.state {
             State::Done(_) => return Ok(()),
-            State::Running | State::Paused => client.kill(id),
+            State::Running | State::Paused => client.kill(&t),
             State::Queued | State::Stashed => {
                 so_far.saved = Some(save_cancelled(&t)?);
-                client.remove(id)
+                client.remove(&t)
             }
         };
         match done {
