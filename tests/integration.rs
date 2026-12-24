@@ -15,10 +15,10 @@ impl Env {
             .map(|o| o.status.success())
             .unwrap_or(false);
         if !up {
-            eprintln!("agentq integration test {name}: pueue daemon is down, skipped");
+            eprintln!("qrun integration test {name}: pueue daemon is down, skipped");
             return None;
         }
-        let group = format!("agentq-test-{name}-{}", std::process::id());
+        let group = format!("qrun-test-{name}-{}", std::process::id());
         let home = std::env::temp_dir().join(&group);
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("config.toml"), format!("[groups]\n{group} = 1\n")).unwrap();
@@ -26,16 +26,16 @@ impl Env {
     }
 
     fn aq(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_agentq"))
+        Command::new(env!("CARGO_BIN_EXE_qrun"))
             .args(args)
-            .env("AGENTQ_HOME", &self.home)
-            .env("AGENTQ_CONFIG", self.home.join("config.toml"))
+            .env("QRUN_HOME", &self.home)
+            .env("QRUN_CONFIG", self.home.join("config.toml"))
             .env("NO_COLOR", "1")
             .output()
             .unwrap()
     }
 
-    /// `agentq run -g GROUP [extra] -- cmd`
+    /// `qrun run -g GROUP [extra] -- cmd`
     fn run(&self, extra: &[&str], cmd: &[&str]) -> Output {
         let mut a = vec!["run", "-g", &self.group];
         a.extend_from_slice(extra);
@@ -152,7 +152,7 @@ fn submit_then_wait_and_dedupe() {
 #[test]
 fn caller_environment_reaches_the_job() {
     let Some(e) = Env::new("env") else { return };
-    let o = Command::new(env!("CARGO_BIN_EXE_agentq"))
+    let o = Command::new(env!("CARGO_BIN_EXE_qrun"))
         .args([
             "run",
             "-g",
@@ -160,11 +160,11 @@ fn caller_environment_reaches_the_job() {
             "--",
             "sh",
             "-c",
-            "echo target=$AGENTQ_TEST_VAR",
+            "echo target=$QRUN_TEST_VAR",
         ])
-        .env("AGENTQ_HOME", &e.home)
-        .env("AGENTQ_CONFIG", e.home.join("config.toml"))
-        .env("AGENTQ_TEST_VAR", "/some/where")
+        .env("QRUN_HOME", &e.home)
+        .env("QRUN_CONFIG", e.home.join("config.toml"))
+        .env("QRUN_TEST_VAR", "/some/where")
         .output()
         .unwrap();
     assert!(out(&o).contains("target=/some/where"), "{}", out(&o));
