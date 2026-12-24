@@ -1,13 +1,13 @@
 ---
 title: Print which task a saved result belongs to in wait and log
-status: open
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P1
 area: logs
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-saved-result-line
 rejections: 0
 blocked-by: 2026-12-24-report-cancelled-queued-task.md
 ---
