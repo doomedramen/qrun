@@ -1,6 +1,6 @@
 ---
 title: Print which task a saved result belongs to in wait and log
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: logs
