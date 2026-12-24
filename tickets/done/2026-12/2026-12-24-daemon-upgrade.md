@@ -1,6 +1,6 @@
 ---
 title: Let the daemon end itself when idle, so that an upgrade takes effect
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -117,3 +117,4 @@ that definition has two faults (`launchd()` in `src/launch.rs`), see the last tw
   - Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean;
     `cargo test` through the queue: exit 0, 47 unit, 103 integration and 6 `scripts/q` tests passed.
     Not run on Linux.
+- 2026-12-24: closed by the merger. An idle daemon ends itself, so that an upgrade takes effect, and the old launchd definition is kept until launchd takes the new one. Review: approve, no follow-ups (first review rejected, reason fixed). After the rebase onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` exit 0, 56 unit, 114 integration and 6 `scripts/q` tests passed.
