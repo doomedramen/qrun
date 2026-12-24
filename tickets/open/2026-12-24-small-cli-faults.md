@@ -33,6 +33,13 @@ Found by using every command as an agent would. Each is small; together they are
    work; the job also gets `PUEUE_GROUP` and `PUEUE_WORKER_ID` in its environment; the caller's umask,
    nice value and `ulimit` do not reach it; `wait` answers `task ID is gone` when the saved `.log` was
    deleted and only the `.json` is left. `submit --help` does not explain its options.
+9. A job that would have gone on by itself can still be refused. Job A runs
+   `qrun run -g b -- echo in & sleep 4`, or its `run` has a 4 s alarm; job B's `run -g a` is refused with
+   "neither would end", though A would have ended. qrun cannot see this, and `docs/features/run.md` and
+   the decision's Consequences name the background case. But "Nobody is refused by a guess" in
+   `docs/decisions/2026-12-24-refuse-the-wait-that-closes-a-circle.md` and "neither would end" in the
+   message claim too much, and the time-limit case is in no doc. Soften the message and `run.md`; correct
+   the decision by a new record.
 
 ## Acceptance criteria
 
@@ -51,6 +58,10 @@ Found by using every command as an agent would. Each is small; together they are
 - [ ] Items 1 to 3, 6 and 7 have tests that fail on the commit before the change.
 - [ ] `docs/architecture.md` ("Task identity") names the one way in which two tasks can still share an id: `pueue restart` on a finished job that nobody collected copies its label. No code is needed.
 - [ ] `docs/decisions/2026-12-24-ids-of-tasks-qrun-did-not-queue.md` says that the third task added with a `pueue` client is `1000000002`. That holds only if qrun has queued nothing there, because pueue counts all tasks.
+- [ ] The message of the refused wait and `docs/features/run.md` no longer claim that neither job would
+      end, `run.md` names the job left in the background and the `run` with a time limit, and a new
+      decision record corrects "Nobody is refused by a guess" in
+      `docs/decisions/2026-12-24-refuse-the-wait-that-closes-a-circle.md`. A test checks the message.
 
 ## Notes
 
@@ -64,3 +75,4 @@ Found by using every command as an agent would. Each is small; together they are
 - 2026-12-24: items 6 to 8 and their criteria added by the research turn on docs against code.
 - 2026-12-24: criteria added from the review of `2026-12-24-submit-prints-queued-note`.
 - 2026-12-24: plan of milestone 2: the answer of `cancel` decided.
+- 2026-12-24: item 9 and its criterion added from the review of `2026-12-24-two-jobs-wait-for-each-other`.

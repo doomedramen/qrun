@@ -28,6 +28,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - Every job has an empty input, so a job that reads it ends and no longer holds up its group.
 - A workflow on GitHub runs the checks on macOS and on Linux with and without a systemd user manager, and checks the oldest supported Rust (first run started by this merge; result not yet looked at).
 - A job that calls `run` or `wait` for a group it holds is refused (exit 125) instead of waiting for itself for ever.
+- A `run` or `wait` that would make jobs wait for each other's group for ever is refused (exit 125).
 - A reader of the output that goes away no longer makes qrun panic; `run` and `wait` still exit with the job's code.
 - The test that compares a job with a shell no longer fails when the test program has extra files open, as on GitHub's macOS machine.
 - A finished job that nobody collected leaves the daemon, with its output and environment, after 7 days.

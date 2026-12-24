@@ -1,6 +1,6 @@
 ---
 title: Do not let two jobs wait for each other's group
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: queue
@@ -67,3 +67,8 @@ of that task does not name the job that attached.
   `scripts/q run -g heavy -- cargo test` passes (exit 0, qrun task 117).
 - 2026-12-24: known limit: a `run` left in the background by a job that does not need it counts as a wait
   of that job, as it already does for the job's own group, and can cause a refusal that was not needed.
+- 2026-12-24 (merger): closed. Review verdict: approve with changes; the change is a follow-up, added as
+  item 9 of `2026-12-24-small-cli-faults.md`. What changed: a `run` or `wait` that would close a circle of
+  jobs waiting for each other's group is refused with exit 125. Rebased onto `main` without conflict;
+  `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and
+  `scripts/q run -g heavy -- cargo test` all exit 0.
