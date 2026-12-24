@@ -1,13 +1,13 @@
 ---
 title: Exit with the job's code when the reader of the output goes away
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: cli
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-closed-pipe-exit-code
 rejections: 0
 ---
 
