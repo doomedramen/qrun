@@ -23,6 +23,8 @@ milestone, or `unattended <date>` when the loop runs without the pause.
 - **Done when**:
   - the tool is called `qrun` everywhere in code, tests and README
     ([decision](docs/decisions/2026-12-24-rename-to-qrun.md));
+  - the loop queues its heavy commands through `scripts/q`, which uses the qrun built
+    from `main` when it works ([decision](docs/decisions/2026-12-24-dogfood-the-queue.md));
   - the config file sets a group's limit on every queueing command
     ([groups](docs/features/groups.md));
   - a `run` or `wait` whose queued task is cancelled prints the `cancelled` result

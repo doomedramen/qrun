@@ -34,8 +34,8 @@ in the same niche. `qrun` was free on crates.io and Homebrew that day.
 
 On this machine the installed `agentq` binary, its config and its logs keep working
 until the human installs `qrun` and moves `~/.config/agentq/config.toml`. The loop's
-queue prefix in `.loop/config.toml` stays `agentq run -g heavy --` until then; the
-human changes it. The GitHub repository and the project folder are the human's to
+queue prefix is settled by the later decision
+[dogfood the queue](2026-12-24-dogfood-the-queue.md). The GitHub repository and the project folder are the human's to
 rename. The sibling project `../the_loop` names agentq in four places (`README.md`
 line 70, `skills/loop-init/SKILL.md` line 48, and two comments in
 `skills/loop-init/templates/config.toml`); the human raised this on 2026-12-24. They

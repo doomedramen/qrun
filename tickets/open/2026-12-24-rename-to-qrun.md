@@ -37,8 +37,8 @@ blocked by this one so that nothing is written twice.
       say agentq.
 - [ ] `rg -i agentq` over `src/`, `tests/`, `Cargo.toml` and `README.md` finds only
       that note.
-- [ ] `.loop/config.toml` is not changed: its queue prefix names the installed
-      `agentq`, which the human replaces.
+- [ ] `.loop/config.toml` is not changed here; the ticket
+      `2026-12-24-dogfood-queue-wrapper.md` changes its prefix.
 - [ ] Build, test (through the queue prefix), clippy and fmt pass.
 
 ## Notes

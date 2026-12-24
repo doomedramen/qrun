@@ -72,6 +72,13 @@ task state in another shape and is not supported.
 
 Chosen 2026-12-24, for the public release.
 
+### Dogfooding
+
+Chosen 2026-12-24. The loop that builds qrun queues its own heavy commands through
+the qrun built from `main` when that works, and through the globally installed tool
+when it does not. Detail in the
+[decision](decisions/2026-12-24-dogfood-the-queue.md).
+
 ## Out of scope
 
 ### pueue 3.x
