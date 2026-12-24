@@ -41,10 +41,11 @@ call showed.
    they collect or cancel a task or copy its output.
 3. It starts the daemon if it is not running, waits until it answers, and resumes paused
    groups.
-4. It creates the group if missing (see [groups](features/groups.md)), then looks for an
-   identical live task (see dedupe in [run](features/run.md)). If there is none, it adds
-   the task with the caller's directory and environment, and a label by which it finds its
-   own task again if the daemon goes away before it answers.
+4. It gives the group the limit of the config, and creates it if missing (see
+   [groups](features/groups.md); a paused group gets its limit before step 3 resumes it).
+   Then it looks for an identical live task (see dedupe in [run](features/run.md)). If
+   there is none, it adds the task with the caller's directory and environment, and a label
+   by which it finds its own task again if the daemon goes away before it answers.
 5. `wait_for` asks the daemon for its tasks, with a pause of 250 ms between two questions,
    until the task is done.
 6. `finalize`, under the lock again, copies the daemon's file with the output, byte for

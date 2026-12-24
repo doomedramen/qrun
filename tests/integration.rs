@@ -1,6 +1,6 @@
 //! Runs the built binary. Every test has a `QRUN_HOME` of its own, and with it a daemon of its own,
 //! which is stopped at the end, also when the test fails.
-use pueue_lib::message::AddRequest;
+use pueue_lib::message::{AddRequest, GroupRequest, ParallelRequest, PauseRequest, TaskSelection};
 use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
 use pueue_lib::{BlockingClient, Request, Response};
 use serde_json::Value;
@@ -184,7 +184,7 @@ impl Env {
     }
 
     /// Ask the daemon for something that qrun never asks for.
-    fn ask_daemon(&self, request: Request) {
+    fn ask_daemon(&self, request: Request) -> Response {
         let secret = std::fs::read(self.daemon_file("shared_secret")).unwrap();
         let stream = UnixStream::connect(self.daemon_file("socket")).unwrap();
         let mut stream: GenericBlockingStream = Box::new(stream);
@@ -197,6 +197,7 @@ impl Env {
         client.send_request(request).unwrap();
         let answer = client.receive_response().unwrap();
         assert!(!matches!(answer, Response::Failure(_)), "{answer:?}");
+        answer
     }
 
     /// From now on, do `hook` when the first request of this kind is on its way to the daemon, before
@@ -435,6 +436,132 @@ fn missing_config_is_not_an_error() {
     let err = String::from_utf8_lossy(&o.stderr);
     assert_eq!(o.status.code(), Some(0), "{err}");
     assert!(!err.contains("bad config"), "{err}");
+}
+
+/// What the tests of a group's limit need.
+impl Env {
+    /// Write the config file: `limits` is what follows `[groups]`.
+    fn set_limits(&self, limits: &str) {
+        let text = format!("[groups]\n{limits}\n");
+        std::fs::write(self.home.join("config.toml"), text).unwrap();
+    }
+
+    /// The limit that the daemon holds. Its `state.json` can be behind.
+    fn limit(&self, group: &str) -> usize {
+        match self.ask_daemon(Request::Status) {
+            Response::Status(state) => state.groups[group].parallel_tasks,
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_config_sets_the_limit_of_an_existing_group() {
+    let e = Env::new("relimit");
+    let o = e.run(&[], &["true"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(e.limit("test"), 1);
+
+    e.set_limits("test = 3");
+    let o = e.run(&[], &["true"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(err(&o).lines().count(), 1, "{}", err(&o));
+    assert!(err(&o).starts_with("qrun: queued task "), "{}", err(&o));
+    assert_eq!(e.limit("test"), 3);
+
+    // Lowered below the number of running jobs: they go on.
+    let submit = |script: &str| e.qrun(&["submit", "-g", "test", "--", "sh", "-c", script]);
+    let ids = ["sleep 60", "sleep 61"].map(|script| out(&submit(script)).trim().to_string());
+    let running = || {
+        ids.iter()
+            .all(|id| e.task_state(id).as_deref() == Some("Running"))
+    };
+    assert!(within_10s(running), "two jobs run");
+    e.set_limits("test = 1");
+    let o = submit("true");
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(err(&o), "");
+    assert_eq!(e.limit("test"), 1);
+    assert!(running(), "{}", e.state()["tasks"]);
+
+    // Attached to an identical job.
+    e.set_limits("test = 2");
+    let o = submit("sleep 60");
+    assert_eq!(out(&o).trim(), ids[0], "{}", err(&o));
+    assert_eq!(err(&o).lines().count(), 1, "{}", err(&o));
+    assert!(err(&o).contains("attached to task "), "{}", err(&o));
+    assert_eq!(e.limit("test"), 2);
+}
+
+#[test]
+fn a_group_that_is_not_in_the_config_gets_limit_1() {
+    let e = Env::new("unlisted");
+    e.submit("other", "true");
+    // 0 is no limit at all.
+    for limit in [4, 0] {
+        e.ask_daemon(Request::Parallel(ParallelRequest {
+            parallel_tasks: limit,
+            group: "other".into(),
+        }));
+        assert_eq!(e.limit("other"), limit);
+        e.submit("other", &format!("true {limit}"));
+        assert_eq!(e.limit("other"), 1);
+    }
+}
+
+#[test]
+fn a_limit_that_cannot_be_set_is_one_line_and_queues_nothing() {
+    for command in ["run", "submit"] {
+        let e = Arc::new(Env::new(&format!("no-{command}")));
+        let o = e.run(&[], &["true"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        e.set_limits("test = 2");
+        // The group goes away just before its limit is set.
+        let env = Arc::downgrade(&e);
+        let called = e.before_request("Parallel", move || {
+            let remove = GroupRequest::Remove("test".into());
+            env.upgrade().unwrap().ask_daemon(remove.into());
+        });
+        let o = e.qrun(&[command, "-g", "test", "--", "true"]);
+        assert!(*called.lock().unwrap(), "{command}: no limit was set");
+        assert_one_error_line(&o, 125);
+        assert_eq!(e.state()["tasks"], serde_json::json!({}), "{command}");
+    }
+}
+
+/// Jobs that were queued when the daemon stopped wait in a paused group. They go on under the limit
+/// of the config, not under the one that the group had.
+#[test]
+fn a_limit_is_set_before_a_paused_group_goes_on() {
+    let e = Env::new("resume");
+    e.set_limits("test = 2");
+    let o = e.run(&[], &["true"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    e.ask_daemon(Request::Pause(PauseRequest {
+        tasks: TaskSelection::Group("test".into()),
+        wait: true,
+    }));
+    // `mkdir` fails if the other job is between its `mkdir` and its `rmdir`.
+    let busy = e.home.join("busy");
+    let job = format!("mkdir '{0}' && sleep 0.5 && rmdir '{0}'", busy.display());
+    for _ in 0..2 {
+        e.ask_daemon(Request::Add(AddRequest {
+            command: job.clone(),
+            path: e.home.clone(),
+            envs: std::env::vars().collect(),
+            group: "test".into(),
+            ..AddRequest::default()
+        }));
+    }
+    e.set_limits("test = 1");
+    // Time for the daemon to start both jobs, if the group is no longer paused by then.
+    let called = e.before_request("Parallel", || std::thread::sleep(Duration::from_secs(1)));
+    e.submit("test", "true");
+    assert!(*called.lock().unwrap(), "no limit was set");
+    for id in ["0", "1"] {
+        let o = e.qrun(&["wait", id]);
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    }
 }
 
 #[test]

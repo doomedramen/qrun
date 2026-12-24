@@ -3,10 +3,13 @@ use crate::config;
 use crate::fmt::one_line;
 use chrono::{DateTime, Local, Utc};
 use pueue_lib::error::Error as LibError;
-use pueue_lib::message::{AddRequest, GroupRequest, KillRequest, StartRequest, TaskSelection};
+use pueue_lib::message::{
+    AddRequest, GroupRequest, KillRequest, ParallelRequest, StartRequest, TaskSelection,
+};
 use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
 use pueue_lib::secret::read_shared_secret;
 use pueue_lib::{BlockingClient, GroupStatus, Request, Response, TaskResult, TaskStatus};
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::ErrorKind;
 use std::os::unix::net::UnixStream;
@@ -175,7 +178,8 @@ impl From<pueue_lib::Task> for Task {
 pub struct Snapshot {
     /// Sorted by id.
     pub tasks: Vec<Task>,
-    pub groups: Vec<String>,
+    /// The limit of each group.
+    pub groups: BTreeMap<String, usize>,
     pub paused: Vec<String>,
 }
 
@@ -187,9 +191,10 @@ impl From<pueue_lib::State> for Snapshot {
             .filter(|(_, g)| g.status == GroupStatus::Paused)
             .map(|(name, _)| name.clone())
             .collect();
+        let limits = s.groups.into_iter().map(|(k, g)| (k, g.parallel_tasks));
         Snapshot {
             tasks: s.tasks.into_values().map(Task::from).collect(),
-            groups: s.groups.into_keys().collect(),
+            groups: limits.collect(),
             paused,
         }
     }
@@ -304,14 +309,24 @@ impl Client {
         Ok(self.snapshot()?.task(id))
     }
 
-    pub fn ensure_group(&self, group: &str, limit: u32) -> Result<()> {
-        if !self.snapshot()?.groups.iter().any(|g| g == group) {
-            self.ask(GroupRequest::Add {
+    /// Give a group this limit, and create the group if it is missing. Running jobs go on, also when
+    /// there are more of them than the new limit.
+    pub fn set_limit(&self, group: &str, limit: u32) -> Result<()> {
+        let limit = limit as usize;
+        let request: Request = match self.snapshot()?.groups.get(group) {
+            Some(now) if *now == limit => return Ok(()),
+            Some(_) => ParallelRequest {
+                parallel_tasks: limit,
+                group: group.to_string(),
+            }
+            .into(),
+            None => GroupRequest::Add {
                 name: group.to_string(),
-                parallel_tasks: Some(limit as usize),
-            })?;
-        }
-        Ok(())
+                parallel_tasks: Some(limit),
+            }
+            .into(),
+        };
+        self.ask(request).map(|_| ())
     }
 
     /// Let a paused group start its queued jobs again.
@@ -431,7 +446,8 @@ mod tests {
     #[test]
     fn finds_groups_and_the_paused_ones() {
         let s = sample();
-        assert_eq!(s.groups, ["default", "gpu", "heavy"]);
+        let groups = [("default", 1), ("gpu", 1), ("heavy", 2)];
+        assert_eq!(s.groups, groups.map(|(g, n)| (g.to_string(), n)).into());
         assert_eq!(s.paused, ["gpu", "heavy"]);
     }
 

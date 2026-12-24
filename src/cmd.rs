@@ -345,18 +345,18 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
         .map_err(|e| Error::fail(format!("qrun: bad directory {}: {e}", dir.display())))?;
     let dir_s = dir.to_string_lossy().into_owned();
     let line = quote::join(cmd);
-    let cfg = Config::load().map_err(Error::fail)?;
+    let limit = Config::load().map_err(Error::fail)?.limit(group);
 
     // Held until the task is queued: two processes must not both start a daemon, nor both miss each
     // other's identical task.
     let lock = daemon::lock()?;
-    let ensure = || daemon::ensure(client, &lock);
+    let ensure = || daemon::ensure_with_limit(client, &lock, Some((group, limit)));
     // Tells our own task from an identical one.
     let now = Utc::now().timestamp_nanos_opt().unwrap_or_default();
     let label = format!("qrun-{}-{now}", std::process::id());
     let own = |t: &Task| t.label.as_ref() == Some(&label);
     retry(ensure, || {
-        client.ensure_group(group, cfg.limit(group))?;
+        client.set_limit(group, limit)?;
         let identical = |t: &Task| {
             !t.state.is_done() && t.group == group && t.path == dir_s && t.command == line
         };

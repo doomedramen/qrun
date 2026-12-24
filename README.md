@@ -101,6 +101,11 @@ cpu = 2
 A missing group is created with its limit on first use. Groups not in the file get a
 limit of 1. The default group is `heavy` (limit 1).
 
+The file wins: an edit takes effect on the next `run` or `submit` in that group, also when
+the group already exists. Lowering a limit does not stop running jobs. A limit is a whole
+number of 1 or more that fits in 32 bits; anything else is an error (exit 125) and nothing
+is queued.
+
 ## Sandboxed agents
 
 The sandboxes of Claude Code and Codex keep qrun from its daemon. Let the command `qrun` itself run

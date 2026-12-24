@@ -20,16 +20,20 @@ cpu = 2
 - The config wins. Each time a command queues a task, qrun makes the pueue group's
   limit equal to the limit above (the file's value, or 1), also when the group already
   exists. An edit to the file takes effect on the next `run` or `submit`.
-  (Human, 2026-12-24. Not yet built: today an existing group keeps pueue's limit.)
+  (Human, 2026-12-24.)
 - Detail of "the config wins" ([decision](../decisions/2026-12-24-milestone-1-details.md)):
   - it applies on a dedupe attach too, and to every group including `heavy` and
     groups not in the file (limit 1), even if the group had another limit;
   - lowering a limit never kills or pauses running tasks; it holds for later starts;
+  - jobs that a stopped daemon left queued in the group go on under the new limit: it is
+    set before the group is resumed;
   - nothing is printed when a limit is set or changed;
   - if the limit cannot be set, the command fails with one line and exit 125 before
     anything is queued;
   - two callers with different config files: the last one to queue wins.
-- A limit must fit in 32 bits; a larger number is a bad limit.
+- A limit must fit in 32 bits; a larger number is a bad limit. A number beyond 64 bits is
+  not valid TOML, and is reported as such
+  ([decision](../decisions/2026-12-24-limit-beyond-64-bits.md)).
 - A limit must be an integer of 1 or more. Otherwise:
   `qrun: bad config: group NAME needs an integer limit >= 1`, exit 125.
 - A file that is not valid TOML: `qrun: bad config: line N: REASON`, exit 125. `REASON`

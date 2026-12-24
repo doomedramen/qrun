@@ -76,7 +76,13 @@ pub fn ready(client: &Client) -> Result<()> {
 }
 
 /// `ready` for a caller that holds the lock.
-pub fn ensure(client: &Client, _lock: &Lock) -> Result<()> {
+pub fn ensure(client: &Client, lock: &Lock) -> Result<()> {
+    ensure_with_limit(client, lock, None)
+}
+
+/// `ensure` for a caller that is to set the limit of a group. If the group is paused, it gets the
+/// limit here, because its queued jobs start as soon as it is resumed.
+pub fn ensure_with_limit(client: &Client, _lock: &Lock, limit: Option<(&str, u32)>) -> Result<()> {
     let paused = match client.probe()? {
         Probe::Answers { paused } => paused,
         Probe::Silent(_) => start(client)?,
@@ -84,6 +90,9 @@ pub fn ensure(client: &Client, _lock: &Lock) -> Result<()> {
     // pueue pauses a group that held unfinished jobs when its daemon stopped. qrun never pauses
     // one, so every paused group is such a leftover, whoever started the daemon.
     for group in paused {
+        if let Some((_, n)) = limit.filter(|(name, _)| *name == group) {
+            client.set_limit(&group, n)?;
+        }
         client.resume(&group)?;
     }
     Ok(())

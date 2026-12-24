@@ -25,23 +25,23 @@ above 32 bits wraps and can become 0.
 
 ## Acceptance criteria
 
-- [ ] After the limit of an existing group is changed in the config file, the next
+- [x] After the limit of an existing group is changed in the config file, the next
       `run` or `submit` in that group (also one that attaches by dedupe) leaves pueue's
       limit for that group equal to the file's value. Integration test, using a
       private group.
-- [ ] A group not in the file is set to 1, also when pueue had another limit.
-- [ ] Nothing is printed when a limit is set or changed.
-- [ ] If the limit cannot be set, the command prints one line, exits 125, and has
+- [x] A group not in the file is set to 1, also when pueue had another limit.
+- [x] Nothing is printed when a limit is set or changed.
+- [x] If the limit cannot be set, the command prints one line, exits 125, and has
       queued nothing.
-- [ ] A limit that does not fit in 32 bits is rejected with the existing
+- [x] A limit that does not fit in 32 bits is rejected with the existing
       `qrun: bad config: group NAME needs an integer limit >= 1` message. Unit test.
-- [ ] A limit too big for the TOML parser (`gpu = 99999999999999999999`, which now prints
+- [x] A limit too big for the TOML parser (`gpu = 99999999999999999999`, which now prints
       `line 2: number too large to fit in target type`) and `docs/features/groups.md`,
       which calls any limit over 32 bits a bad limit with the message above, agree: fix
       the code or the doc.
-- [ ] Each new test fails on the commit before the change; the log names the command
+- [x] Each new test fails on the commit before the change; the log names the command
       that showed it.
-- [ ] The "Groups" section of `README.md` matches `docs/features/groups.md`, and the
+- [x] The "Groups" section of `README.md` matches `docs/features/groups.md`, and the
       "Not yet built" note is removed from that doc.
 
 ## Notes
@@ -56,3 +56,21 @@ pause running tasks.
 ## Log
 
 - 2026-12-24: filed.
+- 2026-12-24 (implementer): built. `Client::set_limit` (was `ensure_group`) makes the daemon's limit
+  equal to the config's each time `run` or `submit` queues or attaches, before anything is queued.
+  - Found on the way: jobs that a stopped daemon left queued sit in a paused group, and the
+    next command resumed it under the old limit. `daemon::ensure_with_limit` now sets the
+    limit first when `run` or `submit` finds its own group paused.
+  - Number beyond 64 bits: the doc was changed, not the code
+    (`docs/decisions/2026-12-24-limit-beyond-64-bits.md`, agent-made).
+  - New tests on the unchanged `src/` (only the tests added):
+    `agentq run -g heavy -- sh -c "cargo test --lib a_limit_has_32_bits; cargo test --test integration limit"`:
+    all five fail: `a_limit_has_32_bits` (limit wrapped to 0),
+    `the_config_sets_the_limit_of_an_existing_group`,
+    `a_group_that_is_not_in_the_config_gets_limit_1`,
+    `a_limit_that_cannot_be_set_is_one_line_and_queues_nothing`,
+    `a_limit_is_set_before_a_paused_group_goes_on`. The last one also fails with only the
+    limit before the resume taken out (`mkdir: ... File exists`, the two jobs overlap).
+  - Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: exit 0.
+    `agentq run -g heavy -- cargo test`: exit 0, integration 58 passed, first run.
+    `cargo run -- status` with a private `QRUN_HOME`: exit 0; its daemon was stopped.

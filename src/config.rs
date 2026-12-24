@@ -48,9 +48,10 @@ impl Config {
             for (k, v) in t {
                 let n = v
                     .as_integer()
+                    .and_then(|n| u32::try_from(n).ok())
                     .filter(|n| *n >= 1)
                     .ok_or_else(|| bad_config(&format!("group {k} needs an integer limit >= 1")))?;
-                groups.insert(k.clone(), n as u32);
+                groups.insert(k.clone(), n);
             }
         }
         Ok(Config { groups })
@@ -139,6 +140,24 @@ mod tests {
     fn rejects_bad_limit() {
         assert!(Config::parse("[groups]\ngpu = 0\n").is_err());
         assert!(Config::parse("[groups]\ngpu = \"x\"\n").is_err());
+    }
+
+    #[test]
+    fn a_limit_has_32_bits() {
+        let parse = |n: &str| Config::parse(&format!("[groups]\ngpu = {n}\n"));
+        assert_eq!(parse("4294967295").unwrap().limit("gpu"), u32::MAX);
+        for n in ["4294967296", "4294967297", "9223372036854775807", "-1"] {
+            assert_eq!(
+                parse(n).unwrap_err(),
+                "qrun: bad config: group gpu needs an integer limit >= 1",
+                "{n}"
+            );
+        }
+        // Beyond TOML's own integers of 64 bits it is a syntax error.
+        assert_eq!(
+            parse("9223372036854775808").unwrap_err(),
+            "qrun: bad config: line 2: number too large to fit in target type"
+        );
     }
 
     #[test]
