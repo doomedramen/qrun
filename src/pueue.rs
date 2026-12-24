@@ -256,6 +256,22 @@ impl Snapshot {
     pub fn task(self, id: u64) -> Option<Task> {
         self.tasks.into_iter().find(|t| t.id == id)
     }
+
+    /// How many unfinished jobs of its group come before a task. `None` if it has started, or starts at
+    /// once because there are fewer of them than the limit.
+    pub fn ahead(&self, t: &Task) -> Option<usize> {
+        let before = |other: &&Task| match other.state {
+            State::Running | State::Paused => true,
+            // pueue starts them in the order of its own ids.
+            State::Queued => other.pueue_id < t.pueue_id,
+            // A stashed task does not start by itself.
+            State::Stashed | State::Done(_) => false,
+        };
+        let group = self.tasks.iter().filter(|other| other.group == t.group);
+        let ahead = group.filter(before).count();
+        let limit = self.groups.get(&t.group).copied().unwrap_or(1);
+        (t.start.is_none() && ahead >= limit).then_some(ahead)
+    }
 }
 
 /// Whether the daemon answers.
@@ -554,6 +570,38 @@ mod tests {
         let groups = [("default", 1), ("gpu", 1), ("heavy", 2)];
         assert_eq!(s.groups, groups.map(|(g, n)| (g.to_string(), n)).into());
         assert_eq!(s.paused, ["gpu", "heavy"]);
+    }
+
+    #[test]
+    fn ahead_are_the_unfinished_jobs_of_the_group_that_come_first() {
+        let at = "2026-12-18T20:00:00Z";
+        let done =
+            json!({"Done": {"enqueued_at": at, "start": at, "end": at, "result": "Success"}});
+        let queued = json!({"Queued": {"enqueued_at": at}});
+        let ahead = |limit: usize| {
+            let state: pueue_lib::State = serde_json::from_value(json!({
+                "tasks": {
+                    "0": task(0, "gpu", "a", done.clone()),
+                    "1": task(1, "gpu", "b", json!({"Stashed": {"enqueue_at": null}})),
+                    "2": task(2, "gpu", "c", json!({"Running": {"enqueued_at": at, "start": at}})),
+                    "3": task(3, "heavy", "d", queued.clone()),
+                    "4": task(4, "gpu", "e", queued.clone()),
+                    "5": task(5, "gpu", "f", queued.clone()),
+                    "6": task(6, "gpu", "g", json!({"Paused": {"enqueued_at": at, "start": at}})),
+                },
+                "groups": {
+                    "gpu": {"status": "Running", "parallel_tasks": limit},
+                    "heavy": {"status": "Running", "parallel_tasks": 1},
+                }
+            }))
+            .unwrap();
+            let now = Snapshot::from(state);
+            [2, 3, 4, 5, 6].map(|i| now.ahead(&now.tasks[i]))
+        };
+        assert_eq!(ahead(1), [None, None, Some(2), Some(3), None]);
+        assert_eq!(ahead(2), [None, None, Some(2), Some(3), None]);
+        assert_eq!(ahead(3), [None, None, None, Some(3), None]);
+        assert_eq!(ahead(4), [None; 5]);
     }
 
     #[test]

@@ -85,7 +85,8 @@ qrun: task 12, the same command, finished 2m05s ago; qrun wait 12 prints its res
 ```
 
 The new job is queued all the same. Of several such results the newest is named. Nothing is said when a
-newer job with the same command, directory and group has been collected since.
+newer job with the same command, directory and group has been collected since. One that was cancelled
+before it ran does not count as newer: it has no result.
 (Human, 2026-12-24; [details](../decisions/2026-12-24-details-of-the-notes.md).)
 
 ## Inside a job
@@ -191,7 +192,12 @@ JSON result file are kept (see [log](log.md)).
 `a_job_that_reads_its_input_ends_at_once`,
 `a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it`,
 `a_job_that_reads_its_input_is_reported_as_it_was_given`,
-`a_job_starts_when_the_path_of_the_caller_holds_no_sh`.
+`a_job_starts_when_the_path_of_the_caller_holds_no_sh`,
+`the_queued_note_says_how_many_are_ahead`. In `src/pueue.rs`:
+`ahead_are_the_unfinished_jobs_of_the_group_that_come_first`.
+
+"Dedupe": `submit_then_wait_and_dedupe`, `the_attached_note_says_whether_the_job_has_started`.
+"A result nobody has read": `a_result_that_nobody_has_read_is_named`.
 
 "Output": `a_long_line_is_cut_and_the_log_keeps_it`, `a_cut_line_shows_the_error_at_its_end`,
 `a_cut_line_does_not_colour_what_comes_after_it`,

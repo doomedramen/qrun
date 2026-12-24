@@ -37,7 +37,8 @@ polling.
 ## Works when
 
 `tests/integration.rs`: `submit_then_wait_and_dedupe`,
-`submit_writes_its_note_before_the_id`,
+`submit_writes_its_note_before_the_id`, `the_queued_note_says_how_many_are_ahead`,
+`a_result_that_nobody_has_read_is_named`,
 `several_waiters_all_get_the_result`, `wait_log_and_cancel_leave_a_later_job_alone`,
 `a_job_that_an_attached_run_collected_keeps_its_id`,
 `ids_go_on_after_a_cancel_and_a_restart_of_the_daemon`,

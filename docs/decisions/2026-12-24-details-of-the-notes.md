@@ -21,7 +21,8 @@ The human chose the notes ([review pack](2026-12-24-review-pack-recommendations.
    queued it says how many are ahead, because that one will see the changes.
 4. **A result nobody has read**: `submit` points to it as `run` does. Only the newest is named, only when
    a new job is queued, and not when a newer job with the same command, directory and group has been
-   collected. The new job is queued all the same.
+   collected. The new job is queued all the same. A newer job that was cancelled before it ran does not
+   count: it has no result, so the unread one is still the newest.
 5. **The header** never names the log, also when only long lines were cut.
 6. **The sign of life** under Gemini CLI names the state of the job, and what is ahead or how long it has
    been running.

@@ -414,6 +414,7 @@ fn submit_then_wait_and_dedupe() {
     assert!(id1.parse::<u64>().is_ok(), "{id1}");
     let queued = format!("qrun: queued task {id1} in group test\n");
     assert_eq!((out(&a), err(&a)), (format!("{id1}\n"), queued));
+    e.wait_for_state(&id1, "Running");
 
     let b = e.qrun(&[
         "submit",
@@ -424,9 +425,8 @@ fn submit_then_wait_and_dedupe() {
         "-c",
         "sleep 2; echo done-it; exit 4",
     ]);
-    let attached =
-        format!("qrun: identical command already queued or running, attached to task {id1}\n");
-    assert_eq!((out(&b), err(&b)), (format!("{id1}\n"), attached));
+    assert_eq!(out(&b), format!("{id1}\n"));
+    assert_attached_to_running(&b, &id1);
 
     let w = e.qrun(&["wait", &id1]);
     assert_eq!(w.status.code(), Some(4), "{}", out(&w));
@@ -439,6 +439,118 @@ fn submit_then_wait_and_dedupe() {
     assert_eq!(e.state()["tasks"], serde_json::json!({}));
     let w2 = e.qrun(&["wait", &id1]);
     assert_eq!(w2.status.code(), Some(4), "{}", out(&w2));
+}
+
+fn assert_attached_to_running(o: &Output, id: &str) {
+    let note = err(o);
+    let time = note.strip_prefix("qrun: identical command already running for ");
+    let rest = format!("s, attached to task {id}; it does not see later changes\n");
+    let time = time.and_then(|t| t.strip_suffix(&rest));
+    assert!(time.is_some_and(|t| t.parse::<f64>().is_ok()), "{note}");
+}
+
+/// What only the tests of the notes need.
+impl Env {
+    /// `qrun submit -g test -- sh -c SCRIPT`: the id, and what it says on stderr.
+    fn notes(&self, script: &str) -> (String, String) {
+        let o = self.qrun(&["submit", "-g", "test", "--", "sh", "-c", script]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        (out(&o).trim().into(), err(&o))
+    }
+}
+
+#[test]
+fn the_queued_note_says_how_many_are_ahead() {
+    let e = Env::new("ahead");
+    // Finished, and in another group: neither is ahead.
+    let done = e.submit("test", "true");
+    e.wait_for_state(&done, "Done");
+    e.submit("other", "sleep 60");
+    for (id, ahead) in [("2", ""), ("3", ", 1 ahead"), ("4", ", 2 ahead")] {
+        let note = format!("qrun: queued task {id} in group test{ahead}\n");
+        assert_eq!(e.notes(&format!("sleep 6{id}")), (id.into(), note));
+    }
+
+    let e = Env::new("ahead2");
+    e.set_limits("test = 2");
+    for (id, ahead) in [("0", ""), ("1", ""), ("2", ", 2 ahead"), ("3", ", 3 ahead")] {
+        let note = format!("qrun: queued task {id} in group test{ahead}\n");
+        assert_eq!(e.notes(&format!("sleep 6{id}")), (id.into(), note));
+    }
+}
+
+#[test]
+fn the_attached_note_says_whether_the_job_has_started() {
+    let e = Env::new("attached");
+    let running = e.submit("test", "sleep 60");
+    e.wait_for_state(&running, "Running");
+    e.submit("test", "sleep 61");
+    let queued = e.submit("test", "sleep 62");
+    let note =
+        format!("qrun: identical command already queued, attached to task {queued}, 2 ahead\n");
+    assert_eq!(e.notes("sleep 62"), (queued, note));
+    let o = e.qrun(&["submit", "-g", "test", "--", "sh", "-c", "sleep 60"]);
+    assert_eq!(out(&o).trim(), running);
+    assert_attached_to_running(&o, &running);
+}
+
+/// `notes` are those of a job that was queued and starts at once, and with `unread` the one on that task.
+fn assert_notes(notes: &str, unread: Option<&str>) {
+    let (first, rest) = notes.split_once('\n').unwrap();
+    assert!(first.starts_with("qrun: queued task "), "{notes}");
+    let Some(id) = unread else {
+        return assert_eq!(rest, "", "{notes}");
+    };
+    let time = rest.strip_prefix(&format!("qrun: task {id}, the same command, finished "));
+    let end = format!("s ago; qrun wait {id} prints its result\n");
+    let time = time.and_then(|t| t.strip_suffix(&end));
+    assert!(time.is_some_and(|t| t.parse::<f64>().is_ok()), "{notes}");
+}
+
+#[test]
+fn a_result_that_nobody_has_read_is_named() {
+    let e = Env::new("unread");
+    let script = "echo hi; exit 3";
+    let submit = |unread: Option<&str>| {
+        let (id, notes) = e.notes(script);
+        assert_notes(&notes, unread);
+        e.wait_for_state(&id, "Done");
+        id
+    };
+    let first = submit(None);
+    let second = submit(Some(&first));
+
+    // Another command, directory or group.
+    let (_, notes) = e.notes("echo hi; exit 4");
+    assert_notes(&notes, None);
+    let home = e.home.to_str().unwrap();
+    for other in [["-g", "test", "-C", home], ["-g", "other", "-C", "."]] {
+        let args = [&["submit"], &other[..], &["--", "sh", "-c", script]].concat();
+        assert_notes(&err(&e.qrun(&args)), None);
+    }
+
+    // `run` says it too, of the newest. Its own result has then been read, and is newer.
+    let o = e.run(&[], &["sh", "-c", script]);
+    assert_notes(&err(&o), Some(&second));
+    let third = submit(None);
+
+    // One that was cancelled before it ran is not newer: it has no result.
+    let blocker = e.submit("test", "sleep 60");
+    e.wait_for_state(&blocker, "Running");
+    let (cancelled, notes) = e.notes(script);
+    let (queued, rest) = notes.split_once('\n').unwrap();
+    assert!(queued.ends_with(", 1 ahead"), "{notes}");
+    assert_notes(&format!("qrun: queued task \n{rest}"), Some(&third));
+    for id in [&cancelled, &blocker] {
+        assert_eq!(e.qrun(&["cancel", id]).status.code(), Some(0));
+    }
+    let fourth = submit(Some(&third));
+
+    // The command that the line names prints the result.
+    let o = e.qrun(&["wait", &fourth]);
+    assert_eq!(o.status.code(), Some(3), "{}", err(&o));
+    assert!(out(&o).starts_with("qrun: 1 line\nhi\n"), "{}", out(&o));
+    submit(None);
 }
 
 #[test]
@@ -791,7 +903,8 @@ fn the_config_sets_the_limit_of_an_existing_group() {
     let o = submit("true");
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     let id = out(&o).trim().to_string();
-    assert_eq!(err(&o), format!("qrun: queued task {id} in group test\n"));
+    let note = format!("qrun: queued task {id} in group test, 2 ahead\n");
+    assert_eq!(err(&o), note);
     assert_eq!(e.limit("test"), 1);
     assert!(running(), "{}", e.state()["tasks"]);
 
@@ -1931,7 +2044,7 @@ fn a_long_line_is_cut_and_the_log_keeps_it() {
     let script = "echo a; head -c 2000000 /dev/zero | tr '\\0' x";
     let half = "x".repeat(250);
     for (text, log) in e.reports(script) {
-        let header = format!("qrun: 2 lines, long lines cut, full log {log}");
+        let header = "qrun: 2 lines, long lines cut";
         let cut = format!("{header}\na\n{half} [1999500 more characters] {half}\n");
         assert!(text == cut, "{} bytes", text.len());
         let all = "a\n".to_string() + &"x".repeat(2_000_000);
@@ -2014,14 +2127,11 @@ fn a_report_of_long_lines_has_at_most_25000_characters(e: &Env, c: &str) {
     for o in [e.run(&[], &["sh", "-c", &cat])].iter().chain(&waits) {
         let size = out(o).encode_utf16().count();
         assert!((23_500..=25_000).contains(&size), "{size}");
-        let (text, log) = report(o);
+        let (text, _) = report(o);
         let text = &text[text.find("qrun: last ").unwrap()..];
         let (header, lines) = text.split_once('\n').unwrap();
         let shown = lines.lines().count();
-        assert_eq!(
-            header,
-            format!("qrun: last {shown} of 60 lines, full log {log}")
-        );
+        assert_eq!(header, format!("qrun: last {shown} of 60 lines"));
         assert_eq!(lines, (61 - shown..=60).map(cut).collect::<String>());
     }
 
@@ -2030,8 +2140,8 @@ fn a_report_of_long_lines_has_at_most_25000_characters(e: &Env, c: &str) {
         &["wait", "--tail", "60", &id] as &[&str],
         &["wait", &id, "--tail", "99"],
     ] {
-        let (text, log) = report(&e.qrun(args));
-        let header = format!("qrun: 60 lines, long lines cut, full log {log}\n");
+        let (text, _) = report(&e.qrun(args));
+        let header = String::from("qrun: 60 lines, long lines cut\n");
         assert!(text.ends_with(&(header + &(1..=60).map(cut).collect::<String>())));
     }
 }
@@ -2293,10 +2403,10 @@ fn a_job_that_an_attached_run_collected_keeps_its_id() {
     let e = Env::new("attach");
     let script = "sleep 1; echo first; exit 3";
     let first = e.submit("test", script);
+    e.wait_for_state(&first, "Running");
     let o = e.run(&[], &["sh", "-c", script]);
     assert_eq!(o.status.code(), Some(3), "{}", err(&o));
-    let note = format!("attached to task {first}\n");
-    assert!(err(&o).ends_with(&note), "{}", err(&o));
+    assert_attached_to_running(&o, &first);
 
     e.submit("test", "sleep 2; exit 9");
     let o = e.qrun(&["wait", &first]);

@@ -60,11 +60,19 @@ qrun log ID [--print]                               # path of the full log (or p
 qrun cancel ID                                      # cancel a queued or running task
 ```
 
-`run` and `wait` print one header line, the last N lines (default 60) of output and a result
-line. At most 500 characters of a line are printed, half from its start and half from its end, and
-without `--tail` at most 25,000 in all. The result line:
+`run` and `submit` first say on stderr where the job stands. Without `, 2 ahead` it starts at once:
 
 ```
+qrun: queued task 12 in group heavy, 2 ahead
+```
+
+`run` and `wait` print one header line, the last N lines (default 60) of output and a result
+line. At most 500 characters of a line are printed, half from its start and half from its end, and
+without `--tail` at most 25,000 in all. Only the result line names the full log:
+
+```
+qrun: last 60 of 812 lines
+...
 qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500.482913Z-12.log
 ```
 
@@ -88,8 +96,10 @@ Behaviour notes:
   (`CARGO_TARGET_DIR` and friends are passed through). A variable that is not UTF-8 is left out.
 - A job has an empty input: what is piped into `qrun run` does not reach it.
 - Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as written.
-- Dedupe: same command, directory and group while queued or running means attach to that task
-  (a note goes to stderr).
+- Dedupe: same command, directory and group while queued or running means attach to that task.
+  A note on stderr says so: `qrun: identical command already queued, attached to task 12, 3 ahead`, or for a
+  job that has started
+  `qrun: identical command already running for 3m05s, attached to task 12; it does not see later changes`.
 - A task id is never given to another task, so `wait`, `log` and `cancel` cannot hit the wrong job.
 - Finished tasks are removed from the daemon once their result is read. Full logs stay in
   `~/.cache/qrun/logs/` (named `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log`, the creation time in UTC, plus a
@@ -99,7 +109,9 @@ Behaviour notes:
   `qrun: saved result of task 12, created 2026-12-18 21:15:00: cargo test --release`.
   `log` says the same, on stderr unless `--print` is given.
 - If `run` is killed (for example by an agent harness timeout) the task stays queued or running; run the same
-  command again to re-attach, or `qrun cancel ID`.
+  command again to re-attach, or `qrun cancel ID`. If the job has ended by then, the command is queued anew,
+  and a second note names the result that nobody has read:
+  `qrun: task 12, the same command, finished 2m05s ago; qrun wait 12 prints its result`.
 - `status` shows queued and running tasks. When stdout is not a terminal and nothing has changed since
   the table was last printed, less than 5 minutes ago, it prints one line instead:
   `qrun: 1 running, 2 queued, no change since 20s ago; do not poll, a wait returns when its task is done`.
@@ -165,6 +177,7 @@ through `qrun` so jobs run one at a time and the output stays small.
 - `run` blocks until the job is done, queue time included. Use it only when the wait fits inside your
   harness's limit for one command. For anything longer: `qrun submit -- CMD...` prints a task id; then
   start `qrun wait ID` once, as a background command. You are notified when it finishes.
+  `N ahead` in the note of either: N jobs come before yours.
 - One wait per task. If a wait is moved to the background or seems to have gone quiet, it is still
   running: do not start another, and do not poll with sleep loops or `qrun status`. Each extra wait
   wakes you again for nothing. With nothing else to do, stop and let the one wait wake you.
@@ -173,6 +186,7 @@ through `qrun` so jobs run one at a time and the output stays small.
   place in the queue. qrun refuses that (`already holds a place in group ...`, exit 125); run the inner
   command without qrun.
 - Running a command that is already queued or running attaches to that task instead of queueing a copy.
+  `does not see later changes`: the result is for the code before your latest edits.
 - `qrun status` shows the queue, `qrun cancel ID` removes a task. A `status` that answers
   `qrun: 1 running, 2 queued, no change since 20s ago; do not poll, ...` says how busy the queue is, and
   that nothing changed: do not ask again, let your wait wake you.

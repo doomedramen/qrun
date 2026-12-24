@@ -7,7 +7,7 @@ use crate::deadlock::{self, Target, Wait};
 use crate::fmt;
 use crate::holders::Holders;
 use crate::out;
-use crate::pueue::{self, Client, Error, Outcome, Result, State, Task};
+use crate::pueue::{self, Client, Error, Outcome, Result, Snapshot, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
 use crate::tail::{self, Lines, Tail, PIECE};
@@ -404,14 +404,14 @@ fn print_report<R: Read + Seek>(
     let mut text = first;
     match (&fin.log, &fin.reason) {
         (None, Some(reason)) => text += &format!("qrun: task {} {reason}\n", fin.id),
-        (None, None) => text += &Tail::default().header(&log),
+        (None, None) => text += &Tail::default().header(),
         (Some(path), _) => {
-            let around = [&text, &log, &last].map(|t| tail::size(t)).iter().sum();
+            let around = [&text, &last].map(|t| tail::size(t)).iter().sum();
             let read = || {
                 let mut file = open(path)?;
                 let tail = Tail::of(&mut file, tail, around)?;
                 let lines = Lines::after(tail.total - tail.shown, file)?;
-                Ok((tail.header(&log), lines))
+                Ok((tail.header(), lines))
             };
             match read() {
                 // The result is known all the same.
@@ -449,9 +449,66 @@ fn print_report<R: Read + Seek>(
 pub struct Queued {
     pub id: u64,
     pub created_at: DateTime<Utc>,
-    pub attached: bool,
+    /// What to say about it on stderr.
+    note: String,
     /// Says that the job this process runs in waits for the task.
     wait: Option<Wait>,
+}
+
+/// The newest finished task with the command, directory and group of `t` that is still in the daemon, so
+/// that nobody has read its result. `None` if a newer one has been collected.
+fn unread<'a>(t: &Task, now: &'a Snapshot) -> Option<&'a Task> {
+    let done = now
+        .tasks
+        .iter()
+        .filter(|o| o.state.is_done() && o.id != t.id);
+    let same = done.filter(|o| o.group == t.group && o.path == t.path && o.command == t.command);
+    let newest = same.max_by_key(|o| o.created_at)?;
+    // The names sort by creation. Its own is there if it was saved and could not be removed.
+    let from = log_file(newest.created_at, newest.id).with_extension("json");
+    let collected = |path: PathBuf| {
+        let result = fs::read_to_string(path).ok();
+        let result = result.and_then(|s| serde_json::from_str::<Value>(&s).ok());
+        result.is_some_and(|v| {
+            v["group"] == t.group
+                && v["dir"] == t.path
+                && v["command"] == t.command
+                // It never ran, so it says nothing newer.
+                && v["result"] != CANCELLED.0
+        })
+    };
+    let mut saved = saved_files().map(|(_, path)| path);
+    let read = saved.any(|p| p.extension() == from.extension() && p >= from && collected(p));
+    (!read).then_some(newest)
+}
+
+/// What `run` and `submit` say about the task they have queued or attached to.
+fn note(t: &Task, attached: bool, now: &Snapshot) -> String {
+    let since = |time| fmt::duration(secs_between(time, Some(Utc::now())));
+    let id = t.id;
+    let ahead = now.ahead(t).map(|n| format!(", {n} ahead"));
+    let ahead = ahead.unwrap_or_default();
+    match t.start {
+        Some(_) if attached => format!(
+            "qrun: identical command already running for {}, attached to task {id}; it does not see \
+             later changes\n",
+            since(t.start)
+        ),
+        None if attached => {
+            format!("qrun: identical command already queued, attached to task {id}{ahead}\n")
+        }
+        _ => {
+            let mut note = format!("qrun: queued task {id} in group {}{ahead}\n", t.group);
+            if let Some(Task { id, end, .. }) = unread(t, now) {
+                note += &format!(
+                    "qrun: task {id}, the same command, finished {} ago; qrun wait {id} prints its \
+                     result\n",
+                    since(*end)
+                );
+            }
+            note
+        }
+    }
 }
 
 /// Queue a command, or attach to an identical one that is already queued or running. With `waits`, the
@@ -508,19 +565,20 @@ fn queue(
             return Ok(Queued {
                 id: t.id,
                 created_at: t.created_at,
-                attached: !own(t),
+                note: note(t, !own(t), &now),
                 wait: None,
             });
         }
         let label = pueue::label(next_id(tasks)?, &mark);
         let holders = holders.for_task(&label, tasks);
         client.add(group, &dir_s, &line, &label, holders)?;
-        let t = client.status()?.into_iter().find(|t| own(t));
+        let now = client.snapshot()?;
+        let t = now.tasks.iter().find(|t| own(t));
         let t = t.ok_or_else(|| Error::fail("qrun: the task vanished after queueing"))?;
         Ok(Queued {
             id: t.id,
             created_at: t.created_at,
-            attached: false,
+            note: note(t, false, &now),
             wait: None,
         })
     })?;
@@ -528,21 +586,10 @@ fn queue(
     Ok(queued)
 }
 
-fn note_queued(q: &Queued, group: &str) -> Result<bool> {
-    out::stderr(if q.attached {
-        format!(
-            "qrun: identical command already queued or running, attached to task {}\n",
-            q.id
-        )
-    } else {
-        format!("qrun: queued task {} in group {group}\n", q.id)
-    })
-}
-
 pub fn run(group: &str, tail: Option<usize>, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     let client = Client::new();
     let q = queue(&client, group, dir, cmd, true)?;
-    if let Err(e) = note_queued(&q, group) {
+    if let Err(e) = out::stderr(&q.note) {
         out::error(&e);
     }
     let fin = wait_for(&client, q.id, &mut Some(q.created_at))?;
@@ -553,7 +600,7 @@ pub fn run(group: &str, tail: Option<usize>, dir: Option<&Path>, cmd: &[String])
 pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     let client = Client::new();
     let q = queue(&client, group, dir, cmd, false)?;
-    let noted = note_queued(&q, group);
+    let noted = out::stderr(&q.note);
     out::stdout(format!("{}\n", q.id))?;
     noted?;
     Ok(0)
