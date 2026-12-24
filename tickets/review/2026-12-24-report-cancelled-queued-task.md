@@ -1,6 +1,6 @@
 ---
 title: Report a cancelled queued task as cancelled with exit 130
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
