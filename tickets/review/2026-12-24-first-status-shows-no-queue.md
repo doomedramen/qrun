@@ -46,10 +46,10 @@ review pack of milestone 1, option 1 above): **yes**.
 
 ## Acceptance criteria
 
-- [ ] The line is as in `docs/features/status.md` ("A repeated check"), counts and empty queue included.
+- [x] The line is as in `docs/features/status.md` ("A repeated check"), counts and empty queue included.
       When it is printed does not change, and neither do the table and `--json`.
-- [ ] The README shows the new line in the behaviour notes and in the block for agents.
-- [ ] A test that fails on the commit before the change shows the counts with one job running and others
+- [x] The README shows the new line in the behaviour notes and in the block for agents.
+- [x] A test that fails on the commit before the change shows the counts with one job running and others
       queued, and the line for an empty queue. The choice and order of the counts are unit-tested.
 
 ## Notes
@@ -64,3 +64,17 @@ review pack of milestone 1, option 1 above): **yes**.
 
 - 2026-12-24: filed from the research turn on using qrun as an agent.
 - 2026-12-24: answered by the human; criteria written, back to open.
+- 2026-12-24: built. `Shown::counts` in `src/status_last.rs` makes the counts, `status` in `src/cmd.rs`
+  puts them in the line; when the line is printed, the table, `--json` and `status-last` are untouched.
+  README: behaviour notes and the block for agents. `docs/features/status.md` already had the line.
+  - Before the change, with the tests changed first: `scripts/q run -g heavy -- cargo test --test
+    integration status_`: 0 passed, 5 failed, each on the old line without counts.
+  - After: `scripts/q run -g heavy -- cargo test`: exit 0 (60 unit, 119 and 4 integration tests passed).
+    `status_says_no_change_until_a_task_changes` checks `1 running, 2 queued` and `queue empty`;
+    `only_states_that_occur_are_counted_and_running_comes_first` checks the choice and order.
+  - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
+    `cargo run -- status` (with a `QRUN_HOME` of its own): exit 0.
+  - By hand, one job running and two queued, second `status | cat`:
+    `qrun: 1 running, 2 queued, no change since 0.0s ago; do not poll, a wait returns when its task is done`;
+    after the last job: `qrun: queue empty, no change since 0.0s ago; do not poll, ...`.
+  - The tests were run on macOS only; they use nothing that only macOS has.
