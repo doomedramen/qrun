@@ -1,13 +1,13 @@
 ---
 title: Make the config file set a group's limit on every queueing command
-status: open
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-config-sets-group-limit
 rejections: 0
 blocked-by: 2026-12-24-typed-pueue-client.md
 ---
