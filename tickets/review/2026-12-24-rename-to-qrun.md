@@ -39,7 +39,7 @@ blocked by this one so that nothing is written twice.
       that note.
 - [x] `.loop/config.toml` is not changed here; the ticket
       `2026-12-24-dogfood-queue-wrapper.md` changes its prefix.
-- [ ] Build, test (through the queue prefix), clippy and fmt pass.
+- [x] Build, test (through the queue prefix), clippy and fmt pass.
 
 ## Notes
 
@@ -56,3 +56,7 @@ project folder. Do not add a pueue version check here; that is milestone 2.
   only the "Renamed from agentq" note (README lines 27-35). The test run is queued as
   `agentq run -g heavy -- cargo test -- --nocapture` (task 329), behind other
   projects' jobs; its result is logged below when it finishes.
+- 2026-12-24 (implementer): `agentq run -g heavy -- cargo test -- --nocapture` (task
+  329): exit 0, 12 unit and 5 integration tests passed, none skipped, ran 5.5s. The
+  first wait on it ended with "pueue daemon is not running" because the daemon was
+  restarted on purpose; the same command re-attached to the task.
