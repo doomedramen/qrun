@@ -1,13 +1,13 @@
 ---
 title: Do not report a job that never started as a job that failed with exit 1
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: cli
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-job-that-never-started
 rejections: 0
 ---
 
