@@ -79,3 +79,7 @@ Two smaller faults of the start after a crash are in the last two criteria.
   - The `kill` built into dash (`sh` on Debian) refuses `kill -KILL -- -N` with "Illegal number: -"; the
     program `kill`, bash and `sudo kill` take it. The line has the form that this ticket gives.
   - Not run on Linux.
+- 2026-12-24 (implementer): checks, rebased onto `main` at 6a194b4. `cargo build`, `cargo clippy --all-targets
+  -- -D warnings` and `cargo fmt --check`: no findings. `scripts/q run -g heavy -- cargo test`: first run 139
+  passed and 2 failed, because a new test had the same `QRUN_HOME` as an older one (both `unread`); with
+  another name all pass, exit 0. Older pairs like it: `2026-12-24-tests-that-share-a-home.md`.
