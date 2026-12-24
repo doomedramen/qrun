@@ -30,6 +30,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - Proof that pueue's daemon can run inside our own binary: verdict go ([finding](docs/research/2026-12-24-built-in-daemon-proof.md)).
 - qrun runs jobs through its own private pueue daemon (`qrun daemon`), started by itself on first use.
 - qrun talks to its daemon through `pueue-lib`; the `pueue` program is no longer needed. Output is saved byte for byte, daemon errors are one line, and a frozen daemon no longer blocks a command for ever.
+- The daemon is launched by launchd (macOS) or a systemd user unit (Linux, not yet run there), at normal priority and limits, not inside the starter's sandbox.
 
 ## Milestones
 

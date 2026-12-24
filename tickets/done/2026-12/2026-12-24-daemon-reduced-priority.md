@@ -1,6 +1,6 @@
 ---
 title: Launch the daemon through the operating system, at full priority
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
@@ -130,3 +130,9 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
   After the rebase: `agentq run -g heavy -- cargo test` exit 0 (27 unit, 42 integration tests, the
   frozen daemon among them, under launchd); `cargo build`, `cargo clippy --all-targets -- -D warnings`
   and `cargo fmt --check` exit 0; launchd held no label of a test afterwards, in either domain.
+- 2026-12-24: merged and closed. The daemon is launched by launchd or a systemd user unit, with a
+  detached process as the fallback (`src/launch.rs`). After rebasing on `main`: `cargo build`,
+  `agentq run -g heavy -- cargo test` and
+  `cargo clippy --all-targets -- -D warnings && cargo fmt --check` all exit 0. Review verdict:
+  approve with changes; the follow-up is a criterion in
+  `2026-12-24-say-when-a-sandbox-blocks-qrun.md`.

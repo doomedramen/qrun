@@ -39,6 +39,10 @@ and Codex are in the finding.
 - [ ] On macOS a test runs qrun under `sandbox-exec` with a daemon running and checks
       the line and the exit code. The choice by error code is unit-tested.
 - [ ] `docs/features/daemon.md` ("How it is launched", "Errors") says the above.
+- [ ] macOS: when launchd refuses a new definition (`bootstrap`), the loaded definition from an
+      earlier start is still usable: `launchd()` in `src/launch.rs` keeps or restores it, or
+      kickstarts it, instead of deleting `launchd.plist` and booting it out first. A test
+      covers it.
 
 ## Notes
 
@@ -49,3 +53,9 @@ and Codex are in the finding.
 ## Log
 
 - 2026-12-24: filed from the research turn on agent sandboxes.
+- 2026-12-24: from the review of `2026-12-24-daemon-reduced-priority.md`: `launchd()` in
+  `src/launch.rs` deletes `launchd.plist` and boots out the loaded definition before it knows
+  that launchd will accept a new one. With the daemon stopped, a second path of the binary run
+  under `sandbox-exec` (network allowed, no `job-creation`) exited 2, and the original path could
+  then no longer start the daemon from that sandbox. No job is lost; one unsandboxed command
+  should repair it.
