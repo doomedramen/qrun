@@ -386,16 +386,19 @@ mod tests {
             println!("home {:?}, {:?}", home(), own_places());
             return;
         }
-        let under = |home: &str| {
-            let o = Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "--nocapture"])
+        let under = |home: &str, empty: bool| {
+            let mut c = Command::new(std::env::current_exe().unwrap());
+            c.args(["--exact", "--nocapture"])
                 .arg("config::tests::another_home_is_the_same_queue")
                 .env(CHILD, "1")
-                .env("HOME", home)
-                .env_remove("QRUN_HOME")
-                .env_remove("QRUN_CONFIG")
-                .output()
-                .unwrap();
+                .env("HOME", home);
+            for name in ["QRUN_HOME", "QRUN_CONFIG"] {
+                match empty {
+                    true => c.env(name, ""),
+                    false => c.env_remove(name),
+                };
+            }
+            let o = c.output().unwrap();
             let text = String::from_utf8(o.stdout).unwrap();
             let start = format!("home {home:?}, ");
             let (_, places) = text.split_once(&start).expect("the paths");
@@ -403,7 +406,9 @@ mod tests {
         };
         let want = places(None, None, &database_home(uid()).unwrap());
         for home in ["/no/a", "/no/b"] {
-            assert_eq!(under(home), format!("{want:?}"));
+            for empty in [false, true] {
+                assert_eq!(under(home, empty), format!("{want:?}"));
+            }
         }
     }
 

@@ -24,6 +24,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   - Where the user's own folder cannot be written to, as in a sandbox that opens only its own `HOME`, or the
     folder may not be entered: one line, exit 2. qrun does not turn to another folder by itself. If it may
     not be entered, `QRUN_HOME` alone is not enough: the config file lies there too, so `QRUN_CONFIG` has to name another.
+  - Two more cases are `cannot lock ...`, exit 2, and `QRUN_HOME` avoids both: qrun under `fakeroot`, which goes to `/root`,
+    and a second account whose home folder in the user database is a shared, world-writable one such as `/tmp`, also with a `HOME` of its own.
 - Commands started at the same moment end up with one daemon, never two. The daemon holds a lock for as long as it lives, and a new
   one does nothing before it has that lock
   ([decision](../decisions/2026-12-24-daemon-lifetime-lock.md)).

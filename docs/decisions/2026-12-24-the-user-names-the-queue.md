@@ -44,7 +44,8 @@ commands with different `HOME`s had two daemons, each with a `heavy` of its own,
   folder of somebody else. Those would get a second queue with every other `HOME`.
 - Root in the queue of the user whose `HOME` it kept, as before this change. Tried with real `sudo`: if the user's
   daemon runs, root's job runs as the user, not as root, and leaves files of root in the user's folder, after which
-  the user's own `run` fails (`cannot write ... Permission denied`, exit 125). If root comes first, the
+  the user's own `run` can fail (`cannot write ... Permission denied`, exit 125; in 2 of 4 trials, where root's
+  command was the first to create `logs/` or `last-id`). If root comes first, the
   user's next command cannot lock the queue (exit 2).
 - Only the daemon's files by the user, the config and the logs by `HOME`: see "Why".
 
@@ -65,6 +66,11 @@ commands with different `HOME`s had two daemons, each with a `heavy` of its own,
   `qrun run -- sudo CMD` waits in the user's line. Tried in a container with `sudo` and `env_keep += "HOME"`.
 - A home folder that may not be entered (parent with mode 700) is exit 2, and needs `QRUN_HOME` and `QRUN_CONFIG`. Before,
   a writable `HOME` was enough there. qrun cannot tell this from a sandbox that hides the user's own folder.
+- Two more cases are now `cannot lock ...`, exit 2, and `QRUN_HOME` avoids both:
+  - qrun under `fakeroot`, which makes it look like root: it goes to `/root`, where it may not write. Before,
+    it went by `HOME`, exit 0.
+  - A second account whose home folder in the user database is a world-writable one that it shares, such as `/tmp`, also
+    with a `HOME` of its own: the files of the queue there belong to the account that came first.
 - A macOS sandbox can hide the user database (tried: `sandbox-exec` without `mach-lookup` finds no entry).
   qrun then goes by `HOME`, which for most callers is the same folder. (Concluded; qrun itself was not run in such a sandbox.)
 - Not tried: system accounts and `sudo` on macOS, and services of systemd.
