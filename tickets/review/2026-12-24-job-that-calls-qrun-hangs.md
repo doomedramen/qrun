@@ -1,6 +1,6 @@
 ---
 title: Do not let a job that calls qrun wait for itself
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: queue
