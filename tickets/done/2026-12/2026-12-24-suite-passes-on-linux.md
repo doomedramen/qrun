@@ -37,7 +37,7 @@ crash. The code for it (`Way::Systemd` and `Way::Detached` in `src/launch.rs`, t
       only about such processes: what stays in the process group is going to be ended with its job
       (`2026-12-24-end-what-a-finished-job-leaves.md`, which comes after this ticket).
 - [x] `scripts/overlap-demo.sh` exits 0 on Linux. Its output is in the log.
-- [ ] After the merge, the run of the CI on `main` is green on all jobs. The implementer cannot see that;
+- [x] After the merge, the run of the CI on `main` is green on all jobs. The implementer cannot see that;
       the log names it as the one open point, and a red run is a new `P1` ticket.
 
 ## Notes
@@ -128,3 +128,4 @@ crash. The code for it (`Way::Systemd` and `Way::Detached` in `src/launch.rs`, t
   -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and `scripts/q run -g heavy -- cargo test`
   (120 and 4 passed): all exit 0, on the Mac. The box for the CI run on `main` stays empty until that run
   has been looked at.
+- 2026-12-24 (orchestrator): the CI run on `main` at 203839f is green on all four jobs, macOS included. The runs of the commits before it lack only macOS: GitHub cancelled those jobs because no Mac was free.
