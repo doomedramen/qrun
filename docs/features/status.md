@@ -8,7 +8,7 @@ Shows the tasks that are queued or running. Finished tasks are not shown.
 
 Columns: `ID GROUP STATE WAITED RAN DIR COMMAND`. Group is cut to 8
 characters, the directory to 28 (with the home directory shown as `~`), the command to
-60. `RAN` is `-` for a task that has not started. `WAITED` for a queued task counts up
+60. Each task has one line: a newline in a command is shown as a space. `RAN` is `-` for a task that has not started. `WAITED` for a queued task counts up
 to now.
 
 Empty queue: `qrun: queue empty`.

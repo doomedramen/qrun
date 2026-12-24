@@ -14,7 +14,8 @@ cpu = 2
 
 ## Rules
 
-- The default group is `heavy`, limit 1. `QRUN_GROUP` or `-g` picks another.
+- The default group is `heavy`, limit 1. `QRUN_GROUP` or `-g` picks another. An empty `QRUN_GROUP` counts
+  as not set; `-g ''` is an error, exit 125 ([run](run.md), "Errors").
 - A group not in the file has a limit of 1.
 - A missing group is created, with its limit, on first use.
 - The config wins. Each time a command queues a task, qrun makes the pueue group's
@@ -46,4 +47,4 @@ cpu = 2
 - A config file that exists but cannot be read (no permission, not UTF-8, a directory):
   `qrun: bad config: cannot read PATH: REASON`, exit 125. `REASON` is the system's.
 - A bad config of any kind is found before anything is queued.
-- A missing config file is not an error: every group has limit 1.
+- A missing config file is not an error: every group has limit 1. An empty `QRUN_CONFIG` counts as not set.

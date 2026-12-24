@@ -26,6 +26,11 @@ pub fn one_line(text: &str) -> String {
     parts.join(", ")
 }
 
+/// A text as it is shown in a list: on one line, each line break as a space, and cut to `max` characters.
+pub fn cell(text: &str, max: usize) -> String {
+    truncate(&text.replace(['\n', '\r'], " "), max)
+}
+
 /// Cut `s` to at most `max` characters, ending with an ellipsis when cut.
 pub fn truncate(s: &str, max: usize) -> String {
     if s.chars().count() <= max {

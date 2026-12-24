@@ -375,6 +375,49 @@ fn run_reports_exit_codes() {
     assert!(out(&bad).contains("failed (exit 7)"), "{}", out(&bad));
 }
 
+/// 2 would say that the daemon cannot be reached.
+#[test]
+fn a_usage_error_exits_125() {
+    let e = Env::new("usage");
+    for args in [
+        &["run", "cargo", "test"][..],
+        &["run", "--no-such-option", "--", "true"],
+        &["wait", "abc"],
+        &["no-such-command"],
+        &[],
+    ] {
+        let o = e.qrun(args);
+        assert_eq!(o.status.code(), Some(125), "{args:?}: {}", err(&o));
+        assert_eq!(out(&o), "", "{args:?}");
+        assert!(err(&o).contains("Usage: qrun"), "{args:?}: {}", err(&o));
+    }
+    for args in [&["--help"][..], &["--version"], &["run", "--help"]] {
+        let o = e.qrun(args);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", err(&o));
+        assert_eq!(err(&o), "", "{args:?}");
+        assert!(out(&o).contains("qrun"), "{args:?}: {}", out(&o));
+    }
+    assert!(!e.home.join("daemon").exists());
+}
+
+#[test]
+fn a_group_without_a_name_is_never_used() {
+    let e = Env::new("noname");
+    for command in ["run", "submit"] {
+        let o = e.qrun(&[command, "-g", "", "--", "true"]);
+        assert_one_error_line(&o, 125);
+        assert_eq!(err(&o), "qrun: -g needs the name of a group\n");
+    }
+    for (variable, group) in [("", "heavy"), ("test", "test")] {
+        let mut c = e.command();
+        c.env("QRUN_GROUP", variable).args(["run", "--", "true"]);
+        let o = c.output().unwrap();
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let note = format!(" in group {group}\n");
+        assert!(err(&o).contains(&note), "{}", err(&o));
+    }
+}
+
 #[test]
 fn arguments_survive_quoting() {
     let e = Env::new("quote");
@@ -1109,6 +1152,21 @@ fn status_says_no_change_until_a_task_changes() {
 }
 
 /// A call answered with the one line does not count, so the table comes back after 5 minutes.
+#[test]
+fn status_has_one_line_for_a_command_with_newlines() {
+    let e = Env::new("newlines");
+    let script = "echo one\necho two\nsleep 60";
+    let id = e.submit("test", script);
+    let o = e.qrun(&["status"]);
+    let table = out(&o);
+    assert_eq!(table.lines().count(), 2, "{table}");
+    let end = " sh -c 'echo one echo two sleep 60'\n";
+    assert!(table.ends_with(end), "{table}");
+    let json: Value = serde_json::from_str(&out(&e.qrun(&["status", "--json"]))).unwrap();
+    assert_eq!(json[0]["command"], format!("sh -c '{script}'"));
+    assert_eq!(e.qrun(&["cancel", &id]).status.code(), Some(0));
+}
+
 #[test]
 fn status_prints_the_table_again_after_five_minutes() {
     let e = Env::new("window");
@@ -3610,6 +3668,29 @@ fn a_task_that_starts_while_it_is_cancelled_is_killed() {
 }
 
 #[test]
+fn cancel_says_that_a_job_had_already_ended() {
+    let e = Env::new("ended");
+    for (script, result) in [
+        ("true", "ok (exit 0)"),
+        ("exit 3", "failed (exit 3)"),
+        ("kill -TERM $$", "killed (exit 137)"),
+    ] {
+        let id = e.submit("test", script);
+        let ended = within_10s(|| e.task_state(&id).as_deref() == Some("Done"));
+        assert!(ended, "{script}");
+        let o = e.qrun(&["cancel", &id]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let line = format!("qrun: task {id} had already ended, {result}\n");
+        assert_eq!(out(&o), line);
+        assert!(out(&e.qrun(&["wait", &id])).contains(result));
+        // It was collected.
+        let o = e.qrun(&["cancel", &id]);
+        assert_one_error_line(&o, 125);
+        assert_eq!(err(&o), format!("qrun: no task {id}\n"));
+    }
+}
+
+#[test]
 fn cancel_and_waiters_may_collect_a_running_task_together() {
     let e = Env::new("both");
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
@@ -3641,6 +3722,8 @@ fn cancel_and_waiters_may_collect_a_running_task_together() {
     let o = e.qrun(&["cancel", &id]);
     assert!(*called.lock().unwrap());
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let line = format!("qrun: task {id} had already ended, failed (exit 3)\n");
+    assert_eq!(out(&o), line);
     let o = run.output();
     assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
 }

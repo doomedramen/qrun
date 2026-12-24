@@ -55,7 +55,7 @@ The word in the result line of `run` and `wait`, which is also `result` in the `
 |---|---|---|
 | `ok` | 0 | The job ended with 0. |
 | `failed` | the job's own | The job ended with another code. Also a job that could not be recorded, with 125 and the reason in its output ([daemon](daemon.md), "After a crash"). |
-| `killed` | 137 | The job was ended by a signal, by `cancel`, or together with its daemon. |
+| `killed` | 137 | The job was ended by a signal, whichever it was, by `cancel`, or together with its daemon ([run](run.md), "Output"). |
 | `cancelled` | 130 | The task was cancelled before it ran ([cancel](cancel.md)). |
 | `not started` | 125 | The job's turn came, but it could not be started ([run](run.md), "Errors"). It did nothing. |
 | `result unknown` | 125 | The job ran, but nobody knows how it ended: the daemon could neither save nor note it ([daemon](daemon.md), "When the queue cannot be saved"). |
@@ -84,7 +84,8 @@ Details ([decision](../decisions/2026-12-24-milestone-1-details.md)): the comman
 shown on one line, each newline as a space. Saved files of a
 qrun from before ids were unique can share an id; then the latest creation time counts.
 If the `.json` beside a `.log` is missing or unreadable, `log` gives the path without
-the line and `wait` answers `task ID is gone`, exit 125.
+the line and `wait` answers `task ID is gone`, exit 125. If only the `.json` of a task that ran is left,
+because somebody deleted the `.log`, `wait` answers the same, and `log` that there is no log.
 
 ## Pruning
 

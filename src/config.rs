@@ -7,10 +7,30 @@
 //! ```
 use crate::fmt::one_line;
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_GROUP: &str = "heavy";
+
+/// An environment variable of qrun. An empty one counts as not set.
+fn variable(name: &str) -> Option<OsString> {
+    std::env::var_os(name).filter(|v| !v.is_empty())
+}
+
+/// The group to queue in: the one that was given, else `QRUN_GROUP`, else the default.
+pub fn group(given: Option<String>) -> Result<String, String> {
+    match given {
+        Some(g) if g.is_empty() => Err("qrun: -g needs the name of a group".to_string()),
+        Some(g) => Ok(g),
+        None => match variable("QRUN_GROUP") {
+            None => Ok(DEFAULT_GROUP.to_string()),
+            Some(g) => g
+                .into_string()
+                .map_err(|_| "qrun: QRUN_GROUP is not UTF-8".to_string()),
+        },
+    }
+}
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Config {
@@ -83,7 +103,7 @@ pub fn home() -> PathBuf {
 }
 
 pub fn config_path() -> PathBuf {
-    match std::env::var_os("QRUN_CONFIG") {
+    match variable("QRUN_CONFIG") {
         Some(p) => PathBuf::from(p),
         None => home().join(".config/qrun/config.toml"),
     }
@@ -91,7 +111,7 @@ pub fn config_path() -> PathBuf {
 
 /// `QRUN_HOME`, if set. Absolute, because the daemon does not run in the caller's directory.
 pub fn qrun_home() -> Option<PathBuf> {
-    let p = PathBuf::from(std::env::var_os("QRUN_HOME").filter(|p| !p.is_empty())?);
+    let p = PathBuf::from(variable("QRUN_HOME")?);
     Some(std::path::absolute(&p).unwrap_or(p))
 }
 
@@ -137,6 +157,29 @@ pub fn log_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs itself again with an empty variable, because the tests of one process share theirs.
+    #[test]
+    fn an_empty_qrun_config_counts_as_not_set() {
+        const CHILD: &str = "QRUN_TEST_PRINT_CONFIG_PATH";
+        if std::env::var_os(CHILD).is_some() {
+            println!("config path {:?}", config_path());
+            return;
+        }
+        let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+        c.args(["--exact", "--nocapture"])
+            .arg("config::tests::an_empty_qrun_config_counts_as_not_set")
+            .env(CHILD, "1");
+        let empty = c.env("QRUN_CONFIG", "").output().unwrap();
+        let unset = c.env_remove("QRUN_CONFIG").output().unwrap();
+        let [empty, unset] = [empty, unset].map(|o| {
+            let text = String::from_utf8(o.stdout).unwrap();
+            let (_, path) = text.split_once("config path ").expect("the path");
+            path.lines().next().unwrap().to_string()
+        });
+        assert!(empty.ends_with("/.config/qrun/config.toml\""), "{empty}");
+        assert_eq!(empty, unset);
+    }
 
     #[test]
     fn parses_groups() {

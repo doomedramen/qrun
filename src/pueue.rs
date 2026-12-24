@@ -43,6 +43,8 @@ pub struct Error {
 impl Error {
     /// The exit code for a daemon that cannot be started or reached.
     pub const DAEMON: i32 = 2;
+    /// The exit code for every other error of qrun itself, also for a wrong call.
+    pub const QRUN: i32 = 125;
 
     pub fn daemon(reason: &str) -> Error {
         Error {
@@ -56,7 +58,7 @@ impl Error {
     }
     pub fn fail(msg: impl Into<String>) -> Error {
         Error {
-            code: 125,
+            code: Error::QRUN,
             msg: msg.into(),
         }
     }

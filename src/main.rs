@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use qrun::pueue::Error;
 use qrun::{cmd, config, daemon, out};
 use std::path::PathBuf;
 
@@ -17,9 +18,9 @@ struct Cli {
 enum Command {
     /// Queue a command, wait for it, print the tail of its output, exit with its exit code
     Run {
-        /// Queue group (its limit comes from ~/.config/qrun/config.toml)
-        #[arg(short, long, env = "QRUN_GROUP", default_value = config::DEFAULT_GROUP)]
-        group: String,
+        /// Queue group, with its limit in ~/.config/qrun/config.toml [default: QRUN_GROUP, or heavy]
+        #[arg(short, long)]
+        group: Option<String>,
         /// Lines of output to print [default: 60, or fewer if they are very long]
         #[arg(long)]
         tail: Option<usize>,
@@ -31,8 +32,10 @@ enum Command {
     },
     /// Queue a command and print only its task id
     Submit {
-        #[arg(short, long, env = "QRUN_GROUP", default_value = config::DEFAULT_GROUP)]
-        group: String,
+        /// Queue group, with its limit in ~/.config/qrun/config.toml [default: QRUN_GROUP, or heavy]
+        #[arg(short, long)]
+        group: Option<String>,
+        /// Directory to run in (default: current)
         #[arg(short = 'C', long)]
         dir: Option<PathBuf>,
         #[arg(last = true, required = true, value_name = "CMD")]
@@ -65,15 +68,25 @@ enum Command {
 }
 
 fn main() {
-    let cli = Cli::parse();
+    let cli = Cli::try_parse().unwrap_or_else(|e| {
+        // The text of --help and --version counts as an error here, but goes to stdout.
+        let code = if e.use_stderr() { Error::QRUN } else { 0 };
+        let _ = e.print();
+        std::process::exit(code)
+    });
+    let group = |given| config::group(given).map_err(Error::fail);
     let result = match cli.command {
         Command::Run {
-            group,
+            group: g,
             tail,
             dir,
             cmd: c,
-        } => cmd::run(&group, tail, dir.as_deref(), &c),
-        Command::Submit { group, dir, cmd: c } => cmd::submit(&group, dir.as_deref(), &c),
+        } => group(g).and_then(|g| cmd::run(&g, tail, dir.as_deref(), &c)),
+        Command::Submit {
+            group: g,
+            dir,
+            cmd: c,
+        } => group(g).and_then(|g| cmd::submit(&g, dir.as_deref(), &c)),
         Command::Wait { id, tail } => cmd::wait(id, tail),
         Command::Status { json } => cmd::status(json),
         Command::Log { id, print } => cmd::log(id, print),

@@ -8,7 +8,7 @@ license = "MIT"
 
 [dependencies]
 chrono = "0.4"
-clap = { version = "4", features = ["derive", "env"] }
+clap = { version = "4", features = ["derive"] }
 libc = "0.2"
 # The daemon, and its client and message types: the version that `pueue` itself uses. pueue exports
 # its daemon without a promise of stability, hence the exact versions.

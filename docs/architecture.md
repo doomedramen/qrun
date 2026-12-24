@@ -4,7 +4,7 @@
 
 - Rust, edition 2021, Rust 1.89 or newer. One binary crate `qrun` with a library
   (`src/lib.rs`) so the parts can be unit-tested.
-- `clap` (CLI parsing, with `derive` and `env`), `serde_json`, `toml`, `chrono`.
+- `clap` (CLI parsing, with `derive`), `serde_json`, `toml`, `chrono`.
 - [pueue](https://github.com/Nukesor/pueue), built in: the crates `pueue` (its daemon)
   and `pueue-lib` (its client and message types), both pinned to an exact version.
 - `tracing` and `tracing-subscriber`, in the versions that pueue uses, write the daemon's log and follow it.
@@ -87,6 +87,8 @@ removed, so qrun uses those only in its requests to the daemon
 - So an id never comes to mean another task, also after the daemon was restarted, the cache
   was cleared, or the daemon's directory was deleted. Only when a result and `last-id` are
   both gone can its id come back, and never while a task with that id is live.
+- One way is left in which two tasks can share an id: `pueue restart`, with a client of pueue, on a finished
+  job that nobody has collected. It queues a new task with a copy of the label.
 - The number is the first word of the task's label in pueue, which pueue keeps with the
   queue. The rest of the label is a mark by which `queue` finds its own task again. It starts
   with `qrun-`; without that, a number in a label is not an id.
@@ -150,12 +152,12 @@ whoever moves the pin decides which older ones stay in it.
 
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,
 `status-last`, `lock`, and the daemon's files in `daemon/`. `QRUN_GROUP` sets the
-default group.
+default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not set when it is empty.
 
 ## Exit codes
 
 - The job's own exit code, for `run` and `wait`.
-- `125`: an error of qrun itself, or a job that could not be started or whose own code got lost
+- `125`: an error of qrun itself, a usage error included, or a job that could not be started or whose own code got lost
   ([log](features/log.md), "Result words").
 - `130`: the task was cancelled while queued (see [cancel](features/cancel.md)).
 - `2`: the daemon cannot be started or reached. One line with the reason is printed.
@@ -166,11 +168,11 @@ default group.
   Shown by `run_and_wait_keep_the_exit_code_when_stdout_is_closed`, `a_closed_stderr_ends_no_command`,
   `the_other_commands_say_nothing_when_stdout_is_closed`, `output_that_cannot_be_written_is_one_line`
   and `a_note_that_cannot_be_written_loses_no_answer`.
-- Every message of qrun starts with `qrun:`. The bare answers do not: the id of `submit`, the
+- Every message of qrun starts with `qrun:`, except usage errors, whose text is clap's. The bare answers do not: the id of `submit`, the
   table and JSON of `status`, the path of `log`. Errors and the notes of `run` and
   `submit` go to stderr. What a command was asked for goes to stdout: the report of
   `run` and `wait`, the output of `status` (also `queue empty` and the repeat line),
-  the path or log of `log`, and `cancelled task ID` with the jobs that are left.
+  the path or log of `log`, and `cancelled task ID` or `had already ended`, with the jobs that are left.
 
 ## Testing
 

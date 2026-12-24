@@ -12,7 +12,8 @@ unfinished job that the task was waiting for.
 - A running or paused task is killed, then collected: its log and result
   file are saved as for any finished task.
 - A task that is done but not collected is collected. It was not cancelled, so the line is
-  `qrun: task ID had already ended, ok (exit 0)`, with its own result, exit 0.
+  `qrun: task ID had already ended, ok (exit 0)`, with its own result, exit 0. The same is printed for a
+  task that ended by itself just before it was killed.
 - No such task, or one that was already collected: `qrun: no task ID`, exit 125. An id never
   comes to mean another task, so no other job is cancelled in its place.
 
@@ -91,7 +92,8 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 `a_cancel_that_cannot_be_saved_leaves_the_task_queued`,
 `a_cancel_that_the_daemon_refuses_leaves_no_result`,
 `a_task_that_starts_while_it_is_cancelled_is_killed`,
-`cancel_and_waiters_may_collect_a_running_task_together`.
+`cancel_and_waiters_may_collect_a_running_task_together`,
+`cancel_says_that_a_job_had_already_ended`.
 
 "Jobs that the cancelled one waited for": `cancel_names_a_running_job_that_the_cancelled_one_waited_for`,
 `cancel_names_a_queued_job_that_the_cancelled_one_waited_for`,

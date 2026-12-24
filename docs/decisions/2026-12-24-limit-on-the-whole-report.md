@@ -17,7 +17,8 @@ the line. The 500 characters of a line stay.
    first, and the header counts the lines that are shown.
 2. With `--tail N` there is no limit on the whole. N lines are printed, each cut at 500 characters.
 3. When lines were left out, the header is `last N of K lines, full log PATH`, also if a line that is
-   shown was cut. That line says so itself.
+   shown was cut. That line says so itself. (Replaced: the header no longer names the log, see
+   [the details of the notes](2026-12-24-details-of-the-notes.md).)
 4. "The last text" of a line overwritten with `\r` is the last one that is not empty, so a progress
    bar that ends each update with `\r` keeps its last update.
 5. A log that cannot be read is one line on stderr. Before, the report said `no output`.

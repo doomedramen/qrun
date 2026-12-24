@@ -12,7 +12,7 @@
 - Only a label of the form `12 qrun-...` gives a task its id.
 - Every other task in qrun's daemon goes by 1000000000 plus its id in pueue: the third one
   added with a `pueue` client is `1000000002` in `status`, and `qrun cancel 1000000002`
-  cancels it.
+  cancels it. That holds only if qrun has queued nothing there, because pueue counts all tasks.
 - These ids, live or in saved files, do not count when `queue` picks the next number.
 
 ## Why

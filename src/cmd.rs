@@ -288,7 +288,7 @@ fn saved_result(id: u64, created: Option<DateTime<Utc>>) -> Result<Finished> {
 
 /// The start of a command, on one line.
 fn short_command(command: &str) -> String {
-    fmt::truncate(&command.replace(['\n', '\r'], " "), COMMAND_WIDTH)
+    fmt::cell(command, COMMAND_WIDTH)
 }
 
 /// Says which task a saved result belongs to, since the caller has not seen it finish.
@@ -753,12 +753,12 @@ pub fn status(json_out: bool) -> Result<i32> {
         text += &format!(
             "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} {}\n",
             r.0,
-            fmt::truncate(&r.1, 8),
+            fmt::cell(&r.1, 8),
             r.2,
             fmt::duration(r.3),
             ran,
-            fmt::truncate(&home_short(&r.5), 28),
-            fmt::truncate(&r.6, COMMAND_WIDTH)
+            fmt::cell(&home_short(&r.5), 28),
+            short_command(&r.6)
         );
     }
     // What nobody has seen is not repeated.
@@ -810,6 +810,8 @@ struct Stopping {
     created: Option<DateTime<Utc>>,
     /// The saved result of a task that is about to be removed.
     saved: Option<PathBuf>,
+    /// Whether the daemon was told to kill the task, and did not refuse.
+    killed: bool,
 }
 
 /// Remove a task that has not started, after its result has been saved, or kill one that runs. The
@@ -836,7 +838,12 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
         }
         let done = match t.state {
             State::Done(_) => return Ok(()),
-            State::Running | State::Paused => client.kill(&t),
+            State::Running | State::Paused => {
+                let killed = client.kill(&t);
+                // One that was cut off may have reached the daemon.
+                so_far.killed |= !matches!(&killed, Err(e) if e.code != Error::DAEMON);
+                killed
+            }
             State::Queued | State::Stashed => {
                 so_far.saved = Some(save_cancelled(&t)?);
                 client.remove(&t)
@@ -871,9 +878,20 @@ pub fn cancel(id: u64) -> Result<i32> {
     retry(ensure, || stop(&client, id, &mut so_far.borrow_mut()))?;
     // Collecting takes it again.
     drop(lock);
+    let mut so_far = so_far.into_inner();
     // Collects a task that was running. For one that was queued this finds the saved result.
-    wait_for(&client, id, &mut so_far.into_inner().created)?;
-    out::stdout(format!("qrun: cancelled task {id}\n"))?;
+    let fin = wait_for(&client, id, &mut so_far.created)?;
+    // A job can end by itself just before it is killed. Then it has an exit code of its own.
+    let own_code = matches!(fin.word.as_str(), "ok" | "failed");
+    let cancelled = fin.word == CANCELLED.0 || so_far.killed && !own_code;
+    out::stdout(if cancelled {
+        format!("qrun: cancelled task {id}\n")
+    } else {
+        format!(
+            "qrun: task {id} had already ended, {} (exit {})\n",
+            fin.word, fin.exit
+        )
+    })?;
     if !waited_for.is_empty() {
         let mut tasks = ask(&client, || client.status())?;
         tasks.retain(|t| waited_for.contains(&t.id) && !t.state.is_done());

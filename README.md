@@ -87,7 +87,7 @@ qrun: task 12 cancelled (exit 130), waited 3m12s, ran 0s, no log
 If the job cannot be started when its turn comes, for example because its directory was deleted, the exit
 code is 125 and the result line says `not started`.
 
-Errors of qrun itself exit with 125; a daemon that cannot be started or reached exits with 2.
+Errors of qrun itself, a wrong call included, exit with 125; a daemon that cannot be started or reached exits with 2.
 A reader that closes the output early (`| head`, `| grep -q`) does not change the exit code.
 
 Behaviour notes:
@@ -97,7 +97,9 @@ Behaviour notes:
 - A job has an empty input: what is piped into `qrun run` does not reach it.
 - On Linux, `> /dev/stderr` or `> /dev/stdout` in a job empties its log: what it printed before is lost, but
   the exit code stays right. Write `>&2` instead, which is safe. macOS is not affected.
-- Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as written.
+- Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as written. The whole command can have
+  about 128 KiB on Linux and 1 MB on macOS; a longer one is `not started` when its turn comes.
+- `killed (exit 137)` means a cancel or any signal, also a segfault of the job itself.
 - Dedupe: same command, directory and group while queued or running means attach to that task.
   A note on stderr says so: `qrun: identical command already queued, attached to task 12, 3 ahead`, or for a
   job that has started
@@ -121,7 +123,7 @@ Behaviour notes:
 - Output has no colour unless stdout is a terminal (and `NO_COLOR` is unset).
 - `QRUN_GROUP` sets the default group; `QRUN_CONFIG` names another config file.
   `QRUN_HOME` names one directory for everything but the config file: logs and the
-  daemon's files. Each `QRUN_HOME` has a daemon and a queue of its own.
+  daemon's files. Each `QRUN_HOME` has a daemon and a queue of its own. An empty variable counts as not set.
 
 ## Groups
 

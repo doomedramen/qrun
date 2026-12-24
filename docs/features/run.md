@@ -11,8 +11,15 @@ job's exit code. This is the main command.
    (`CARGO_TARGET_DIR` and the like pass through). A variable whose name or value is not
    UTF-8 is left out, without a message: the daemon cannot take it. The job's input is
    empty: what is piped into `qrun run` does not reach it.
+   - Added to its environment are `PUEUE_GROUP` and `PUEUE_WORKER_ID`, which pueue sets, and `QRUN_HOLDERS`
+     ([architecture](../architecture.md), "Inside a job").
+   - The caller's umask, nice value and limits (`ulimit`) do not reach it. It has those of the daemon
+     ([daemon](daemon.md), "Starting"). A job that needs others sets them itself:
+     `qrun run -- sh -c 'umask 077; CMD'`.
 2. Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as
-   written. The shell that runs the line is `/bin/sh`, whatever the caller's `PATH` holds.
+   written. The shell that runs the line is `/bin/sh`, whatever the caller's `PATH` holds. So
+   `qrun run -- A=1 CMD` sets a variable for `CMD`, and the builtins of the shell work as commands.
+   How long the line can be: "A command that is too long".
 3. To stderr: `qrun: queued task ID in group GROUP, N ahead`. `N` is the number of unfinished jobs of the
    group, running or queued, that come before this one. Without `, N ahead` the job starts at once: there
    are fewer such jobs than the group's limit.
@@ -56,9 +63,21 @@ lines cut as always. ([Decision](../decisions/2026-12-24-limit-on-the-whole-repo
 
 A log is read in pieces, so its size does not matter for the memory qrun needs.
 
-`waited` is time in the queue; `ran` is the job's run time. The result word
+`waited` is time in the queue; `ran` is the job's run time. `ran` is up to 0.3 seconds too long, because the
+daemon looks for finished jobs every 300 ms: a job that does nothing shows `ran 0.3s`. To time something
+short, measure inside the job. The result word
 is `ok` for exit 0 and otherwise names what happened: [log](log.md), "Result words", lists them all. The
 result line is green on exit 0 and red otherwise, when colour is on.
+
+`killed (exit 137)` does not say who ended the job. It can be:
+
+- a `cancel`;
+- any signal, also one that the job caused itself, such as a segfault or an abort, or one from the system
+  when memory ran out. Which signal it was is not known: the exit code is 137 for all of them;
+- the end of the daemon while the job ran ([daemon](daemon.md)).
+
+If a program that a script started is ended by a signal, and not the script itself, the exit code is the
+script's own, often 128 plus the signal: `failed (exit 139)` after a segfault.
 
 ## Dedupe
 
@@ -87,7 +106,7 @@ qrun: task 12, the same command, finished 2m05s ago; qrun wait 12 prints its res
 
 The new job is queued all the same. Of several such results the newest is named. Nothing is said when a
 newer job with the same command, directory and group has been collected since. One that was cancelled
-before it ran does not count as newer: it has no result.
+before it ran does not count as newer: it never ran.
 (Human, 2026-12-24; [details](../decisions/2026-12-24-details-of-the-notes.md).)
 
 ## Inside a job
@@ -149,13 +168,29 @@ qrun: task 12 still running, 4m10s
 
 ## Options
 
-- `-g GROUP`: the queue group. Default `heavy`, or `QRUN_GROUP`. See
+- `-g GROUP`: the queue group. Default `heavy`, or `QRUN_GROUP`. An empty name is an error. See
   [groups](groups.md).
 - `--tail N`: lines to print. Default 60, or fewer where these are too long ("Output").
 - `-C DIR`: directory to run in.
 
+## A command that is too long
+
+The shell gets the whole command as one string, with its quoting, and the system can refuse that string
+where it takes the same command as separate arguments. So a command can be too long for qrun and still run
+without it:
+
+- Linux: 131,071 bytes (128 KiB less one). 3,000 file names of 50 characters are more than that.
+- macOS: about 1 MB (1,048,576 bytes), together with the environment.
+
+(Tried on Linux 7.2 with pages of 4 KiB and on macOS 27.2.) `run` and `submit` queue such a command all the
+same. When its turn comes it is `not started`, exit 125, with the reason `Argument list too long` (see
+"Errors"). Put a long list into a file, and queue a command or a script that reads it.
+
 ## Errors
 
+- A usage error, such as a missing `--` or an unknown option: the reason and the usage on stderr, exit 125.
+  This holds for every command. `--help` and `--version` exit 0.
+- An empty group name (`-g ''`): `qrun: -g needs the name of a group`, exit 125, and nothing is queued.
 - The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)).
 - Bad directory (missing, not a directory, or one that may not be entered) or bad config: one line,
   exit 125, and nothing is queued.
@@ -188,6 +223,7 @@ JSON result file are kept (see [log](log.md)).
 ## Works when
 
 `tests/integration.rs`: `run_reports_exit_codes`, `arguments_survive_quoting`,
+`a_usage_error_exits_125`, `a_group_without_a_name_is_never_used`,
 `tail_limits_output_and_keeps_full_log`, `caller_environment_reaches_the_job`,
 `a_blocked_run_survives_a_stopped_daemon`,
 `run_and_wait_return_within_a_second_of_the_end`, `a_variable_that_is_not_utf8_is_left_out`,
