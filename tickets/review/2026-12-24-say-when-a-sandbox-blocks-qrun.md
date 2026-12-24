@@ -56,3 +56,11 @@ and Codex are in the finding.
 - 2026-12-24: plan of milestone 2: wording of the problem brought up to date with the code; the criterion on
   launchd's definition moved to `2026-12-24-daemon-upgrade.md`.
 - 2026-12-24 (orchestrator): area `queue` instead of `daemon`: it changes how a command finds and reaches the queue.
+- 2026-12-24 (implementer): new `src/sandbox.rs` decides who is to blame for a permission error, and `forbidden` in
+  `src/pueue.rs` ends a command at a forbidden socket or secret before it starts a daemon. `lock` in `src/daemon.rs`
+  and `queue` also check the folders for logs and for `last-id` before anything is queued.
+  - Not as the first criterion reads: `EACCES` that the owner or mode of the file explains gives that reason and no word
+    of a sandbox. No daemon is started then either. Read-only files on Linux get "if this command runs in a sandbox".
+    See `docs/decisions/2026-12-24-how-qrun-tells-a-sandbox.md`.
+  - The line about launchd's refusal has the same advice, and outside a sandbox no longer names one. A `launchd.plist`
+    that could not be replaced was reported as "File exists"; it now gives the real reason.
