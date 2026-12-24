@@ -36,6 +36,9 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
       before the change. What cannot be provoked is unit-tested (`docs/goals.md`,
       "Quality bar").
 - [ ] The "not yet built" note is gone from "After a crash" in `docs/features/daemon.md`.
+- [ ] When `daemon/` was deleted under a live daemon and a second one was started, the
+      "another daemon is running" message names the pid of the process to end (for
+      example kept in `daemon.lock`).
 
 ## Notes
 
@@ -49,3 +52,7 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
 
 - 2026-12-24: filed for milestone 2, together with the upgrade of the daemon.
 - 2026-12-24: the human moved it into milestone 1.
+- 2026-12-24: from the review of `2026-12-24-built-in-daemon.md`: with `daemon/` deleted
+  under a live daemon, the next command starts a second one, and when the old one stops,
+  the new one's socket and `pueue.pid` are gone. Every command then fails with "another
+  daemon is running", exit 2, until that process is found and killed by hand.

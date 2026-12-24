@@ -1,6 +1,6 @@
 ---
 title: Run jobs through a built-in, private daemon that starts by itself
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
@@ -98,3 +98,8 @@ every platform until `2026-12-24-daemon-reduced-priority.md`.
   - When a test fails, the commands it started end before its daemon is stopped. Checked by
     making `commands_do_not_fail_while_the_daemon_stops` fail 8 times: no daemon was left.
   - Decision for review: `docs/decisions/2026-12-24-daemon-lifetime-lock.md`.
+- 2026-12-24: closed. Review verdict: approve with changes; its findings are now criteria
+  of `daemon-reduced-priority`, `typed-pueue-client` and `daemon-crash-overlap`. Merged
+  after a rebase on `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check` and `agentq run -g heavy -- cargo test` (task 320, 20 unit and 27
+  integration tests) all exit 0.

@@ -42,6 +42,8 @@ reported as a daemon that is not running.
 - [ ] `README.md` (Install) no longer asks for pueue. The "not yet built" notes in
       `docs/architecture.md` and `docs/features/daemon.md` name only what is still
       missing.
+- [ ] A daemon that is alive but frozen (SIGSTOP) does not block `qrun status` for ever:
+      the client has a timeout.
 
 ## Notes
 
@@ -54,3 +56,8 @@ reported as a daemon that is not running.
 ## Log
 
 - 2026-12-24: filed.
+- 2026-12-24: from the review of `2026-12-24-built-in-daemon.md`: with the daemon stopped
+  by SIGSTOP, `qrun status` blocked with no limit (cut off at 25s).
+- 2026-12-24: the merged `2026-12-24-built-in-daemon.md` already makes a blocked `run`
+  survive a daemon restart (`docs/decisions/2026-12-24-daemon-lifetime-lock.md`). This
+  ticket must keep that.

@@ -52,6 +52,10 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
       (`docs/features/daemon.md`, "Sandboxed agents"): the setting for Claude Code, Codex
       and Cursor, what it opens, and that Codex with network access on can reach the
       daemon with no setting.
+- [ ] The daemon keeps neither the starter's umask, `ulimit -n`, nice value nor ignored
+      SIGQUIT: a job from a normal shell shows the normal values after the daemon was
+      started under `umask 077; ulimit -n 300; nice -n 5`. Reset them in `spawn`
+      (`src/daemon.rs`), or correct "keeps nothing" in `docs/features/daemon.md`.
 
 ## Notes
 
@@ -84,3 +88,6 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
     a user has to allow", "What it means for qrun").
 - 2026-12-24: the criterion on a refusal by launchd corrected after that research. It said
   to run `qrun status` once in a terminal, which does not help inside a sandbox.
+- 2026-12-24: from the review of `2026-12-24-built-in-daemon.md`: with the daemon started
+  under `umask 077; ulimit -n 300; nice -n 5`, a job from a normal shell showed
+  0077/300/5. launchd may cover macOS; the detached start on Linux stays affected.
