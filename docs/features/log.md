@@ -10,11 +10,25 @@ Prints the path of a task's full log, or with `--print` the log itself.
 - For a task the daemon still holds (queued, running, or done but not collected): a
   snapshot of what it has printed so far is written to the log path, and that is used. It
   is empty for a queued task.
-- The log holds the exact bytes the job printed, UTF-8 or not, and `--print` prints them,
+- The log holds the exact bytes the job printed, UTF-8 or not (one exception: "A job that empties its own
+  log"), and `--print` prints them,
   for a collected task after the line described in "Which task". What `--print` has begun to print
   does not change when the job goes on or is collected meanwhile. The log is not held in memory.
 - No log: `qrun: no log for task ID`, exit 125. That is also the answer for a task that
   was cancelled before it ran ([cancel](cancel.md)) or could not be started.
+
+## A job that empties its own log
+
+A job writes straight into its log file. On Linux, opening `/dev/stderr` or `/dev/stdout` opens that file
+again from its start. So in a job there:
+
+- `echo message > /dev/stderr`, the same with `/dev/stdout`, and `| tee /dev/stderr` empty the log. What the
+  job printed before is lost, and NUL bytes can stand in its place.
+- `>> /dev/stderr` loses no earlier line, but the next output can overwrite the message.
+- `echo message >&2` is safe. Use that in scripts.
+
+The exit code is right in every case. On macOS nothing is lost. Without qrun, `sh script > file 2>&1` does
+the same on Linux. ([Decision](../decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md).)
 
 ## Saved files
 
@@ -87,6 +101,7 @@ finished task that nobody collected and that ended more than 7 days ago. Until t
 `wait_log_and_cancel_leave_a_later_job_alone`,
 `a_waiter_does_not_report_the_result_of_another_task`,
 `saved_results_do_not_depend_on_the_time_zone`, `output_is_saved_byte_for_byte`,
+`only_linux_lets_a_job_empty_its_own_log`,
 `log_of_a_queued_job_is_empty`, `a_log_that_is_read_does_not_change`,
 `a_log_is_never_held_in_memory`,
 `a_finished_task_that_nobody_collected_is_removed_after_a_week`,

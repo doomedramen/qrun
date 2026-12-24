@@ -45,7 +45,8 @@ it cannot change how the lines after it look; if its text then fits, all of it i
 ([Decision](../decisions/2026-12-24-how-a-cut-line-looks.md).)
 
 Of a line that was overwritten with `\r`, as a progress bar does, only the last text written over it is
-printed; a line that ends in `\r\n` is whole. The saved log keeps every byte.
+printed; a line that ends in `\r\n` is whole. The saved log keeps every byte, unless the job empties it itself,
+as `> /dev/stderr` does on Linux ([log](log.md), "A job that empties its own log").
 
 Without `--tail`, all that `run` or `wait` prints to stdout, header and result line included, has at
 most 25,000 characters, counted in UTF-16 units: Claude Code shows about 30,000 characters and does not

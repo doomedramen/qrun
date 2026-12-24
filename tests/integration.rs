@@ -2015,6 +2015,34 @@ fn output_is_saved_byte_for_byte() {
     assert_eq!(printed[line..], all);
 }
 
+/// A job has its log file as output, and on Linux `/dev/stderr` opens that file again. If the Linux half
+/// fails because nothing is lost any more, "A job that empties its own log" in `docs/features/log.md` is out
+/// of date.
+#[test]
+fn only_linux_lets_a_job_empty_its_own_log() {
+    let e = Env::new("reopen");
+    let numbers: String = (1..=1000).map(|n| format!("{n}\n")).collect();
+    let saved = |write: &str| {
+        let script = format!("seq 1000; echo oops {write}; echo last; exit 3");
+        let o = e.run(&[], &["sh", "-c", &script]);
+        assert_eq!(o.status.code(), Some(3), "{write}: {}", err(&o));
+        std::fs::read_to_string(log_path(&o)).unwrap()
+    };
+    assert_eq!(saved(">&2"), format!("{numbers}oops\nlast\n"));
+    for (write, message) in [
+        ("> /dev/stderr", "oops\n"),
+        ("> /dev/stdout", "oops\n"),
+        ("| tee /dev/stderr", "oops\noops\n"),
+    ] {
+        let log = saved(write);
+        if cfg!(target_os = "linux") {
+            assert_eq!(log.replace('\0', ""), format!("{message}last\n"), "{write}");
+        } else {
+            assert_eq!(log, format!("{numbers}{message}last\n"), "{write}");
+        }
+    }
+}
+
 /// The report of a finished task without its result line, and the path of the log.
 fn report(o: &Output) -> (String, String) {
     assert_eq!(err(o).lines().filter(|l| !l.contains(" task ")).count(), 0);
