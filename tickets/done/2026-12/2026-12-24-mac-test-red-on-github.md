@@ -32,7 +32,7 @@ would happen to anybody who runs the tests from a program that leaves files open
 - [x] Nothing in `src/` changes.
 - [x] When the test fails because of the environment, it names the variables that differ and prints no
       value of any variable.
-- [ ] After the merge the macOS job of the CI on `main` is green. The implementer cannot see that; the
+- [x] After the merge the macOS job of the CI on `main` is green. The implementer cannot see that; the
       log names it as the one open point.
 
 ## Notes
@@ -79,3 +79,4 @@ would happen to anybody who runs the tests from a program that leaves files open
   `cargo fmt --check`, `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` exit 0
   (93 integration tests and 6 of `tests/q.rs` passed). The last criterion (the macOS job on GitHub is green)
   is left unticked: the orchestrator checks it after the push.
+- 2026-12-24: the macOS job is green on `main` at ca2a792 (run 51628826580), the first time. Ticked by the orchestrator.
