@@ -49,6 +49,8 @@ Found by using every command as an agent would. Each is small; together they are
 - [ ] The facts in item 8 are in `docs/features/run.md` and `log.md`, and `submit --help` explains its
       options as `run --help` does.
 - [ ] Items 1 to 3, 6 and 7 have tests that fail on the commit before the change.
+- [ ] `docs/architecture.md` ("Task identity") names the one way in which two tasks can still share an id: `pueue restart` on a finished job that nobody collected copies its label. No code is needed.
+- [ ] `docs/decisions/2026-12-24-ids-of-tasks-qrun-did-not-queue.md` says that the third task added with a `pueue` client is `1000000002`. That holds only if qrun has queued nothing there, because pueue counts all tasks.
 
 ## Notes
 
@@ -60,3 +62,4 @@ Found by using every command as an agent would. Each is small; together they are
 
 - 2026-12-24: filed from the research turn on using qrun as an agent.
 - 2026-12-24: items 6 to 8 and their criteria added by the research turn on docs against code.
+- 2026-12-24: criteria added from the review of `2026-12-24-submit-prints-queued-note`.

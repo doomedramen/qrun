@@ -1,6 +1,6 @@
 ---
 title: Make submit print the queued note on stderr
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P2
 area: cli
@@ -59,3 +59,4 @@ blocked-by: 2026-12-24-built-in-daemon.md
     `a_job_does_not_notice_that_it_is_recorded` adds a task without a label and then runs
     `wait 0`. Once both are in, that has to be `wait 1000000000`. Found by reading, the merged
     tree was not tested.
+- 2026-12-24 (merger): closed. `submit` writes the "queued" note on stderr, a daemon refusal names qrun's id, and tasks qrun did not queue go by 1000000000 plus their pueue id. Review verdict: approve with changes. The reviewer did not rerun the new tests against the old source; that they fail there rests on the implementer's log. After rebase onto `main`: `cargo build`, exit 0; `scripts/q run -g heavy -- cargo test`, `qrun: task 19 ok (exit 0), waited 0.2s, ran 24s`; `cargo clippy --all-targets -- -D warnings && cargo fmt --check`, exit 0.

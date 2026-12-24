@@ -28,6 +28,7 @@ four lines about `stdio.rs` and "Broken pipe" on stderr, and exit 101, also for 
       code in that case is chosen and written in `docs/features/log.md`.
 - [ ] Another failure to write (a full disk) is still reported by `log --print`.
 - [ ] Each behaviour has a test that fails on the commit before the change.
+- [ ] The same holds for stderr: `submit` whose stderr nobody reads any more queues the job, but exits 101 without printing the id (seen). `run` writes its note in the same way.
 
 ## Notes
 
@@ -37,3 +38,4 @@ four lines about `stdio.rs` and "Broken pipe" on stderr, and exit 101, also for 
 ## Log
 
 - 2026-12-24: filed from the research turn on using qrun as an agent.
+- 2026-12-24: criteria added from the review of `2026-12-24-submit-prints-queued-note`.

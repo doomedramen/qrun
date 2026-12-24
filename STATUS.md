@@ -38,6 +38,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - The config file sets a group's limit on every command that queues a job.
 - The loop queues its heavy commands through `scripts/q`, which uses the `qrun` built from `main` (dogfooding).
 - Every task has a number of qrun's own that is never given to a second job.
+- `submit` writes the "queued" note on stderr; tasks added with a `pueue` client can no longer share an id with a job of qrun.
 
 ## Milestones
 
