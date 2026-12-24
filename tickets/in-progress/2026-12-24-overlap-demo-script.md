@@ -1,13 +1,13 @@
 ---
 title: Add a script that shows two jobs overlapping without qrun and not with it
-status: open
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P2
 area: tests
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-overlap-demo-script
 rejections: 0
 blocked-by: 2026-12-24-daemon-reduced-priority.md, 2026-12-24-typed-pueue-client.md
 ---
