@@ -1782,6 +1782,12 @@ fn in_own_group(script: &str) -> String {
 }
 
 impl Env {
+    /// `note_group` for a part of a script in brackets, where `$$` still is the shell around it.
+    fn note_own_group(&self, name: &str) -> String {
+        let file = self.home.join(name);
+        format!("sh -c 'echo $(ps -o pgid= -p $$)' >{}", file.display())
+    }
+
     fn submit_bash(&self, group: &str, script: &str) -> String {
         let o = self.qrun(&["submit", "-g", group, "--", "bash", "-c", script]);
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
@@ -1812,8 +1818,8 @@ fn a_job_is_ended_with_what_has_a_process_group_of_its_own() {
             s.spawn(move || {
                 let e = Env::new(&format!("own{how}"));
                 let busy = "while :; do sleep 0.01 & sleep 0.01; done";
-                let inner = in_own_group(&format!("{}; {busy}", e.note_group("c")));
-                let outer = in_own_group(&format!("{}; {inner}", e.note_group("b")));
+                let inner = in_own_group(&format!("{}; {busy}", e.note_own_group("c")));
+                let outer = in_own_group(&format!("{}; {inner}", e.note_own_group("b")));
                 let script = format!("{}; {outer}", e.note_group("a"));
                 let id = e.submit_bash("test", &script);
                 let groups = ["a", "b", "c"].map(|name| e.job_group(name));
@@ -1856,13 +1862,13 @@ fn what_is_not_part_of_a_job_is_not_ended_with_it() {
                     "{qrun} submit -g queued -- sh '{home}/queued.sh'
                      QRUN_HOME='{other}' {qrun} submit -g test -- sleep 60
                      ({session} sleep 60) >/dev/null 2>&1 & echo $! >'{detached}'
-                     set -m; (sleep 60 >/dev/null 2>&1 & ps -o pgid= -p $! >'{orphan}')
+                     set -m; (sleep 60 >/dev/null 2>&1 & ps -o pgid= -p $! >'{orphan}'); set +m
                      sleep 1; {note}; sleep 60; true",
                     home = e.home.display(),
                     other = other.home.display(),
                     detached = detached.display(),
                     orphan = e.home.join("orphan").display(),
-                    note = e.note_group("a"),
+                    note = e.note_own_group("a"),
                 );
                 let beside = format!("{}; sleep 60; true", e.note_group("beside"));
                 e.submit("beside", &beside);
@@ -1921,7 +1927,7 @@ fn a_job_can_cancel_itself_from_a_process_group_of_its_own() {
 #[test]
 fn a_job_that_was_left_stopped_can_be_cancelled() {
     let e = Env::new("stopped");
-    let work = in_own_group(&format!("{}; sleep 60; true", e.note_group("b")));
+    let work = in_own_group(&format!("{}; sleep 60; true", e.note_own_group("b")));
     let id = e.submit_bash("test", &format!("{}; {work}", e.note_group("a")));
     let groups = ["a", "b"].map(|name| e.job_group(name));
     for pid in groups.iter().flat_map(JobGroup::processes) {
