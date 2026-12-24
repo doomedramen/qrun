@@ -1,6 +1,6 @@
 ---
 title: Run the checks on GitHub for macOS and Linux
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: release
