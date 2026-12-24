@@ -1,6 +1,7 @@
 //! The client of qrun's own daemon: typed messages over its Unix socket.
 use crate::config;
 use crate::fmt::one_line;
+use crate::holders;
 use chrono::{DateTime, Local, Utc};
 use pueue_lib::error::Error as LibError;
 use pueue_lib::message::{
@@ -370,14 +371,22 @@ impl Client {
         self.ask(StartRequest { tasks }).map(|_| ())
     }
 
-    /// Queue a command with the environment of this process. A variable that is not UTF-8 is left
-    /// out: the message to the daemon cannot hold it.
-    pub fn add(&self, group: &str, dir: &str, command: &str, label: &str) -> Result<()> {
+    /// Queue a command with the environment of this process and the variable of `holders`. A variable
+    /// that is not UTF-8 is left out: the message to the daemon cannot hold it.
+    pub fn add(
+        &self,
+        group: &str,
+        dir: &str,
+        command: &str,
+        label: &str,
+        holders: String,
+    ) -> Result<()> {
         self.ask(AddRequest {
             command: command.to_string(),
             path: PathBuf::from(dir),
             envs: std::env::vars_os()
                 .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+                .chain([(holders::VARIABLE.to_string(), holders)])
                 .collect(),
             group: group.to_string(),
             label: Some(label.to_string()),

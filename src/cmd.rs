@@ -2,6 +2,7 @@
 use crate::config::{self, Config};
 use crate::daemon;
 use crate::fmt;
+use crate::holders::Holders;
 use crate::pueue::{self, Client, Error, Result, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
@@ -349,8 +350,15 @@ pub struct Queued {
     pub attached: bool,
 }
 
-/// Queue a command, or attach to an identical one that is already queued or running.
-pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<Queued> {
+/// Queue a command, or attach to an identical one that is already queued or running. With `waits`, the
+/// caller is going to wait for it, which is refused where that would never end.
+fn queue(
+    client: &Client,
+    group: &str,
+    dir: Option<&Path>,
+    cmd: &[String],
+    waits: bool,
+) -> Result<Queued> {
     let dir = match dir {
         Some(d) => d.to_path_buf(),
         None => std::env::current_dir()
@@ -371,12 +379,16 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
     let now = Utc::now().timestamp_nanos_opt().unwrap_or_default();
     let mark = format!("{}{}-{now}", pueue::MARK, std::process::id());
     let own = |t: &Task| t.label.as_ref().is_some_and(|l| l.ends_with(&mark));
+    let holders = Holders::of_this_process();
     retry(ensure, || {
+        let tasks = client.status()?;
+        if waits {
+            holders.check_group(group, &tasks)?;
+        }
         client.set_limit(group, limit)?;
         let identical = |t: &Task| {
             !t.state.is_done() && t.group == group && t.path == dir_s && t.command == line
         };
-        let tasks = client.status()?;
         // Our own is there if the daemon queued it and went away before it said so.
         let found = tasks.iter().find(|t| own(t));
         if let Some(t) = found.or_else(|| tasks.iter().find(|t| identical(t))) {
@@ -387,7 +399,8 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
             });
         }
         let label = pueue::label(next_id(&tasks)?, &mark);
-        client.add(group, &dir_s, &line, &label)?;
+        let holders = holders.for_task(&label, &tasks);
+        client.add(group, &dir_s, &line, &label, holders)?;
         let t = client.status()?.into_iter().find(|t| own(t));
         let t = t.ok_or_else(|| Error::fail("qrun: the task vanished after queueing"))?;
         Ok(Queued {
@@ -411,7 +424,7 @@ fn note_queued(q: &Queued, group: &str) {
 
 pub fn run(group: &str, tail: usize, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     let client = Client::new();
-    let q = queue(&client, group, dir, cmd)?;
+    let q = queue(&client, group, dir, cmd, true)?;
     note_queued(&q, group);
     let fin = wait_for(&client, q.id, &mut Some(q.created_at))?;
     Ok(report(&fin, tail))
@@ -419,7 +432,7 @@ pub fn run(group: &str, tail: usize, dir: Option<&Path>, cmd: &[String]) -> Resu
 
 pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     let client = Client::new();
-    let q = queue(&client, group, dir, cmd)?;
+    let q = queue(&client, group, dir, cmd, false)?;
     note_queued(&q, group);
     println!("{}", q.id);
     Ok(0)
@@ -427,6 +440,11 @@ pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
 
 pub fn wait(id: u64, tail: usize) -> Result<i32> {
     let client = Client::new();
+    let holders = Holders::of_this_process();
+    if !holders.is_empty() {
+        // Once is enough: a group that is not held now will not be held later.
+        holders.check_task(id, &ask(&client, || client.status())?)?;
+    }
     let mut created = None;
     let fin = wait_for(&client, id, &mut created)?;
     if created.is_none() {

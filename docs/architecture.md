@@ -24,6 +24,7 @@ last `status` call showed.
 | `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning logs, the printed report. |
 | `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, and starting it on demand ([daemon](features/daemon.md)). |
 | `src/jobs.rs` | The process group that each job records, and ending the jobs that a dead daemon left running ([daemon](features/daemon.md), "After a crash"). |
+| `src/holders.rs` | The jobs that hold a place while a command runs inside them ([inside a job](#inside-a-job)). |
 | `src/launch.rs` | Launching the daemon through launchd, systemd or as a detached process. |
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
 | `src/config.rs` | Group limits from the config file, and the paths. |
@@ -90,12 +91,27 @@ removed, so qrun uses those only in its requests to the daemon
 `run` and `wait` also remember the creation time of the task they have seen, and never report
 a saved result with another one.
 
+## Inside a job
+
+`queue` gives every task the variable `QRUN_HOLDERS`: a JSON list of the jobs that it was queued from,
+and itself last, each as `[directory of the daemon, label of the task]`. By it, `run` and `wait` know
+which groups they must not wait for ([run](features/run.md), "Inside a job").
+
+- Whether such a job is unfinished, and its id and group, come from the daemon. The label is never
+  given twice, not even after the daemon's directory was deleted.
+- The list names jobs of every `QRUN_HOME` on the way, because a job of another one can call the first
+  again. Each command looks only at those of its own daemon.
+- Jobs of its own daemon that have ended are left out of the list of a new task, so the list does not
+  grow for ever in a job that queues its own successor.
+- The commands set and read the variable; the daemon only hands it on. So it works with a daemon of an
+  older qrun.
+
 ## Two versions at once
 
 An installed qrun and a newer one can use the same daemon at the same time, and either may have
 started it ([daemon](features/daemon.md), "After an upgrade"). So the things they share keep
 their meaning from one version to the next: the lock file, `last-id`, `daemon.lock`, the form of a
-task's label, the names and fields of the saved files, and the launchd label. A new field or file
+task's label, `QRUN_HOLDERS`, the names and fields of the saved files, and the launchd label. A new field or file
 must be one that an older qrun can ignore. A new pueue version must read the queue file of the one
 before it.
 

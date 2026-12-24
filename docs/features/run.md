@@ -64,6 +64,9 @@ qrun: task 12 already holds a place in group heavy and would wait for itself; ru
   that holds one.
 - `submit`, `status` and `log` work as usual, and so do other groups and every group of another
   `QRUN_HOME`.
+- A job knows what holds a group from its environment
+  ([architecture](../architecture.md), "Inside a job"), so a job that clears its environment is not
+  refused.
 
 ## Options
 
@@ -97,3 +100,7 @@ JSON result file are kept (see [log](log.md)).
 `a_job_that_reads_its_input_ends_at_once`,
 `a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it`,
 `a_job_that_reads_its_input_is_reported_as_it_was_given`.
+
+"Inside a job": `a_run_in_the_group_of_its_own_job_is_refused`,
+`a_run_in_the_group_of_an_outer_job_is_refused`, `a_wait_that_would_never_end_is_refused`,
+`a_job_that_has_ended_holds_nothing`, `inside_a_job_only_a_wait_for_itself_is_refused`.

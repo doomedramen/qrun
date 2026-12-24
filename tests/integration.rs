@@ -2375,3 +2375,133 @@ fn cancel_and_waiters_may_collect_a_running_task_together() {
     let o = run.output();
     assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
 }
+
+const QRUN: &str = env!("CARGO_BIN_EXE_qrun");
+
+/// What only the tests of qrun inside a job need.
+impl Env {
+    /// What a job has printed, once it has ended. One that waits for itself is cancelled, or it would
+    /// outlive the test.
+    fn printed(&self, id: &str) -> String {
+        if !within_10s(|| self.task_state(id).is_none_or(|s| s == "Done")) {
+            let table = out(&self.qrun(&["status", "--json"]));
+            self.qrun(&["cancel", id]);
+            panic!("task {id} does not end: {table}");
+        }
+        let o = self.qrun(&["wait", id]);
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        std::fs::read_to_string(log_path(&o)).unwrap()
+    }
+
+    fn last_id(&self) -> String {
+        std::fs::read_to_string(self.daemon_file("last-id")).unwrap()
+    }
+}
+
+fn refusal(id: &str, group: &str) -> String {
+    format!(
+        "qrun: task {id} already holds a place in group {group} and would wait for itself; \
+         run this command without qrun\n"
+    )
+}
+
+#[test]
+fn a_run_in_the_group_of_its_own_job_is_refused() {
+    let e = Env::new("own");
+    let script = format!("{QRUN} run -g test -- echo inner; echo \"exit $?\"");
+    let outer = e.submit("test", &script);
+    let next = e.submit("test", "echo next");
+    assert_eq!(e.printed(&outer), refusal(&outer, "test") + "exit 125\n");
+    assert_eq!(e.printed(&next), "next\n");
+    assert_eq!(e.last_id(), next, "the inner run queued something");
+}
+
+#[test]
+fn a_run_in_the_group_of_an_outer_job_is_refused() {
+    let e = Env::new("outer");
+    let inner = format!("{QRUN} run -g test -- echo inner; echo \"exit $?\"");
+    let outer = e.submit("test", &format!("{QRUN} run -g gpu -- sh -c '{inner}'"));
+    let printed = e.printed(&outer);
+    let refused = refusal(&outer, "test") + "exit 125\n";
+    assert!(printed.contains(&refused), "{printed}");
+    assert_eq!(e.last_id(), "1", "the inner run queued something");
+}
+
+#[test]
+fn a_wait_that_would_never_end_is_refused() {
+    let e = Env::new("wait");
+    // The first job, so its id is 0. It waits for one that is queued behind it, for itself, and from a
+    // job in another group for itself again.
+    let script = format!(
+        "id=$({QRUN} submit -g test -- echo later 2>/dev/null)
+        {QRUN} wait $id; echo \"exit $?\"
+        {QRUN} wait 0; echo \"exit $?\"
+        {QRUN} run -g gpu -- sh -c '{QRUN} wait 0; echo \"exit $?\"'"
+    );
+    let outer = e.submit("test", &script);
+    assert_eq!(outer, "0");
+    let printed = e.printed(&outer);
+    let refused = refusal("0", "test") + "exit 125\n";
+    assert!(printed.starts_with(&refused.repeat(2)), "{printed}");
+    assert_eq!(printed.matches(&refused).count(), 3, "{printed}");
+    assert_eq!(e.printed("1"), "later\n");
+}
+
+#[test]
+fn a_job_that_has_ended_holds_nothing() {
+    let e = Env::new("ended");
+    let file = |name: &str| e.home.join(name).to_str().unwrap().to_string();
+    let (tried, ended) = (file("tried"), file("ended"));
+    let until = |path: &str| format!("while [ ! -e {path} ]; do sleep 0.1; done");
+    let run = format!("{QRUN} run -g test --");
+    // Left running by the first job, and one that is still queued when that has ended.
+    let running = format!(
+        "{run} true; echo \"exit $?\"; touch {tried}; {}; {run} printenv QRUN_HOLDERS",
+        until(&ended)
+    );
+    let queued = format!("{run} echo inner");
+    let submit = format!("{QRUN} submit -g gpu -- sh -c");
+    let first = e.submit(
+        "test",
+        &format!(
+            "{submit} '{running}'; {submit} '{queued}'; {}",
+            until(&tried)
+        ),
+    );
+    e.printed(&first);
+    std::fs::write(&ended, "").unwrap();
+
+    let printed = e.printed("1");
+    let refused = refusal(&first, "test") + "exit 125\n";
+    let rest = printed.strip_prefix(&refused).expect(&printed);
+    assert!(rest.contains("ok (exit 0)"), "{rest}");
+    // The job that queued it and itself. The first one has ended, and the list must not grow for ever.
+    // It also names the job that these tests run in, if there is one, but that is of another daemon.
+    let own = format!("{}/daemon", e.home.file_name().unwrap().to_str().unwrap());
+    assert_eq!(rest.matches(&own).count(), 2, "{rest}");
+    let printed = e.printed("2");
+    assert!(printed.contains("\ninner\n"), "{printed}");
+}
+
+#[test]
+fn inside_a_job_only_a_wait_for_itself_is_refused() {
+    let (e, other) = (Env::new("in"), Env::new("in2"));
+    let run = format!("{QRUN} run -g test --");
+    let [here, there] = [&e, &other].map(|e| format!("QRUN_HOME={}", e.home.display()));
+    let back = format!("{here} {run} echo back; echo \"back $?\"");
+    let script = format!(
+        "{run} true 2>/dev/null; echo \"held $?\"
+        {QRUN} run -g gpu -- true >/dev/null 2>&1; echo \"group $?\"
+        {there} {run} true >/dev/null 2>&1; echo \"home $?\"
+        {there} {run} sh -c '{back}' 2>/dev/null | grep back
+        {QRUN} status | grep -c running
+        {QRUN} log 0 | grep -c -- -0.log
+        {QRUN} submit -g test -- echo later 2>/dev/null
+        QRUN_HOLDERS=x {QRUN} run -g gpu -- echo odd >/dev/null 2>&1; echo \"odd $?\""
+    );
+    let id = e.submit("test", &script);
+    assert_eq!(id, "0");
+    let expected = "held 125\ngroup 0\nhome 0\nback 125\n1\n1\n2\nodd 0\n";
+    assert_eq!(e.printed(&id), expected);
+    assert_eq!(e.printed("2"), "later\n");
+}
