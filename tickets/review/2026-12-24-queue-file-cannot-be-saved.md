@@ -1,6 +1,6 @@
 ---
 title: Report the true result when the daemon cannot save its queue
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: daemon
