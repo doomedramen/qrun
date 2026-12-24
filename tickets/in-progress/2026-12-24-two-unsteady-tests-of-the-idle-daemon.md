@@ -1,13 +1,13 @@
 ---
 title: Make two tests of the idle daemon independent of the machine's load
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: tests
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-two-unsteady-tests-of-the-idle-daemon
 rejections: 0
 ---
 
