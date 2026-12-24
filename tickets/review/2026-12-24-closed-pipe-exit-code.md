@@ -1,6 +1,6 @@
 ---
 title: Exit with the job's code when the reader of the output goes away
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: cli
