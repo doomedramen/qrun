@@ -1,6 +1,6 @@
 ---
 title: Compare a job with a shell that has no extra files open
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: tests
