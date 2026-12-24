@@ -1,13 +1,13 @@
 ---
 title: Compare a job with a shell that has no extra files open
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: tests
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-mac-test-red-on-github
 rejections: 0
 ---
 
