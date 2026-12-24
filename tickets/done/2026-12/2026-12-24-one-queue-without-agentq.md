@@ -77,3 +77,8 @@ installed `qrun` share one daemon"
   - For the merge: no `qrun` is on `PATH` on this machine yet, so until one is installed there is
     no fallback when the built one does not work.
 - 2026-12-24: closed by the merger. The loop queues its heavy commands in qrun alone, through `scripts/q`, without agentq. Review: approve, no follow-ups. After the rebase onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0; `cargo test` through the queue exit 0, 56 unit, 114 integration and 4 `scripts/q` tests passed. What happens after the merge is left to the coordinator.
+- 2026-12-24 (orchestrator): the switch on this machine is made, with the human's yes. `qrun` is installed
+  from `main` at c7453b3 (`cargo install --path . --locked`), so `scripts/q` has its fallback. The old
+  command name passes everything on to `qrun`, and the stopgap service is removed. Five jobs started at the
+  same moment, from different projects and one of them through the old name, ran one after the other, each
+  with its own exit code (exit 3 five times).

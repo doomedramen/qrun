@@ -15,10 +15,14 @@ of the loop never replaces this file, and the human may edit it at any time.
   on `PATH` when it does not ([how it picks](../docs/architecture.md#dogfooding)). Both
   use the same daemon, so there is one queue. Cancel a job with the built
   `qrun cancel ID` (`target/release/qrun` in the main checkout). `ID` is the number that
-  `run` printed when it started: `qrun: queued task ID in group heavy`.
+  `run` printed when it started: `qrun: queued task ID in group heavy`, or `attached to task ID`
+  when the same command was already in the queue.
 - Every role: that one daemon serves every project on this machine. Never stop it, never
   restart it, and try nothing out on it. A trial gets a `QRUN_HOME` of its own, and with
-  it a daemon of its own, which you stop when you are done.
+  it a daemon of its own, which you stop when you are done, with the `kill` and the
+  `launchctl bootout` in the header of `scripts/overlap-demo.sh`. Take the process id and the
+  label from the files in your own folder, never by guessing which daemon looks new: other
+  agents' trials and test runs start daemons that look just like yours.
 - Merger brief: here, after each merge the merger also runs
   `cargo build --release` in the main checkout (not a heavy command), so that
   `scripts/q` finds a `qrun` built from the new `main`. A failed build is reported in
