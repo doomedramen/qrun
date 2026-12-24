@@ -1,6 +1,6 @@
 ---
 title: Say only what is true when run refuses, and print no more than the job wrote
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: cli
@@ -105,3 +105,7 @@ come from `2026-12-24-small-cli-faults.md` and keep their numbers from there.
   - macOS, after the rebase onto `main` (`ec12561`): `cargo build`, `cargo clippy --all-targets -- -D warnings` and
     `cargo fmt --check` clean; `scripts/q run -g heavy -- cargo test`: 75 + 148 + 4 passed, 0 failed.
     The Linux run was before the rebase.
+- 2026-12-24 (merger): merged and closed. The two follow-ups of the review are in
+  `2026-12-24-full-disk-empties-last-id.md` and `2026-12-24-overwritten-line-loses-its-reset.md`. After rebasing
+  onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
+  `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` (task 292) exits 0, no test failed.

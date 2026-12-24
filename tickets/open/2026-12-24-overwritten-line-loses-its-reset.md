@@ -31,3 +31,6 @@ colour: `printf '\033[31mred\n\033[0m10%%\r20%%\nplain\n'`. For a line longer th
 ## Log
 
 - 2026-12-24: filed.
+- 2026-12-24 (merger): criterion added from the review of `2026-12-24-what-run-refuses-and-prints`. The two docs name
+  only "prints nothing after that" as a silent loss. `seq 2; echo a-much-longer-line-than-that > /dev/stderr;
+  echo last` prints `a-mulast` / `nger-line-than-that` with no warning.

@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- A refusal says only what qrun knows and what can be done, a cut line leaves no colour on, NUL bytes of an emptied log are replaced by one line that says output was lost, and `wait` says when a task's queue file could not be read.
 - One user has one queue: without `QRUN_HOME`, a command with another `HOME` no longer starts a second daemon.
 - A queue file that cannot be read is kept, and qrun says what to do after a crash, with a command that also works in dash.
 - A usage error exits 125, empty names and variables are not taken as names, `status` keeps each task on one line and `cancel` says when a job had already ended.

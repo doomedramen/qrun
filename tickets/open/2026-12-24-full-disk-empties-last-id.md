@@ -23,6 +23,8 @@ when a result and `last-id` are both gone.
 
 - [ ] When `last-id` cannot be written, it keeps its old content, and nothing is queued: one line, exit 125.
 - [ ] A test that fails on the commit before the change.
+- [ ] The reason of a `not started` job that could not be recorded says why recording failed, with the shell's own
+  error (for example a deleted directory or a full disk). A test checks it.
 
 ## Notes
 
@@ -32,3 +34,4 @@ when a result and `last-id` are both gone.
 ## Log
 
 - 2026-12-24: filed while working on 2026-12-24-queue-file-cannot-be-saved.md.
+- 2026-12-24 (merger): criterion added from the review of `2026-12-24-what-run-refuses-and-prints`: `not_recorded` in `src/jobs.rs` drops the shell's own error (`sh: line 5: ...: No such file or directory`), so the reason no longer says why recording failed.
