@@ -26,6 +26,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 ### 2. Hardened
 
 - Every job has an empty input, so a job that reads it ends and no longer holds up its group.
+- A workflow on GitHub runs the checks on macOS and on Linux with and without a systemd user manager, and checks the oldest supported Rust (first run started by this merge; result not yet looked at).
 
 ### 1. Agreed behaviour
 

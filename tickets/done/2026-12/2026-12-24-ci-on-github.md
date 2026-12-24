@@ -1,6 +1,6 @@
 ---
 title: Run the checks on GitHub for macOS and Linux
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: release
@@ -77,3 +77,8 @@ evidence about it.
     or ignored. `cargo clippy --all-targets -- -D warnings` exit 0, also with Rust 1.100, the version of
     the runners. `cargo fmt --check` exit 0.
   - No test was changed, skipped or marked for one system.
+- 2026-12-24: closed. Review verdict: approve, no follow-ups. Added the CI workflow (macOS and two
+  Linux cases, plus the oldest supported Rust) and `rust-version`. On the branch rebased onto `main`:
+  `cargo build`, `scripts/q run -g heavy -- cargo test` (qrun task 61 exit 0),
+  `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` all passed. The workflow itself
+  had not run when this was closed; the push of this merge starts it for the first time.
