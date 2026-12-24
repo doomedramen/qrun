@@ -1,6 +1,6 @@
 ---
 title: Print config errors as one line with the qrun prefix
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P2
 area: cli
