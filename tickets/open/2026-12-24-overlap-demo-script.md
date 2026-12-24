@@ -33,6 +33,10 @@ beside the same two started directly and overlapping. Nothing produces it yet.
 
 ## Notes
 
+On a throttled macOS daemon the queued runs take longer than the direct ones
+(`docs/research/2026-12-24-queued-job-priority.md`). The demo is about overlap: say so
+in its output if the durations differ for that reason.
+
 Dedupe: two identical commands in one directory and group become one job. The two
 qrun runs must differ, for example by an argument.
 

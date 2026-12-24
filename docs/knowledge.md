@@ -125,12 +125,26 @@ Chosen 2026-12-24, for milestone 1. A `status` call with nothing changed since t
 last one prints a single "no change, do not poll" line. It works even on an agent
 that ignores its instructions. Detail in [status](features/status.md).
 
+### Queued jobs can get far less CPU on macOS (known problem)
+
+Raised by the human, 2026-12-24. A daemon started with `brew services start pueue` is
+throttled by macOS, and so is every job in it: 7 to 13 times less CPU than a shell
+under load. The cause is how the daemon is launched, not pueue
+([finding](research/2026-12-24-queued-job-priority.md)). qrun warns about it and ships
+a setup without it ([decision](decisions/2026-12-24-stay-on-pueue.md)).
+
 ### Agent instructions in the README
 
 A block to paste into a project's `AGENTS.md`, teaching agents to use qrun: one wait
 per task, no polling, compile outside the queue.
 
 ## Ideas
+
+### A scheduler of our own in place of pueue
+
+The human, 2026-12-24: needed if the CPU priority problem could not be got around. It
+can, so this stays an idea. Two things would open it again: pueue being abandoned (its
+author is looking for a maintainer), or a need that a thin layer cannot meet.
 
 ### Other answers to polling (not chosen 2026-12-24)
 

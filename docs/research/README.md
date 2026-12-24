@@ -99,4 +99,5 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-24, raised by the human: do queued jobs get less CPU than a shell on macOS, and is pueue to blame? [Finding](2026-12-24-queued-job-priority.md)
 - 2026-12-24, spec interview: name, pueue versions, Linux, edge cases and release options. [Finding](2026-12-24-spec-research.md)

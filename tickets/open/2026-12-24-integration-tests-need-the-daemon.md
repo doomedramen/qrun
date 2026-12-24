@@ -22,7 +22,7 @@ test per behaviour against the real daemon.
 ## Acceptance criteria
 
 - [ ] With the daemon down, each integration test fails with one clear line naming the
-      fix (`brew services start pueue` on macOS, `pueued -d` elsewhere).
+      fix (the same hint qrun prints for a stopped daemon, not a second copy of the text).
 - [ ] Setting `QRUN_TEST_ALLOW_SKIP=1` restores the skip, for machines without pueue.
 - [ ] With the daemon up, `agentq run -g heavy -- cargo test` (the queue prefix in `.loop/config.toml`) passes as before.
 - [ ] `docs/architecture.md` says, under a "Testing" heading, that the integration
