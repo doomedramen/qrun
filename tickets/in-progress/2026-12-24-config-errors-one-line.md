@@ -1,13 +1,13 @@
 ---
 title: Print config errors as one line with the qrun prefix
-status: open
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P2
 area: cli
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-config-errors-one-line
 rejections: 0
 ---
 
