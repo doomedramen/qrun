@@ -1,6 +1,6 @@
 ---
 title: Do not report a job that never started as a job that failed with exit 1
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: cli
