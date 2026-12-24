@@ -15,8 +15,10 @@ of the loop never replaces this file, and the human may edit it at any time.
   globally installed tool when it does not. While `agentq` is installed, because other
   projects on the machine still use it, that `qrun` runs inside agentq's queue
   ([how it picks](../docs/architecture.md#dogfooding)).
-  Cancel a nested job with the built `qrun cancel ID` (the id in its own output), never
-  with `agentq cancel`, which would leave the job running outside the queue.
+  Cancel a nested job with the built `qrun cancel ID`, never with `agentq cancel`, which
+  would leave the job running outside the queue. `ID` is not the number that agentq
+  prints. While the job runs, take it from the built `qrun status`, or from the
+  `qrun: queued task ID` line in the file that `agentq log AGENTQ_ID` names.
 - Merger brief: here, after each merge the merger also runs
   `cargo build --release` in the main checkout (not a heavy command), so that
   `scripts/q` finds a `qrun` built from the new `main`. A failed build is reported in

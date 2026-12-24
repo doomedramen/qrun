@@ -33,6 +33,7 @@ last `status` call showed.
 | `tests/integration.rs` | End-to-end tests. |
 | `scripts/q` | Queues the heavy commands of this project's own loop ([dogfooding](#dogfooding)). Not part of the tool. |
 | `tests/q.rs` | Tests of `scripts/q`. |
+| `scripts/overlap-demo.sh` | Shows what qrun is for: two benchmark runs at the same moment, first directly, where they overlap and take about twice as long, then through a qrun daemon of its own, where they do not. Evidence for the milestone reviews, not a test. It loads every core for about 20 seconds, so the loop runs it through `scripts/q`. |
 
 ## How a job flows
 
@@ -132,14 +133,19 @@ output and the exit code of the tool.
    script is in, if `--version` exits 0 there. `QRUN_DOGFOOD=0` skips it. Otherwise it is
    the `qrun` on `PATH`, if there is one.
 2. With `agentq` on `PATH`, that qrun runs inside agentq's queue:
-   `agentq run -g heavy -- QRUN run ARGS...`. qrun's daemon knows nothing of the jobs that
+   `agentq run -g heavy --tail 1000000 -- QRUN run ARGS...`. qrun's daemon knows nothing of the jobs that
    other projects queue with agentq, so the job holds a place in both queues. With no
-   usable qrun it is `agentq run ARGS...`.
+   usable qrun it is `agentq run ARGS...`. The `--tail` makes agentq print all that qrun
+   prints. The full log of the job is the one named in the `qrun: task` line; agentq's log
+   holds only what qrun printed.
 3. Without `agentq`, that qrun runs directly. With no tool at all: one line on stderr,
    exit 125.
 
 A nested job is cancelled with `qrun cancel ID` of the same qrun, and the agentq job then
-ends by itself. `agentq cancel` would end only the waiting `qrun run`: the job would run on
+ends by itself. While the job runs, `scripts/q` has printed only agentq's id, which is a
+different number: `qrun cancel` answers `no task N` to it, or cancels another job that has
+that number. The right id is in the table of `qrun status` of the same qrun, and in the
+file that `agentq log AGENTQ_ID` names. `agentq cancel` would end only the waiting `qrun run`: the job would run on
 in qrun's daemon while its place in agentq's queue is free.
 
 `tests/q.rs` runs the script with stand-ins for both tools in a temporary repository.

@@ -30,9 +30,10 @@ fi
 
 if command -v agentq >/dev/null; then
     # Other projects may still use agentq, and qrun's daemon knows nothing of their jobs. So the job
-    # also holds a place in agentq's queue.
+    # also holds a place in agentq's queue. Its report is that of qrun, and has to come through whole:
+    # agentq alone would print the last 60 lines.
     if [ -n "$qrun" ]; then
-        exec agentq run -g heavy -- "$qrun" "$@"
+        exec agentq run -g heavy --tail 1000000 -- "$qrun" "$@"
     fi
     exec agentq "$@"
 fi

@@ -149,12 +149,15 @@ fn with_agentq_the_qrun_runs_inside_its_queue() {
     r.agentq();
     r.installed();
     let bin = r.path("bin/qrun");
-    let nested = format!("agentq [run] [-g] [heavy] [--] [{bin}] {ARGS}\ninstalled {ARGS}\n");
+    let nested = format!(
+        "agentq [run] [-g] [heavy] [--tail] [1000000] [--] [{bin}] {ARGS}\ninstalled {ARGS}\n"
+    );
     check(r.q().output().unwrap(), &nested, "installed err\n", 3);
 
     r.built();
     let bin = r.path("main/target/release/qrun");
-    let nested = format!("agentq [run] [-g] [heavy] [--] [{bin}] {ARGS}\nbuilt {ARGS}\n");
+    let nested =
+        format!("agentq [run] [-g] [heavy] [--tail] [1000000] [--] [{bin}] {ARGS}\nbuilt {ARGS}\n");
     check(r.q().output().unwrap(), &nested, "built err\n", 3);
 }
 
