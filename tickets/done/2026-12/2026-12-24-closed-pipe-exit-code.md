@@ -1,6 +1,6 @@
 ---
 title: Exit with the job's code when the reader of the output goes away
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: cli
@@ -62,3 +62,7 @@ The behaviour is decided: `docs/architecture.md`, "Exit codes".
 - 2026-12-24: rebased onto `main` with `2026-12-24-job-that-calls-qrun-hangs` in it (conflict in
   `src/cmd.rs`: both changes kept). Build and lint again exit 0; `scripts/q run -g heavy -- cargo test`:
   exit 0, 93 integration tests and 6 of `tests/q.rs` passed.
+- 2026-12-24: closed by the merger. Output that cannot be written no longer panics: `run` and `wait` exit
+  with the job's code. Review verdict: approve, no follow-ups. After rebasing onto `main`: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` exit 0;
+  `scripts/q run -g heavy -- cargo test` exit 0 (93 integration tests and 6 of `tests/q.rs` passed).
