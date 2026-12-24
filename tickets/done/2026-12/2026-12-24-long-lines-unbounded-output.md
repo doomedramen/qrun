@@ -1,6 +1,6 @@
 ---
 title: Bound the size of the printed output, not only its number of lines
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: cli
@@ -74,3 +74,12 @@ The behaviour is decided: `docs/features/run.md`, "Output".
   with `--tail 99999999` takes 4 s (before 0.8 s).
 - Checks: `cargo build`; `cargo clippy --all-targets -- -D warnings`; `cargo fmt --check`;
   `scripts/q run -g heavy -- cargo test`: all exit 0, 100 integration tests, 6 of `scripts/q`, and the unit tests.
+- 2026-12-24 (merger): closed. Review verdict: approve with changes; the changes are follow-ups, filed as
+  `2026-12-24-cut-line-hides-its-end.md`. What changed: the output of `run` and `wait` is bounded (500
+  characters of a line, 25,000 for the whole by default), only the last text of an overwritten line is
+  printed, and a log is read in pieces. Rebased onto `main`; conflicts in `docs/architecture.md`,
+  `docs/features/log.md` and `docs/features/run.md` resolved by keeping both sides, with the header of
+  `main`, without the path of the log. The code prints that path until
+  `2026-12-24-notes-of-run-and-submit.md` is done, as the human decided. After the rebase, `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and
+  `scripts/q run -g heavy -- cargo test` all exit 0.

@@ -31,6 +31,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - A reader of the output that goes away no longer makes qrun panic; `run` and `wait` still exit with the job's code.
 - The test that compares a job with a shell no longer fails when the test program has extra files open, as on GitHub's macOS machine.
 - A finished job that nobody collected leaves the daemon, with its output and environment, after 7 days.
+- `run` and `wait` print bounded output: at most 500 characters of a line and, without `--tail`, 25,000 for the whole; a log is read in pieces.
 
 ### 1. Agreed behaviour
 
