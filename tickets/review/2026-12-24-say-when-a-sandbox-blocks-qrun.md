@@ -64,3 +64,18 @@ and Codex are in the finding.
     See `docs/decisions/2026-12-24-how-qrun-tells-a-sandbox.md`.
   - The line about launchd's refusal has the same advice, and outside a sandbox no longer names one. A `launchd.plist`
     that could not be replaced was reported as "File exists"; it now gives the real reason.
+  - Checks, on the code rebased onto `9e5d76c`: `scripts/q run -g heavy -- cargo test --no-fail-fast` on macOS exit 0
+    (80 unit, 152 integration, 4 of `scripts/q`; task 302), and `cargo test --no-fail-fast` in the machine `qrun-linux`
+    exit 0 (77, 143, 4; task 306). `cargo build`, clippy with `-D warnings` on both systems and `cargo fmt --check` are clean.
+  - Tests: `a_blocked_socket_is_no_daemon_that_does_not_run` (macOS with `sandbox-exec`, Linux with seccomp),
+    `files_closed_by_a_sandbox_are_said_before_a_job_is_queued`, `a_file_that_is_closed_to_everybody_is_no_sandbox`,
+    `a_socket_in_a_closed_folder_is_no_sandbox`, and the unit tests in `src/sandbox.rs`. A dead daemon that is started
+    again: the first of these after `kill -KILL`, and `the_queue_goes_on_after_the_daemon_was_stopped`.
+  - By hand on Linux, with `QRUN_HOME`: bubblewrap 0.9.0 (read-only files, the "if" line; with seccomp the certain one),
+    Landlock (the certain one), `fakeroot`, a folder of root and `chattr +i` (no word of a sandbox). With another `HOME`
+    and no `QRUN_HOME`, both kinds of sandbox name the folder in the user database.
+  - An earlier full run on Linux failed in `a_cancel_that_cannot_be_saved_leaves_the_task_queued`: `lock` then created
+    `logs/`. It no longer does. Another failed in `tests/q.rs` with "Text file busy", a race between its tests:
+    2 of 200 parallel runs, 0 of 200 on one thread. Filed as `2026-12-24-text-file-busy-in-the-tests-of-q.md`.
+  - Three of the new macOS tests were also run directly, not through the queue, to see them inside `sandbox-exec`: they
+    say that they test nothing there, and pass.
