@@ -1,6 +1,6 @@
 ---
 title: Let the daemon end itself when idle, so that an upgrade takes effect
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: daemon
