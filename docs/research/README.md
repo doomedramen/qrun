@@ -91,11 +91,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 One-off questions. These are taken before any track, top first. Anyone may add one;
 the researcher deletes a topic when its finding is written.
 
-- **qrun inside agent sandboxes.** What do the sandboxes of Claude Code, Codex and Cursor
-  allow on macOS and on Linux: starting a launchd job or a systemd user unit, and
-  connecting to a Unix socket outside the project? What does a user have to allow for
-  qrun to work there, what does that expose (jobs run outside the sandbox), and does
-  `docs/features/daemon.md` ("How it is launched", "Sandboxed agents") hold up?
+(none)
 
 ## Findings
 
@@ -103,5 +99,6 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-24, topic: what do agent sandboxes allow, what must a user open for qrun, and what does that expose? [Finding](2026-12-24-agent-sandboxes.md)
 - 2026-12-24, raised by the human: do queued jobs get less CPU than a shell on macOS, and is pueue to blame? [Finding](2026-12-24-queued-job-priority.md)
 - 2026-12-24, spec interview: name, pueue versions, Linux, edge cases and release options. [Finding](2026-12-24-spec-research.md)

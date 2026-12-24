@@ -148,6 +148,21 @@ Offered with the repeat-check line and not picked: the queued notes of `submit` 
 until the queue changes; removing `status` from the agent instructions block. Not
 rejected; not to be built unless the human moves them to "In scope".
 
+### Instructions that fit a sandboxed agent
+
+PROPOSED: the instructions block (and the planned `qrun instructions` command) says how to
+let qrun out of the sandbox of Claude Code, Codex and Cursor. It also tells agents to call
+`qrun run -C DIR -- CMD` as a plain command, because a `cd` or a redirection in the same
+call keeps it in the sandbox. ([Finding](research/2026-12-24-agent-sandboxes.md).)
+
+### The daemon refuses sandboxed callers
+
+PROPOSED: a sandboxed agent that can reach the daemon's socket can run commands outside its
+sandbox, and in Codex with network access on nobody has to allow that. The daemon could
+refuse a caller that is itself in a sandbox, unless the config allows it. Whether this can
+be built on pueue's daemon was not studied.
+([Finding](research/2026-12-24-agent-sandboxes.md).)
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.

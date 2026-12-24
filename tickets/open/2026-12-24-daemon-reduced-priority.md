@@ -64,3 +64,18 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
 - 2026-12-24: parked. The human asked whether this suits other people; it does not.
 - 2026-12-24: the human answered: qrun carries its own daemon, built right after the
   rename. Rewritten as the part that launches it.
+- 2026-12-24: research on agent sandboxes (`docs/research/2026-12-24-agent-sandboxes.md`),
+  facts for whoever works this. All were run on macOS 27.2.1.
+  - launchd refuses `launchctl bootstrap` from every `sandbox-exec` profile that does not
+    name `job-creation`, even from a bare `(allow default)`. For the criterion on a sandbox
+    that forbids writing to one directory, the test profile needs `(allow job-creation)`:
+    with it the job started at priority 31 and could write there. A profile without it is
+    the test for the criterion "when launchd refuses".
+  - `launchctl bootstrap` exits 5 when refused. `launchctl load` exits 0 although it failed.
+  - `launchctl kickstart gui/<uid>/<label>` of a job that is already loaded works from inside
+    profiles like those of Claude Code and Codex, and the job runs outside the sandbox. So
+    if the definition stays loaded, a sandboxed command that can reach the socket can bring
+    a stopped daemon back. Try it before `bootstrap`.
+  - For the README paragraph: the setting for each harness, what it exposes, and that Codex
+    with network access on can reach the daemon with no setting are in the finding ("What
+    a user has to allow", "What it means for qrun").
