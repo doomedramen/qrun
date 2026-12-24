@@ -1,6 +1,6 @@
 ---
 title: Give every job an empty input, so that a job that reads it does not hang the queue
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -56,3 +56,7 @@ asks a question hangs in the same way. No doc says what a job's input is.
     `qrun: no output`, exit 0.
   - Not tested: a `run` whose own input is a terminal. The tests use `/dev/null`, a file with
     text and a pipe that stays open.
+- 2026-12-24: closed. Review verdict: approve, no follow-ups. Every job now gets an empty input.
+  On the branch rebased onto `main`: `cargo build`, `scripts/q run -g heavy -- cargo test`
+  (83 integration and 6 other tests passed, qrun task 58 exit 0),
+  `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` all passed.

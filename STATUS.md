@@ -23,6 +23,10 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 <!-- One line per finished piece, grouped by milestone, newest milestone first. -->
 
+### 2. Hardened
+
+- Every job has an empty input, so a job that reads it ends and no longer holds up its group.
+
 ### 1. Agreed behaviour
 
 - The tool is renamed from agentq to qrun (crate, binary, messages, environment variables, directories); MIT `LICENSE` added.
