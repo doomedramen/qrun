@@ -29,17 +29,17 @@ while the daemon runs.
 
 ## Acceptance criteria
 
-- [ ] A job that ended with exit 0, or with a code of its own, while the queue could not be
+- [x] A job that ended with exit 0, or with a code of its own, while the queue could not be
       saved is never reported as killed. Either its own code is reported, or one line says
       that the result is not known, exit 125.
-- [ ] When `run` or `submit` says that the job was not queued, the job does not run.
-- [ ] Once the file can be written again, the next command works with no repair by hand, and
+- [x] When `run` or `submit` says that the job was not queued, the job does not run.
+- [x] Once the file can be written again, the next command works with no repair by hand, and
       jobs that were queued are still there.
-- [ ] When the log or the result of a finished job cannot be saved, `run` and `wait` say so in one line,
+- [x] When the log or the result of a finished job cannot be saved, `run` and `wait` say so in one line,
       exit 125, and the task stays in the daemon: a `wait` after the disk has room again gives the job's
       own result. (`finalize` in `src/cmd.rs` seems to do this; no test shows it.)
-- [ ] `docs/features/daemon.md` says what happens when the queue cannot be saved.
-- [ ] Each behaviour has a test that fails on the commit before the change.
+- [x] `docs/features/daemon.md` says what happens when the queue cannot be saved.
+- [x] Each behaviour has a test that fails on the commit before the change.
 
 ## Notes
 
@@ -55,3 +55,22 @@ while the daemon runs.
 
 - 2026-12-24: filed from the research turn on job queues.
 - 2026-12-24: plan of milestone 2: criterion on the saved log added (edge case 11 of the spec research, the same full disk).
+- 2026-12-24, implementer: done. The daemon notes the results that pueue cannot save (`src/results.rs`), the
+  next daemon puts them into the queue (`Left::settle` in `src/jobs.rs`), and a job that the daemon refused is
+  stashed and removed (`take_back` in `src/cmd.rs`). Why so, and what was not taken:
+  `docs/decisions/2026-12-24-results-the-queue-file-lacks.md`.
+  - The new tests with the `src/` of `main` before the change (`cargo test --test integration -- unsaved
+    could_not although_it_was refused_never cannot_be_saved comes_back`, task 192): the four on a finished,
+    an unknown, a refused and a started job fail (137 for 0, 137 for 125, and so on), and so does
+    `a_task_that_comes_back_after_it_was_collected_keeps_its_log`: a second `wait` emptied the saved log when
+    the daemon could not save that it had removed the task. That was found and repaired here.
+    In that run `a_job_that_was_refused_never_runs` stopped at the wording of the message; its check of the
+    wording was moved to the end since, and it was not run on the old code again.
+  - `a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon` passes on the old code too: the
+    criterion on the saved log was met already, and only the test was missing.
+  - A disk that is really full, by hand: an image of 24 MB in a scratch folder, APFS and HFS+, filled with
+    `dd`, and a daemon started with `qrun daemon`, because launchd refused one there. The first version
+    could not create its notes and reported all as unknown. With the reserve of 64 KB: `failed (exit 7)`
+    for the job that ended, `killed (exit 137)` for the one that pueue killed, and the queued one ran.
+  - Not run on Linux.
+  - Filed: `2026-12-24-cancel-while-queue-cannot-be-saved.md`, `2026-12-24-full-disk-empties-last-id.md`.

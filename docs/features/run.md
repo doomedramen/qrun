@@ -159,7 +159,8 @@ qrun: task 12 still running, 4m10s
 - The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)).
 - Bad directory (missing, not a directory, or one that may not be entered) or bad config: one line,
   exit 125, and nothing is queued.
-- An error answer from the daemon: one line, exit 125.
+- An error answer from the daemon: one line, exit 125. If the daemon cannot save its queue, nothing is
+  queued ([daemon](daemon.md), "When the queue cannot be saved").
 - The job cannot be started when its turn comes, for example because its directory was deleted: exit 125,
   and a line with the reason takes the place of the header and the output. There is no log.
 

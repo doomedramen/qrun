@@ -108,6 +108,36 @@ has mode 0700, which keeps out other users, but not an agent that runs as the sa
 - A `run` or `wait` that is blocked at that moment starts the daemon again and goes on
   waiting.
 
+## When the queue cannot be saved
+
+The daemon saves its queue at every change. If it cannot, because the disk is full, for example:
+
+- **`run` and `submit` queue nothing**: one line that begins with `qrun: not queued:` or `qrun: cannot
+  write`, exit 125. The job never runs, also not later. If it had started before it could be taken back,
+  it counts as queued like any other.
+- **When a job starts or ends at that moment, the daemon ends**, and with it every other running job. That
+  is what pueue does. Until the queue can be saved again, every command that needs the daemon ends with
+  one line, exit 2.
+- **Once it can be saved again, the next command goes on**, with nothing to repair. Jobs that were queued
+  are still there and run.
+- **A job that had ended keeps its own result**, and the jobs that ended with the daemon are reported as
+  killed (exit 137). For this the daemon notes the results that it could not save, and keeps 64 KB of the
+  disk for that.
+- **A result that could not be noted either is unknown**: `qrun: task 12 result unknown (exit 125), ...`.
+  A job may then have done all of its work. It is never reported as killed or as failed.
+- **A log or a result that cannot be saved** when a job is collected: `run` and `wait` print one line, exit
+  125. The task stays in the daemon, and a `wait` once there is room gives its own result.
+
+([Decision](../decisions/2026-12-24-results-the-queue-file-lacks.md).) Shown by
+`a_job_that_was_refused_never_runs`, `a_job_that_started_although_it_was_refused_counts_as_queued`,
+`a_job_that_ended_while_the_queue_could_not_be_saved_keeps_its_result`,
+`a_result_that_could_not_even_be_noted_is_unknown`,
+`a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon`,
+`a_task_that_comes_back_after_it_was_collected_keeps_its_log`, and in `src/jobs.rs` and `src/results.rs`
+`a_job_that_the_queue_calls_running_gets_the_result_that_is_known` and
+`only_results_that_are_not_saved_are_noted`. The tests block a file. A disk that is really full was tried by
+hand, as an image of 24 MB with APFS and with HFS+.
+
 ## After a crash
 
 When the daemon dies without stopping its jobs (`kill -9`, out of memory, a bug), the job
@@ -116,6 +146,8 @@ again. It is reported as killed (exit 137): its own exit code can no longer be k
 queued job starts before the processes of that job are gone, so jobs never overlap.
 Queued jobs are kept, as above.
 
+- If the daemon ended by itself without stopping its jobs (a bug), and the job had ended too before the next
+  command, its result is unknown (exit 125, see "When the queue cannot be saved").
 - A job that had started never runs a second time, also when the daemon died before it could
   save that it had started the job.
 - The processes of a job are those of its process group, the ones `cancel` ends.

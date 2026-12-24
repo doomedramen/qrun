@@ -58,7 +58,7 @@ The word in the result line of `run` and `wait`, which is also `result` in the `
 | `killed` | 137 | The job was ended by a signal, by `cancel`, or together with its daemon. |
 | `cancelled` | 130 | The task was cancelled before it ran ([cancel](cancel.md)). |
 | `not started` | 125 | The job's turn came, but it could not be started ([run](run.md), "Errors"). It did nothing. |
-| `error` | 125 | The job ran, but the system did not tell the daemon how it ended. Never seen so far. |
+| `result unknown` | 125 | The job ran, but nobody knows how it ended: the daemon could neither save nor note it ([daemon](daemon.md), "When the queue cannot be saved"). |
 
 ## Which task
 
