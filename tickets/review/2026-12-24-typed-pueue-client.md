@@ -1,6 +1,6 @@
 ---
 title: Talk to the daemon directly and drop the pueue program
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
