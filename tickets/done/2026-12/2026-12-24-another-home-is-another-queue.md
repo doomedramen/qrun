@@ -1,6 +1,6 @@
 ---
 title: Keep one queue for a user when a command has another HOME
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: queue
@@ -112,3 +112,8 @@ Evidence: `docs/research/2026-12-24-what-names-the-queue.md`, part 1.
   - Checks on macOS, before the last rebase, which brought in only ticket files and `STATUS.md`: `cargo build`,
     `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` pass; `scripts/q run -g heavy -- cargo test`: exit 0,
     139 integration tests and 4 of `scripts/q` passed, none failed.
+- 2026-12-24 (merger): approved by review and merged. Changed: without `QRUN_HOME` the user names the queue, not
+  `HOME`, and a command whose `HOME` is another user's home says so on stderr. After rebasing onto `main`:
+  `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0,
+  the last showing the same queue as `qrun status`; `scripts/q run -g heavy -- cargo test` (task 269) exits 0,
+  145 + 4 tests passed.
