@@ -68,6 +68,12 @@ impl Drop for Wait {
     }
 }
 
+/// The tasks that this job waits for. Asked before the job is killed, because its waits end with it.
+pub fn waited_for(job: u64, lock: &Lock) -> BTreeSet<u64> {
+    let waits = going_on(&config::waits(), lock).into_iter();
+    waits.filter(|w| w.0 == job).map(|w| w.1).collect()
+}
+
 /// Which job waits for which task. Removes what killed processes have left. The lock keeps a file from
 /// being looked at before its owner has locked it.
 fn going_on(dir: &Path, _lock: &Lock) -> Vec<(u64, u64)> {

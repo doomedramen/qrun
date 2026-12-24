@@ -2,7 +2,8 @@
 
 `qrun cancel ID`
 
-Cancels a queued or running task. Prints `qrun: cancelled task ID`, exit 0.
+Cancels a queued or running task. Prints `qrun: cancelled task ID`, exit 0, and one more line for each
+unfinished job that the task was waiting for.
 
 ## Behaviour
 
@@ -14,6 +15,31 @@ Cancels a queued or running task. Prints `qrun: cancelled task ID`, exit 0.
   `qrun: task ID had already ended, ok (exit 0)`, with its own result, exit 0.
 - No such task, or one that was already collected: `qrun: no task ID`, exit 125. An id never
   comes to mean another task, so no other job is cancelled in its place.
+
+## Jobs that the cancelled one waited for
+
+A job can queue another one with `run`, or attach to one, and wait for it ([run](run.md), "Inside a job").
+`cancel` ends only the job it was given. The other one goes on, or starts later if it is still queued, and
+holds its place in its group. `cancel` names each of them on stdout:
+
+```
+qrun: cancelled task 20
+qrun: task 21, which it waited for, is still running (qrun cancel 21 ends it): ./build.sh
+```
+
+- The state is the one in `status` (`running`, `queued`), and the command is cut to 60 characters as there.
+- They are not ended, because somebody else may wait for them too: qrun cannot see a `run` or `wait`
+  outside a job. As long as such a job is unfinished, the same command attaches to it, and gets the result
+  for the files as they were when it started.
+- What such a job itself waits for is named when it is cancelled in turn.
+- A job handed over with `submit` goes on and is not named, unless the cancelled job had a `wait` for it.
+- Not known, and so not named: a job in another `QRUN_HOME`, and one that was waited for by an older qrun
+  or by a command without the environment of its job.
+- When the daemon crashes, nothing is named. The outer job is ended ([daemon](daemon.md), "After a crash").
+  So is the one it waited for if that was running. If that was still queued, it stays queued and runs, and
+  `status` shows it.
+
+([Decision](../decisions/2026-12-24-cancel-names-the-jobs-left.md).)
 
 ## A run or wait blocked on the cancelled task
 
@@ -66,3 +92,8 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 `a_cancel_that_the_daemon_refuses_leaves_no_result`,
 `a_task_that_starts_while_it_is_cancelled_is_killed`,
 `cancel_and_waiters_may_collect_a_running_task_together`.
+
+"Jobs that the cancelled one waited for": `cancel_names_a_running_job_that_the_cancelled_one_waited_for`,
+`cancel_names_a_queued_job_that_the_cancelled_one_waited_for`,
+`cancel_does_not_name_a_job_that_the_cancelled_one_did_not_wait_for`,
+`a_crash_ends_a_job_but_not_the_queued_one_that_it_waited_for`. What is not known is not tested.

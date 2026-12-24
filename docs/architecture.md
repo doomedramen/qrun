@@ -122,6 +122,8 @@ a file for each `run` and `wait` that goes on inside a job: `waits/JOB-TASK-PID`
   file that is not locked counts for nothing, and whoever finds it deletes it.
 - Files are made and looked at under the lock of qrun, so of two waits that would close a circle together
   the later one sees the earlier.
+- `cancel` reads them before it kills the job, under the same lock, to name the jobs that are left
+  ([cancel](features/cancel.md)).
 - A wait is refused if, with this job standing still, its task could not end, and could otherwise. A
   running job can end if every task that it waits for can. A queued one can if fewer running jobs of its
   group than the limit stand still; what it will wait for once it runs is checked then.
@@ -168,7 +170,7 @@ default group.
   table and JSON of `status`, the path of `log`. Errors and the notes of `run` and
   `submit` go to stderr. What a command was asked for goes to stdout: the report of
   `run` and `wait`, the output of `status` (also `queue empty` and the repeat line),
-  the path or log of `log`, and `cancelled task ID`.
+  the path or log of `log`, and `cancelled task ID` with the jobs that are left.
 
 ## Testing
 

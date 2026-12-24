@@ -286,16 +286,20 @@ fn saved_result(id: u64, created: Option<DateTime<Utc>>) -> Result<Finished> {
         })
 }
 
+/// The start of a command, on one line.
+fn short_command(command: &str) -> String {
+    fmt::truncate(&command.replace(['\n', '\r'], " "), COMMAND_WIDTH)
+}
+
 /// Says which task a saved result belongs to, since the caller has not seen it finish.
 fn saved_line(fin: &Finished) -> String {
-    let command = fin.command.replace(['\n', '\r'], " ");
     format!(
         "qrun: saved result of task {}, created {}: {}",
         fin.id,
         fin.created_at
             .with_timezone(&Local)
             .format("%Y-%m-%d %H:%M:%S"),
-        fmt::truncate(&command, COMMAND_WIDTH)
+        short_command(&fin.command)
     )
 }
 
@@ -846,13 +850,35 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
     }
 }
 
+/// Says that a job which the cancelled one waited for goes on. It is not ended with it, because
+/// somebody else may wait for it too, and a wait outside a job cannot be seen.
+fn left_line(t: &Task) -> String {
+    format!(
+        "qrun: task {id}, which it waited for, is still {} (qrun cancel {id} ends it): {}\n",
+        t.state.word(),
+        short_command(&t.command),
+        id = t.id
+    )
+}
+
 pub fn cancel(id: u64) -> Result<i32> {
     let client = Client::new();
     let so_far = RefCell::new(Stopping::default());
-    ask_alone(&client, || stop(&client, id, &mut so_far.borrow_mut()))?;
+    let lock = daemon::lock()?;
+    // Under the same lock as the end of the job, so that it cannot begin another wait in between.
+    let waited_for = deadlock::waited_for(id, &lock);
+    let ensure = || daemon::ensure(&client, &lock);
+    retry(ensure, || stop(&client, id, &mut so_far.borrow_mut()))?;
+    // Collecting takes it again.
+    drop(lock);
     // Collects a task that was running. For one that was queued this finds the saved result.
     wait_for(&client, id, &mut so_far.into_inner().created)?;
     out::stdout(format!("qrun: cancelled task {id}\n"))?;
+    if !waited_for.is_empty() {
+        let mut tasks = ask(&client, || client.status())?;
+        tasks.retain(|t| waited_for.contains(&t.id) && !t.state.is_done());
+        out::stdout(tasks.iter().map(left_line).collect::<String>())?;
+    }
     Ok(0)
 }
 

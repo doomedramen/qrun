@@ -3910,6 +3910,101 @@ fn a_run_that_gets_the_second_place_of_a_group_is_not_refused() {
     assert!(printed[0].contains("\ninner\n"), "{}", printed[0]);
 }
 
+/// What `cancel` of a job prints that waited for these unfinished tasks: their ids, states and commands.
+fn cancelled(id: &str, left: &[(&str, &str, &str)]) -> String {
+    let line = |(id, state, command): &(&str, &str, &str)| {
+        format!(
+            "qrun: task {id}, which it waited for, is still {state} (qrun cancel {id} ends it): \
+             {command}\n"
+        )
+    };
+    format!("qrun: cancelled task {id}\n") + &left.iter().map(line).collect::<String>()
+}
+
+#[test]
+fn cancel_names_a_running_job_that_the_cancelled_one_waited_for() {
+    let e = Env::new("left1");
+    let (go, script) = (e.home.join("go"), e.home.join("build.sh"));
+    std::fs::write(&script, format!("{}\necho inner", until(&go))).unwrap();
+    // In a directory of its own, so that the command is short enough to be shown whole.
+    let home = e.home.display();
+    let outer = format!("cd {home}; {QRUN} run -g gpu -- sh build.sh; sleep 60");
+    let outer = e.submit("test", &outer);
+    e.wait_for_state("1", "Running");
+
+    let o = e.qrun(&["cancel", &outer]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let left = [("1", "running", "sh build.sh")];
+    assert_eq!(out(&o), cancelled(&outer, &left));
+    assert_eq!(e.task_state("1").as_deref(), Some("Running"));
+    std::fs::write(go, "").unwrap();
+    assert_eq!(e.printed("1"), "inner\n");
+}
+
+/// The cancelled job waits for two: for one that somebody else has queued, and for its own behind it.
+#[test]
+fn cancel_names_a_queued_job_that_the_cancelled_one_waited_for() {
+    let e = Env::new("left2");
+    let go = e.home.join("go");
+    let first = e.submit("gpu", &until(&go));
+    let outer = format!("{QRUN} wait {first} & {QRUN} run -g gpu -- echo inner; sleep 60");
+    let outer = e.submit("test", &outer);
+    e.wait_for_state("2", "Queued");
+    let waits = || std::fs::read_dir(e.daemon_file("waits")).map_or(0, |d| d.count());
+    assert!(within_10s(|| waits() == 2), "{} waits", waits());
+
+    let o = e.qrun(&["cancel", &outer]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let command = format!("sh -c '{}'", until(&go));
+    let command = match command.char_indices().nth(60) {
+        Some(_) => command.chars().take(59).collect::<String>() + "…",
+        None => command,
+    };
+    let left = [
+        (first.as_str(), "running", command.as_str()),
+        ("2", "queued", "echo inner"),
+    ];
+    assert_eq!(out(&o), cancelled(&outer, &left));
+    std::fs::write(go, "").unwrap();
+    assert_eq!(e.printed("2"), "inner\n");
+    assert_eq!(e.printed(&first), "");
+}
+
+/// One handed over with `submit`, and one that has ended.
+#[test]
+fn cancel_does_not_name_a_job_that_the_cancelled_one_did_not_wait_for() {
+    let e = Env::new("left3");
+    let [go, ready] = ["go", "ready"].map(|n| e.home.join(n));
+    let outer = format!(
+        "{QRUN} run -g gpu -- true; {QRUN} submit -g gpu -- sh -c \"{}; echo inner\"; touch {}; \
+         sleep 60",
+        until(&go),
+        ready.display()
+    );
+    let outer = e.submit("test", &outer);
+    assert!(within_10s(|| ready.exists()), "the job has queued nothing");
+
+    let o = e.qrun(&["cancel", &outer]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(out(&o), cancelled(&outer, &[]));
+    std::fs::write(go, "").unwrap();
+    assert_eq!(e.printed("2"), "inner\n");
+}
+
+/// The daemon dies while a job waits for one that is queued behind another.
+#[test]
+fn a_crash_ends_a_job_but_not_the_queued_one_that_it_waited_for() {
+    let e = Env::new("left4");
+    let first = e.submit("gpu", "sleep 60");
+    let outer = e.submit("test", &format!("{QRUN} run -g gpu -- echo inner"));
+    e.wait_for_state(&first, "Running");
+    e.wait_for_state("2", "Queued");
+    e.crash();
+    e.assert_wait(&outer, 137, KILLED);
+    e.assert_wait(&first, 137, KILLED);
+    e.assert_wait("2", 0, "\ninner\n");
+}
+
 #[test]
 fn a_bad_directory_is_one_line_and_queues_nothing() {
     let e = Env::new("baddir");
