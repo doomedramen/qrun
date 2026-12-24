@@ -1,12 +1,12 @@
 ---
 title: Rename the tool from agentq to qrun
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: cli
 created: 2026-12-24
 raised-by: agent
-owner: loop-implementer
+owner: unassigned
 branch: 2026-12-24-rename-to-qrun
 rejections: 0
 ---
@@ -60,3 +60,8 @@ project folder. Do not add a pueue version check here; that is milestone 2.
   329): exit 0, 12 unit and 5 integration tests passed, none skipped, ran 5.5s. The
   first wait on it ended with "pueue daemon is not running" because the daemon was
   restarted on purpose; the same command re-attached to the task.
+- 2026-12-24 (merger): approved for merge. Crate, binary, messages, environment variables,
+  directories, tests and README renamed to qrun; `LICENSE` added. After rebase onto `main`:
+  `cargo build` exit 0; `agentq run -g heavy -- cargo test` exit 0 (12 unit, 5 integration
+  passed); `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0.
+  Follow-up: `2026-12-24-config-errors-one-line.md`.

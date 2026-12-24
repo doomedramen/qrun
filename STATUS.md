@@ -23,10 +23,14 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 <!-- One line per finished piece, grouped by milestone, newest milestone first. -->
 
+### 1. Agreed behaviour
+
+- The tool is renamed from agentq to qrun (crate, binary, messages, environment variables, directories); MIT `LICENSE` added.
+
 ## Milestones
 
 | Milestone | State | Review pack |
 |---|---|---|
-| 1. Agreed behaviour | not started | |
+| 1. Agreed behaviour | in progress | |
 | 2. Hardened | not started | |
 | 3. Released | not started | |
