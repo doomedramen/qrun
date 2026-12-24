@@ -45,7 +45,8 @@ that definition has two faults (`launchd()` in `src/launch.rs`), see the last tw
 - [x] When launchd refuses a new definition (`bootstrap`, as from inside a sandbox), the one that was
       loaded before can still be started afterwards. Today `launchd.plist` is deleted and the old
       definition is unloaded before launchd has accepted the new one.
-- [x] Each behaviour has a test that fails on the commit before the change.
+- [x] Each behaviour has a test that fails on the commit before the change. (Exceptions: the
+      daemon of another build was already left alone before; two unit tests are of new functions. See the log.)
 
 ## Notes
 
@@ -93,3 +94,6 @@ that definition has two faults (`launchd()` in `src/launch.rs`), see the last tw
     `unload` is tested on the answer of the real launchd for a label that it does not know.
   - With the lock given back before SIGTERM, `a_daemon_that_ends_itself_keeps_the_commands_out` fails;
     with 100 ms more in that gap, the race test fails with `killed (exit 137)`.
+- 2026-12-24: checks on the finished branch: `cargo build`, `cargo clippy --all-targets -- -D warnings`
+  and `cargo fmt --check` clean; `cargo test` through the queue: exit 0, 46 unit, 90 integration and
+  6 `scripts/q` tests passed, 36 s in all.
