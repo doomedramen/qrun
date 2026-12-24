@@ -1,6 +1,6 @@
 ---
 title: Fix small faults an agent meets on the command line
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: cli
@@ -106,3 +106,8 @@ Items 9 to 12 and 15 are now in `2026-12-24-what-run-refuses-and-prints.md`. The
   reason above, and on macOS in `a_usage_error_exits_125`, for the expectation named above. Both tests corrected. Then, rebased onto
   `15d6248`: `cargo test` through the queue passes on macOS (task 241) and on `qrun-linux` (task 243).
   `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
+- 2026-12-24 (merger): approved by review and merged. Changed: usage errors exit 125, empty `QRUN_GROUP`,
+  `QRUN_CONFIG` and `-g ''` are handled, `status` has one line for each task, `cancel` says when a job had already
+  ended, and the docs hold the facts of items 4, 5, 8, 13 and 14. After rebasing onto `main`: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0;
+  `scripts/q run -g heavy -- cargo test` (task 257) exits 0, 139 + 4 tests passed.

@@ -48,6 +48,9 @@ come from `2026-12-24-small-cli-faults.md` and keep their numbers from there.
 16. When a daemon has started without a queue file that it could not read, `wait` on a job of the old queue says
     `task N is gone (cancelled or already removed?)`, exit 125, and nothing of the queue that was lost.
 
+17. `docs/decisions/2026-12-24-details-of-the-notes.md` (line 25) and the comment at `tests/integration.rs` line 580
+    still say that a cancelled job "has no result". qrun saves a `cancelled` result for it: "never ran" is exact.
+
 ## Acceptance criteria
 
 - [ ] The message of the refused wait and `docs/features/run.md` no longer claim that neither job would
@@ -69,6 +72,7 @@ come from `2026-12-24-small-cli-faults.md` and keep their numbers from there.
       append mode, which would avoid the NUL bytes too, and why.
 - [ ] `wait` on a job whose queue file could not be read says so, `docs/features/submit-wait.md` matches, and a
       test checks it.
+- [ ] The decision record and the comment of item 17 say "never ran".
 
 ## Notes
 
@@ -80,3 +84,4 @@ come from `2026-12-24-small-cli-faults.md` and keep their numbers from there.
 
 - 2026-12-24 (orchestrator): split from `2026-12-24-small-cli-faults.md`, which had grown to more than one sitting.
 - 2026-12-24 (orchestrator): item 16 and its criterion added from the review of `2026-12-24-unreadable-queue-file.md`.
+- 2026-12-24: item 17 and its criterion added from the review of `2026-12-24-small-cli-faults`.

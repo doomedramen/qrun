@@ -55,3 +55,7 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
 - 2026-12-24: filed in the plan of milestone 2. It comes after the tickets that change these docs.
 - 2026-12-24: waits for the two tickets on the notes that the human chose; case 5 is answered.
 - 2026-12-24: criterion on `>> /dev/stderr` added from the review of `2026-12-24-linux-dev-stderr-empties-log`.
+- 2026-12-24: from the review of `2026-12-24-small-cli-faults`: in `tests/integration.rs` the comment "A call
+  answered with the one line..." sits on `status_has_one_line_for_a_command_with_newlines` (near line 1154) and
+  belongs to `status_prints_the_table_again_after_five_minutes`; move it. No doc names the new tests for `status`
+  and `QRUN_CONFIG`; name them in "Works when".
