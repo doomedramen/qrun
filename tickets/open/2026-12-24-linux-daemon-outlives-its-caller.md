@@ -47,6 +47,21 @@ follow from how systemd works; neither was run.
       uses systemd. Today only `docs/decisions/2026-12-24-systemd-unit-leaves-processes-alone.md` does.
 - [ ] `.loop/local.md` says how to try qrun on Linux without a user manager: unset both `XDG_RUNTIME_DIR` and
       `DBUS_SESSION_BUS_ADDRESS`. With only the first pointed to nothing, systemd can still answer.
+- [ ] About macOS, because this ticket edits the same section: these sentences are in the docs, word for word
+      (`docs/research/2026-12-24-macos-protected-folders.md`; nothing to try, and not to be tried on this Mac).
+      - `docs/features/daemon.md`, a new item at the end of the list in "Starting":
+        "On macOS the system asks the user before a program reads in Documents, Desktop, Downloads or iCloud
+        Drive, or on a removable or network volume. For a job, `qrun` counts as that program, not the terminal
+        or the app that the command came from. So a job can fail there, or wait for the user's answer and hold up
+        its group, although the same command works in the shell.
+        ([Finding](../research/2026-12-24-macos-protected-folders.md).)"
+      - README, a paragraph of its own after the one that begins "The daemon keeps running in the background":
+        "On macOS, a job that reads in Documents, Desktop, Downloads or iCloud Drive, or on a removable or
+        network volume, needs a permission for `qrun` itself; that of your terminal does not count. If macOS
+        asks about `qrun`, the job waits for your answer. If a job fails with `Operation not permitted`,
+        allow `qrun` in System Settings, Privacy & Security, under Files & Folders, or under Full Disk Access
+        if it is not listed there. Every job of qrun can then read there. macOS may ask again after an upgrade.
+        A project in another folder needs none of this."
 
 ## Notes
 
@@ -64,3 +79,5 @@ follow from how systemd works; neither was run.
   need the same Linux set-up and change the same section of the docs. The container case moved to
   `2026-12-24-suite-passes-on-linux.md`.
 - 2026-12-24: the last two criteria added from the review of `2026-12-24-suite-passes-on-linux.md`.
+- 2026-12-24 (research turn): the criterion about macOS added, from the closed ticket
+  `2026-12-24-macos-protected-folders.md`.

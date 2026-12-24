@@ -1,6 +1,6 @@
 ---
 title: Check that queued jobs can use Documents, Desktop and Downloads on macOS
-status: open
+status: done
 milestone: 2. Hardened
 priority: P3
 area: daemon
@@ -23,7 +23,7 @@ every new build. Not run.
 
 ## Acceptance criteria
 
-- [ ] The log says what happens to `qrun run -C ~/Documents/x -- ls` where qrun has no permission yet, and
+- [x] The log says what happens to `qrun run -C ~/Documents/x -- ls` where qrun has no permission yet, and
       again after `qrun` was rebuilt and its daemon restarted. Or it names Apple's documentation that
       settles it, and says that it was not run.
 - [ ] If a job can fail for this reason, `docs/features/daemon.md` and the README say so and say what to
@@ -40,3 +40,9 @@ every new build. Not run.
 - 2026-12-24: filed while building the launch through launchd.
 - 2026-12-24: plan of milestone 2: `P3`, because no "Done when" line needs it; where to try it added.
 - 2026-12-24 (orchestrator): it changes no code, so a research turn takes it ("Topics" in `docs/research/README.md`); do not claim it.
+- 2026-12-24 (research turn): closed. The finding is `docs/research/2026-12-24-macos-protected-folders.md`. No
+  job was run in a protected folder. First criterion: met by its second half. Apple documents that macOS asks, and that
+  a new ad hoc signed build counts as a new program; that `qrun` counts as the program was seen by asking the system which
+  process is responsible for a job of a trial daemon. The dialog itself is only likely. Second criterion: not done here.
+  The sentences for `docs/features/daemon.md` and the README are now a criterion of
+  `tickets/open/2026-12-24-linux-daemon-outlives-its-caller.md`, so nothing is left to do in this ticket.

@@ -253,6 +253,13 @@ limit in qrun itself would be a feature; pueue's author declined one for this re
 Whether every supported macOS has `timeout` was not checked.
 ([Finding](research/2026-12-24-what-names-the-queue.md), part 4.)
 
+### PROPOSED: sign the release binaries with a Developer ID
+
+macOS ties a permission, such as reading in Documents, to the signature. The present one changes with every
+build, so the user is probably asked again after each upgrade. A Developer ID signature stays the same. It
+needs a paid Apple developer account, and does not help who builds qrun with cargo. Not tried.
+([Finding](research/2026-12-24-macos-protected-folders.md).)
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.
