@@ -30,6 +30,9 @@ milestone, or `unattended <date>` when the loop runs without the pause.
   - when the daemon is killed hard while a job runs, that job's processes are gone before
     the next queued job starts, and no queued job is lost
     ([decision](docs/decisions/2026-12-24-crash-fix-in-milestone-1.md));
+  - an id that `submit` or `run` has printed never comes to mean another job, so `wait`,
+    `log` and `cancel` cannot act on somebody else's
+    ([decision](docs/decisions/2026-12-24-own-job-numbers-in-milestone-1.md));
   - the loop queues its heavy commands through `scripts/q`, which uses the qrun built
     from `main` when it works ([decision](docs/decisions/2026-12-24-dogfood-the-queue.md));
   - the config file sets a group's limit on every queueing command
@@ -47,7 +50,8 @@ milestone, or `unattended <date>` when the loop runs without the pause.
 - **Shown by**: a terminal transcript of each of the five behaviours, before and
   after, with exit codes; a first `qrun run` with no `pueue` on `PATH`, with the job's
   priority; the daemon killed hard while one job runs and another waits, with timestamps
-  showing no overlap; and the overlap demo: two benchmark runs started at the same
+  showing no overlap; a `wait` and a `cancel` on a collected job while another agent's job
+  runs; and the overlap demo: two benchmark runs started at the same
   moment through qrun, with timestamps showing they ran one after the other, beside
   the same two started directly and overlapping.
 - **Planned**: 2026-12-24

@@ -1,7 +1,7 @@
 ---
 title: Never let wait, log or cancel act on another job that was given the same id
 status: open
-milestone: 2. Hardened
+milestone: 1. Agreed behaviour
 priority: P1
 area: queue
 created: 2026-12-24
@@ -58,3 +58,5 @@ result only, and here the task is live.
 
 - 2026-12-24: filed from the research turn on races and identity. Known since the spec
   research (edge case 3) without a ticket.
+- 2026-12-24: the human moved it into milestone 1
+  (`docs/decisions/2026-12-24-own-job-numbers-in-milestone-1.md`).
