@@ -53,26 +53,26 @@ come from `2026-12-24-small-cli-faults.md` and keep their numbers from there.
 
 ## Acceptance criteria
 
-- [ ] The message of the refused wait and `docs/features/run.md` no longer claim that neither job would
+- [x] The message of the refused wait and `docs/features/run.md` no longer claim that neither job would
       end, `run.md` names the job left in the background and the `run` with a time limit, and a new
       decision record corrects "Nobody is refused by a guess" in
       `docs/decisions/2026-12-24-refuse-the-wait-that-closes-a-circle.md`. A test checks the message.
-- [ ] After a cut line, a colour or other setting that the output opened does not stay on for later lines or
+- [x] After a cut line, a colour or other setting that the output opened does not stay on for later lines or
       the result line, U+009B and `\x0e` in a cut line do not reach the terminal, `docs/features/run.md`
       and `docs/decisions/2026-12-24-how-a-cut-line-looks.md` match (a changed decision by a new
       record), and a test checks it.
-- [ ] A refused `wait` says something that can be done, and that the task is still queued if it is. The line
+- [x] A refused `wait` says something that can be done, and that the task is still queued if it is. The line
       claims "would wait for itself" only where that is so. `docs/features/run.md`, `submit-wait.md` and the
       README match, and a test checks both lines.
-- [ ] A job that the wrapper refuses because it cannot be recorded is reported as `not started`, not as
+- [x] A job that the wrapper refuses because it cannot be recorded is reported as `not started`, not as
       `failed (exit 125)`, `docs/features/log.md` matches, and a test checks it.
-- [ ] On Linux, `run` prints no run of NUL bytes from a log that a job emptied, and says in one line that output was
+- [x] On Linux, `run` prints no run of NUL bytes from a log that a job emptied, and says in one line that output was
       lost; `docs/features/run.md` says so, and a test checks it. The record
       `docs/decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md` says whether the job's log is opened in
       append mode, which would avoid the NUL bytes too, and why.
-- [ ] `wait` on a job whose queue file could not be read says so, `docs/features/submit-wait.md` matches, and a
+- [x] `wait` on a job whose queue file could not be read says so, `docs/features/submit-wait.md` matches, and a
       test checks it.
-- [ ] The decision record and the comment of item 17 say "never ran".
+- [x] The decision record and the comment of item 17 say "never ran".
 
 ## Notes
 
@@ -85,3 +85,20 @@ come from `2026-12-24-small-cli-faults.md` and keep their numbers from there.
 - 2026-12-24 (orchestrator): split from `2026-12-24-small-cli-faults.md`, which had grown to more than one sitting.
 - 2026-12-24 (orchestrator): item 16 and its criterion added from the review of `2026-12-24-unreadable-queue-file.md`.
 - 2026-12-24: item 17 and its criterion added from the review of `2026-12-24-small-cli-faults`.
+- 2026-12-24 (implementer): all seven items done. What changed:
+  - 9 and 11: one check (`check_in_job` in `src/cmd.rs`) writes both refusals. It says which job holds the group,
+    and what can be done: run without qrun, `qrun submit` where the job in the way may still be working, or
+    `qrun wait ID` once the job has ended where the command is a task already (a refused `run` of a queued command
+    was told to run it without qrun, too). No line says "would wait for itself" any more, because qrun cannot
+    know that of a command in the background either. Record: `2026-12-24-what-a-refused-command-is-told.md`.
+  - 10 and 15: `src/tail.rs`. Record: `2026-12-24-what-a-report-leaves-out.md`. The line about NUL bytes says
+    "if the job wrote to /dev/stderr ...", because a job can print such bytes itself.
+  - 12: the command knows such a job by the two lines of the wrapper (`not_recorded` in `src/jobs.rs`), which an
+    older daemon prints as well. The words of the wrapper are unchanged. The reason names `pueue.pid` and not the
+    process id, because it is saved and may be read when another process has that id. Without room on the disk for
+    these lines it stays `failed (exit 125)`; `daemon.md` says so.
+  - 16: "gone and may have run", with the kept files, for every id that was given once: qrun cannot read which
+    tasks were in the file. 17: both say "never ran".
+  - Filed: `2026-12-24-overwritten-line-loses-its-reset.md`.
+  - Linux (`qrun-linux`, Ubuntu): `scripts/q run -g heavy -- orb -m qrun-linux ... cargo test`: 67 unit, 141
+    integration and 4 `q` tests passed, 0 failed, with the NUL bytes of a job that empties its log.
