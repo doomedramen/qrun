@@ -163,6 +163,16 @@ refuse a caller that is itself in a sandbox, unless the config allows it. Whethe
 be built on pueue's daemon was not studied.
 ([Finding](research/2026-12-24-agent-sandboxes.md).)
 
+### A job is over when its last process is
+
+PROPOSED: today a job is over when its first process ends. A server or watcher that it
+left behind runs on beside the next job, and disturbs a benchmark. Two ways to change that:
+end what is left of the job, as `cancel` does, or let the next job wait for it, as `flock`
+and `nq` do. The first is recommended: with the second, one forgotten server stops the
+queue. Its price is that a job can no longer start something on purpose that outlives it,
+unless that leaves the job's process group.
+([Finding](research/2026-12-24-pueue-faults-that-reach-qrun.md), part 5.)
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.

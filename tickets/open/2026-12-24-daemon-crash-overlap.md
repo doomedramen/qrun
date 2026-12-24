@@ -39,6 +39,11 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
 - [ ] When `daemon/` was deleted under a live daemon and a second one was started, the
       "another daemon is running" message names the pid of the process to end (for
       example kept in `daemon.lock`).
+- [ ] The same holds when the daemon ends by a panic. pueue then removes `pueue.pid` and
+      the socket itself and leaves the jobs running. To provoke it: `chmod 500` on
+      `daemon/task_logs` while a job runs in one group, then queue a job in another.
+- [ ] A process left behind by a job that had already ended well does not keep the next
+      daemon from running jobs.
 
 ## Notes
 
@@ -56,3 +61,7 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
   under a live daemon, the next command starts a second one, and when the old one stops,
   the new one's socket and `pueue.pid` are gone. Every command then fails with "another
   daemon is running", exit 2, until that process is found and killed by hand.
+- 2026-12-24: two criteria added from the research on job queues
+  (`docs/research/2026-12-24-pueue-faults-that-reach-qrun.md`, parts 3 and 5). The panic was
+  run: a new job started in the group of a job that was still alive. The process left
+  behind matters if jobs inherit a lock: it holds that lock too. That was not run.
