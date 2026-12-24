@@ -545,12 +545,12 @@ fn a_result_that_nobody_has_read_is_named() {
         assert_eq!(e.qrun(&["cancel", id]).status.code(), Some(0));
     }
     let fourth = submit(Some(&third));
+    submit(Some(&fourth));
 
     // The command that the line names prints the result.
     let o = e.qrun(&["wait", &fourth]);
     assert_eq!(o.status.code(), Some(3), "{}", err(&o));
     assert!(out(&o).starts_with("qrun: 1 line\nhi\n"), "{}", out(&o));
-    submit(None);
 }
 
 #[test]
