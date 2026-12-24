@@ -57,15 +57,16 @@ while the daemon runs.
 - 2026-12-24: plan of milestone 2: criterion on the saved log added (edge case 11 of the spec research, the same full disk).
 - 2026-12-24, implementer: done. The daemon notes the results that pueue cannot save (`src/results.rs`), the
   next daemon puts them into the queue (`Left::settle` in `src/jobs.rs`), and a job that the daemon refused is
-  stashed and removed (`take_back` in `src/cmd.rs`). Why so, and what was not taken:
+  stashed and removed (`started_though_refused` in `src/cmd.rs`). Why so, and what was not taken:
   `docs/decisions/2026-12-24-results-the-queue-file-lacks.md`.
   - The new tests with the `src/` of `main` before the change (`cargo test --test integration -- unsaved
     could_not although_it_was refused_never cannot_be_saved comes_back`, task 192): the four on a finished,
     an unknown, a refused and a started job fail (137 for 0, 137 for 125, and so on), and so does
     `a_task_that_comes_back_after_it_was_collected_keeps_its_log`: a second `wait` emptied the saved log when
     the daemon could not save that it had removed the task. That was found and repaired here.
-    In that run `a_job_that_was_refused_never_runs` stopped at the wording of the message; its check of the
-    wording was moved to the end since, and it was not run on the old code again.
+    `a_job_that_was_refused_never_runs` stopped at the wording there, so its check of the wording was moved to
+    the end. With the `src/` of `main` after that (task 210) it fails because the second try attaches to the
+    refused job and does not return.
   - `a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon` passes on the old code too: the
     criterion on the saved log was met already, and only the test was missing.
   - A disk that is really full, by hand: an image of 24 MB in a scratch folder, APFS and HFS+, filled with
@@ -74,3 +75,6 @@ while the daemon runs.
     for the job that ended, `killed (exit 137)` for the one that pueue killed, and the queued one ran.
   - Not run on Linux.
   - Filed: `2026-12-24-cancel-while-queue-cannot-be-saved.md`, `2026-12-24-full-disk-empties-last-id.md`.
+  - Checks, after the rebase onto 2e89e18 (`2026-12-24-notes-of-run-and-submit` landed, one conflict in `queue`):
+    `scripts/q run -g heavy -- cargo test` exit 0 (task 207, 47 s; 130 integration tests), `cargo build`,
+    `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
