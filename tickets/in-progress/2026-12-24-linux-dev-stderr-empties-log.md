@@ -1,13 +1,13 @@
 ---
 title: On Linux, keep the output of a job that writes to /dev/stderr
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: logs
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-linux-dev-stderr-empties-log
 rejections: 0
 blocked-by: 2026-12-24-suite-passes-on-linux.md
 ---
