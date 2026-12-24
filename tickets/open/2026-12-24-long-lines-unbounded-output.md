@@ -29,6 +29,11 @@ The behaviour is decided: `docs/features/run.md`, "Output".
 - [ ] Of a line that was overwritten with `\r`, only the last text written is printed. A line that ends
       in `\r\n` is printed whole.
 - [ ] Ordinary output (60 lines of up to 200 characters) is printed exactly as before.
+- [ ] With the default `--tail`, everything `run` or `wait` prints stays under a limit for the whole that is
+      safely below 30,000 characters; the oldest lines are left out first and the header counts what
+      is shown. Claude Code shows only the first 2,000 characters of a longer output, without the result
+      line, and 60 lines of 500 come to about 31,500. `docs/features/run.md` and a decision that amends
+      point 2 of `docs/decisions/2026-12-24-milestone-2-details.md` give the number.
 - [ ] The saved log and `log --print` still hold the exact bytes.
 - [ ] `run`, `wait` and `log --print` do not hold the whole log in memory. The test of the 500
       characters covers a line that is longer than the buffer.
@@ -37,6 +42,7 @@ The behaviour is decided: `docs/features/run.md`, "Output".
 ## Notes
 
 - `docs/research/2026-12-24-use-it-as-an-agent.md`, part 2.
+- For the limit on the whole: `docs/research/2026-12-24-waiting-in-each-harness.md`, part 5. It proposes 25,000.
 - `report` in `src/cmd.rs`, `tail_lines` in `src/fmt.rs`. Cut at a character, not inside one.
 - `report` reads the whole file, turns it into text and copies its lines: edge case 9 of
   `docs/research/2026-12-24-spec-research.md`.
@@ -45,3 +51,4 @@ The behaviour is decided: `docs/features/run.md`, "Output".
 
 - 2026-12-24: filed from the research turn on using qrun as an agent.
 - 2026-12-24: plan of milestone 2: the limit decided; memory added, because it is the same function.
+- 2026-12-24: limit on the whole output added by the research turn on agent harness conventions.

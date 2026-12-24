@@ -210,6 +210,22 @@ PROPOSED: when output is cut, the path is in the header and again in the result 
 header could say only `qrun: last 60 of 4210 lines`.
 ([Finding](research/2026-12-24-use-it-as-an-agent.md), "What held".)
 
+### A sign of life while waiting
+
+PROPOSED: Gemini CLI cancels a command that prints nothing for 5 minutes, and `run` and `wait` are silent
+until the job ends. They could print one short line on stderr every 4 minutes, such as
+`qrun: task 12 still queued, 2 ahead`. The recommended form prints it only where `GEMINI_CLI=1` is set, so
+that no other agent pays for it. The job itself survives the cancel either way.
+([Finding](research/2026-12-24-waiting-in-each-harness.md), part 3.)
+
+### The "do not poll" line for an agent at a terminal
+
+PROPOSED: Gemini CLI runs commands in a pseudo-terminal, so a repeated `status` there always prints the
+table: the one line is only for output that is not a terminal. `status` could treat a terminal as an
+agent's where `GEMINI_CLI=1` is set, and leave out colour there. It changes a rule the human chose, "a
+person at a terminal always gets the table", only for a shell that Gemini CLI started.
+([Finding](research/2026-12-24-waiting-in-each-harness.md), part 4.)
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.
