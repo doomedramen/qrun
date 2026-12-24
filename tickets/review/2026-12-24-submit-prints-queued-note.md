@@ -1,6 +1,6 @@
 ---
 title: Make submit print the queued note on stderr
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P2
 area: cli
