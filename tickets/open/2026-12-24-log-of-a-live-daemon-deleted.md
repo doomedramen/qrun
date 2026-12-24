@@ -38,6 +38,13 @@ status` (20 s, exit 2); the log is gone. `kill -CONT` it afterwards.
       `daemon/shared_secret` away.
 - [ ] A queue file that could not be read and was kept is still named when the command that started that daemon
       ended before it could say so: by the next command, or `docs/features/daemon.md` says where to look.
+- [ ] With the socket open and the files of qrun closed (Codex with network on), `qrun wait ID` ends at once with the
+      sandbox line, exit 2, as `README.md` and `docs/features/daemon.md` ("Errors") say: it looks at the lock before it
+      waits. Now it blocks until the job ends (6.5 s for `sleep 6`).
+- [ ] On Linux, root with a `QRUN_HOME` that is a sticky world-writable folder with somebody else's `lock` in it is
+      not told that a sandbox blocks qrun (likely `fs.protected_regular` = 2, which access(2) does not reflect).
+- [ ] The Linux sandbox test also checks connect(2) without a daemon. It skips that because "only socket(2) shows the
+      sandbox at once", but in the trial of the reviewer connect(2) showed it too.
 - [ ] Each behaviour has a test that fails on the commit before the change.
 
 ## Notes
@@ -52,3 +59,4 @@ status` (20 s, exit 2); the log is gone. `kill -CONT` it afterwards.
 - 2026-12-24: filed from the research turn on the pueue boundary.
 - 2026-12-24 (orchestrator): area `queue` instead of `daemon`: it changes how a command finds and reaches the queue.
 - 2026-12-24 (orchestrator): one more criterion from the review of `2026-12-24-unreadable-queue-file.md` (read in the code there, not tried).
+- 2026-12-24 (merger): three more criteria from the review of `2026-12-24-say-when-a-sandbox-blocks-qrun.md`, which changes the same code.

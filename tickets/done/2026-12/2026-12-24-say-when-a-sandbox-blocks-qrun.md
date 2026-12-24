@@ -1,6 +1,6 @@
 ---
 title: Say that a sandbox blocks qrun instead of that the daemon is not running
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: queue
@@ -79,3 +79,7 @@ and Codex are in the finding.
     2 of 200 parallel runs, 0 of 200 on one thread. Filed as `2026-12-24-text-file-busy-in-the-tests-of-q.md`.
   - Three of the new macOS tests were also run directly, not through the queue, to see them inside `sandbox-exec`: they
     say that they test nothing there, and pass.
+- 2026-12-24 (merger): review approved, three follow-ups folded into `2026-12-24-log-of-a-live-daemon-deleted.md`.
+  Merged: a permission error from a sandbox is now said in one line with the advice to run `qrun` outside it, exit 2,
+  and no daemon is started. On the rebased branch: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check` and `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` exit 0 (task 318).
