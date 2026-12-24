@@ -1,6 +1,6 @@
 ---
 title: Make the config file set a group's limit on every queueing command
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
@@ -74,3 +74,4 @@ pause running tasks.
   - Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: exit 0.
     `agentq run -g heavy -- cargo test`: exit 0, integration 58 passed, first run.
     `cargo run -- status` with a private `QRUN_HOME`: exit 0; its daemon was stopped.
+- 2026-12-24: merged. The config file now sets a group's limit on every queueing command. Review verdict: approve with changes. Follow-up from the review: `status`, `wait` and a `run` in another group still let a group's jobs go on under the limit the stopped daemon had, so two jobs can overlap after the limit was lowered in the config file. Added as a criterion to 2026-12-24-daemon-crash-overlap.md. The reviewer did not rerun the new tests against the old source; that they fail there rests on the implementer's log. After rebase on `main`: `cargo build` ok; `agentq run -g heavy -- cargo test` exit 0, 62 passed; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0.
