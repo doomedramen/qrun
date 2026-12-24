@@ -140,6 +140,13 @@ per task, no polling, compile outside the queue.
 
 ## Ideas
 
+### PROPOSED: qrun carries its own pueue daemon
+
+So that other people install one binary and set up nothing: no pueue install, no
+service, no throttled daemon, no clash with a pueue they already use. pueue publishes
+its daemon as a library, so this needs no scheduler of our own. The question, with
+options and costs, is in the ticket `2026-12-24-daemon-reduced-priority.md`.
+
 ### A scheduler of our own in place of pueue
 
 The human, 2026-12-24: needed if the CPU priority problem could not be got around. It

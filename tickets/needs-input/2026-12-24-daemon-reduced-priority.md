@@ -1,6 +1,6 @@
 ---
 title: Warn when the pueue daemon runs at reduced macOS priority, and ship a setup that does not
-status: open
+status: needs-input
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
@@ -53,6 +53,35 @@ other work.
   `launchctl bootstrap gui/$(id -u) FILE`, with their own `-c` config, and remove them
   with `launchctl bootout`.
 
+## Question
+
+The human, 2026-12-24: "is this the ideal way, esp' if other people will use qrun". It
+is not. The criteria above make every macOS user replace a Homebrew service by hand,
+change the service of people who already use pueue for themselves, and do nothing for
+Linux, where Debian and Ubuntu have no pueue package at all.
+
+How should qrun get a daemon that is launched properly, on other people's machines?
+
+1. **qrun carries its own pueue daemon** (recommended). pueue 4.0.5 publishes its
+   daemon as a library function (`pueue::daemon::run`) and a typed client
+   (`pueue_lib::BlockingClient`), licensed MIT OR Apache-2.0. qrun runs that daemon
+   itself, with its own config, socket and state, apart from any pueue the user has. A
+   queueing command starts it when it is not running: through launchd as `Interactive`
+   on macOS, as a systemd user unit on Linux, or as a plain background process where
+   there is neither. One binary, nothing to set up, no version check.
+   Costs: `src/pueue.rs` is rewritten to talk to the daemon directly; the binary grows
+   by roughly the 6 MB of `pueued`; builds are slower; an async runtime comes in. The
+   daemon function is public mainly for pueue's own tests, so the version is pinned
+   exactly. qrun's queue and a plain pueue queue do not wait for each other. Read from
+   the source, not yet built: the first ticket is a small proof.
+2. **qrun starts its own private daemon from the installed `pueued`**. Less change,
+   and the user's own pueue is left alone, but pueue must still be installed.
+3. **What the criteria above say**: a shipped LaunchAgent, README steps and a warning.
+
+If 1 or 2: built right after the rename (recommended, so that the other milestone 1
+tickets are written against the final base), or as a milestone of its own?
+
 ## Log
 
 - 2026-12-24: filed.
+- 2026-12-24: parked. The human asked whether this suits other people; it does not.

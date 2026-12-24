@@ -58,6 +58,17 @@ A design without a daemon, where each `qrun run` waits for a lock and runs the j
 its own child, would get the shell's priority. But `submit`, and a job that survives a
 killed `run`, need something that outlives the caller.
 
+## Can qrun carry the daemon itself?
+
+Read from the source of pueue 4.0.5, not built:
+
+- The crate `pueue` is a library as well as two binaries. `pueue::daemon::run(config,
+  profile, test)` is public; `pueued` is a thin wrapper around it. Its comment says it
+  is exported so that the daemon can be tested, so no stability is promised.
+- The crate `pueue-lib` has a typed client in an async and a blocking form
+  (`BlockingClient`, `Request`, `Response`), and the settings type.
+- Licence MIT OR Apache-2.0. Needs Rust 1.88 and tokio. `pueued` is a 6.2 MB binary.
+
 ## The state of pueue
 
 [Nukesor/pueue#669](https://github.com/Nukesor/pueue/issues/669) (2026-05-08): the
