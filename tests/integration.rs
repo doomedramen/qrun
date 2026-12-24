@@ -1551,6 +1551,7 @@ fn what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon() {
 /// How a job is started must not show in the job. The reference is what pueue does by itself.
 #[test]
 fn a_job_does_not_notice_that_it_is_recorded() {
+    use std::os::unix::process::CommandExt;
     let e = Env::new("same");
     let line = "echo \"$0 $#\"; ps -o command= -p $$; ls /dev/fd | wc -l; env | sort";
     let envs = || {
@@ -1568,7 +1569,8 @@ fn a_job_does_not_notice_that_it_is_recorded() {
     let o = e.qrun(&["wait", "1000000000"]);
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     let job = std::fs::read_to_string(log_path(&o)).unwrap();
-    let plain = Command::new("sh")
+    let mut plain = Command::new("sh");
+    plain
         .args(["-c", line])
         .current_dir(&e.home)
         .env_clear()
@@ -1576,9 +1578,20 @@ fn a_job_does_not_notice_that_it_is_recorded() {
         .env("PUEUE_GROUP", "default")
         .env("PUEUE_WORKER_ID", "0")
         .stdin(Stdio::piped())
-        .stderr(Stdio::null())
-        .output()
-        .unwrap();
+        .stderr(Stdio::null());
+    // Whoever started the tests may have left files open. The daemon does not have them, so this shell
+    // must not get them either. They are not closed here, because one of them is how `Command` learns
+    // that the start failed.
+    // SAFETY: only async-signal-safe system calls. For a number that is not open the call does nothing.
+    unsafe {
+        plain.pre_exec(|| {
+            for fd in 3..1024 {
+                libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+            }
+            Ok(())
+        });
+    }
+    let plain = plain.output().unwrap();
     assert_eq!(job, out(&plain));
 }
 

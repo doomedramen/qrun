@@ -24,12 +24,12 @@ would happen to anybody who runs the tests from a program that leaves files open
 
 ## Acceptance criteria
 
-- [ ] The test passes also when the test program itself was started with extra files open that a child
+- [x] The test passes also when the test program itself was started with extra files open that a child
       inherits, for example `cargo test ... 7</dev/null 8</dev/null`. Before the change that command
       fails; the log shows both.
-- [ ] The test still fails if the way qrun starts a job leaves a file open in it, or adds something to
+- [x] The test still fails if the way qrun starts a job leaves a file open in it, or adds something to
       its environment or its command line. The log shows it for an extra open file.
-- [ ] Nothing in `src/` changes.
+- [x] Nothing in `src/` changes.
 - [ ] After the merge the macOS job of the CI on `main` is green. The implementer cannot see that; the
       log names it as the one open point.
 
@@ -40,3 +40,19 @@ would happen to anybody who runs the tests from a program that leaves files open
 ## Log
 
 - 2026-12-24: filed by the orchestrator from the first CI run.
+- 2026-12-24: finished by the implementer. Only the test's own shell changed, in `tests/integration.rs`:
+  before it starts, every inherited file from number 3 on is marked to be closed at the start. No doc
+  describes this test, so none changes. All on macOS; "one test" is
+  `cargo test --test integration a_job_does_not_notice`.
+  - Before, one test: ok. With `7</dev/null 8</dev/null` after it: FAILED, 5 files in the job and 7 in
+    the test's shell.
+  - After, one test: ok. With `7</dev/null 8</dev/null`: ok.
+  - Temporary faults in the last line of the script in `shell_command` (`src/jobs.rs`), each reverted,
+    one test after each: with `5</dev/null` added FAILED, 6 files in the job and 5 in the shell; with a
+    variable added to the environment FAILED; with an argument added to the command line FAILED.
+  - `git diff main -- src` is empty.
+  - `cargo build`: ok. `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: ok.
+    `scripts/q run -g heavy -- cargo test`: exit 0, 88 passed in `integration`, 6 in `q`.
+  - Open: whether the macOS job of the CI on `main` is green shows only after the merge and the push.
+    The last criterion stays unticked until then. Linux was not run either.
+  - Raised: `2026-12-24-failed-test-prints-environment.md`.
