@@ -83,3 +83,18 @@ Two smaller faults of the start after a crash are in the last two criteria.
   -- -D warnings` and `cargo fmt --check`: no findings. `scripts/q run -g heavy -- cargo test`: first run 139
   passed and 2 failed, because a new test had the same `QRUN_HOME` as an older one (both `unread`); with
   another name all pass, exit 0. Older pairs like it: `2026-12-24-tests-that-share-a-home.md`.
+- 2026-12-24 (implementer): the review rejected the branch for one reason: the printed `kill -KILL -- -N` fails
+  in Debian's `sh` (dash), so the queue stays blocked. Dealt with:
+  - The line and `docs/features/daemon.md` now say `kill -s KILL -- -N`. The orchestrator corrected criterion 4
+    to that form; its wording is changed here. On the Mac, `/bin/dash -c` with the old form on a group of its
+    own: "Illegal number: -", exit 2, group alive; with the new form: exit 0, group ended.
+  - `a_group_that_may_be_a_job_is_named_with_what_to_do` runs the printed command through `sh -c`. `sh` is
+    bash on the Mac, so only a run on Debian or Ubuntu would catch the old form.
+  - `docs/features/daemon.md` says what to do on Linux without `pgrep`. That `grep` was tried on the Mac on
+    made-up `status` files, not on Linux.
+  - Also from the review: if the unreadable file cannot be renamed, the error names it. Tried with an
+    immutable `state.json` in a private `QRUN_HOME`: `cannot rename the unreadable .../state.json: Operation
+    not permitted`, exit 2. No test.
+  - `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo build`: no findings.
+    `scripts/q run -g heavy -- cargo test`: 141 and 4 passed, exit 0. After that only this log changed, and
+    the branch was rebased onto `main` at 3b4281b, which brought documents and tickets only.
