@@ -1775,6 +1775,159 @@ fn a_job_is_ended_before_the_next_one_starts_after_a_crash() {
     e.assert_wait(&first_id, 137, KILLED);
 }
 
+/// A script that runs `script` in a process group of its own, as `timeout` below a shell and cargo-nextest
+/// do, and waits for it. For `bash`, because the `sh` of Ubuntu ignores `set -m` without a terminal.
+fn in_own_group(script: &str) -> String {
+    format!("set -m; ({script}) & wait; true")
+}
+
+impl Env {
+    fn submit_bash(&self, group: &str, script: &str) -> String {
+        let o = self.qrun(&["submit", "-g", group, "--", "bash", "-c", script]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        out(&o).trim().to_string()
+    }
+
+    /// End a running job with `cancel`, or by a signal to the daemon.
+    fn end_job(&self, id: &str, how: &str) {
+        if how == "cancel" {
+            let o = self.qrun(&["cancel", id]);
+            assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+            assert_eq!(out(&o), format!("qrun: cancelled task {id}\n"));
+        } else {
+            let pid = self.daemon_pid().expect("a running daemon");
+            signal(&pid, how);
+            assert!(within_10s(|| process(&pid).is_none()), "still running");
+        }
+    }
+}
+
+const ENDS: [&str; 3] = ["cancel", "-TERM", "-KILL"];
+
+/// It goes on starting processes while it is ended, and there is a group in the group.
+#[test]
+fn a_job_is_ended_with_what_has_a_process_group_of_its_own() {
+    std::thread::scope(|s| {
+        for how in ENDS {
+            s.spawn(move || {
+                let e = Env::new(&format!("own{how}"));
+                let busy = "while :; do sleep 0.01 & sleep 0.01; done";
+                let inner = in_own_group(&format!("{}; {busy}", e.note_group("c")));
+                let outer = in_own_group(&format!("{}; {inner}", e.note_group("b")));
+                let script = format!("{}; {outer}", e.note_group("a"));
+                let id = e.submit_bash("test", &script);
+                let groups = ["a", "b", "c"].map(|name| e.job_group(name));
+                let ids: BTreeSet<&str> = groups.iter().map(|g| g.0.as_str()).collect();
+                assert_eq!(ids.len(), 3, "not in groups of their own");
+                let check = ["a", "b", "c"].map(|name| e.check_alone(name)).join("; ");
+                let next = e.submit("test", &check);
+
+                e.end_job(&id, how);
+                e.assert_wait(&next, 0, "\nalone\nalone\nalone\n");
+                e.assert_wait(&id, 137, KILLED);
+                for g in &groups {
+                    assert_eq!(g.processes(), [""; 0], "{how}");
+                }
+            });
+        }
+    });
+}
+
+/// A job that it has queued, the job beside it, what it has given a session of its own, and the daemon of
+/// another `QRUN_HOME` that it has started: on Linux without systemd that is a child of its `qrun`.
+#[test]
+fn what_is_not_part_of_a_job_is_not_ended_with_it() {
+    let session = if cfg!(target_os = "macos") {
+        "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'"
+    } else {
+        "setsid"
+    };
+    std::thread::scope(|s| {
+        for how in ENDS {
+            s.spawn(move || {
+                let e = Env::new(&format!("not{how}"));
+                let other = Env::new(&format!("oth{how}"));
+                let qrun = env!("CARGO_BIN_EXE_qrun");
+                let note = e.note_group("queued");
+                std::fs::write(e.home.join("queued.sh"), format!("{note}; sleep 60; true"))
+                    .unwrap();
+                let detached = e.home.join("detached");
+                let script = format!(
+                    "{qrun} submit -g queued -- sh '{home}/queued.sh'
+                     QRUN_HOME='{other}' {qrun} submit -g test -- sleep 60
+                     ({session} sleep 60) >/dev/null 2>&1 & echo $! >'{detached}'
+                     sleep 1; {note}; sleep 60; true",
+                    home = e.home.display(),
+                    other = other.home.display(),
+                    detached = detached.display(),
+                    note = e.note_group("a"),
+                );
+                let beside = format!("{}; sleep 60; true", e.note_group("beside"));
+                e.submit("beside", &beside);
+                let id = e.submit_bash("test", &in_own_group(&script));
+                let job = e.job_group("a");
+                let detached = e.job_group("detached");
+                let queued = e.job_group("queued");
+                let beside = e.job_group("beside");
+                let daemon = other.daemon_pid().expect("the other daemon");
+                assert!(within_10s(
+                    || other.task_state("0").as_deref() == Some("Running")
+                ));
+
+                e.end_job(&id, how);
+                e.assert_wait(&id, 137, KILLED);
+                assert_eq!(job.processes(), [""; 0], "{how}");
+                assert_eq!(detached.processes(), [detached.0.as_str()], "{how}");
+                assert_eq!(other.daemon_pid(), Some(daemon), "{how}");
+                assert_eq!(other.task_state("0").as_deref(), Some("Running"), "{how}");
+                // The end of their own daemon ends these two as well.
+                if how == "cancel" {
+                    assert!(!queued.processes().is_empty());
+                    assert!(!beside.processes().is_empty());
+                }
+            });
+        }
+    });
+}
+
+/// The command is part of what it ends, and must neither stop nor end itself.
+#[test]
+fn a_job_can_cancel_itself_from_a_process_group_of_its_own() {
+    let e = Env::new("itself");
+    let cancel = format!(
+        "{} cancel 0 >'{}/said' 2>&1",
+        env!("CARGO_BIN_EXE_qrun"),
+        e.home.display()
+    );
+    let script = format!("{}; {}", e.note_group("a"), in_own_group(&cancel));
+    assert_eq!(e.submit_bash("test", &format!("{script}; sleep 60")), "0");
+    let next = e.submit("test", &e.check_alone("a"));
+    e.assert_wait(&next, 0, "\nalone\n");
+    e.assert_wait("0", 137, KILLED);
+    let said = || std::fs::read_to_string(e.home.join("said")).unwrap();
+    assert!(
+        within_10s(|| said() == "qrun: cancelled task 0\n"),
+        "{}",
+        said()
+    );
+}
+
+/// A `cancel` that was killed at the wrong moment leaves the job stopped.
+#[test]
+fn a_job_that_was_left_stopped_can_be_cancelled() {
+    let e = Env::new("stopped");
+    let work = in_own_group(&format!("{}; sleep 60; true", e.note_group("b")));
+    let id = e.submit_bash("test", &format!("{}; {work}", e.note_group("a")));
+    let groups = ["a", "b"].map(|name| e.job_group(name));
+    for pid in groups.iter().flat_map(JobGroup::processes) {
+        signal(&pid, "-STOP");
+    }
+    e.end_job(&id, "cancel");
+    for g in &groups {
+        assert_eq!(g.processes(), [""; 0]);
+    }
+}
+
 /// Nobody waits, and by the time of the next command the first process of the job has ended.
 #[test]
 fn the_next_command_ends_what_a_crash_left() {
@@ -4688,15 +4841,16 @@ fn cancel_and_waiters_may_collect_a_running_task_together() {
         assert_eq!(o.status.code(), Some(137), "{}{}", out(&o), err(&o));
     }
 
-    // The task ends by itself just before the daemon is told to kill it.
+    // The task ends by itself after `cancel` has seen it run, and before it is stopped. Nobody else asks for
+    // the status meanwhile.
     let go = e.home.join("go");
     let script = format!("until [ -e {} ]; do sleep 0.05; done; exit 3", go.display());
-    let (run, id) = e.run_beside(&script);
+    let id = e.submit("test", &script);
     assert!(within_10s(
         || e.task_state(&id).as_deref() == Some("Running")
     ));
     let state = e.daemon_file("state.json");
-    let called = e.before_request("Kill", move || {
+    let called = e.before_last_request(&["Status", "Status"], move || {
         std::fs::write(go, "").unwrap();
         within_10s(|| std::fs::read_to_string(&state).is_ok_and(|s| !s.contains("\"Running\":{")));
     });
@@ -4705,8 +4859,7 @@ fn cancel_and_waiters_may_collect_a_running_task_together() {
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     let line = format!("qrun: task {id} had already ended, failed (exit 3)\n");
     assert_eq!(out(&o), line);
-    let o = run.output();
-    assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
+    e.assert_wait(&id, 3, " failed (exit 3), ");
 }
 
 const QRUN: &str = env!("CARGO_BIN_EXE_qrun");

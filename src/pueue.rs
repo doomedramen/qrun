@@ -159,6 +159,8 @@ pub struct Task {
     /// Only for requests to the daemon: pueue gives an id again once its task is removed.
     pueue_id: usize,
     pub group: String,
+    /// Its place in the group, once it has started.
+    pub worker: Option<String>,
     pub command: String,
     pub path: String,
     pub label: Option<String>,
@@ -236,6 +238,7 @@ impl From<pueue_lib::Task> for Task {
             id: (t.label.as_deref().and_then(number)).unwrap_or(OTHERS + t.id as u64),
             pueue_id: t.id,
             group: t.group,
+            worker: t.envs.get("PUEUE_WORKER_ID").cloned(),
             command: t.original_command,
             path: t.path.to_string_lossy().into_owned(),
             label: t.label,

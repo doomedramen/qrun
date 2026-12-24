@@ -9,7 +9,9 @@
 //! The results that a daemon could not save lie there too (`results`).
 //!
 //! This code sends SIGKILL, so when something cannot be read it sends no signal, and no job starts.
+use crate::out;
 use crate::results::{self, Ended};
+use crate::tree;
 use chrono::{Local, Utc};
 use pueue_lib::{State, Task, TaskResult, TaskStatus};
 use std::cmp::Reverse;
@@ -19,7 +21,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-/// How long a new daemon waits for the processes it has ended to be gone.
+/// How long to wait for processes that were ended to be gone.
 const END_LIMIT: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(20);
 const TIDY_EVERY: Duration = Duration::from_secs(3600);
@@ -98,7 +100,7 @@ fn may_end(pgid: i32) -> bool {
     pgid > 1 && pgid != unsafe { libc::getpgrp() }
 }
 
-/// The only place that sends a signal.
+/// The only place that sends a signal to a process group. `tree` sends them to single processes.
 fn kill_group(pgid: i32) {
     if may_end(pgid) {
         // SAFETY: no pointers, and the number is that of one process group, not our own.
@@ -353,19 +355,34 @@ fn whose(record: &Record, family: Option<u64>, group: &[Process]) -> Whose {
 /// was among them.
 fn end(record: &Record, family: Option<u64>, deadline: Instant) -> Result<bool, String> {
     let pgid = record.pgid;
+    let look = || group(pgid).map(|g| (whose(record, family, &g), g));
+    let is_job = || matches!(look(), Ok((Whose::Job, _)));
     let mut first = false;
     loop {
-        let found = group(pgid).map(|g| (whose(record, family, &g), g));
-        let known = match found {
+        // One that has left the group, and cannot be ended.
+        let mut outside = None;
+        let known = match look() {
             Ok((Whose::Gone | Whose::Other, _)) => return Ok(first),
             Ok((Whose::Job, group)) => {
                 first |= group.iter().any(|p| p.pid == pgid);
-                kill_group(pgid);
+                // The group last: without it nobody can tell any more what the job has started.
+                match tree::end_rest(pgid, |_| is_job(), deadline) {
+                    Ok(Some(p)) if p.group != pgid => outside = Some(p.pid),
+                    Ok(_) if is_job() => kill_group(pgid),
+                    _ => (),
+                }
                 true
             }
             Ok((Whose::Unknown, _)) | Err(_) => false,
         };
         if Instant::now() > deadline {
+            if let Some(pid) = outside {
+                return Err(format!(
+                    "cannot end process {pid}, which a job of a daemon that died has started; no job \
+                     starts before it is gone: look at it with `ps -p {pid}`, then end it with \
+                     `kill -s KILL {pid}`, with sudo if needed"
+                ));
+            }
             let what = if known {
                 format!("cannot end process group {pgid}, a job of a daemon that died")
             } else {
@@ -378,6 +395,72 @@ fn end(record: &Record, family: Option<u64>, deadline: Instant) -> Result<bool, 
             ));
         }
         std::thread::sleep(POLL);
+    }
+}
+
+/// A job that runs for the live daemon.
+pub struct Running {
+    first: tree::Process,
+}
+
+impl Running {
+    /// The job at this place, which the caller has to know to run. `None` if it has not recorded itself yet,
+    /// if its first process has ended, or if this is not a process of that daemon.
+    pub fn at(daemon_dir: &Path, group: &str, worker: &str) -> Option<Running> {
+        let boot = platform::boot();
+        let dirs = fs::read_dir(daemon_dir.join("jobs")).ok()?.flatten();
+        let mut dirs = dirs.map(|e| e.path());
+        // The others are those of daemons that have ended.
+        let dir = dirs.find(|d| d.is_dir() && d.extension().is_none_or(|e| e != "ended"))?;
+        let name = dir.file_name()?.to_str()?;
+        let family = family_of(name, boot.as_deref())?;
+        let daemon: i32 = name.rsplit('.').next()?.parse().ok()?;
+        let mut records = records(&dir).ok()?;
+        records.retain(|r| r.group == group && r.worker == worker);
+        let record = records.into_iter().max_by_key(|r| r.time)?;
+        let mut first = platform::group(record.pgid).ok()??;
+        first.retain(|p| p.pid == record.pgid);
+        let is_job = whose(&record, family, &first) == Whose::Job;
+        let first = tree::look(record.pgid)?;
+        (is_job && first.parent == daemon).then_some(Running { first })
+    }
+
+    /// End all of it but its first process, which then waits, stopped, for its own end.
+    pub fn end_rest(&self) {
+        // What cannot be ended here cannot be ended by the daemon either.
+        let _ = end_rest(&self.first, Instant::now() + END_LIMIT);
+    }
+
+    pub fn end_first(&self) {
+        tree::signal(&self.first, libc::SIGKILL);
+    }
+}
+
+/// `tree::end_rest` for a job whose first process lives.
+fn end_rest(first: &tree::Process, deadline: Instant) -> io::Result<Option<tree::Process>> {
+    let same = |p: &tree::Process| (p.start, p.parent) == (first.start, first.parent);
+    let is_first = |p: &tree::Process| p.pid == first.pid && same(p);
+    tree::end_rest(first.pid, |group| group.iter().any(is_first), deadline)
+}
+
+/// End what the jobs of this daemon have started, just before pueue kills their process groups. pueue holds
+/// its lock meanwhile, so it cannot collect a job, and the number of the job's first process stays its own.
+/// `dir` is where the jobs record themselves.
+pub fn end_rest_of_all(dir: &Path) {
+    let deadline = Instant::now() + END_LIMIT;
+    let me = std::process::id() as i32;
+    // The daemon starts nothing but jobs. Only as the first process of a container it is also given what
+    // others have left. A job that has just started may have no record yet.
+    let is_job = |p: &tree::Process| me != 1 || dir.join(p.pid.to_string()).exists();
+    let mut jobs = tree::all().unwrap_or_default();
+    jobs.retain(|p| p.parent == me && p.group == p.pid && is_job(p));
+    for first in jobs {
+        let left = match end_rest(&first, deadline) {
+            Ok(None) => continue,
+            Ok(Some(p)) => format!("process {}, which a job has started", p.pid),
+            Err(e) => format!("what a job has started: {e}"),
+        };
+        let _ = out::stderr(format!("qrun note: cannot end {left}\n"));
     }
 }
 
@@ -473,6 +556,9 @@ fn tidy(dir: &Path, before: SystemTime) {
         }
     }
 }
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) use platform::fields;
 
 #[cfg(target_os = "macos")]
 mod platform {
@@ -587,7 +673,7 @@ mod platform {
     pub const READ_STAT: &str = "read -r stat <\"/proc/$$/stat\";";
 
     /// The part of a line in `/proc/PID/stat` after the program's name, which can hold anything.
-    fn fields(stat: &str) -> Vec<&str> {
+    pub fn fields(stat: &str) -> Vec<&str> {
         let rest = stat.rsplit_once(')').map_or("", |(_, rest)| rest);
         rest.split_whitespace().collect()
     }

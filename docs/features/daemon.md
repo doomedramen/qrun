@@ -128,6 +128,27 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   system lets one process open, and not launchd's default of 256. On Linux it is what
   systemd gives a user unit, or what the command that started a detached daemon had.
 
+## The processes of a job
+
+When a job is cancelled or killed, all of its processes are ended (SIGKILL), and none is alive when the next
+job takes its place. These are
+
+- the process group of the job;
+- what a process of the job has started, also in a process group of its own, as long as the one that started it
+  lives. `timeout` below a shell and cargo-nextest make such groups;
+- every process group that a process of the job leads.
+
+What has a session of its own (`setsid`) has detached itself and is never ended, nor is anything it starts.
+Nor are a job that this one has queued, a job that runs beside it, or the daemon of another `QRUN_HOME`
+that it has started.
+
+Not found is a process that has left the job's groups and whose parent has ended, as a program does that makes itself
+a daemon. ([Decision](../decisions/2026-12-24-which-processes-belong-to-a-job.md).)
+
+Shown by `a_job_is_ended_with_what_has_a_process_group_of_its_own` and
+`what_is_not_part_of_a_job_is_not_ended_with_it`, each for `cancel` and for a daemon that ends by SIGTERM and by
+SIGKILL.
+
 ## What a job leaves running
 
 A job is over when its first process ends. A server or a watcher that it started and left running would
@@ -135,14 +156,17 @@ disturb the next job, so it is ended with the job.
 (Human, 2026-12-24, [decision](../decisions/2026-12-24-review-pack-recommendations.md);
 [details](../decisions/2026-12-24-how-a-finished-job-is-cleaned-up.md).)
 
-- As soon as the first process has ended, whatever its exit code, every process that is still in the job's
-  process group is killed (SIGKILL), as `cancel` does. This also happens when no other job waits.
+- As soon as the first process has ended, whatever its exit code, what is left of the
+  [processes of the job](#the-processes-of-a-job) is killed (SIGKILL), as `cancel` does: its process group, and
+  what that has started. This also happens when no other job waits.
 - The next job that takes the place of this one in its group does not start before they are gone.
 - The result of the job is that of its first process. Nothing is printed about what was ended.
-- A process that has left the process group is not ended and holds nothing up, also when the daemon
-  ends, however it ends. A job that starts something
+- A process that has left the process group, and whose parent has ended, is not ended and holds nothing up, also
+  when the daemon ends, however it ends. A job that starts something
   on purpose that outlives it detaches it this way: with `setsid CMD &` on Linux, or with
   `set -m; CMD &` in a script for `sh` on macOS. `nohup` or `&` alone is not enough.
+  - If the job is cancelled or killed while the shell that ran `set -m; CMD &` lives, `CMD` is ended with it:
+    it looks just like what `timeout` does. `set -m; (CMD &)` detaches it from that, too.
 - What cannot be ended within 3 seconds, such as a program that runs as another user, is left alone and
   holds nothing up. One line in the daemon's log names its process group.
 
@@ -170,8 +194,8 @@ has mode 0700, which keeps out other users, but not an agent that runs as the sa
   queued stay queued and run in order, and no group is left paused. qrun itself never
   pauses a group, so any command that finds a paused one resumes it.
 - A command that is under way at that moment starts the daemon again and carries on.
-- A job that was running when the daemon was stopped is killed with it, and is reported
-  as killed (exit 137).
+- A job that was running when the daemon was stopped (SIGTERM) is killed with it, with all of
+  [its processes](#the-processes-of-a-job), and is reported as killed (exit 137).
 - A `run` or `wait` that is blocked at that moment starts the daemon again and goes on
   waiting.
 
@@ -239,7 +263,9 @@ Queued jobs are kept, as above.
   command, its result is unknown (exit 125, see "When the queue cannot be saved").
 - A job that had started never runs a second time, also when the daemon died before it could
   save that it had started the job.
-- The processes of a job are those of its process group, the ones `cancel` ends.
+- All of [its processes](#the-processes-of-a-job) are ended, the same ones that `cancel` ends. One case cannot
+  be promised: if the job's own process group has ended between the crash and the next command, what it
+  had started in another group is not found any more, and goes on.
 - What a job that had already ended left running was ended with it. If the daemon died just before it did
   that, the next daemon does it, as for the job that was running. What had left its process group, or
   could not be ended, is not touched and holds nothing up.
@@ -251,7 +277,8 @@ Queued jobs are kept, as above.
   those of the job: it does not end them then. The line names the process group and says what to do: look
   at it with `pgrep -lf -g N`, then end it with `kill -s KILL -- -N`, with `sudo` if needed. Where Linux
   has no `pgrep` (a small container), `grep -w "^NSpgid:.N" /proc/[0-9]*/status` names the processes of
-  group N, and `/proc/PID/cmdline` says what each one runs.
+  group N, and `/proc/PID/cmdline` says what each one runs. For a process that the job has started in
+  another group, the line names that process: `ps -p N`, then `kill -s KILL N`.
 - A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that
   runs a program as another user (`sudo`) is a case for that line.
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
@@ -274,7 +301,7 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   be asked what it holds. It finishes its jobs and stays until it is ended by hand. Until then every command that
   needs the daemon ends with exit 2 and names it (see "How it is launched").
 - What the daemon does (how a job is started, for example) is as in the older version until
-  the new one runs.
+  the new one runs. So an older daemon that is stopped may end only the process group of its job.
 - If the running daemon holds another version of pueue that this qrun cannot talk to: one line
   that says so, and that it ends 10 minutes after its last job, exit 2. Its queue is not touched.
 - A queue file (`state.json`) that the daemon cannot read, because it is damaged or in another format, is

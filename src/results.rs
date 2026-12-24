@@ -5,6 +5,7 @@
 //!
 //! A note is an empty file, `result.TASK.EXIT.TIME`: pueue's id of the task, the exit code or `killed`,
 //! and the end in nanoseconds since 1970.
+use crate::jobs;
 use pueue_lib::TaskResult;
 use std::collections::BTreeMap;
 use std::fmt::Debug;
@@ -92,6 +93,10 @@ fn ended(message: &str) -> Option<(usize, TaskResult)> {
     Some((task.parse().ok()?, result))
 }
 
+/// What pueue logs right before it kills all jobs, because the daemon is to end: on SIGTERM, and when the
+/// queue cannot be saved. If the words change, tests fail.
+const KILLS_ALL: &str = "Killing all running tasks";
+
 #[derive(Default)]
 struct Message(String);
 
@@ -143,6 +148,9 @@ impl<S: Subscriber> Layer<S> for Keeper {
         let mut message = Message::default();
         event.record(&mut message);
         self.hear(*event.metadata().level(), &message.0);
+        if message.0 == KILLS_ALL {
+            jobs::end_rest_of_all(&self.dir);
+        }
     }
 }
 

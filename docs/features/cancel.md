@@ -11,6 +11,14 @@ unfinished job that the task was waiting for.
   `cancelled` is saved (see below).
 - A running or paused task is killed, then collected: its log and result
   file are saved as for any finished task.
+  - All [processes of the job](daemon.md#the-processes-of-a-job) are ended (SIGKILL), also what `timeout` or
+    cargo-nextest has put into a process group of its own. None of them is alive when the next job of the group
+    starts. What the job has detached with `setsid` goes on.
+  - A program that runs as another user (`sudo`) cannot be ended and goes on.
+  - The command does this itself, so it holds with the daemon of an older qrun, but not for the `cancel` of
+    an older qrun, which ends the process group only.
+  - For some milliseconds the job is stopped. If `cancel` is killed (SIGKILL) just then, the job stays stopped and
+    keeps its place; another `cancel` ends it.
 - A task that is done but not collected is collected. It was not cancelled, so the line is
   `qrun: task ID had already ended, ok (exit 0)`, with its own result, exit 0. The same is printed for a
   task that ended by itself just before it was killed.
@@ -127,7 +135,11 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 `a_removal_that_comes_too_late_is_not_called_a_cancel`,
 `a_cancel_that_dies_leaves_the_job_in_its_place`,
 `cancel_and_waiters_may_collect_a_running_task_together`,
-`cancel_says_that_a_job_had_already_ended`.
+`cancel_says_that_a_job_had_already_ended`,
+`a_job_is_ended_with_what_has_a_process_group_of_its_own`,
+`what_is_not_part_of_a_job_is_not_ended_with_it`,
+`a_job_can_cancel_itself_from_a_process_group_of_its_own`,
+`a_job_that_was_left_stopped_can_be_cancelled`.
 
 "Jobs that the cancelled one waited for": `cancel_names_a_running_job_that_the_cancelled_one_waited_for`,
 `cancel_names_a_queued_job_that_the_cancelled_one_waited_for`,

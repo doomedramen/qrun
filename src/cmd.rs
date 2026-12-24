@@ -6,12 +6,13 @@ use crate::daemon::{self, Lock};
 use crate::deadlock::{self, Target, Wait};
 use crate::fmt;
 use crate::holders::Holders;
-use crate::jobs;
+use crate::jobs::{self, Running};
 use crate::out;
 use crate::pueue::{self, Client, Error, Outcome, Result, Snapshot, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
 use crate::tail::{self, Tail, PIECE};
+use crate::tree::Uninterrupted;
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -19,7 +20,7 @@ use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, IsTerminal, Read, Seek, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// How long saved files stay, and in the daemon a finished task that nobody has collected.
 const KEEP: Duration = Duration::from_secs(7 * 86400);
@@ -29,6 +30,9 @@ const STASHED: Duration = Duration::from_secs(10);
 /// The pause between two questions to the daemon while a task is waited for. The daemon itself looks
 /// for finished jobs every 300 ms.
 const POLL: Duration = Duration::from_millis(250);
+/// How long `cancel` waits for a job that has just started to record itself. The daemon notices within 300 ms
+/// that a job has ended.
+const RECORD_LIMIT: Duration = Duration::from_millis(500);
 /// How many characters of a command are shown.
 const COMMAND_WIDTH: usize = 60;
 /// The result of a task that was cancelled before it ran: its word and its exit code.
@@ -1136,6 +1140,31 @@ struct Stopping {
     held_until: Option<DateTime<Utc>>,
 }
 
+/// End what a running job has started, also in a process group of its own, which the daemon does not end
+/// with it. The job's first process stays for the daemon to kill. `None` if the job was not found: it has
+/// ended by now, or could not record itself.
+fn end_rest(client: &Client, t: &Task) -> Result<Option<Running>> {
+    let worker = t.worker.as_deref().unwrap_or_default();
+    let deadline = Instant::now() + RECORD_LIMIT;
+    loop {
+        let job = Running::at(&config::daemon_dir(), &t.group, worker);
+        // Asked after that: if the task still runs, no later one has taken its place in the group.
+        let now = client.task(t.id)?;
+        let runs = |n: &Task| {
+            matches!(n.state, State::Running | State::Paused)
+                && (n.created_at, n.start) == (t.created_at, t.start)
+        };
+        if !now.as_ref().is_some_and(runs) || Instant::now() > deadline {
+            return Ok(None);
+        }
+        if let Some(job) = job {
+            job.end_rest();
+            return Ok(Some(job));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// Remove a task that has not started, after its result has been saved, or kill one that runs. The
 /// caller holds the lock, so nobody else collects the task meanwhile, but it can start or end at
 /// any time. So it is held before it is removed, as in `take_back`.
@@ -1193,7 +1222,13 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
         let done = match t.state {
             State::Done(_) => return Ok(()),
             State::Running | State::Paused => {
+                // Between the two the job is stopped.
+                let _whole = Uninterrupted::new();
+                let job = end_rest(client, &t)?;
                 let killed = client.kill(&t);
+                if let (Err(_), Some(job)) = (&killed, job) {
+                    job.end_first();
+                }
                 // One that was cut off may have reached the daemon.
                 so_far.killed |= !matches!(&killed, Err(e) if e.code != Error::DAEMON);
                 killed

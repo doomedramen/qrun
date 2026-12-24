@@ -14,3 +14,4 @@ pub mod results;
 pub mod sandbox;
 pub mod status_last;
 pub mod tail;
+pub mod tree;
