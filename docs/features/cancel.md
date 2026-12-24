@@ -6,7 +6,7 @@ Cancels a queued or running task. Prints `qrun: cancelled task ID`, exit 0.
 
 ## Behaviour
 
-- A queued or stashed task is removed from pueue, and a result file saying
+- A queued or stashed task is removed from the daemon, and a result file saying
   `cancelled` is saved (see below).
 - A running or paused task is killed, then collected: its log and result
   file are saved as for any finished task.
@@ -48,5 +48,5 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
   succeed: the second reads the saved result.
 - `log ID` on an id whose newest saved result is a cancelled task:
   `qrun: no log for task ID`, exit 125. It does not fall back to an older task's log.
-- A task removed with pueue itself (`pueue remove`, `pueue clean`) is not a cancel:
-  waiters get `task ID is gone`, exit 125.
+- A task that disappears without a saved result (for example because the daemon's files
+  were deleted) is not a cancel: waiters get `task ID is gone`, exit 125.

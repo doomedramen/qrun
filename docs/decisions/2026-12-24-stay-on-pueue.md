@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent, applying the human's rule |
 | Ticket | 2026-12-24-daemon-reduced-priority.md |
-| Status | to review |
+| Status | to review; its second sentence is overturned by 2026-12-24-built-in-daemon.md |
 
 ## Decision
 

@@ -7,7 +7,7 @@ Prints the path of a task's full log, or with `--print` the log itself.
 ## Behaviour
 
 - For a collected task: the saved log. the newest one for that id.
-- For a task still in pueue (queued, running, or done but not collected): a
+- For a task the daemon still holds (queued, running, or done but not collected): a
   snapshot of what it has printed so far is written to the log path, and that is used.
 - No log: `qrun: no log for task ID`, exit 125.
 

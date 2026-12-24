@@ -49,15 +49,15 @@ attach to that task and do not queue a copy. To stderr:
 
 ## Errors
 
-- Daemon down: one line with the fix, exit 2.
-- Bad directory, bad config, unexpected pueue output: one line, exit 125.
+- The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)).
+- Bad directory, bad config, an unexpected answer from the daemon: one line, exit 125.
 - If `run` itself is killed (for example by a harness timeout), the task stays queued
   or running. Running the same command again re-attaches; `qrun cancel ID` removes
   it.
 
 ## After the job
 
-The finished task is removed from pueue once its result is read. The full log and a
+The finished task is removed from the daemon once its result is read. The full log and a
 JSON result file are kept (see [log](log.md)).
 
 ## Works when

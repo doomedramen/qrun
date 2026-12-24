@@ -41,8 +41,8 @@ Details ([decision](../decisions/2026-12-24-milestone-1-details.md)):
 - A task is the same task when id and creation time match (pueue reuses ids). Queued,
   running, paused and stashed tasks count; finished ones do not.
 - Exactly 5 minutes, or a remembered time in the future, prints the table.
-- If the state file cannot be written, nothing is said. If the daemon is down, the
-  file is left alone. An empty queue counts as a state like any
+- If the state file cannot be written, nothing is said. If the daemon cannot be
+  started, the file is left alone. An empty queue counts as a state like any
 other: the first call prints `qrun: queue empty`, a repeat prints the line above.
 `status --json` is never affected and does not count as a previous call. The previous
 answer is remembered in `<cache>/status-last` (see
@@ -60,4 +60,4 @@ is printed.
 
 ## Errors
 
-Daemon down: one line with the fix, exit 2.
+The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)).

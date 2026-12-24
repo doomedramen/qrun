@@ -18,11 +18,14 @@ milestone, or `unattended <date>` when the loop runs without the pause.
 
 ### 1. Agreed behaviour
 
-- **Goal**: qrun behaves as the feature docs say. The five changes the human chose
-  on 2026-12-24 are built, each with tests.
+- **Goal**: qrun has its final name and its own daemon, and behaves as the feature docs
+  say. The five changes the human chose on 2026-12-24 are built, each with tests.
 - **Done when**:
   - the tool is called `qrun` everywhere in code, tests and README
     ([decision](docs/decisions/2026-12-24-rename-to-qrun.md));
+  - one binary is enough: with no pueue installed, the first `qrun run` works with no
+    setup, and on macOS a queued job has the priority of an ordinary shell
+    ([daemon](docs/features/daemon.md));
   - the loop queues its heavy commands through `scripts/q`, which uses the qrun built
     from `main` when it works ([decision](docs/decisions/2026-12-24-dogfood-the-queue.md));
   - the config file sets a group's limit on every queueing command
@@ -38,7 +41,8 @@ milestone, or `unattended <date>` when the loop runs without the pause.
     ([status](docs/features/status.md));
   - each of the five has a test that failed before the change, and the README matches.
 - **Shown by**: a terminal transcript of each of the five behaviours, before and
-  after, with exit codes; and the overlap demo: two benchmark runs started at the same
+  after, with exit codes; a first `qrun run` with no pueue installed, with the job's
+  priority; and the overlap demo: two benchmark runs started at the same
   moment through qrun, with timestamps showing they ran one after the other, beside
   the same two started directly and overlapping.
 - **Planned**: 2026-12-24
@@ -53,8 +57,9 @@ milestone, or `unattended <date>` when the loop runs without the pause.
   - none of the "Must never happen" items in [goals](docs/goals.md) can be produced by
     the cases the research audit lists (races, reused ids, cancel during wait, killed
     `run`, odd output);
-  - qrun refuses a pueue older than 4.0.0 with one line;
-  - CI on GitHub runs build, tests (with a pueue daemon), clippy and fmt on macOS and
+  - the built-in daemon works on Linux, with and without systemd, and recovers from a
+    crash without two jobs overlapping;
+  - CI on GitHub runs build, tests, clippy and fmt on macOS and
     Linux, and is green.
 - **Shown by**: command transcripts of each fixed edge case, before and after; the
   overlap demo run on Linux as well as macOS.
@@ -69,8 +74,6 @@ milestone, or `unattended <date>` when the loop runs without the pause.
   - the repository is public under the MIT licence;
   - `cargo install qrun` works from crates.io, and prebuilt binaries install in one
     command (a Homebrew tap or an install script);
-  - qrun detects a missing pueue or a stopped daemon and gives the exact fix for the
-    platform, or starts the daemon itself;
   - a command prints the agent instructions block, and the docs cover Claude Code,
     Codex, Cursor and others;
   - the README is written for someone who has never seen the project.

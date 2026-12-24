@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-integration-tests-need-the-daemon.md
+blocked-by: 2026-12-24-typed-pueue-client.md
 ---
 
 ## Problem
@@ -41,6 +41,9 @@ above 32 bits wraps and can become 0.
       "Not yet built" note is removed from that doc.
 
 ## Notes
+
+`2026-12-24-typed-pueue-client.md` rewrites `src/pueue.rs` first; names given here may
+have changed.
 
 `docs/features/groups.md`, `docs/decisions/2026-12-24-cancelled-exit-130.md`,
 `docs/decisions/2026-12-24-milestone-1-details.md`. Lowering a limit must not kill or

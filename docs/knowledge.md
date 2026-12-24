@@ -43,12 +43,14 @@ Chosen 2026-12-24, for the release milestone. `cargo install qrun` from crates.i
 plus prebuilt binaries (a Homebrew tap or an install script), so that an agent or a
 person installs it in one step.
 
-### Self-setup of pueue
+### Built-in daemon
 
-Chosen 2026-12-24, for the release milestone. Nobody should have to learn pueue first:
-qrun detects a missing pueue or a stopped daemon and gives the exact fix for the
-platform, or starts the daemon itself. Which of the two, per case, is settled when the
-release milestone becomes current.
+Chosen 2026-12-24, for milestone 1. qrun carries pueue's daemon in its own binary and
+starts it by itself, so that people install one thing and set up nothing, jobs are never
+throttled, and a pueue they already use is left alone. It takes the place of "self-setup
+of pueue", which was planned for the release milestone. Detail in
+[daemon](features/daemon.md); reasons and costs in the
+[decision](decisions/2026-12-24-built-in-daemon.md).
 
 ### Harness-neutral instructions
 
@@ -63,11 +65,6 @@ another project in the same niche, so the tool is renamed everywhere: crate, bin
 message prefix (`qrun:`), environment variables (`QRUN_*`), config and cache
 directories (`~/.config/qrun`, `~/.cache/qrun`).
 
-### pueue 4.0.0 and newer
-
-Chosen 2026-12-24. Older versions are refused with one clear line. pueue 3.x reports
-task state in another shape and is not supported.
-
 ### MIT licence
 
 Chosen 2026-12-24, for the public release.
@@ -81,12 +78,9 @@ when it does not. Detail in the
 
 ## Out of scope
 
-### pueue 3.x
+### Using a pueue the user has installed
 
-Considered 2026-12-24 and not taken: more code and a second test matrix for a version
-few package managers still ship.
-
-
+qrun neither uses nor changes it. See the built-in daemon above.
 
 ## Features
 
@@ -96,6 +90,7 @@ few package managers still ship.
 - [log](features/log.md): the full log of a task.
 - [cancel](features/cancel.md): remove a queued task or kill a running one.
 - [groups](features/groups.md): named queues with parallel limits.
+- [daemon](features/daemon.md): the built-in daemon, started by itself.
 
 ## Functionality
 
@@ -130,8 +125,8 @@ that ignores its instructions. Detail in [status](features/status.md).
 Raised by the human, 2026-12-24. A daemon started with `brew services start pueue` is
 throttled by macOS, and so is every job in it: 7 to 13 times less CPU than a shell
 under load. The cause is how the daemon is launched, not pueue
-([finding](research/2026-12-24-queued-job-priority.md)). qrun warns about it and ships
-a setup without it ([decision](decisions/2026-12-24-stay-on-pueue.md)).
+([finding](research/2026-12-24-queued-job-priority.md)). The built-in
+daemon is launched so that this cannot happen ([daemon](features/daemon.md)).
 
 ### Agent instructions in the README
 
@@ -139,13 +134,6 @@ A block to paste into a project's `AGENTS.md`, teaching agents to use qrun: one 
 per task, no polling, compile outside the queue.
 
 ## Ideas
-
-### PROPOSED: qrun carries its own pueue daemon
-
-So that other people install one binary and set up nothing: no pueue install, no
-service, no throttled daemon, no clash with a pueue they already use. pueue publishes
-its daemon as a library, so this needs no scheduler of our own. The question, with
-options and costs, is in the ticket `2026-12-24-daemon-reduced-priority.md`.
 
 ### A scheduler of our own in place of pueue
 
@@ -171,3 +159,13 @@ Not wanted before hardening and release (2026-12-24). None named yet.
 Publishing as `agentq-cli` with a binary called `agentq`, or skipping crates.io to
 keep the name: both turned down in favour of a rename, because the crate `agentq`
 already exists in the same niche.
+
+### Supporting an installed pueue, 4.0.0 and newer (2026-12-24)
+
+Chosen and replaced on the same day: with the daemon built in there is no outside pueue
+whose version could be wrong.
+
+### Asking people to run a different pueue service (2026-12-24)
+
+A shipped LaunchAgent with README steps and a warning. Turned down because other people
+should not have to set up anything.

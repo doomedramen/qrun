@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-integration-tests-need-the-daemon.md
+blocked-by: 2026-12-24-built-in-daemon.md
 ---
 
 ## Problem

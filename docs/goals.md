@@ -9,8 +9,10 @@ code and the README still say agentq.
 
 A small CLI that lets AI coding agents (and people) queue heavy jobs on one machine
 with very little token use. It is a thin layer over
-[pueue](https://github.com/Nukesor/pueue): pueue does the queueing and the daemon,
-qrun adds terse output, queue-wait versus run-time accounting, dedupe and log files.
+[pueue](https://github.com/Nukesor/pueue), which is built in: pueue does the queueing
+and runs the jobs, qrun adds terse output, queue-wait versus run-time accounting, dedupe
+and log files. One binary, nothing else to install
+([decision](decisions/2026-12-24-built-in-daemon.md)).
 
 ## The goal
 
@@ -50,8 +52,7 @@ the higher one wins.
 ## Supported
 
 - macOS and Linux.
-- pueue 4.0.0 and newer. qrun checks the pueue version and refuses an older one with
-  one line that names the minimum (exit 125). Not yet built; planned for milestone 2.
+- pueue is built in at a pinned version. An installed pueue is neither needed nor used.
 - Licence: MIT.
 
 ## Quality bar
@@ -59,8 +60,8 @@ the higher one wins.
 Chosen by the human on 2026-12-24.
 
 - **A test per behaviour.** Every behaviour a feature doc states has a test: a unit
-  test where it is pure logic, an integration test against the real pueue daemon where
-  it is not. A bug fix lands with a test that failed before the fix.
+  test where it is pure logic, an integration test against a real daemon, private to
+  the test, where it is not. A bug fix lands with a test that failed before the fix.
 - The checks in `.loop/config.toml` (build, test, clippy with warnings as errors,
   `cargo fmt --check`) pass.
 

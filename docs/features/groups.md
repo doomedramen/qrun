@@ -16,14 +16,14 @@ cpu = 2
 
 - The default group is `heavy`, limit 1. `QRUN_GROUP` or `-g` picks another.
 - A group not in the file has a limit of 1.
-- A group missing in pueue is created, with its limit, on first use.
+- A missing group is created, with its limit, on first use.
 - The config wins. Each time a command queues a task, qrun makes the pueue group's
   limit equal to the limit above (the file's value, or 1), also when the group already
   exists. An edit to the file takes effect on the next `run` or `submit`.
   (Human, 2026-12-24. Not yet built: today an existing group keeps pueue's limit.)
 - Detail of "the config wins" ([decision](../decisions/2026-12-24-milestone-1-details.md)):
   - it applies on a dedupe attach too, and to every group including `heavy` and
-    groups not in the file (limit 1), even if someone set the limit by hand in pueue;
+    groups not in the file (limit 1), even if the group had another limit;
   - lowering a limit never kills or pauses running tasks; it holds for later starts;
   - nothing is printed when a limit is set or changed;
   - if the limit cannot be set, the command fails with one line and exit 125 before

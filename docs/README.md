@@ -24,6 +24,7 @@ The values a ticket's `area` field may take. Add an area here before using it.
 
 - `cli`: arguments and printed output.
 - `queue`: the pueue client, queueing, dedupe, groups.
+- `daemon`: the built-in daemon: running, launching and stopping it.
 - `logs`: saved logs and results, pruning.
 - `tests`: test code and test tooling.
 - `docs`: the docs and the README.

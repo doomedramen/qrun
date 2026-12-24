@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-integration-tests-need-the-daemon.md
+blocked-by: 2026-12-24-built-in-daemon.md
 ---
 
 ## Problem
@@ -42,10 +42,8 @@ repeat with one line. Today `cmd::status` in `src/cmd.rs` always prints the tabl
 
 ## Notes
 
-`status` lists every group of the daemon, and `cargo test` itself runs as a queued
-task on the shared daemon, so these tests cannot use the shared daemon: other jobs
-would change the state. Use a private pueue daemon (`PUEUE_CONFIG_PATH`; research
-found it works) or a fake pueue binary through `QRUN_PUEUE`. Read the "Details" list
+Every integration test has a daemon of its own (`2026-12-24-built-in-daemon.md`), so no
+other job can change what `status` shows. Read the "Details" list
 in the feature doc: a call answered with the one line does not count as the previous
 call.
 

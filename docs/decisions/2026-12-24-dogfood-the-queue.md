@@ -34,8 +34,9 @@ the loop is exactly the use it is built for (several agents, heavy jobs, one mac
 
 ## Consequences
 
-The built and the installed tool share one pueue group, so heavy jobs still never
-overlap. They keep separate log directories while the installed tool is still agentq,
-so a job queued by one and collected by the other can end in exit 125 for the second;
-this goes away once the human installs `qrun`. A bug in `main`'s qrun can disturb the
-loop's own checks; `.loop/local.md` says what to do then.
+qrun has a daemon of its own ([built-in daemon](2026-12-24-built-in-daemon.md)) that does
+not know about jobs in agentq's queue. Until every project on the machine uses qrun,
+`scripts/q` therefore runs the built qrun inside agentq's queue, so that heavy jobs still
+never overlap. Once `qrun` is installed globally, the built and the installed one share
+one daemon and the outer queue goes. A bug in `main`'s qrun can disturb the loop's own
+checks; `.loop/local.md` says what to do then.

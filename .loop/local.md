@@ -12,8 +12,9 @@ of the loop never replaces this file, and the human may edit it at any time.
   ([decision](../docs/decisions/2026-12-24-dogfood-the-queue.md)): the prefix in
   `.loop/config.toml` is `scripts/q run -g heavy --` once the ticket
   `2026-12-24-dogfood-queue-wrapper.md` is done. `scripts/q` uses the `qrun` built
-  from `main` when it works, and the globally installed tool when it does not. Until
-  that ticket is done the prefix is the installed `agentq`.
+  from `main` when it works, and the globally installed tool when it does not. While
+  other projects on the machine still use `agentq`, it runs the built `qrun` inside
+  agentq's queue. Until that ticket is done the prefix is the installed `agentq`.
 - Merger brief: here, after each merge the merger also runs
   `cargo build --release` in the main checkout (not a heavy command), so that
   `scripts/q` finds a `qrun` built from the new `main`. A failed build is reported in

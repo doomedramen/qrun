@@ -1,6 +1,6 @@
 ---
 title: Make the integration tests fail, not skip, when the pueue daemon is down
-status: open
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: tests
@@ -41,3 +41,5 @@ prefix in `.loop/config.toml`.
 ## Log
 
 - 2026-12-24: filed.
+- 2026-12-24: closed without work. With the built-in daemon every test has a daemon of its
+  own and nothing is left to skip. Its aim is a criterion of `2026-12-24-built-in-daemon.md`.
