@@ -102,3 +102,7 @@ Items 9 to 12 and 15 are now in `2026-12-24-what-run-refuses-and-prints.md`. The
     are `ok` with an environment of 3 KB; one argument of 300,000 single quotes, 1.2 MB when quoted, is `not started`.
   - Item 5, tried on macOS: `kill -SEGV $$` in the job gives `killed (exit 137)`, in a shell below it `failed (exit 139)`.
     On Ubuntu, where `/bin/sh` is dash 0.5.12, the first is `failed (exit 139)` too, and a `cancel` is `killed`. The docs say so.
+- 2026-12-24 (implementer): the first full run failed on Linux in `cancel_says_that_a_job_had_already_ended`, for the
+  reason above, and on macOS in `a_usage_error_exits_125`, for the expectation named above. Both tests corrected. Then, rebased onto
+  `15d6248`: `cargo test` through the queue passes on macOS (task 241) and on `qrun-linux` (task 243).
+  `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
