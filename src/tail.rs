@@ -81,6 +81,10 @@ pub struct Line {
     over: bool,
     /// Its codes are left out, and one of them may have taken back what a line before it has set.
     reset: bool,
+    /// Text with codes was overwritten.
+    lost: bool,
+    /// The same as `reset`, for the overwritten codes. They came before this text, and its own still count.
+    reset_before: bool,
 }
 
 impl Line {
@@ -91,10 +95,18 @@ impl Line {
                 continue;
             }
             if self.over {
-                *self = Line::default();
+                let lost = self.lost || self.has_codes();
+                *self = Line {
+                    lost,
+                    ..Line::default()
+                };
             }
             self.add_text(&String::from_utf8_lossy(text));
         }
+    }
+
+    fn has_codes(&self) -> bool {
+        self.chars > self.text
     }
 
     fn add_text(&mut self, text: &str) {
@@ -122,6 +134,7 @@ impl Line {
 impl Display for Line {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let Line { start, end, .. } = self;
+        f.write_str(if self.reset_before { RESET } else { "" })?;
         if self.chars <= LINE {
             f.write_str(&self.whole)
         } else if self.is_cut() {
@@ -183,9 +196,12 @@ impl<R: Read> Iterator for Lines<R> {
             line.add(&self.piece[..whole]);
             self.piece.drain(..whole);
             if ended {
+                if line.lost {
+                    line.reset_before = std::mem::take(&mut self.codes);
+                }
                 if line.chars <= LINE {
-                    self.codes |= line.whole.contains(is_control);
-                } else if line.chars > line.text {
+                    self.codes |= line.has_codes();
+                } else if line.has_codes() {
                     line.reset = std::mem::take(&mut self.codes);
                 }
                 return begun.then_some(Ok(line));
@@ -517,6 +533,39 @@ mod tests {
         assert_eq!(line(format!("{long}\rdone\n")), "done");
         let (header, _) = printed(format!("{long}\rdone\n"), None);
         assert_eq!(header, "qrun: 1 line\n");
+    }
+
+    #[test]
+    fn an_overwritten_line_takes_back_what_a_line_before_it_has_set() {
+        let red = "\x1b[31mred";
+        let long = "z".repeat(LINE + 1);
+        let cut = format!("{0} [1 more characters] {0}", &long[..HALF]);
+        for closing in ["\x1b[0m", "\x1b(B", "\x0f", "\u{9b}0m"] {
+            for lost in [
+                format!("{closing}10%\r"),
+                format!("{closing}10%\r15%\r\r"),
+                format!("{closing}{long}\r"),
+                format!("{closing}{}\r", "z".repeat(2 * PIECE)),
+            ] {
+                let (_, lines) = printed(format!("{red}\n{lost}20%\n{lost}30%\nplain"), None);
+                assert_eq!(lines, [red, &format!("{RESET}20%"), "30%", "plain"]);
+                // Once is enough, also if the last text is cut and had codes.
+                let (_, lines) = printed(format!("{red}\n{lost}{long}{closing}\nplain"), None);
+                assert_eq!(lines, [red, &format!("{RESET}{cut}"), "plain"]);
+                // No printed line had codes.
+                let (_, lines) = printed(format!("{red}\n{lost}20%\nplain"), Some(2));
+                assert_eq!(lines, ["20%", "plain"]);
+            }
+        }
+        // The codes of the last text come after those that are lost, so they count.
+        let green = "\x1b[32m20%";
+        let log = format!("{red}\n\x1b[0m10%\r{green}\nmore\n\x1b[0m10%\r20%\nplain");
+        let (_, lines) = printed(log, None);
+        let (first, last) = (format!("{RESET}{green}"), format!("{RESET}20%"));
+        assert_eq!(lines, [red, &first, "more", &last, "plain"]);
+        // The job itself has not taken it back.
+        let (_, lines) = printed(format!("{red}\n10%\r20%\nplain\r\n"), None);
+        assert_eq!(lines, [red, "20%", "plain"]);
     }
 
     #[test]

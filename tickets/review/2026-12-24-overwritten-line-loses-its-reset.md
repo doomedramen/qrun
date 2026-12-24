@@ -23,6 +23,8 @@ colour: `printf '\033[31mred\n\033[0m10%%\r20%%\nplain\n'`. For a line longer th
 
 - [ ] After an overwritten line whose lost part had codes, a colour that a printed line had begun does not stay
       on. A test checks it, and `docs/features/run.md` matches.
+- [ ] `docs/features/log.md` and the decision on what a report leaves out also name the second silent loss: a
+      message that empties the log and is as long as what was lost, or longer.
 
 ## Notes
 

@@ -25,7 +25,9 @@ again from its start. So in a job there:
 - `echo message > /dev/stderr`, the same with `/dev/stdout`, and `| tee /dev/stderr` empty the log. What the
   job printed before is lost, and NUL bytes can stand in its place. `run` and `wait` then leave them out and
   say so ([run](run.md), "Output"). If the job prints nothing after that, there are no NUL bytes, and nothing
-  tells of the loss.
+  tells of the loss. The same holds if the message is as long as what was lost, or longer; of a longer one the
+  next output also overwrites a part: `seq 2; echo a-much-longer-line-than-that > /dev/stderr; echo last`
+  leaves `a-mulast` and `nger-line-than-that`.
 - `>> /dev/stderr` loses no earlier line, but the next output can overwrite the message.
 - `echo message >&2` is safe. Use that in scripts.
 

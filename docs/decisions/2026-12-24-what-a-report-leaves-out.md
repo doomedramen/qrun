@@ -43,4 +43,5 @@ out of a cut line can be the one that ends a colour. The rest of that decision s
 - Not taken back: a hidden cursor and an open link. They do not change how text looks, and are rare in the output
   of a job.
 - If the job prints nothing after it emptied its log, there are no NUL bytes, and the report cannot tell.
+  Nor can it if the message that emptied the log is as long as what was lost, or longer.
 - Updated: [run](../features/run.md), [log](../features/log.md).
