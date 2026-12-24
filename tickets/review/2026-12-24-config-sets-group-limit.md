@@ -1,6 +1,6 @@
 ---
 title: Make the config file set a group's limit on every queueing command
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
