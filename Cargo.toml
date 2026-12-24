@@ -1,5 +1,5 @@
 [package]
-name = "qrun"
+name = "agentq"
 version = "0.1.0"
 edition = "2021"
 description = "Queue heavy jobs on one machine with very little token use, on top of pueue"

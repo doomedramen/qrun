@@ -1,4 +1,4 @@
-//! Group limits from `~/.config/qrun/config.toml`:
+//! Group limits from `~/.config/agentq/config.toml`:
 //!
 //! ```toml
 //! [groups]
@@ -49,17 +49,17 @@ pub fn home() -> PathBuf {
 }
 
 pub fn config_path() -> PathBuf {
-    match std::env::var_os("QRUN_CONFIG") {
+    match std::env::var_os("AGENTQ_CONFIG") {
         Some(p) => PathBuf::from(p),
-        None => home().join(".config/qrun/config.toml"),
+        None => home().join(".config/agentq/config.toml"),
     }
 }
 
-/// Cache directory (`QRUN_HOME` or `~/.cache/qrun`).
+/// Cache directory (`AGENTQ_HOME` or `~/.cache/agentq`).
 pub fn cache_dir() -> PathBuf {
-    match std::env::var_os("QRUN_HOME") {
+    match std::env::var_os("AGENTQ_HOME") {
         Some(p) => PathBuf::from(p),
-        None => home().join(".cache/qrun"),
+        None => home().join(".cache/agentq"),
     }
 }
 

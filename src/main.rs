@@ -1,10 +1,10 @@
-use qrun::{cmd, config};
+use agentq::{cmd, config};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
-    name = "qrun",
+    name = "agentq",
     version,
     about = "Queue heavy jobs on one machine, with little output. Backed by pueue."
 )]
@@ -17,8 +17,8 @@ struct Cli {
 enum Command {
     /// Queue a command, wait for it, print the tail of its output, exit with its exit code
     Run {
-        /// Queue group (its limit comes from ~/.config/qrun/config.toml)
-        #[arg(short, long, env = "QRUN_GROUP", default_value = config::DEFAULT_GROUP)]
+        /// Queue group (its limit comes from ~/.config/agentq/config.toml)
+        #[arg(short, long, env = "AGENTQ_GROUP", default_value = config::DEFAULT_GROUP)]
         group: String,
         /// Lines of output to print
         #[arg(long, default_value_t = 60)]
@@ -31,7 +31,7 @@ enum Command {
     },
     /// Queue a command and print only its task id
     Submit {
-        #[arg(short, long, env = "QRUN_GROUP", default_value = config::DEFAULT_GROUP)]
+        #[arg(short, long, env = "AGENTQ_GROUP", default_value = config::DEFAULT_GROUP)]
         group: String,
         #[arg(short = 'C', long)]
         dir: Option<PathBuf>,
