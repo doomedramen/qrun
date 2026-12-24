@@ -9,7 +9,8 @@ license = "MIT"
 chrono = "0.4"
 clap = { version = "4", features = ["derive", "env"] }
 libc = "0.2"
-# The daemon. pueue exports it without a promise of stability, hence the exact versions.
+# The daemon, and its client and message types: the version that `pueue` itself uses. pueue exports
+# its daemon without a promise of stability, hence the exact versions.
 pueue = "=4.0.5"
 pueue-lib = "=0.32.0"
 serde_json = "1"

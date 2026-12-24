@@ -1,11 +1,21 @@
-//! Thin wrapper over the `pueue` CLI and its `--json` output, pointed at qrun's own daemon.
+//! The client of qrun's own daemon: typed messages over its Unix socket.
 use crate::config;
 use crate::fmt::one_line;
-use chrono::{DateTime, Utc};
-use serde_json::Value;
+use chrono::{DateTime, Local, Utc};
+use pueue_lib::error::Error as LibError;
+use pueue_lib::message::{AddRequest, GroupRequest, KillRequest, StartRequest, TaskSelection};
+use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
+use pueue_lib::secret::read_shared_secret;
+use pueue_lib::{BlockingClient, GroupStatus, Request, Response, TaskResult, TaskStatus};
+use std::fs::File;
+use std::io::ErrorKind;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::time::Duration;
+
+/// How long the daemon may take over one answer. It needs milliseconds, so one that takes longer is
+/// frozen, or on a machine so busy that the caller has to try again anyway.
+const ANSWER_LIMIT: Duration = Duration::from_secs(5);
 
 /// A qrun failure with the process exit code to use.
 #[derive(Debug)]
@@ -95,6 +105,7 @@ pub struct Task {
     pub group: String,
     pub command: String,
     pub path: String,
+    pub label: Option<String>,
     pub created_at: String,
     pub state: State,
     pub enqueued: Option<DateTime<Utc>>,
@@ -102,96 +113,92 @@ pub struct Task {
     pub end: Option<DateTime<Utc>>,
 }
 
-fn time(v: &Value, key: &str) -> Option<DateTime<Utc>> {
-    v.get(key)?
-        .as_str()
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-        .map(|d| d.with_timezone(&Utc))
-}
-
-fn outcome(v: &Value) -> Outcome {
-    match v {
-        Value::String(s) if s == "Success" => Outcome::Success,
-        Value::String(s) if s == "Killed" => Outcome::Killed,
-        Value::String(s) => Outcome::Other(s.clone()),
-        Value::Object(m) => match m.iter().next() {
-            Some((k, n)) if k == "Failed" => Outcome::Failed(n.as_i64().unwrap_or(1) as i32),
-            Some((k, _)) => Outcome::Other(k.clone()),
-            None => Outcome::Other("unknown".into()),
-        },
-        _ => Outcome::Other("unknown".into()),
+impl From<TaskResult> for Outcome {
+    fn from(r: TaskResult) -> Outcome {
+        match r {
+            TaskResult::Success => Outcome::Success,
+            TaskResult::Failed(n) => Outcome::Failed(n),
+            TaskResult::Killed => Outcome::Killed,
+            other => Outcome::Other(other.to_string()),
+        }
     }
 }
 
-fn parse_task(t: &Value) -> Option<Task> {
-    let (name, body) = match t.get("status")? {
-        Value::String(s) => (s.clone(), Value::Null),
-        Value::Object(m) => {
-            let (k, v) = m.iter().next()?;
-            (k.clone(), v.clone())
+impl From<pueue_lib::Task> for Task {
+    fn from(t: pueue_lib::Task) -> Task {
+        let mut status = t.status;
+        // A task that is being edited. qrun never does that, somebody else's pueue might.
+        while let TaskStatus::Locked { previous_status } = status {
+            status = *previous_status;
         }
-        _ => return None,
-    };
-    let state = match name.as_str() {
-        "Queued" => State::Queued,
-        "Stashed" => State::Stashed,
-        "Running" => State::Running,
-        "Paused" => State::Paused,
-        "Done" => State::Done(outcome(body.get("result").unwrap_or(&Value::Null))),
-        _ => return None,
-    };
-    Some(Task {
-        id: t.get("id")?.as_u64()?,
-        group: t.get("group")?.as_str()?.to_string(),
-        command: t
-            .get("original_command")
-            .or(t.get("command"))?
-            .as_str()?
-            .to_string(),
-        path: t
-            .get("path")
-            .and_then(|p| p.as_str())
-            .unwrap_or("")
-            .to_string(),
-        created_at: t.get("created_at")?.as_str()?.to_string(),
-        state,
-        enqueued: time(&body, "enqueued_at"),
-        start: time(&body, "start"),
-        end: time(&body, "end"),
-    })
+        let (state, enqueued, start, end) = match status {
+            TaskStatus::Locked { .. } | TaskStatus::Stashed { .. } => {
+                (State::Stashed, None, None, None)
+            }
+            TaskStatus::Queued { enqueued_at } => (State::Queued, Some(enqueued_at), None, None),
+            TaskStatus::Running { enqueued_at, start } => {
+                (State::Running, Some(enqueued_at), Some(start), None)
+            }
+            TaskStatus::Paused { enqueued_at, start } => {
+                (State::Paused, Some(enqueued_at), Some(start), None)
+            }
+            TaskStatus::Done {
+                enqueued_at,
+                start,
+                end,
+                result,
+            } => (
+                State::Done(result.into()),
+                Some(enqueued_at),
+                Some(start),
+                Some(end),
+            ),
+        };
+        let utc = |d: Option<DateTime<Local>>| d.map(|d| d.with_timezone(&Utc));
+        Task {
+            id: t.id as u64,
+            group: t.group,
+            command: t.original_command,
+            path: t.path.to_string_lossy().into_owned(),
+            label: t.label,
+            created_at: t.created_at.to_rfc3339(),
+            state,
+            enqueued: utc(enqueued),
+            start: utc(start),
+            end: utc(end),
+        }
+    }
 }
 
-/// Parse the output of `pueue status --json` into tasks, sorted by id.
-pub fn parse_tasks(status: &Value) -> Vec<Task> {
-    let mut tasks: Vec<Task> = status
-        .get("tasks")
-        .and_then(|t| t.as_object())
-        .map(|m| m.values().filter_map(parse_task).collect())
-        .unwrap_or_default();
-    tasks.sort_by_key(|t| t.id);
-    tasks
+/// What the daemon holds, from one answer.
+#[derive(Debug)]
+pub struct Snapshot {
+    /// Sorted by id.
+    pub tasks: Vec<Task>,
+    pub groups: Vec<String>,
+    pub paused: Vec<String>,
 }
 
-/// Pull the output text out of `pueue log ID --full --json`.
-pub fn parse_log_output(log: &Value, id: u64) -> Option<String> {
-    log.get(id.to_string())?
-        .get("output")?
-        .as_str()
-        .map(String::from)
+impl From<pueue_lib::State> for Snapshot {
+    fn from(s: pueue_lib::State) -> Snapshot {
+        let paused = s
+            .groups
+            .iter()
+            .filter(|(_, g)| g.status == GroupStatus::Paused)
+            .map(|(name, _)| name.clone())
+            .collect();
+        Snapshot {
+            tasks: s.tasks.into_values().map(Task::from).collect(),
+            groups: s.groups.into_keys().collect(),
+            paused,
+        }
+    }
 }
 
-/// Names of the paused groups in the output of `pueue status --json`.
-pub fn parse_paused_groups(status: &Value) -> Vec<String> {
-    status
-        .get("groups")
-        .and_then(|g| g.as_object())
-        .map(|m| {
-            m.iter()
-                .filter(|(_, g)| g.get("status").and_then(Value::as_str) == Some("Paused"))
-                .map(|(name, _)| name.clone())
-                .collect()
-        })
-        .unwrap_or_default()
+impl Snapshot {
+    pub fn task(self, id: u64) -> Option<Task> {
+        self.tasks.into_iter().find(|t| t.id == id)
+    }
 }
 
 /// Whether the daemon answers.
@@ -200,44 +207,53 @@ pub enum Probe {
     Silent(String),
 }
 
-pub struct Client {
-    bin: String,
-    config: PathBuf,
+/// `BlockingClient::new` sets no time limit, and a daemon that hangs would block it for ever. So the
+/// connection is made here: connect, send the secret, get the daemon's version.
+fn connect() -> std::result::Result<BlockingClient, LibError> {
+    let secret = read_shared_secret(&config::daemon_dir().join("shared_secret"))?;
+    let stream = UnixStream::connect(config::daemon_socket())?;
+    stream.set_read_timeout(Some(ANSWER_LIMIT))?;
+    stream.set_write_timeout(Some(ANSWER_LIMIT))?;
+    let mut stream: GenericBlockingStream = Box::new(stream);
+    send_bytes(&secret, &mut stream)?;
+    let version = receive_bytes(&mut stream)?;
+    Ok(BlockingClient {
+        stream,
+        daemon_version: String::from_utf8_lossy(&version).into_owned(),
+    })
 }
+
+/// Sort a failed exchange: `Ok` with the reason if the daemon is not there or went away, `Err` if it
+/// is there and something else is wrong.
+fn silence(e: LibError) -> Result<String> {
+    match e {
+        LibError::Io { source, .. } | LibError::RawIo(source) | LibError::IoPath { source, .. }
+            if matches!(source.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+        {
+            Ok(format!("no answer within {}s", ANSWER_LIMIT.as_secs()))
+        }
+        LibError::Io { .. }
+        | LibError::RawIo(_)
+        | LibError::IoPath { .. }
+        | LibError::Connection(_) => Ok(e.to_string()),
+        // The text of these holds the whole answer, and with it the environment of every job.
+        LibError::UnexpectedPayload(_)
+        | LibError::MessageDeserialization(_)
+        | LibError::EmptyPayload => Err(Error::fail("qrun: unreadable answer from the daemon")),
+        e => Err(Error::fail(format!(
+            "qrun: cannot ask the daemon: {}",
+            one_line(&e.to_string())
+        ))),
+    }
+}
+
+/// Every request has a connection of its own, so a client outlives the daemon it talked to.
+#[derive(Default)]
+pub struct Client;
 
 impl Client {
     pub fn new() -> Client {
-        let bin = std::env::var("QRUN_PUEUE").unwrap_or_else(|_| {
-            let mut found = "pueue".to_string();
-            if which("pueue").is_none() {
-                for p in ["/opt/homebrew/bin/pueue", "/usr/local/bin/pueue"] {
-                    if std::path::Path::new(p).exists() {
-                        found = p.to_string();
-                        break;
-                    }
-                }
-            }
-            found
-        });
-        Client {
-            bin,
-            config: config::daemon_config(),
-        }
-    }
-
-    fn exec(&self, args: &[&str]) -> Result<Output> {
-        let mut cmd = Command::new(&self.bin);
-        cmd.arg("-c").arg(&self.config).args(args);
-        cmd.output().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                Error {
-                    code: Error::DAEMON,
-                    msg: "qrun: the program pueue is not installed; fix: brew install pueue".into(),
-                }
-            } else {
-                Error::fail(format!("qrun: cannot run pueue: {e}"))
-            }
-        })
+        Client
     }
 
     /// Why nothing listens on the daemon's socket, if that is so.
@@ -247,158 +263,176 @@ impl Client {
         Some(format!("cannot connect to {}: {e}", socket.display()))
     }
 
-    /// Run a pueue command and return stdout, failing with pueue's message.
-    pub fn run(&self, args: &[&str]) -> Result<String> {
-        let out = self.exec(args)?;
-        if out.status.success() {
-            return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+    /// The answer to a request, or why there is none. An error answer is an `Err` with its reason.
+    fn exchange(&self, request: Request) -> Result<std::result::Result<Response, String>> {
+        let answer = connect().and_then(|mut c| {
+            c.send_request(request)?;
+            c.receive_response()
+        });
+        match answer {
+            Ok(Response::Failure(reason)) => {
+                Err(Error::fail(format!("qrun: {}", one_line(&reason))))
+            }
+            Ok(response) => Ok(Ok(response)),
+            Err(e) => silence(e).map(|reason| Err(self.unreachable().unwrap_or(reason))),
         }
-        if let Some(reason) = self.unreachable() {
-            return Err(Error::daemon(&reason));
-        }
-        let text = if out.stderr.trim_ascii().is_empty() {
-            &out.stdout
-        } else {
-            &out.stderr
-        };
-        Err(Error::fail(format!(
-            "qrun: pueue {}: {}",
-            one_line(&args.join(" ")),
-            one_line(&String::from_utf8_lossy(text))
-        )))
     }
 
-    /// The answer to `pueue status --json`, or why there is none.
-    fn ask_status(&self) -> Result<std::result::Result<Value, String>> {
-        let out = self.exec(&["status", "--json"])?;
-        if !out.status.success() {
-            let reason = self
-                .unreachable()
-                .unwrap_or_else(|| String::from_utf8_lossy(&out.stderr).into_owned());
-            return Ok(Err(reason));
-        }
-        serde_json::from_slice(&out.stdout)
-            .map(Ok)
-            .map_err(|e| Error::fail(format!("qrun: unreadable pueue status: {e}")))
+    fn ask(&self, request: impl Into<Request>) -> Result<Response> {
+        self.exchange(request.into())?
+            .map_err(|reason| Error::daemon(&reason))
     }
 
     pub fn probe(&self) -> Result<Probe> {
-        Ok(match self.ask_status()? {
-            Ok(v) => Probe::Answers {
-                paused: parse_paused_groups(&v),
+        Ok(match self.exchange(Request::Status)? {
+            Ok(answer) => Probe::Answers {
+                paused: snapshot(answer)?.paused,
             },
             Err(reason) => Probe::Silent(reason),
         })
     }
 
+    pub fn snapshot(&self) -> Result<Snapshot> {
+        snapshot(self.ask(Request::Status)?)
+    }
+
     pub fn status(&self) -> Result<Vec<Task>> {
-        match self.ask_status()? {
-            Ok(v) => Ok(parse_tasks(&v)),
-            Err(reason) => Err(Error::daemon(&reason)),
-        }
+        Ok(self.snapshot()?.tasks)
     }
 
     pub fn task(&self, id: u64) -> Result<Option<Task>> {
-        Ok(self.status()?.into_iter().find(|t| t.id == id))
-    }
-
-    pub fn group_exists(&self, group: &str) -> Result<bool> {
-        let v: Value = serde_json::from_str(&self.run(&["group", "--json"])?)
-            .map_err(|e| Error::fail(format!("qrun: unreadable pueue groups: {e}")))?;
-        Ok(v.get(group).is_some())
+        Ok(self.snapshot()?.task(id))
     }
 
     pub fn ensure_group(&self, group: &str, limit: u32) -> Result<()> {
-        if !self.group_exists(group)? {
-            self.run(&["group", "add", group])?;
-            self.run(&["parallel", "-g", group, &limit.to_string()])?;
+        if !self.snapshot()?.groups.iter().any(|g| g == group) {
+            self.ask(GroupRequest::Add {
+                name: group.to_string(),
+                parallel_tasks: Some(limit as usize),
+            })?;
         }
         Ok(())
     }
 
     /// Let a paused group start its queued jobs again.
     pub fn resume(&self, group: &str) -> Result<()> {
-        self.run(&["start", "-g", group]).map(|_| ())
+        let tasks = TaskSelection::Group(group.to_string());
+        self.ask(StartRequest { tasks }).map(|_| ())
     }
 
-    /// Block until the task is done. Returns at once if it is gone.
-    pub fn wait(&self, id: u64) -> Result<()> {
-        let _ = self.exec(&["wait", &id.to_string(), "-q"])?;
-        Ok(())
+    /// Queue a command with the environment of this process. A variable that is not UTF-8 is left
+    /// out: the message to the daemon cannot hold it.
+    pub fn add(&self, group: &str, dir: &str, command: &str, label: &str) -> Result<()> {
+        self.ask(AddRequest {
+            command: command.to_string(),
+            path: PathBuf::from(dir),
+            envs: std::env::vars_os()
+                .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+                .collect(),
+            group: group.to_string(),
+            label: Some(label.to_string()),
+            ..AddRequest::default()
+        })
+        .map(|_| ())
     }
 
-    pub fn output(&self, id: u64) -> Result<String> {
-        let raw = self.run(&["log", &id.to_string(), "--full", "--json"])?;
-        let v: Value = serde_json::from_str(&raw)
-            .map_err(|e| Error::fail(format!("qrun: unreadable pueue log: {e}")))?;
-        parse_log_output(&v, id).ok_or_else(|| Error::fail(format!("qrun: no log for task {id}")))
+    pub fn kill(&self, id: u64) -> Result<()> {
+        let tasks = TaskSelection::TaskIds(vec![id as usize]);
+        self.ask(KillRequest {
+            tasks,
+            signal: None,
+        })
+        .map(|_| ())
     }
 
-    pub fn remove(&self, id: u64) {
-        let _ = self.exec(&["remove", &id.to_string()]);
+    /// Remove a task that is not running, and with it the daemon's file with its output.
+    pub fn remove(&self, id: u64) -> Result<()> {
+        self.ask(Request::Remove(vec![id as usize])).map(|_| ())
+    }
+
+    /// The daemon's file with the output of a task, or `None` if it has not been started.
+    pub fn output(&self, id: u64) -> Result<Option<File>> {
+        let path = pueue_lib::log::get_log_path(id as usize, &config::daemon_dir());
+        match File::open(&path) {
+            Ok(f) => Ok(Some(f)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(Error::fail(format!(
+                "qrun: cannot read {}: {e}",
+                path.display()
+            ))),
+        }
     }
 }
 
-impl Default for Client {
-    fn default() -> Self {
-        Client::new()
+fn snapshot(answer: Response) -> Result<Snapshot> {
+    match answer {
+        Response::Status(state) => Ok(Snapshot::from(*state)),
+        _ => Err(Error::fail("qrun: unexpected answer from the daemon")),
     }
-}
-
-fn which(name: &str) -> Option<std::path::PathBuf> {
-    std::env::var_os("PATH").and_then(|p| {
-        std::env::split_paths(&p)
-            .map(|d| d.join(name))
-            .find(|f| f.is_file())
-    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{json, Value};
 
-    fn sample() -> Value {
-        json!({"tasks": {
-            "3": {"id": 3, "created_at": "2026-12-18T21:00:00Z", "original_command": "sleep 5",
-                  "command": "sleep 5", "path": "/tmp", "group": "heavy",
-                  "status": {"Queued": {"enqueued_at": "2026-12-18T21:00:00Z"}}},
-            "1": {"id": 1, "created_at": "2026-12-18T20:00:00Z", "original_command": "false",
-                  "command": "false", "path": "/tmp", "group": "gpu",
-                  "status": {"Done": {"enqueued_at": "2026-12-18T20:00:00Z",
-                    "start": "2026-12-18T20:00:10Z", "end": "2026-12-18T20:00:12Z",
-                    "result": {"Failed": 3}}}},
-            "2": {"id": 2, "created_at": "2026-12-18T20:30:00Z", "original_command": "true",
-                  "command": "true", "path": "/tmp", "group": "gpu",
-                  "status": {"Done": {"enqueued_at": "2026-12-18T20:30:00Z",
-                    "start": "2026-12-18T20:30:00Z", "end": "2026-12-18T20:30:01Z",
-                    "result": "Success"}}}
-        }})
+    fn task(id: u64, group: &str, command: &str, status: Value) -> Value {
+        json!({"id": id, "created_at": "2026-12-18T20:00:00Z", "original_command": command,
+               "command": "aliased", "path": "/tmp", "envs": {}, "group": group,
+               "dependencies": [], "priority": 0, "label": null, "status": status})
+    }
+
+    fn sample() -> Snapshot {
+        let done = |result: Value| {
+            json!({"Done": {"enqueued_at": "2026-12-18T20:00:00Z", "start": "2026-12-18T20:00:10Z",
+                            "end": "2026-12-18T20:00:12Z", "result": result}})
+        };
+        let queued = json!({"Queued": {"enqueued_at": "2026-12-18T21:00:00Z"}});
+        let locked = json!({"Locked": {"previous_status": queued}});
+        let state: pueue_lib::State = serde_json::from_value(json!({
+            "tasks": {
+                "10": task(10, "heavy", "sleep 5", queued),
+                "1": task(1, "gpu", "false", done(json!({"Failed": 3}))),
+                "2": task(2, "gpu", "true", done(json!("Success"))),
+                "3": task(3, "gpu", "true", done(json!("Killed"))),
+                "4": task(4, "gpu", "true", done(json!({"FailedToSpawn": "no such dir"}))),
+                "5": task(5, "gpu", "true", locked),
+            },
+            "groups": {
+                "default": {"status": "Running", "parallel_tasks": 1},
+                "gpu": {"status": "Paused", "parallel_tasks": 1},
+                "heavy": {"status": "Paused", "parallel_tasks": 2},
+            }
+        }))
+        .unwrap();
+        Snapshot::from(state)
     }
 
     #[test]
-    fn parses_tasks_sorted() {
-        let tasks = parse_tasks(&sample());
+    fn tasks_are_sorted_and_keep_their_details() {
+        let tasks = sample().tasks;
         assert_eq!(
             tasks.iter().map(|t| t.id).collect::<Vec<_>>(),
-            vec![1, 2, 3]
+            vec![1, 2, 3, 4, 5, 10]
         );
         assert_eq!(tasks[0].state, State::Done(Outcome::Failed(3)));
         assert_eq!(tasks[1].state, State::Done(Outcome::Success));
-        assert_eq!(tasks[2].state, State::Queued);
+        assert_eq!(tasks[2].state, State::Done(Outcome::Killed));
+        let not_spawned = Outcome::Other("FailedToSpawn".into());
+        assert_eq!(tasks[3].state, State::Done(not_spawned));
+        assert_eq!(tasks[4].state, State::Queued);
+        assert_eq!(tasks[5].state, State::Queued);
         assert_eq!(tasks[0].group, "gpu");
+        assert_eq!(tasks[0].command, "false");
         let secs = (tasks[0].end.unwrap() - tasks[0].start.unwrap()).num_seconds();
         assert_eq!(secs, 2);
     }
 
     #[test]
-    fn finds_paused_groups() {
-        let v = json!({"tasks": {}, "groups": {
-            "default": {"status": "Running", "parallel_tasks": 1},
-            "gpu": {"status": "Paused", "parallel_tasks": 1},
-            "heavy": {"status": "Paused", "parallel_tasks": 2}}});
-        assert_eq!(parse_paused_groups(&v), ["gpu", "heavy"]);
-        assert!(parse_paused_groups(&json!({})).is_empty());
+    fn finds_groups_and_the_paused_ones() {
+        let s = sample();
+        assert_eq!(s.groups, ["default", "gpu", "heavy"]);
+        assert_eq!(s.paused, ["gpu", "heavy"]);
     }
 
     #[test]
@@ -411,9 +445,17 @@ mod tests {
     }
 
     #[test]
-    fn parses_log_output() {
-        let v = json!({"5": {"task": {}, "output": "hi\n"}});
-        assert_eq!(parse_log_output(&v, 5).as_deref(), Some("hi\n"));
-        assert_eq!(parse_log_output(&v, 6), None);
+    fn only_a_daemon_that_is_not_there_is_silent() {
+        let io = |kind: ErrorKind| LibError::RawIo(kind.into());
+        assert_eq!(
+            silence(io(ErrorKind::WouldBlock)).unwrap(),
+            "no answer within 5s"
+        );
+        assert!(silence(io(ErrorKind::ConnectionRefused)).is_ok());
+        assert!(silence(LibError::Connection("went away".into())).is_ok());
+        let secret = LibError::MessageDeserialization("SECRET=1".into());
+        let e = silence(secret).unwrap_err();
+        assert_eq!(e.code, 125);
+        assert_eq!(e.msg, "qrun: unreadable answer from the daemon");
     }
 }

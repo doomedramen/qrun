@@ -1,6 +1,8 @@
 //! Runs the built binary. Every test has a `QRUN_HOME` of its own, and with it a daemon of its own,
 //! which is stopped at the end, also when the test fails.
 use serde_json::Value;
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -684,4 +686,177 @@ fn the_daemon_runs_in_the_foreground() {
     assert_eq!(e.daemon_pid(), Some(pid.clone()));
     signal(&pid, "-TERM");
     assert_eq!(daemon.output().status.code(), Some(0));
+}
+
+/// The path at the end of a report.
+fn log_path(o: &Output) -> PathBuf {
+    PathBuf::from(out(o).rsplit(", log ").next().unwrap().trim_end())
+}
+
+#[test]
+fn output_is_saved_byte_for_byte() {
+    let e = Env::new("bytes");
+    let script =
+        r"printf 'a\377\000\200b\r\n'; while [ ! -e go ]; do sleep 0.1; done; printf '\376end' >&2";
+    let start = b"a\xff\x00\x80b\r\n";
+    let o = e
+        .command()
+        .args(["submit", "--", "sh", "-c", script])
+        .current_dir(&e.home)
+        .output()
+        .unwrap();
+    let id = out(&o).trim().to_string();
+    // `log` on a running job gives what it has printed so far.
+    let so_far = || {
+        let o = e.qrun(&["log", &id]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        std::fs::read(out(&o).trim_end()).unwrap()
+    };
+    assert!(within_10s(|| !so_far().is_empty()));
+    assert_eq!(so_far(), start);
+    assert_eq!(e.qrun(&["log", "--print", &id]).stdout, start);
+    std::fs::write(e.home.join("go"), "").unwrap();
+
+    let o = e.qrun(&["wait", &id]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let all = [&start[..], b"\xfeend"].concat();
+    assert_eq!(std::fs::read(log_path(&o)).unwrap(), all);
+    assert_eq!(e.qrun(&["log", "--print", &id]).stdout, all);
+}
+
+/// A queued job has printed nothing yet, which is not an error.
+#[test]
+fn log_of_a_queued_job_is_empty() {
+    let e = Env::new("qlog");
+    let running = e.submit("test", "sleep 60");
+    let queued = e.submit("test", "echo hi");
+    let o = e.qrun(&["log", "--print", &queued]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(out(&o), "");
+    for id in [queued, running] {
+        let o = e.qrun(&["cancel", &id]);
+        assert_eq!(out(&o), format!("qrun: cancelled task {id}\n"));
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    }
+    assert_eq!(e.state()["tasks"], serde_json::json!({}));
+}
+
+#[test]
+fn run_and_wait_return_within_a_second_of_the_end() {
+    let e = Env::new("prompt");
+    let end = e.home.join("end");
+    let since_end = || {
+        let end = std::fs::metadata(&end).unwrap().modified().unwrap();
+        end.elapsed().unwrap()
+    };
+    let job = ["sh", "-c", "sleep 1; touch \"$0\"", end.to_str().unwrap()];
+    let o = e.run(&[], &job);
+    let late = since_end();
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(late < Duration::from_secs(1), "run: {late:?}");
+
+    std::fs::remove_file(&end).unwrap();
+    let mut args = vec!["submit", "--"];
+    args.extend(job);
+    let id = out(&e.qrun(&args)).trim().to_string();
+    let o = e.qrun(&["wait", &id]);
+    let late = since_end();
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(late < Duration::from_secs(1), "wait: {late:?}");
+}
+
+/// One of them collects the task, and the others find its result.
+#[test]
+fn several_waiters_all_get_the_result() {
+    let e = Env::new("waiters");
+    let id = e.submit("test", "sleep 1; echo hi; exit 3");
+    let waits: Vec<_> = (0..8)
+        .map(|_| {
+            let mut c = e.command();
+            c.args(["wait", &id]);
+            Background::start(c)
+        })
+        .collect();
+    for w in waits {
+        let o = w.output();
+        assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
+        assert!(out(&o).contains("qrun: 1 line\nhi\n"), "{}", out(&o));
+    }
+}
+
+/// The daemon cannot save its queue, and says so.
+#[test]
+fn an_error_answer_from_the_daemon_is_one_line() {
+    let e = Env::new("answer");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let dir = e.home.join("daemon");
+    let set_mode = |m| std::fs::set_permissions(&dir, PermissionsExt::from_mode(m)).unwrap();
+    set_mode(0o500);
+    let o = e.run(&[], &["true"]);
+    set_mode(0o700);
+    assert_one_error_line(&o, 125);
+    assert!(err(&o).contains("Failed to save state"), "{}", err(&o));
+}
+
+#[test]
+fn a_variable_that_is_not_utf8_is_left_out() {
+    let e = Env::new("badenv");
+    let script = "echo \"[${QRUN_TEST_BAD-unset}] [$QRUN_TEST_GOOD]\"";
+    let o = e
+        .command()
+        .args(["run", "--", "sh", "-c", script])
+        .env("QRUN_TEST_BAD", OsStr::from_bytes(b"a\xff"))
+        .env(OsStr::from_bytes(b"QRUN_TEST_\xff"), "name")
+        .env("QRUN_TEST_GOOD", "gr\u{fc}n")
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(out(&o).contains("[unset] [gr\u{fc}n]\n"), "{}", out(&o));
+}
+
+#[test]
+fn the_pueue_program_is_not_used() {
+    let e = Env::new("nopueue");
+    let bin = e.home.join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let called = e.home.join("called");
+    for name in ["pueue", "pueued"] {
+        let script = format!("#!/bin/sh\necho {name} >> '{}'\nexit 1\n", called.display());
+        std::fs::write(bin.join(name), script).unwrap();
+        std::fs::set_permissions(bin.join(name), PermissionsExt::from_mode(0o755)).unwrap();
+    }
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    for args in [&["run", "--", "echo", "hi"][..], &["status"], &["log", "0"]] {
+        let o = e
+            .command()
+            .args(args)
+            .env("PATH", &path)
+            .env("QRUN_PUEUE", bin.join("pueue"))
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", err(&o));
+    }
+    assert!(!called.exists());
+}
+
+/// SIGSTOP: the daemon accepts connections and never answers.
+#[test]
+fn a_frozen_daemon_does_not_block_for_ever() {
+    let e = Env::new("frozen");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let pid = e.daemon_pid().unwrap();
+    signal(&pid, "-STOP");
+    let mut c = e.command();
+    c.arg("status");
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(c.output().unwrap()));
+    let o = rx.recv_timeout(Duration::from_secs(60));
+    signal(&pid, "-CONT");
+    let o = o.expect("an answer within a minute");
+    assert_one_error_line(&o, 2);
+    assert!(err(&o).contains("no answer within "), "{}", err(&o));
+
+    // The same daemon is used again once it answers.
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_eq!(e.daemon_pid(), Some(pid));
 }
