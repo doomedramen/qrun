@@ -173,6 +173,30 @@ queue. Its price is that a job can no longer start something on purpose that out
 unless that leaves the job's process group.
 ([Finding](research/2026-12-24-pueue-faults-that-reach-qrun.md), part 5.)
 
+### Dedupe that does not hand out an outdated result
+
+PROPOSED: today the same command, directory and group is enough to attach to a running job.
+An agent that fixes its code and starts the tests again gets the result of the code before
+the fix, and one that sets another environment variable gets the result for the old value.
+Three ways to change that, the first recommended:
+
+- Say in the "attached" note how long the job has been running, and that it does not see later
+  changes. Cheap, but the agent has to act on it.
+- Attach only to a job that is still queued, since that one has not read the files yet. Then
+  the same request from two agents can run twice, and a `run` that a harness killed can no
+  longer be picked up by the same command while its job runs.
+- Compare the environment too. Agents' environments probably differ in things that do not
+  matter, such as a session id, and then dedupe would hardly ever apply.
+
+([Finding](research/2026-12-24-one-id-two-jobs.md), part 4.)
+
+### Point to a result that nobody has read
+
+PROPOSED: when a harness kills `run` and the job ends after that, its result stays unread,
+`status` does not show it, and the same command runs the whole job again. `run` could add one
+line in that case: `qrun: task 12, the same command, finished 2m ago; qrun wait 12 prints its
+result`. ([Finding](research/2026-12-24-one-id-two-jobs.md), part 5.)
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.

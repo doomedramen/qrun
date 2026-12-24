@@ -36,6 +36,11 @@ task") requires one extra line.
       one's files, also when both fall in the same second.
 - [ ] `saved_result` in `src/cmd.rs` compares the `created_at` in the `.json`, so a
       waiter never reports the result of another job that had the same id.
+- [ ] The name of a saved result, and which one is the newest for an id, do not depend on
+      the time zone of the calling process or on a change of the clocks. Two waiters on one
+      task, one with `TZ=UTC` and one with `TZ=Asia/Tokyo`, both get its result; today one
+      gets `task ID is gone`, exit 125. If the name is no longer in local time,
+      `docs/features/log.md` says so.
 - [ ] Tests cover each criterion; each fails on the commit before the change.
 - [ ] `README.md` mentions the line where it describes `wait` on a collected task; the
       "Not yet built" note is removed from `docs/features/log.md`.
@@ -54,3 +59,9 @@ because both change `saved_result` and `read_meta` in `src/cmd.rs`.
   id, and ids are reused, so a later task overwrites an earlier one's `.log` and `.json`:
   six short `qrun run` in a row left only 3 results. From reading only: `saved_result`
   never compares `created_at`, so a second waiter could report another job's result.
+- 2026-12-24: from the research turn on races and identity
+  (`docs/research/2026-12-24-one-id-two-jobs.md`, parts 2 and 3): the criterion on time zones
+  added. The case that was known from reading only has now been run: an attached `run` whose
+  job passed printed `failed (exit 7)`, the result of another job of the same second and id. The
+  finding has the recipe (`kill -STOP` on the waiter). An id that is given to a second, live
+  job is a ticket of its own, `2026-12-24-id-names-another-job.md`.

@@ -66,7 +66,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
   killed `run`.
 - **Looking for**: any way a job can be lost, doubled, or reported with the wrong
   result (see "Must never happen" in `docs/goals.md`).
-- **Last run**: never
+- **Last run**: 2026-12-24
 
 ### The pueue boundary
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-24, track races and identity: can one qrun process get, or end, the job of another? [Finding](2026-12-24-one-id-two-jobs.md)
 - 2026-12-24, track job queues: which faults of the built-in pueue can hang the queue, lose or double a job, or report a wrong result? [Finding](2026-12-24-pueue-faults-that-reach-qrun.md)
 - 2026-12-24, topic: what do agent sandboxes allow, what must a user open for qrun, and what does that expose? [Finding](2026-12-24-agent-sandboxes.md)
 - 2026-12-24, ticket 2026-12-24-prove-built-in-daemon: does pueue's daemon run inside our own binary, what does it cost, and what is left after a crash? [Finding](2026-12-24-built-in-daemon-proof.md)
