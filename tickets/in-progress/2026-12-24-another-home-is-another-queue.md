@@ -1,13 +1,13 @@
 ---
 title: Keep one queue for a user when a command has another HOME
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: queue
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-another-home-is-another-queue
 rejections: 0
 ---
 
