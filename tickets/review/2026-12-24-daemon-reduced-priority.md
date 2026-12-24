@@ -1,6 +1,6 @@
 ---
 title: Launch the daemon through the operating system, at full priority
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
