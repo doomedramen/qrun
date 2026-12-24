@@ -26,17 +26,17 @@ and Codex are in the finding.
 
 ## Acceptance criteria
 
-- [ ] When the socket cannot be used because of a permission error (`EPERM` or `EACCES`,
+- [x] When the socket cannot be used because of a permission error (`EPERM` or `EACCES`,
       from creating the socket or from connecting), qrun does not try to start a daemon. It
       prints one line that says a sandbox blocks it and that `qrun` has to be allowed to
       run outside the sandbox, exit 2.
-- [ ] A permission error on the lock file or the log directory gives the same line in place
+- [x] A permission error on the lock file or the log directory gives the same line in place
       of "cannot lock .../lock", when the socket is reachable but qrun's files are not
       writable.
-- [ ] A dead daemon (`ECONNREFUSED`, or no socket file) outside a sandbox still starts one.
-- [ ] On macOS a test runs qrun under `sandbox-exec` with a daemon running and checks
+- [x] A dead daemon (`ECONNREFUSED`, or no socket file) outside a sandbox still starts one.
+- [x] On macOS a test runs qrun under `sandbox-exec` with a daemon running and checks
       the line and the exit code. The choice by error code is unit-tested.
-- [ ] `docs/features/daemon.md` ("How it is launched", "Errors") says the above.
+- [x] `docs/features/daemon.md` ("How it is launched", "Errors") says the above.
 
 ## Notes
 
