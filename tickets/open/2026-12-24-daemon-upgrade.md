@@ -27,6 +27,8 @@ version keeps running until the machine restarts. The docs do not say what happe
       one line says so. Today pueue starts with an empty queue, and `status` says
       `queue empty`, exit 0.
 - [ ] Tests cover it, and each fails on the commit before the change.
+- [ ] When the daemon cannot tell whether a process group is a job of a daemon that died, the line it prints says what to do: look at group N, then `kill -KILL -- -N`, with `sudo` if needed. Today it says only "cannot tell whether process group N is a job of a daemon that died; no job starts before it is gone", while every command takes 3 s and exits 2.
+- [ ] A job that runs a setuid program which the user may end (seen with `top`) does not block the queue after a crash, because `cancel` can end it too. Or, if that cannot be told apart safely, `docs/decisions/2026-12-24-end-jobs-of-a-dead-daemon.md` names setuid programs next to programs of another user.
 
 ## Notes
 
@@ -43,3 +45,4 @@ no idle process on people's machines. Decide by the procedure in
   `docs/research/2026-12-24-pueue-faults-that-reach-qrun.md`, part 4. pueue 4.0 could not
   read the file of 3.x, and a user lost a queue. To see it: SIGKILL the daemon,
   `truncate -s 0 state.json`, run `qrun status`.
+- 2026-12-24: criteria added from the review of `2026-12-24-daemon-crash-overlap`.

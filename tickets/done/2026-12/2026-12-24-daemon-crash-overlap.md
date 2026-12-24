@@ -1,6 +1,6 @@
 ---
 title: Never let two jobs overlap after a daemon crash
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
@@ -138,3 +138,4 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
     and 6 `q.rs` tests passed. `cargo build`, clippy with `-D warnings` and `cargo fmt --check`
     pass. The Linux half passes clippy for `x86_64-unknown-linux-gnu` against stand-ins for the
     types of `pueue-lib`; it was not run. The trial with 40 SIGKILLs was not repeated.
+- 2026-12-24 (merger): closed. A new daemon ends the jobs of a dead one before it starts any, and a job whose start was not saved is not run a second time. Review verdict: approve with changes, in the second review (the first rejected it). In the second review 40 SIGKILLs over 60 short jobs and 12 SIGKILLs over 24 jobs of about 20 s, 22 of them ended while they ran, gave no overlap, no double start and no lost job. Not run on Linux; no test provokes a failing `proc_listpids`. After rebase onto `main`: `cargo build`, exit 0; `scripts/q run -g heavy -- cargo test`, `qrun: task 30 ok (exit 0), waited 0.1s, ran 31s`; `cargo clippy --all-targets -- -D warnings && cargo fmt --check`, exit 0.
