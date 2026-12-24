@@ -1,6 +1,6 @@
 ---
 title: Do not lose the end of a colour in a line that was overwritten
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P3
 area: cli
