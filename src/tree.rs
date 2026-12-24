@@ -183,6 +183,9 @@ pub fn end_rest(
             }
             std::thread::sleep(POLL);
         }
+        if Instant::now() > deadline {
+            return Ok(Some(rest[0].0));
+        }
         // Once more, for what came to be while they were stopped.
     }
 }
@@ -414,6 +417,24 @@ mod tests {
         assert_eq!(look(found.pid), None);
         assert_eq!((found.parent, found.group), (own_pid(), found.pid));
         assert!(all().unwrap().iter().any(|p| p.pid == own_pid()));
+    }
+
+    #[test]
+    fn signals_are_held_back_only_as_long_as_asked_for() {
+        let held = || {
+            // SAFETY: the set is a local, and nothing is changed.
+            unsafe {
+                let mut now = std::mem::zeroed();
+                libc::pthread_sigmask(libc::SIG_BLOCK, std::ptr::null(), &mut now);
+                [libc::SIGINT, libc::SIGTERM, libc::SIGTSTP]
+                    .map(|s| libc::sigismember(&now, s) == 1)
+            }
+        };
+        let before = held();
+        let whole = Uninterrupted::new();
+        assert_eq!(held(), [true; 3]);
+        drop(whole);
+        assert_eq!((before, held()), ([false; 3], [false; 3]));
     }
 
     #[test]

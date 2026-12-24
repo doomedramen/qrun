@@ -460,7 +460,7 @@ pub fn end_rest_of_all(dir: &Path) {
             Ok(Some(p)) => format!("process {}, which a job has started", p.pid),
             Err(e) => format!("what a job has started: {e}"),
         };
-        let _ = out::stderr(format!("qrun note: cannot end {left}\n"));
+        let _ = out::stderr(format!("cannot end {left}\n"));
     }
 }
 

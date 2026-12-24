@@ -1833,7 +1833,7 @@ fn a_job_is_ended_with_what_has_a_process_group_of_its_own() {
     });
 }
 
-/// A job that it has queued, the job beside it, what it has given a session of its own, and the daemon of
+/// A job that it has queued, the job beside it, what it has detached in one of two ways, and the daemon of
 /// another `QRUN_HOME` that it has started: on Linux without systemd that is a child of its `qrun`.
 #[test]
 fn what_is_not_part_of_a_job_is_not_ended_with_it() {
@@ -1856,10 +1856,12 @@ fn what_is_not_part_of_a_job_is_not_ended_with_it() {
                     "{qrun} submit -g queued -- sh '{home}/queued.sh'
                      QRUN_HOME='{other}' {qrun} submit -g test -- sleep 60
                      ({session} sleep 60) >/dev/null 2>&1 & echo $! >'{detached}'
+                     set -m; (sleep 60 >/dev/null 2>&1 & ps -o pgid= -p $! >'{orphan}')
                      sleep 1; {note}; sleep 60; true",
                     home = e.home.display(),
                     other = other.home.display(),
                     detached = detached.display(),
+                    orphan = e.home.join("orphan").display(),
                     note = e.note_group("a"),
                 );
                 let beside = format!("{}; sleep 60; true", e.note_group("beside"));
@@ -1867,6 +1869,8 @@ fn what_is_not_part_of_a_job_is_not_ended_with_it() {
                 let id = e.submit_bash("test", &in_own_group(&script));
                 let job = e.job_group("a");
                 let detached = e.job_group("detached");
+                let orphan = e.job_group("orphan");
+                assert_ne!(orphan.0, job.0);
                 let queued = e.job_group("queued");
                 let beside = e.job_group("beside");
                 let daemon = other.daemon_pid().expect("the other daemon");
@@ -1878,6 +1882,7 @@ fn what_is_not_part_of_a_job_is_not_ended_with_it() {
                 e.assert_wait(&id, 137, KILLED);
                 assert_eq!(job.processes(), [""; 0], "{how}");
                 assert_eq!(detached.processes(), [detached.0.as_str()], "{how}");
+                assert_eq!(orphan.processes().len(), 1, "{how}");
                 assert_eq!(other.daemon_pid(), Some(daemon), "{how}");
                 assert_eq!(other.task_state("0").as_deref(), Some("Running"), "{how}");
                 // The end of their own daemon ends these two as well.
@@ -4842,7 +4847,7 @@ fn cancel_and_waiters_may_collect_a_running_task_together() {
     }
 
     // The task ends by itself after `cancel` has seen it run, and before it is stopped. Nobody else asks for
-    // the status meanwhile.
+    // the status meanwhile. The first request is whether the daemon answers, the second is that look.
     let go = e.home.join("go");
     let script = format!("until [ -e {} ]; do sleep 0.05; done; exit 3", go.display());
     let id = e.submit("test", &script);
@@ -4850,7 +4855,7 @@ fn cancel_and_waiters_may_collect_a_running_task_together() {
         || e.task_state(&id).as_deref() == Some("Running")
     ));
     let state = e.daemon_file("state.json");
-    let called = e.before_last_request(&["Status", "Status"], move || {
+    let called = e.before_last_request(&["Status", "Status", "Status"], move || {
         std::fs::write(go, "").unwrap();
         within_10s(|| std::fs::read_to_string(&state).is_ok_and(|s| !s.contains("\"Running\":{")));
     });
