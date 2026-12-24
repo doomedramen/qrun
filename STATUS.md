@@ -40,6 +40,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - Every task has a number of qrun's own that is never given to a second job.
 - `submit` writes the "queued" note on stderr; tasks added with a `pueue` client can no longer share an id with a job of qrun.
 - After a daemon crash (kill or panic), the next daemon ends the dead one's jobs before it starts any, so jobs do not overlap (macOS; not yet run on Linux).
+- `scripts/overlap-demo.sh` shows two jobs overlapping without qrun and not with it.
 
 ## Milestones
 

@@ -1,6 +1,6 @@
 ---
 title: Add a script that shows two jobs overlapping without qrun and not with it
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P2
 area: tests
@@ -101,3 +101,4 @@ review pack, not a test in `cargo test`.
   - Full demo, through the queue: exit 0; alone 3.0s, direct 5.7s and 5.8s, qrun 2.9s and 3.0s.
   - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: pass.
     `scripts/q run -g heavy -- cargo test`: 70 and 6 passed, 0 failed.
+- 2026-12-24 (merger): closed. `scripts/overlap-demo.sh` shows two jobs overlapping without qrun and not with it, and `scripts/q` passes on all that the nested `qrun` prints. Review verdict: approve, no follow-ups, in the second review (the first rejected it). The reviewer did not run the header's steps for stopping the demo and for cleaning up after a hard end, nor a `date` without `%N`; the first two rest on the implementer's log, the last on reading. Not run on Linux. After rebase onto `main`: `cargo build`, exit 0; `scripts/q run -g heavy -- cargo test`, `qrun: task 39 ok (exit 0), waited 0.1s, ran 32s`; `cargo clippy --all-targets -- -D warnings && cargo fmt --check`, exit 0.
