@@ -1,6 +1,6 @@
 ---
 title: Queue this project's heavy commands in qrun alone, without agentq
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: tests
@@ -76,3 +76,4 @@ installed `qrun` share one daemon"
   - `rg agentq scripts .loop docs/architecture.md`: nothing.
   - For the merge: no `qrun` is on `PATH` on this machine yet, so until one is installed there is
     no fallback when the built one does not work.
+- 2026-12-24: closed by the merger. The loop queues its heavy commands in qrun alone, through `scripts/q`, without agentq. Review: approve, no follow-ups. After the rebase onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0; `cargo test` through the queue exit 0, 56 unit, 114 integration and 4 `scripts/q` tests passed. What happens after the merge is left to the coordinator.
