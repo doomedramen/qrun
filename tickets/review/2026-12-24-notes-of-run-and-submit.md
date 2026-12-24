@@ -1,6 +1,6 @@
 ---
 title: Tell an agent what is ahead, what it attached to and what it has not read
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: cli
