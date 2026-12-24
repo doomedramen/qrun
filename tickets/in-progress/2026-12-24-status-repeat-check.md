@@ -1,13 +1,13 @@
 ---
 title: Answer a repeated status check with one "do not poll" line
-status: open
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P1
 area: cli
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-status-repeat-check
 rejections: 0
 blocked-by: 2026-12-24-built-in-daemon.md
 ---
