@@ -30,3 +30,17 @@ of the loop never replaces this file, and the human may edit it at any time.
 - Every role: a queued job holds up every other agent on the machine, so keep it under 5
   minutes. To show that a fault is gone, repeat the one test for as many rounds as fit in
   that time, and prefer a test that provokes the fault directly over more rounds.
+- Every role: to try qrun on Linux you may use OrbStack on this Mac (the human, 2026-12-24,
+  [ticket](../tickets/done/2026-12/2026-12-24-how-agents-run-linux.md)), within these limits:
+  - You may start OrbStack, create one Ubuntu machine named `qrun-linux`, download an Ubuntu image and
+    a Rust toolchain for it, and run throwaway containers. Use the machine if it is there already.
+    Remove each container when you are done with it; the machine stays.
+  - Touch no other machine, container, image or volume, and no setting of OrbStack. Remove things by
+    name only, never with a `prune`.
+  - Before you start it, look whether it runs. If you started it, create the file
+    `.loop/worktrees/orbstack/started-by-the-loop` in the main checkout (it is not committed). While you use OrbStack,
+    keep a file named after your ticket in the same folder, and delete it when you are done. If
+    `started-by-the-loop` is there and no other file is, delete it and stop OrbStack. If OrbStack was
+    running before, leave it running.
+  - A build there goes into a folder of the machine itself, never into the `target/` of a checkout,
+    which holds the programs for the Mac. The test suite is a heavy command there too (L9).

@@ -58,6 +58,50 @@ Chosen 2026-12-24, for the release milestone. The agent instructions are not tie
 Claude Code: a command (for example `qrun instructions`) prints the block for
 `AGENTS.md`, and the docs cover Claude Code, Codex, Cursor and others.
 
+The block also explains how to let qrun out of the sandbox of Claude Code, Codex and Cursor, and tells
+agents to call `qrun run -C DIR -- CMD` as a plain command, because a `cd` or a redirection in the same
+call keeps it in the sandbox. Chosen 2026-12-24
+([decision](decisions/2026-12-24-review-pack-recommendations.md), 7;
+[finding](research/2026-12-24-agent-sandboxes.md)).
+
+### Notes that tell an agent what it needs to know
+
+Chosen 2026-12-24, for milestone 2 ([decision](decisions/2026-12-24-review-pack-recommendations.md),
+1, 2, 4, 5 and 6). Detail in [run](features/run.md) and [status](features/status.md).
+
+- The "do not poll" line of `status` also says how many jobs run and wait.
+- The note on attaching to a running job says how long it has been running, and that it does not see
+  later changes. ([Finding](research/2026-12-24-one-id-two-jobs.md), part 4.)
+- `run` and `submit` point to a finished result of the same command that nobody has read.
+  ([Finding](research/2026-12-24-one-id-two-jobs.md), part 5.)
+- The note at queueing says how many jobs are ahead.
+  ([Finding](research/2026-12-24-use-it-as-an-agent.md), part 6.)
+- The path of the log is printed once, in the result line.
+  ([Finding](research/2026-12-24-use-it-as-an-agent.md), "What held".)
+
+### What a finished job leaves running is ended with it
+
+Chosen 2026-12-24, for milestone 2 ([decision](decisions/2026-12-24-review-pack-recommendations.md),
+3). A server or watcher that a job left behind would disturb the next benchmark. A job that wants something
+to outlive it has to detach it. Detail in [daemon](features/daemon.md), "What a job leaves running".
+([Finding](research/2026-12-24-pueue-faults-that-reach-qrun.md), part 5.)
+
+### A study: can the daemon refuse sandboxed callers?
+
+Chosen 2026-12-24, for milestone 2, as a study only
+([decision](decisions/2026-12-24-review-pack-recommendations.md), 8). A sandboxed agent that can reach
+the daemon's socket can run commands outside its sandbox, and in Codex with network access on nobody has
+to allow that. The human decides on the result before anything is built.
+([Finding](research/2026-12-24-agent-sandboxes.md).)
+
+### Two exceptions for Gemini CLI
+
+Chosen 2026-12-24, for milestone 3 ([decision](decisions/2026-12-24-gemini-cli-exceptions.md)). Only where
+`GEMINI_CLI=1` is set: `run` and `wait` print a short line every 4 minutes, because Gemini CLI cancels a
+command that is silent for 5; and a repeated `status` gets the "do not poll" line although the output is a
+terminal. Detail in [run](features/run.md) and [status](features/status.md).
+([Finding](research/2026-12-24-waiting-in-each-harness.md), parts 3 and 4.)
+
 ### Renamed to qrun
 
 Chosen 2026-12-24, for milestone 1. The crate name `agentq` is taken on crates.io by
@@ -147,84 +191,6 @@ Offered with the repeat-check line and not picked: the queued notes of `submit` 
 `run` telling the agent to start one wait and stop; `status --wait`, which blocks
 until the queue changes; removing `status` from the agent instructions block. Not
 rejected; not to be built unless the human moves them to "In scope".
-
-### Instructions that fit a sandboxed agent
-
-PROPOSED: the instructions block (and the planned `qrun instructions` command) says how to
-let qrun out of the sandbox of Claude Code, Codex and Cursor. It also tells agents to call
-`qrun run -C DIR -- CMD` as a plain command, because a `cd` or a redirection in the same
-call keeps it in the sandbox. ([Finding](research/2026-12-24-agent-sandboxes.md).)
-
-### The daemon refuses sandboxed callers
-
-PROPOSED: a sandboxed agent that can reach the daemon's socket can run commands outside its
-sandbox, and in Codex with network access on nobody has to allow that. The daemon could
-refuse a caller that is itself in a sandbox, unless the config allows it. Whether this can
-be built on pueue's daemon was not studied.
-([Finding](research/2026-12-24-agent-sandboxes.md).)
-
-### A job is over when its last process is
-
-PROPOSED: today a job is over when its first process ends. A server or watcher that it
-left behind runs on beside the next job, and disturbs a benchmark. Two ways to change that:
-end what is left of the job, as `cancel` does, or let the next job wait for it, as `flock`
-and `nq` do. The first is recommended: with the second, one forgotten server stops the
-queue. Its price is that a job can no longer start something on purpose that outlives it,
-unless that leaves the job's process group.
-([Finding](research/2026-12-24-pueue-faults-that-reach-qrun.md), part 5.)
-
-### Dedupe that does not hand out an outdated result
-
-PROPOSED: today the same command, directory and group is enough to attach to a running job.
-An agent that fixes its code and starts the tests again gets the result of the code before
-the fix, and one that sets another environment variable gets the result for the old value.
-Three ways to change that, the first recommended:
-
-- Say in the "attached" note how long the job has been running, and that it does not see later
-  changes. Cheap, but the agent has to act on it.
-- Attach only to a job that is still queued, since that one has not read the files yet. Then
-  the same request from two agents can run twice, and a `run` that a harness killed can no
-  longer be picked up by the same command while its job runs.
-- Compare the environment too. Agents' environments probably differ in things that do not
-  matter, such as a session id, and then dedupe would hardly ever apply.
-
-([Finding](research/2026-12-24-one-id-two-jobs.md), part 4.)
-
-### Point to a result that nobody has read
-
-PROPOSED: when a harness kills `run` and the job ends after that, its result stays unread,
-`status` does not show it, and the same command runs the whole job again. `run` could add one
-line in that case: `qrun: task 12, the same command, finished 2m ago; qrun wait 12 prints its
-result`. ([Finding](research/2026-12-24-one-id-two-jobs.md), part 5.)
-
-### Say how long the queue is when a job is queued
-
-PROPOSED: the note of `run` and `submit` says what is ahead: `qrun: queued task 5 in group
-heavy, 3 ahead`. An agent has to choose between `run` and `submit` by how long the wait will be,
-and today it can learn that only from a `status` call.
-([Finding](research/2026-12-24-use-it-as-an-agent.md), part 6.)
-
-### Print the path of the log once
-
-PROPOSED: when output is cut, the path is in the header and again in the result line. The
-header could say only `qrun: last 60 of 4210 lines`.
-([Finding](research/2026-12-24-use-it-as-an-agent.md), "What held".)
-
-### A sign of life while waiting
-
-PROPOSED: Gemini CLI cancels a command that prints nothing for 5 minutes, and `run` and `wait` are silent
-until the job ends. They could print one short line on stderr every 4 minutes, such as
-`qrun: task 12 still queued, 2 ahead`. The recommended form prints it only where `GEMINI_CLI=1` is set, so
-that no other agent pays for it. The job itself survives the cancel either way.
-([Finding](research/2026-12-24-waiting-in-each-harness.md), part 3.)
-
-### The "do not poll" line for an agent at a terminal
-
-PROPOSED: Gemini CLI runs commands in a pseudo-terminal, so a repeated `status` there always prints the
-table: the one line is only for output that is not a terminal. `status` could treat a terminal as an
-agent's where `GEMINI_CLI=1` is set, and leave out colour there. It changes a rule the human chose, "a
-person at a terminal always gets the table", only for a shell that Gemini CLI started.
-([Finding](research/2026-12-24-waiting-in-each-harness.md), part 4.)
 
 ### New features
 

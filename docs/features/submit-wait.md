@@ -11,8 +11,9 @@ queues and returns at once, `wait` blocks until the task is done.
 - Queues exactly as [run](run.md) does, dedupe included.
 - Prints only the task id on stdout. The id never comes to mean another task
   ([architecture](../architecture.md), "Task identity"). The stderr note is written before it.
-- To stderr, the same note as `run`: `qrun: queued task ID in group GROUP`, or the
-  "attached" note. (Human, 2026-12-24.)
+- To stderr, the same notes as `run`: `qrun: queued task ID in group GROUP, N ahead` or the
+  "attached" note, and the one on a result that nobody has read. (Human, 2026-12-24.) `N ahead` helps an
+  agent to choose between waiting and coming back later.
 - Exit 0.
 
 ## wait

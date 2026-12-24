@@ -20,12 +20,18 @@ Agents tend to poll `status` instead of waiting. To make a poll cheap and pointl
 `status` prints only this line, exit 0:
 
 ```
-qrun: no change since 20s ago; do not poll, a wait returns when its task is done
+qrun: 1 running, 2 queued, no change since 20s ago; do not poll, a wait returns when its task is done
 ```
 
-when all of these hold:
+The counts tell an agent that asks for the first time how busy the queue is, because the previous call
+may have been another agent's ([decision](../decisions/2026-12-24-review-pack-recommendations.md)). There
+is one for each state that occurs, in the order running, queued, paused, stashed. With no task the line
+begins `qrun: queue empty, no change since`.
 
-1. stdout is not a terminal (a person at a terminal always gets the table);
+It is printed when all of these hold:
+
+1. stdout is not a terminal (a person at a terminal always gets the table; see "Under Gemini CLI" for the
+   one exception);
 2. the queued and running tasks, and the state of each, are the same as at the
    previous `status` call, by any caller;
 3. that call was less than 5 minutes ago.
@@ -50,6 +56,13 @@ An empty queue counts as a state like any other: the first call prints
 and does not count as a previous call. The previous answer is remembered in
 `<cache>/status-last` (see [architecture](../architecture.md)); if that file is missing
 or unreadable, the table is printed.
+
+### Under Gemini CLI
+
+(To be built in milestone 3, `2026-12-24-gemini-cli-wait-and-status.md`.) Where `GEMINI_CLI` is `1`, a
+terminal does not count as one for condition 1, because Gemini CLI runs its commands in a pseudo-terminal.
+All other conditions hold as they are.
+(Human, 2026-12-24, [decision](../decisions/2026-12-24-gemini-cli-exceptions.md).)
 
 ## JSON
 

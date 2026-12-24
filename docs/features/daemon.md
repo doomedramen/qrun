@@ -56,6 +56,23 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   system lets one process open, and not launchd's default of 256. On Linux it is what
   systemd gives a user unit, or what the command that started a detached daemon had.
 
+## What a job leaves running
+
+A job is over when its first process ends. A server or a watcher that it started and left running would
+disturb the next job, so it is ended with the job.
+(Human, 2026-12-24, [decision](../decisions/2026-12-24-review-pack-recommendations.md);
+[details](../decisions/2026-12-24-how-a-finished-job-is-cleaned-up.md).)
+
+- As soon as the first process has ended, whatever its exit code, every process that is still in the job's
+  process group is killed (SIGKILL), as `cancel` does. This also happens when no other job waits.
+- The next job that takes the place of this one in its group does not start before they are gone.
+- The result of the job is that of its first process. Nothing is printed about what was ended.
+- A process that has left the process group is not ended and holds nothing up. A job that starts something
+  on purpose that outlives it detaches it this way: with `setsid CMD &` on Linux, or with
+  `set -m; CMD &` in a script for `sh` on macOS. `nohup` or `&` alone is not enough.
+- What cannot be ended within 3 seconds, such as a program that runs as another user, is left alone and
+  holds nothing up. One line in the daemon's log names its process group.
+
 ## Sandboxed agents
 
 The daemon runs outside the sandbox of the agent that calls qrun, and so do its jobs.
@@ -93,7 +110,9 @@ Queued jobs are kept, as above.
 - A job that had started never runs a second time, also when the daemon died before it could
   save that it had started the job.
 - The processes of a job are those of its process group, the ones `cancel` ends.
-- What a job that had already ended left running is not touched, and holds nothing up.
+- What a job that had already ended left running was ended with it. If the daemon died just before it did
+  that, the next daemon does it, as for the job that was running. What had left its process group, or
+  could not be ended, is not touched and holds nothing up.
 - A process that has nothing to do with qrun is never ended, also when it has been given a
   process id that an old job had.
 - If the processes of the job cannot be ended within 3 seconds, no job starts: one line that

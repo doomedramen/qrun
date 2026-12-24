@@ -1,6 +1,6 @@
 ---
-title: Decide what status tells an agent that has not seen the queue yet
-status: needs-input
+title: Say in the "do not poll" line of status what is in the queue
+status: open
 milestone: 2. Hardened
 priority: P2
 area: cli
@@ -39,10 +39,28 @@ Should the one line also say what is in the queue?
 It would touch `docs/features/status.md`, the README (behaviour notes and the block for agents),
 `src/cmd.rs`, its tests, and the decision named above.
 
+## Answer
+
+The human, 2026-12-24, to "the "do not poll" line also shows how busy the queue is" (question 1 of the
+review pack of milestone 1, option 1 above): **yes**.
+
+## Acceptance criteria
+
+- [ ] The line is as in `docs/features/status.md` ("A repeated check"), counts and empty queue included.
+      When it is printed does not change, and neither do the table and `--json`.
+- [ ] The README shows the new line in the behaviour notes and in the block for agents.
+- [ ] A test that fails on the commit before the change shows the counts with one job running and others
+      queued, and the line for an empty queue. The choice and order of the counts are unit-tested.
+
 ## Notes
 
-`docs/research/2026-12-24-use-it-as-an-agent.md`, part 4.
+- `docs/research/2026-12-24-use-it-as-an-agent.md`, part 4.
+- `docs/decisions/2026-12-24-review-pack-recommendations.md` (1),
+  `docs/decisions/2026-12-24-details-of-the-notes.md` (1).
+- `status` in `src/cmd.rs`. What is remembered in `status-last` stays as it is.
+- "Under Gemini CLI" in the same doc is milestone 3, not part of this.
 
 ## Log
 
 - 2026-12-24: filed from the research turn on using qrun as an agent.
+- 2026-12-24: answered by the human; criteria written, back to open.

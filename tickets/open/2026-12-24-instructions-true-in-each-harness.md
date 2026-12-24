@@ -1,5 +1,5 @@
 ---
-title: Make the agent instructions true in every harness they name
+title: Make the agent instructions true in every harness they name, and in its sandbox
 status: open
 milestone: 3. Released
 priority: P1
@@ -25,6 +25,10 @@ Then a new wait is needed, and the block forbids it.
 `docs/knowledge.md`, "Harness-neutral instructions", puts instructions for Claude Code, Codex, Cursor and
 others in scope for this milestone. Evidence: `docs/research/2026-12-24-waiting-in-each-harness.md`.
 
+The block also says nothing about sandboxes. Those of Claude Code and Codex keep qrun from its daemon, and
+only the README says what to do. The human chose on 2026-12-24 that the block explains it
+(`docs/decisions/2026-12-24-review-pack-recommendations.md`, 7).
+
 ## Acceptance criteria
 
 - [ ] The block (in the README, and printed by the planned command) says what to do where the harness
@@ -32,6 +36,11 @@ others in scope for this milestone. Evidence: `docs/research/2026-12-24-waiting-
 - [ ] It says that a job is not harmed when its `run` or `wait` is stopped, and that `qrun wait ID` is then
       started again. It still forbids a second wait beside one that runs.
 - [ ] It warns a subagent not to end its turn while its wait runs, unless its harness wakes it.
+- [ ] It explains how qrun is let out of the sandbox of Claude Code, Codex and Cursor. The agent asks its
+      user for that setting and does not change it itself, because it opens a lot
+      (`docs/features/daemon.md`, "Sandboxed agents").
+- [ ] It says to call `qrun run -C DIR -- CMD` as a plain command, with no `cd` and no redirection in the same
+      call, because those keep it in the sandbox.
 - [ ] The README says that Claude Code reads `AGENTS.md` only where there is no `CLAUDE.md`, and how to
       import it.
 - [ ] Each statement about a harness was checked against its current docs, or by running it, and the
@@ -55,3 +64,4 @@ Check the times again before the release: these harnesses change every few weeks
 ## Log
 
 - 2026-12-24: filed from the research turn on agent harness conventions.
+- 2026-12-24: the sandbox added, from the human's answers to the review pack of milestone 1.

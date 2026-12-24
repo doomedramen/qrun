@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-closed-pipe-exit-code.md, 2026-12-24-long-lines-unbounded-output.md, 2026-12-24-job-that-calls-qrun-hangs.md, 2026-12-24-job-that-never-started.md, 2026-12-24-small-cli-faults.md, 2026-12-24-uncollected-tasks-stay-for-ever.md
+blocked-by: 2026-12-24-closed-pipe-exit-code.md, 2026-12-24-long-lines-unbounded-output.md, 2026-12-24-job-that-calls-qrun-hangs.md, 2026-12-24-job-that-never-started.md, 2026-12-24-small-cli-faults.md, 2026-12-24-uncollected-tasks-stay-for-ever.md, 2026-12-24-first-status-shows-no-queue.md, 2026-12-24-notes-of-run-and-submit.md
 ---
 
 ## Problem
@@ -33,7 +33,8 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
       `2026-12-24-tests-for-the-daemon.md` adds its section.
 - [ ] The log has a table of the 14 edge cases in `docs/research/2026-12-24-spec-research.md`: for each the
       test that shows it is gone, or why it cannot happen any more. Case 5 (dedupe ignores the
-      environment) is a waiting question for the human and is named as such.
+      environment) stays so: the human chose a clearer note instead
+      (`docs/decisions/2026-12-24-review-pack-recommendations.md`, 2).
 - [ ] A test ends `run` with a signal while its job is queued, and another while it runs. The job runs
       once, and the same command attaches to it and gets its result.
 - [ ] The whole suite still takes less than 5 minutes in the queue (`.loop/local.md`). The log gives the
@@ -41,6 +42,7 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
 
 ## Notes
 
+- "Under Gemini CLI" in `run.md` and `status.md` is built in milestone 3 and is left out here.
 - `docs/goals.md`, "Quality bar", says when a unit test is enough.
 - One test may cover several statements. Do not write one per sentence where an existing test already
   fails for it.
@@ -48,3 +50,4 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
 ## Log
 
 - 2026-12-24: filed in the plan of milestone 2. It comes after the tickets that change these docs.
+- 2026-12-24: waits for the two tickets on the notes that the human chose; case 5 is answered.

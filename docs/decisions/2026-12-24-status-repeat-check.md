@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | human |
 | Ticket | 2026-12-24-status-repeat-check.md |
-| Status | accepted |
+| Status | accepted; its line is changed by 2026-12-24-review-pack-recommendations.md, its rule for a terminal by 2026-12-24-gemini-cli-exceptions.md |
 
 ## Decision
 

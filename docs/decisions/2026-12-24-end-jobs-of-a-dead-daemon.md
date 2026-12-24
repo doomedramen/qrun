@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-daemon-crash-overlap.md |
-| Status | accepted |
+| Status | accepted; "What a job that had ended left behind" is overturned by 2026-12-24-review-pack-recommendations.md |
 
 ## Decision
 

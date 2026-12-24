@@ -13,7 +13,10 @@ job's exit code. This is the main command.
    empty: what is piped into `qrun run` does not reach it.
 2. Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as
    written.
-3. To stderr: `qrun: queued task ID in group GROUP`.
+3. To stderr: `qrun: queued task ID in group GROUP, N ahead`. `N` is the number of unfinished jobs of the
+   group, running or queued, that come before this one. Without `, N ahead` the job starts at once: there
+   are fewer such jobs than the group's limit.
+   ([Decision](../decisions/2026-12-24-details-of-the-notes.md).)
 4. It blocks until the job is done, queue time included, and returns within 1 second of
    its end.
 5. To stdout: a header line, the last N lines of output (default 60), then the result
@@ -25,7 +28,9 @@ Header, one of:
 
 - `qrun: no output`
 - `qrun: 1 line` / `qrun: K lines` when everything is shown
-- `qrun: last N of K lines, full log PATH` when output was cut
+- `qrun: last N of K lines` when output was cut
+
+The path of the full log is in the result line, and only there.
 
 Result line:
 
@@ -34,8 +39,8 @@ qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/lo
 ```
 
 At most 500 characters of a line are printed. A longer one ends in ` [N more characters]`, and the
-header then names the full log also when no line was left out:
-`qrun: K lines, long lines cut, full log PATH`. Of a line that was overwritten with `\r`, as a
+header then says so also when no line was left out:
+`qrun: K lines, long lines cut`. Of a line that was overwritten with `\r`, as a
 progress bar does, only the last text written over it is printed; a line that ends in `\r\n` is whole.
 The saved log keeps every byte.
 
@@ -46,8 +51,31 @@ result line is green on exit 0 and red otherwise, when colour is on.
 ## Dedupe
 
 The same command line, directory and group as a task that is queued or running means
-attach to that task and do not queue a copy. To stderr:
-`qrun: identical command already queued or running, attached to task ID`.
+attach to that task and do not queue a copy. The environment is not compared. To stderr, for a job that
+has started and for one that has not:
+
+```
+qrun: identical command already running for 3m05s, attached to task 12; it does not see later changes
+qrun: identical command already queued, attached to task 12, 3 ahead
+```
+
+The first tells an agent that has edited its code since that the result will be that of the code before
+the edit. `, 3 ahead` is as in "Behaviour".
+(Human, 2026-12-24, [decision](../decisions/2026-12-24-review-pack-recommendations.md).)
+
+## A result nobody has read
+
+When a harness kills `run`, the job goes on, and its result may stay unread. If a new job is queued while
+the daemon holds a finished one with the same command, directory and group that nobody has collected, one
+more line follows the "queued" note on stderr:
+
+```
+qrun: task 12, the same command, finished 2m05s ago; qrun wait 12 prints its result
+```
+
+The new job is queued all the same. Of several such results the newest is named. Nothing is said when a
+newer job with the same command, directory and group has been collected since.
+(Human, 2026-12-24; [details](../decisions/2026-12-24-details-of-the-notes.md).)
 
 ## Inside a job
 
@@ -68,6 +96,21 @@ qrun: task 12 already holds a place in group heavy and would wait for itself; ru
   ([architecture](../architecture.md), "Inside a job"), so a job that clears its environment is not
   refused.
 
+## Under Gemini CLI
+
+(To be built in milestone 3, `2026-12-24-gemini-cli-wait-and-status.md`.) Gemini CLI cancels a command that
+prints nothing for 5 minutes. So where `GEMINI_CLI` is `1`, `run` and [wait](submit-wait.md) print one line
+on stderr after every 4 minutes of waiting:
+
+```
+qrun: task 12 still queued, 2 ahead
+qrun: task 12 still running, 4m10s
+```
+
+`, 2 ahead` is as in "Behaviour"; the time is how long the job has been running. Everywhere else `run` and
+`wait` are silent until the job is done.
+(Human, 2026-12-24, [decision](../decisions/2026-12-24-gemini-cli-exceptions.md).)
+
 ## Options
 
 - `-g GROUP`: the queue group. Default `heavy`, or `QRUN_GROUP`. See
@@ -84,9 +127,12 @@ qrun: task 12 already holds a place in group heavy and would wait for itself; ru
   the result line says `not started (exit 125)`, and a line before it gives the reason.
 - If `run` itself is killed (for example by a harness timeout), the task stays queued
   or running. Running the same command again re-attaches; `qrun cancel ID` removes
-  it.
+  it. If the job has ended by then, see "A result nobody has read".
 
 ## After the job
+
+The job is over when its first process ends. What it leaves running in its process group is ended with it
+([daemon](daemon.md), "What a job leaves running").
 
 The finished task is removed from the daemon once its result is read. The full log and a
 JSON result file are kept (see [log](log.md)).

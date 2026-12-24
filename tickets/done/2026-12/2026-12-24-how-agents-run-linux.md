@@ -1,6 +1,6 @@
 ---
 title: Decide how agents may run qrun on Linux before a change is merged
-status: needs-input
+status: done
 milestone: 2. Hardened
 priority: P1
 area: tests
@@ -42,6 +42,15 @@ How may agents run qrun on Linux while they work?
 
 The answer "1" is enough to go on.
 
+## Answer
+
+The human, 2026-12-24, to "May agents start OrbStack on this Mac to test qrun on Linux? Five tests fail
+there, all about cleaning up after a crash. Agents would create one Ubuntu machine called qrun-linux and
+throwaway containers, download an Ubuntu image and a Rust toolchain into it, and stop OrbStack again
+afterwards. Starting it may also start containers of yours that are set to start by themselves.":
+
+**Yes, use OrbStack.** (Option 1.)
+
 ## Notes
 
 These tickets wait for it: `2026-12-24-suite-passes-on-linux.md` and, after that,
@@ -50,3 +59,5 @@ These tickets wait for it: `2026-12-24-suite-passes-on-linux.md` and, after that
 ## Log
 
 - 2026-12-24: filed in the plan of milestone 2.
+- 2026-12-24: answered. The rule and its limits are in `.loop/local.md`, for every role.
+  `2026-12-24-suite-passes-on-linux.md` no longer waits for this. Closed.
