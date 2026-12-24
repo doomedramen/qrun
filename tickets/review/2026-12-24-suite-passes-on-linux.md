@@ -1,6 +1,6 @@
 ---
 title: Make the built-in daemon and the test suite work on Linux
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: daemon
