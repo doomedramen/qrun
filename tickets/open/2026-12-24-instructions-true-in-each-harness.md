@@ -45,6 +45,14 @@ only the README says what to do. The human chose on 2026-12-24 that the block ex
       import it.
 - [ ] Each statement about a harness was checked against its current docs, or by running it, and the
       ticket log says which. Cursor's behaviour was not documented on 2026-12-24.
+- [ ] The example for compiling outside the queue builds what the queued command needs: the same profile and
+      target in both. Today `cargo test --no-run` comes before `cargo test --release`, so the job compiles again.
+- [ ] The block says that a command attaches only to one from the same directory and in the same group. The block
+      and the README's note on dedupe say that the environment is not compared, and that a variable that
+      matters belongs in the command: `qrun run -- MODE=new CMD`.
+- [ ] The block covers exit code 2 (the daemon cannot be reached), for example by saying that without a result line
+      the exit code is qrun's own.
+- [ ] The README says that `qrun log ID` of an unfinished job gives a copy of the output so far, which does not grow.
 - [ ] The block is no longer than it is now, or the log says why it has to be.
 
 ## Notes
@@ -61,7 +69,10 @@ A wording to start from, for the bullets on `run` and on one wait per task:
 
 Check the times again before the release: these harnesses change every few weeks.
 
+Where the block can get shorter: `docs/research/2026-12-24-instructions-block-against-the-program.md`, part 4.
+
 ## Log
 
 - 2026-12-24: filed from the research turn on agent harness conventions.
 - 2026-12-24: the sandbox added, from the human's answers to the review pack of milestone 1.
+- 2026-12-24: four criteria added from the research turn on docs against code: the example, attaching, exit code 2, `log`.

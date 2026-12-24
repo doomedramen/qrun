@@ -97,6 +97,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-24, track docs against code: do the README, its block for agents and the feature docs still agree with the program? [Finding](2026-12-24-instructions-block-against-the-program.md)
 - 2026-12-24, track races and identity: has the work of a cancelled or killed job really stopped before the next one starts? [Finding](2026-12-24-cancelled-job-goes-on.md)
 - 2026-12-24, topic: can a queued job use Documents, Desktop and Downloads on macOS? [Finding](2026-12-24-macos-protected-folders.md)
 - 2026-12-24, topic: can the daemon refuse callers that are inside a sandbox, can they get around it, and what does it cost? [Finding](2026-12-24-refusing-sandboxed-callers.md)
