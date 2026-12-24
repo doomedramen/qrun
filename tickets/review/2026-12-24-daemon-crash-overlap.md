@@ -112,3 +112,29 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
      launchd job.
   6. With `SHELLOPTS=xtrace` exported, the recording lines show up in the job's output.
   7. Nobody has tried what happens when `jobs/` is deleted under a live daemon.
+- 2026-12-24 (implementer): what was done about each reason, all in `src/jobs.rs`. The rule now:
+  when something cannot be read, no signal is sent and no job starts.
+  - 1 and 2: `may_end` refuses 1 and below and the daemon's own group, in `Record::read`, in
+    `whose` and in `kill_group`, the only function that sends a signal. A member that cannot be
+    read stays in the list, and a group with one, or with a foreign process in it, is not the
+    job's. Unit tests: `no_record_names_a_group_that_must_not_be_ended` (0, 1, -1, -2,
+    -2147483648, own group), `a_group_that_cannot_be_read_is_not_the_job`,
+    `a_process_that_cannot_be_read_is_not_taken_for_a_gone_one` (reads launchd, sends nothing).
+  - 3: a boot or family that is not known is `None`, and matches nothing
+    (`nothing_is_known_of_a_daemon_whose_boot_is_not`). The session no longer stands in for a
+    coalition that cannot be read.
+  - 4: an empty list counts as "gone" only if `kill(-pgid, 0)` says so too. `proc_listpids` gave
+    0 and no error number for a call that cannot work, so its return value is not enough. No
+    test provokes a failing list. A record that cannot be opened is an error too (tested).
+  - 5: comment and decision corrected. Nothing rested on it: the coalition is only used to tell
+    qrun's processes from those of others.
+  - 6: not fixed, named in the decision. `set +x` would change the `SHELLOPTS` that the job
+    inherits, and sending the trace elsewhere cannot cover the last line, the `exec`.
+  - 7: tried. New jobs end with exit 125 and now say what to do
+    (`a_job_does_not_run_when_the_records_were_deleted`). A job that was running is no longer
+    known: when the daemon was then killed as well, the next job overlapped with it. That is in
+    the decision, and not fixed.
+  - Rebased on b024f89. `scripts/q run -g heavy -- cargo test`: exit 0, 44 unit, 80 integration
+    and 6 `q.rs` tests passed. `cargo build`, clippy with `-D warnings` and `cargo fmt --check`
+    pass. The Linux half passes clippy for `x86_64-unknown-linux-gnu` against stand-ins for the
+    types of `pueue-lib`; it was not run. The trial with 40 SIGKILLs was not repeated.
