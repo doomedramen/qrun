@@ -1,6 +1,6 @@
 ---
 title: Queue this project's heavy commands in qrun alone, without agentq
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: tests
