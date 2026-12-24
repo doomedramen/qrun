@@ -1,0 +1,86 @@
+# The checks of .loop/config.toml ([commands]) on macOS and Linux: a change to them there is made here
+# too. See "CI" in docs/architecture.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.name }}
+    strategy:
+      # Each system is evidence of its own.
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+          - name: Linux with a systemd user manager
+            os: ubuntu-latest
+            user-manager: present
+          - name: Linux without a systemd user manager
+            os: ubuntu-latest
+            user-manager: absent
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Root can read files without permission, so some tests would show nothing.
+      - name: Check that this is not root
+        run: test "$(id -u)" -ne 0
+
+      - name: Start the user manager
+        if: matrix.user-manager == 'present'
+        run: |
+          sudo loginctl enable-linger "$(id -un)"
+          sudo systemctl start "user@$(id -u).service"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      # The question that qrun asks (src/launch.rs).
+      - name: Check that the user manager answers
+        if: matrix.user-manager == 'present'
+        run: systemctl --user show --property=Version | grep .
+
+      - name: Stop the user manager
+        if: matrix.user-manager == 'absent'
+        run: |
+          sudo loginctl disable-linger "$(id -un)"
+          sudo systemctl stop "user@$(id -u).service"
+      - name: Check that no user manager answers
+        if: matrix.user-manager == 'absent'
+        run: |
+          if systemctl --user show --property=Version; then
+            echo "a systemd user manager answers"
+            exit 1
+          fi
+
+      - name: Build
+        run: cargo build
+      - name: Test
+        run: cargo test
+      # Also after a failed test, so that one run shows both. The job still fails.
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: cargo clippy --all-targets -- -D warnings && cargo fmt --check
+
+  rust-version:
+    name: Oldest supported Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check with the rust-version of Cargo.toml
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -er '.packages[0].rust_version')
+          rustup toolchain install "$version" --profile minimal
+          cargo "+$version" check

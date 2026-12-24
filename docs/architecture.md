@@ -34,6 +34,7 @@ last `status` call showed.
 | `scripts/q` | Queues the heavy commands of this project's own loop ([dogfooding](#dogfooding)). Not part of the tool. |
 | `tests/q.rs` | Tests of `scripts/q`. |
 | `scripts/overlap-demo.sh` | Shows what qrun is for: two benchmark runs at the same moment, first directly, where they overlap and take about twice as long, then through a qrun daemon of its own, where they do not. Evidence for the milestone reviews, not a test. It loads every core for about 20 seconds, so the loop runs it through `scripts/q`. |
+| `.github/workflows/ci.yml` | The checks on GitHub ([CI](#ci)). |
 
 ## How a job flows
 
@@ -133,6 +134,26 @@ Each integration test has its own `QRUN_HOME`, and with it its own daemon, which
 stops at the end, also when it fails. On macOS it also unloads its launchd job. There
 `cargo test` has to run outside an agent's sandbox, because launchd refuses a sandboxed
 caller. No test uses the machine's pueue or qrun daemon, and none is skipped.
+
+### CI
+
+`.github/workflows/ci.yml` runs on GitHub on each push to `main`, on pull requests, and by hand
+(`gh workflow run ci.yml`). Its jobs:
+
+- `macOS`, `Linux with a systemd user manager` and `Linux without a systemd user manager` run the
+  `build`, `test` and `lint` commands of `.loop/config.toml`. The workflow repeats them word for word,
+  so a change to one is made in both files. Each job first fails if it runs as root, and each Linux
+  job if it does not have the case it is named after.
+- `Oldest supported Rust` runs `cargo check` on Linux with the `rust-version` of `Cargo.toml`. That
+  the macOS code calls nothing newer in the standard library is checked by clippy
+  (`incompatible_msrv`).
+
+The systems and the Rust of the other jobs are the newest that GitHub offers (`macos-latest`,
+`ubuntu-latest`), so a job can turn red without a change here. The queue is not used: each job has a
+machine of its own.
+
+An agent reads the result with `gh run list --branch main`, and what failed with
+`gh run view ID --log-failed`.
 
 ## Dogfooding
 

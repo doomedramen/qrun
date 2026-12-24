@@ -2,6 +2,7 @@
 name = "qrun"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.89"
 description = "Queue heavy jobs on one machine with very little token use, on top of pueue"
 license = "MIT"
 
