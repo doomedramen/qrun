@@ -1379,18 +1379,31 @@ fn the_daemon_runs_in_the_foreground() {
 struct JobGroup(String);
 
 impl JobGroup {
-    /// The ids of its live processes.
-    fn processes(&self) -> Vec<String> {
+    /// The ids of its live processes, with their command lines.
+    fn commands(&self) -> Vec<(String, String)> {
         let o = Command::new("ps")
-            .args(["-A", "-o", "pgid=,pid=,stat="])
+            .args(["-A", "-o", "pgid=,pid=,stat=,command="])
             .output()
             .unwrap();
         out(&o)
             .lines()
             .map(|l| l.split_whitespace().collect::<Vec<_>>())
             .filter(|f| f[0] == self.0 && !f[2].starts_with('Z'))
-            .map(|f| f[1].to_string())
+            .map(|f| (f[1].to_string(), f[3..].join(" ")))
             .collect()
+    }
+
+    /// The ids of its live processes.
+    fn processes(&self) -> Vec<String> {
+        self.commands().into_iter().map(|(pid, _)| pid).collect()
+    }
+
+    /// Whether both `sleep` of a job run. Beside them there are one or two shells: not every `sh` turns
+    /// into the last command of its script.
+    fn both_sleep(&self) -> bool {
+        let commands = self.commands();
+        let sleeps = commands.iter().filter(|(_, c)| c.starts_with("sleep "));
+        sleeps.count() == 2
     }
 }
 
@@ -1406,7 +1419,9 @@ impl Drop for JobGroup {
 impl Env {
     /// The start of a script that says which process group its job has.
     fn note_group(&self, name: &str) -> String {
-        format!("echo $$ >{}/{name}", self.home.display())
+        let file = self.home.join(name);
+        // Not `$$`, which on Linux can be a child of the job's first process.
+        format!("echo $(ps -o pgid= -p $$) >{}", file.display())
     }
 
     fn job_group(&self, name: &str) -> JobGroup {
@@ -1451,7 +1466,7 @@ fn a_job_is_ended_before_the_next_one_starts_after_a_crash() {
     let script = format!("{}; sleep 60 & sleep 61; true", e.note_group("a"));
     let (first, first_id) = e.run_beside(&script);
     let group = e.job_group("a");
-    assert!(within_10s(|| group.processes().len() == 3), "3 processes");
+    assert!(within_10s(|| group.both_sleep()), "the job does not run");
     let (second, _) = e.run_beside(&e.check_alone("a"));
     e.crash();
 
@@ -1474,11 +1489,12 @@ fn the_next_command_ends_what_a_crash_left() {
         let first = e.submit("test", &script);
         let second = e.submit("test", &e.check_alone("a"));
         let group = e.job_group("a");
-        assert!(within_10s(|| group.processes().len() == 3), "3 processes");
+        assert!(within_10s(|| group.both_sleep()), "the job does not run");
         e.crash();
         if leader_ends {
             signal(&group.0, "-KILL");
-            assert!(within_10s(|| group.processes().len() == 2), "2 processes");
+            assert!(within_10s(|| !group.processes().contains(&group.0)));
+            assert!(group.both_sleep(), "the rest of the job is gone, too");
         }
         assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
         assert_eq!(group.processes(), [""; 0]);
@@ -1540,7 +1556,7 @@ fn a_job_is_ended_after_a_panic_of_the_daemon() {
     set_mode(0o700);
     assert!(ended, "the daemon did not panic");
     assert!(!e.daemon_file("pueue.pid").exists());
-    assert!(!group.processes().is_empty());
+    assert!(group.both_sleep(), "the job is gone");
 
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
     assert_eq!(group.processes(), [""; 0]);
@@ -2728,6 +2744,36 @@ fn an_unfinished_task_keeps_the_daemon_alive() {
     });
 }
 
+/// The way that the docs give for a job to start something that outlives it.
+#[test]
+fn what_has_left_its_job_outlives_the_daemon() {
+    let detached = if cfg!(target_os = "macos") {
+        "set -m; sleep 60"
+    } else {
+        "setsid sleep 60"
+    };
+    for end in ["idle", "-TERM", "-KILL"] {
+        let e = Env::new(&format!("left{end}"));
+        if end == "idle" {
+            e.idle_limit(500);
+        }
+        let file = e.home.join("left");
+        let script = format!("{detached} >/dev/null 2>&1 & echo $! >'{}'", file.display());
+        let o = e.run(&[], &["sh", "-c", &script]);
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        // It leads a process group of its own.
+        let left = e.job_group("left");
+        if end != "idle" {
+            signal(&e.daemon_pid().expect("a running daemon"), end);
+        }
+        assert!(within_10s(|| e.daemon_pid().is_none()), "{end}");
+        // Also not a moment later, or by the next daemon.
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        assert_eq!(left.processes(), [left.0.as_str()], "{end}");
+    }
+}
+
 /// `daemon/` was moved away under a daemon with a running job, and a command has started a second
 /// daemon at the path. The first must not take the empty queue of the second for its own.
 #[test]
@@ -2757,6 +2803,8 @@ fn a_daemon_whose_directory_was_moved_does_not_end_under_its_job() {
     assert!(within_10s(|| done.exists() || ended()), "no end of the job");
     assert!(done.exists(), "the job was killed");
     assert!(!ended(), "the first daemon ended");
+    // The second one before the first, which takes away the second's `pueue.pid` when it ends.
+    e.stop_daemon();
     signal(&first_pid, "-TERM");
     first.output();
 }
@@ -2938,6 +2986,27 @@ fn a_daemon_with_an_unknown_version_is_told_nothing() {
     assert_eq!(e.daemon_pid(), pid);
 }
 
+/// What the tests of launching the daemon need on each system.
+impl Env {
+    /// `qrun ARGS` started by another program, such as `nice -n 5`.
+    fn qrun_under(&self, program: &[&str], args: &[&str]) -> Output {
+        let qrun = self.command();
+        let mut c = Command::new(program[0]);
+        c.args(&program[1..]).arg(qrun.get_program()).args(args);
+        for (key, value) in qrun.get_envs() {
+            c.env(key, value.unwrap());
+        }
+        c.output().unwrap()
+    }
+
+    /// A job from an ordinary caller, which has to end well. Returns its report.
+    fn job(&self, script: &str) -> String {
+        let o = self.run(&[], &["sh", "-c", script]);
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        out(&o)
+    }
+}
+
 /// The operating system launches the daemon, outside the sandbox and the priority of the caller.
 #[cfg(target_os = "macos")]
 mod launchd {
@@ -2970,24 +3039,6 @@ mod launchd {
             }
             within_10s(|| self.loaded().is_empty());
             self.loaded()
-        }
-
-        /// `qrun ARGS` started by another program, such as `nice -n 5`.
-        fn qrun_under(&self, program: &[&str], args: &[&str]) -> Output {
-            let qrun = self.command();
-            let mut c = Command::new(program[0]);
-            c.args(&program[1..]).arg(qrun.get_program()).args(args);
-            for (key, value) in qrun.get_envs() {
-                c.env(key, value.unwrap());
-            }
-            c.output().unwrap()
-        }
-
-        /// A job from an ordinary caller, which has to end well. Returns its report.
-        fn job(&self, script: &str) -> String {
-            let o = self.run(&[], &["sh", "-c", script]);
-            assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
-            out(&o)
         }
     }
 
@@ -3155,6 +3206,77 @@ mod launchd {
             let label = qrun::launch::label(&e.home.join("daemon"));
             assert!(!agents.join(format!("{label}.plist")).exists());
             assert!(e.daemon_file("launchd.plist").exists());
+        }
+    }
+}
+
+/// systemd launches the daemon if a user manager answers. Otherwise it is a detached process. The CI runs
+/// these tests in both cases.
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::*;
+
+    /// What a script prints in a unit that has nothing to do with qrun, if a user manager answers.
+    fn in_a_unit(script: &str) -> Option<String> {
+        let o = Command::new("systemd-run")
+            .args(["--user", "--quiet", "--collect", "--pipe", "--wait"])
+            // systemd turns `$$` into `$`.
+            .args(["sh", "-c", &script.replace('$', "$$")])
+            .output()
+            .ok()?;
+        o.status.success().then(|| out(&o))
+    }
+
+    fn cgroup(pid: &str) -> String {
+        std::fs::read_to_string(format!("/proc/{pid}/cgroup")).unwrap()
+    }
+
+    /// The detached daemon takes back what a process can take back: not a nice value and not a hard limit.
+    /// The limit on open files stays that of the caller.
+    #[test]
+    fn a_job_has_usual_limits_whatever_started_the_daemon() {
+        let e = Env::new("limits");
+        let caller =
+            "trap '' QUIT; umask 077; ulimit -n 300; ulimit -S -t 1000; ulimit -f 9000000; \
+                      exec nice -n 5 \"$@\"";
+        let o = e.qrun_under(&["sh", "-c", caller, "sh"], &["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let script = "echo \"[$(umask) $(ps -o ni= -p $$ | tr -d ' ') $(ulimit -n) \
+                      $(ulimit -t) $(ulimit -f)]\"";
+        let detached = "[0022 5 300 unlimited 9000000]\n";
+        let expected = in_a_unit(script).unwrap_or(detached.into());
+        let report = e.job(script);
+        assert!(report.contains(&expected), "{report}, not {expected}");
+        let o = e.run(&[], &["sh", "-c", "kill -QUIT $$; echo survived"]);
+        assert!(!out(&o).contains("survived"), "{}", out(&o));
+    }
+
+    #[test]
+    fn each_home_has_its_own_daemon() {
+        let (a, b) = (Env::new("a"), Env::new("b"));
+        let pids = [&a, &b].map(|e| {
+            assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+            e.daemon_pid().unwrap()
+        });
+        assert_ne!(pids[0], pids[1]);
+        // Each is out of reach of what ends the caller: in a session of its own, and with systemd also
+        // in a unit of its own.
+        for pid in &pids {
+            let o = Command::new("ps")
+                .args(["-o", "sid=", "-p", pid])
+                .output()
+                .unwrap();
+            assert_eq!(out(&o).trim(), pid);
+            let dir = std::fs::read_link(format!("/proc/{pid}/cwd")).unwrap();
+            assert_eq!(dir, Path::new("/"));
+        }
+        let [a, b] = pids.each_ref().map(|pid| cgroup(pid));
+        let own = cgroup("self");
+        if in_a_unit("true").is_some() {
+            assert!(a.trim().ends_with(".service"), "{a}");
+            assert!(a != b && a != own && b != own, "{a}{b}{own}");
+        } else {
+            assert_eq!([&a, &b], [&own, &own]);
         }
     }
 }

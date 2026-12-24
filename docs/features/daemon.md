@@ -15,8 +15,9 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   ([decision](../decisions/2026-12-24-daemon-lifetime-lock.md)).
 - The daemon keeps nothing of the command that started it: not its terminal, directory,
   open files, environment, priority, umask, resource limits or ignored signals. One
-  exception: as a detached process on Linux (see "How it is launched") it cannot raise a
-  nice value or a hard resource limit that the command had lowered.
+  exception: as a detached process on Linux (see "How it is launched") it cannot give itself
+  back priority (`nice`) or a hard resource limit that the command had given up, and it keeps
+  the command's limits on open files, stack and core files.
 - `qrun daemon`, which `--help` does not list, is the daemon itself, in the foreground.
   If another one is running it gives up after 5 seconds: one line with the process id of
   that one, exit 125.
@@ -43,7 +44,12 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     definition from this caller, and only then the old one is replaced. Inside a sandbox launchd
     refuses, and the old one can still be started.
 - Linux: as a transient systemd user unit when a systemd user manager answers.
-  Otherwise, as in most containers, as a detached background process.
+  Otherwise, as in most containers, as a detached background process, which goes on after the
+  `docker exec` that started it has ended.
+  ([Decision](../decisions/2026-12-24-systemd-unit-leaves-processes-alone.md).)
+  - systemd does not end what the jobs have started when the daemon ends. What ends then is the
+    same on every system (see "What a job leaves running" and "After a crash").
+  - When the kernel ends a job because memory is short, the daemon and the other jobs go on.
 - A start never stops or replaces a daemon that runs, whichever `qrun` binary started it. If
   launchd still runs one that cannot be reached, because its directory was deleted, qrun
   prints its process id and exits 2.
@@ -69,7 +75,8 @@ disturb the next job, so it is ended with the job.
   process group is killed (SIGKILL), as `cancel` does. This also happens when no other job waits.
 - The next job that takes the place of this one in its group does not start before they are gone.
 - The result of the job is that of its first process. Nothing is printed about what was ended.
-- A process that has left the process group is not ended and holds nothing up. A job that starts something
+- A process that has left the process group is not ended and holds nothing up, also when the daemon
+  ends, however it ends. A job that starts something
   on purpose that outlives it detaches it this way: with `setsid CMD &` on Linux, or with
   `set -m; CMD &` in a script for `sh` on macOS. `nohup` or `&` alone is not enough.
 - What cannot be ended within 3 seconds, such as a program that runs as another user, is left alone and

@@ -137,7 +137,9 @@ fn start(client: &Client) -> Result<Vec<String>> {
         // Something that accepts connections but does not answer is a daemon in trouble: wait for
         // it to answer or to end, never start a second one beside it.
         if !launched && client.unreachable().is_some() && !alive() {
-            match launch::launch(&definition).map_err(|e| Error::daemon(&e))? {
+            // systemd can report the start as failed when the daemon has already ended by itself.
+            let failed = |e| Error::daemon(&last_error(&log, log_start).unwrap_or(e));
+            match launch::launch(&definition).map_err(failed)? {
                 Launched::Started(c) => (launched, child) = (true, c),
                 Launched::Running(pid) => from = format!(" from process {pid}"),
             }

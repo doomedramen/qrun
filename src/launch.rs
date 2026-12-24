@@ -242,13 +242,18 @@ fn user_manager_answers() -> bool {
 
 /// Arguments of `systemd-run`. systemd picks the name of the unit, so that one that is just ending is
 /// never in the way: the daemon's own lock keeps it single.
+/// - No `--quiet`: with it a failed start has no reason.
+/// - `WorkingDirectory`: `--working-directory=/` does nothing (tried with systemd 255).
+/// - `KillMode`: systemd would end everything the jobs started when the daemon ends, also what has left
+///   its job on purpose.
+/// - `OOMPolicy`: systemd would stop the daemon when the kernel ends a job that uses too much memory.
 fn systemd_args(daemon: &Daemon) -> Vec<OsString> {
     let with = |start: &str, value: &OsStr| {
         let mut arg = OsString::from(start);
         arg.push(value);
         arg
     };
-    let mut args: Vec<OsString> = ["--user", "--quiet", "--collect", "--working-directory=/"]
+    let mut args: Vec<OsString> = ["--user", "--collect", "--property=WorkingDirectory=/"]
         .map(OsString::from)
         .into();
     args.push(with(
@@ -258,7 +263,9 @@ fn systemd_args(daemon: &Daemon) -> Vec<OsString> {
     for (key, value) in &daemon.env {
         args.push(with(&format!("--setenv={key}="), value));
     }
-    args.push("--property=Type=exec".into());
+    for property in ["Type=exec", "KillMode=process", "OOMPolicy=continue"] {
+        args.push(format!("--property={property}").into());
+    }
     for stream in ["StandardOutput", "StandardError"] {
         let start = format!("--property={stream}=append:");
         args.push(with(&start, daemon.log.as_os_str()));
@@ -287,8 +294,11 @@ fn detached(daemon: &Daemon) -> io::Result<Child> {
     cmd.spawn()
 }
 
-/// Give a command a session of its own and the usual umask, signal actions and nice value. A nice
-/// value above 0 stays unless the system lets this user lower it.
+/// Give a command a session of its own and the usual umask, signal actions, limits and nice value. A nice
+/// value above 0 stays unless the system lets this user lower it, and so does a lowered hard limit.
+///
+/// The soft limits on open files, stack and core files stay as they are: their usual value is below the hard
+/// limit, and nothing says what it is.
 fn detach(cmd: &mut Command) {
     // SAFETY: only async-signal-safe system calls, and no memory of the parent is touched. The calls
     // whose result is ignored change nothing when they fail.
@@ -300,6 +310,24 @@ fn detach(cmd: &mut Command) {
             libc::umask(0o022);
             for signal in 1..32 {
                 libc::signal(signal, libc::SIG_DFL);
+            }
+            for resource in [
+                libc::RLIMIT_CPU,
+                libc::RLIMIT_FSIZE,
+                libc::RLIMIT_DATA,
+                libc::RLIMIT_AS,
+                libc::RLIMIT_RSS,
+                libc::RLIMIT_NPROC,
+                libc::RLIMIT_MEMLOCK,
+            ] {
+                let mut limit = libc::rlimit {
+                    rlim_cur: 0,
+                    rlim_max: 0,
+                };
+                if libc::getrlimit(resource, &mut limit) == 0 {
+                    limit.rlim_cur = limit.rlim_max;
+                    libc::setrlimit(resource, &limit);
+                }
             }
             libc::setpriority(libc::PRIO_PROCESS, 0, 0);
             Ok(())
@@ -408,13 +436,14 @@ mod tests {
             args,
             [
                 "--user",
-                "--quiet",
                 "--collect",
-                "--working-directory=/",
+                "--property=WorkingDirectory=/",
                 "--description=qrun daemon in /no such dir/q",
                 "--setenv=HOME=/home/me",
                 "--setenv=NO_COLOR=1",
                 "--property=Type=exec",
+                "--property=KillMode=process",
+                "--property=OOMPolicy=continue",
                 "--property=StandardOutput=append:/no such dir/q/daemon.log",
                 "--property=StandardError=append:/no such dir/q/daemon.log",
                 "--",
