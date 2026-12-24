@@ -1,6 +1,6 @@
 ---
 title: Prove that pueue's daemon can run inside our own binary
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
@@ -85,3 +85,10 @@ command used and its result.
     process 42434, started 12:31:29.
   - Seen and left alone, not from this ticket: a launchd label
     `dev.qrun-research.sbx.ks70741` with no process.
+- 2026-12-24: closed and merged. Added the finding
+  `docs/research/2026-12-24-built-in-daemon-proof.md` (verdict go), its index line and the
+  licence ticket; no code changed. Review: approve, no follow-ups. The reviewer's rerun
+  differed in degree on one point: `pueue.pid` named the wrong daemon in 1 of 40 rounds,
+  where the finding has 50 of 240. Checks after the rebase: `cargo build` ok;
+  `agentq run -g heavy -- cargo test` exit 0; `cargo clippy --all-targets -- -D warnings`
+  ok; `cargo fmt --check` ok.
