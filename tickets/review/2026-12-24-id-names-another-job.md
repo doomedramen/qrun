@@ -1,6 +1,6 @@
 ---
 title: Never let wait, log or cancel act on another job that was given the same id
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
