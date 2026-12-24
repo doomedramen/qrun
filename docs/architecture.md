@@ -61,14 +61,14 @@ A step that fails because the daemon went away under it is repeated on a new dae
 pueue reuses task ids after tasks are removed. qrun tells tasks apart by id plus
 pueue's `created_at` time. `run` remembers the creation time of the task it queued; if
 the id now belongs to another task, or to none, the result is read from the saved result
-file.
+file, whose name holds the creation time and the id (see [log](features/log.md)).
 
 ## Where data lives
 
 | Path | Holds |
 |---|---|
 | `~/.config/qrun/config.toml` | Group limits. `QRUN_CONFIG` names another file. |
-| `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran. Pruned after 7 days. |
+| `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran. Pruned after 7 days. |
 | `~/.cache/qrun/status-last` | The tasks and states the last printed `status` table showed, and when (see [status](features/status.md)). |
 | `~/.cache/qrun/lock` | The lock file. |
 | `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |

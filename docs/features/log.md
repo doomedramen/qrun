@@ -10,7 +10,8 @@ Prints the path of a task's full log, or with `--print` the log itself.
 - For a task the daemon still holds (queued, running, or done but not collected): a
   snapshot of what it has printed so far is written to the log path, and that is used. It
   is empty for a queued task.
-- The log holds the exact bytes the job printed, UTF-8 or not, and `--print` prints them.
+- The log holds the exact bytes the job printed, UTF-8 or not, and `--print` prints them,
+  for a collected task after the line described in "Which task".
 - No log: `qrun: no log for task ID`, exit 125. That is also the answer when the newest saved
   result of the id is a task that was cancelled before it ran ([cancel](cancel.md)).
 
@@ -18,15 +19,21 @@ Prints the path of a task's full log, or with `--print` the log itself.
 
 For every collected task, in `~/.cache/qrun/logs/` (or `$QRUN_HOME/logs/`):
 
-- `YYYYMMDD-HHMMSS-ID.log`: the full output. The time is when the task was created,
-  in local time.
-- `YYYYMMDD-HHMMSS-ID.json`: `id`, `group`, `command`, `dir`, `created_at`, `result`,
-  `exit`, `waited_s`, `ran_s`, `log`. A task that was cancelled before it ran has only this
-  file, with `log` null.
+- `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log`: the full output. The time is when the task was
+  created, to the microsecond and in UTC (hence the `Z`), not in local time.
+- The same name with `.json`: `id`, `group`, `command`, `dir`, `created_at` (in UTC),
+  `result`, `exit`, `waited_s`, `ran_s`, `log`. A task that was cancelled before it ran has
+  only this file, with `log` null.
+
+So two tasks never share a file, also when they have the same id and were created in the
+same second, and every process finds the same name whatever its time zone
+([decision](../decisions/2026-12-24-saved-result-names-in-utc.md)). A `run` or `wait` that
+has seen its task also compares `created_at` in the `.json`, and never reports the result of
+another task with the same id.
 
 ## Which task
 
-(Human, 2026-12-24. Not yet built.) When `wait ID` or `log ID` answers from a saved
+(Human, 2026-12-24.) When `wait ID` or `log ID` answers from a saved
 result, and not from a task this process has just watched finish, the output shows
 which task it was, so that a reused id is not mistaken for another task.
 
@@ -52,3 +59,11 @@ the line and `wait` answers `task ID is gone`, exit 125.
 
 Both are deleted once they are 7 days old. Pruning runs each time a task is
 collected.
+
+## Works when
+
+`tests/integration.rs`: `wait_and_log_say_which_task_a_saved_result_belongs_to`,
+`tasks_with_the_same_id_do_not_share_saved_files`,
+`a_waiter_does_not_report_the_result_of_another_task`,
+`saved_results_do_not_depend_on_the_time_zone`, `output_is_saved_byte_for_byte`,
+`log_of_a_queued_job_is_empty`.

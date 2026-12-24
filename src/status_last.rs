@@ -24,7 +24,7 @@ impl Shown {
     pub fn new(tasks: &[Task], at: DateTime<Utc>) -> Shown {
         let tasks = tasks
             .iter()
-            .map(|t| (t.id, t.created_at.clone(), t.state.word().to_string()))
+            .map(|t| (t.id, t.created_at.to_rfc3339(), t.state.word().to_string()))
             .collect();
         Shown { at, tasks }
     }

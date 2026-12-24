@@ -72,8 +72,11 @@ Behaviour notes:
 - Dedupe: same command, directory and group while queued or running means attach to that task
   (a note goes to stderr).
 - Finished tasks are removed from the daemon once their result is read. Full logs stay in
-  `~/.cache/qrun/logs/` (named `YYYYMMDD-HHMMSS-ID.log`, plus a `.json` with the result)
-  and are pruned after 7 days. `wait` on an already collected task answers from the saved result.
+  `~/.cache/qrun/logs/` (named `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log`, the creation time in UTC, plus a
+  `.json` with the result) and are pruned after 7 days. `wait` on an already collected task answers
+  from the saved result. Ids are used again, so its first line then says which task that was:
+  `qrun: saved result of task 12, created 2026-12-18 21:15:00: cargo test --release`.
+  `log` says the same, on stderr unless `--print` is given.
 - If `run` is killed (for example by an agent harness timeout) the task stays queued; run the same
   command again to re-attach, or `qrun cancel ID`.
 - `status` shows queued and running tasks. When stdout is not a terminal and nothing has changed since

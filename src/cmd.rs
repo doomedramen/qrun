@@ -17,6 +17,8 @@ const LOG_KEEP_DAYS: u64 = 7;
 /// The pause between two questions to the daemon while a task is waited for. The daemon itself looks
 /// for finished jobs every 300 ms.
 const POLL: Duration = Duration::from_millis(250);
+/// How many characters of a command are shown.
+const COMMAND_WIDTH: usize = 60;
 /// The result of a task that was cancelled before it ran: its word and its exit code.
 const CANCELLED: (&str, i32) = ("cancelled", 130);
 const _: () = assert!(POLL.as_millis() >= 250, "waiting must stay cheap");
@@ -25,6 +27,8 @@ const _: () = assert!(POLL.as_millis() >= 250, "waiting must stay cheap");
 #[derive(Debug)]
 pub struct Finished {
     pub id: u64,
+    pub created_at: DateTime<Utc>,
+    pub command: String,
     pub word: String,
     pub exit: i32,
     pub waited: f64,
@@ -40,19 +44,15 @@ fn secs_between(a: Option<DateTime<Utc>>, b: Option<DateTime<Utc>>) -> f64 {
     }
 }
 
-/// `YYYYMMDD-HHMMSS-ID`, from the task's creation time (pueue reuses ids, the time tells them apart).
-fn stem(created_at: &str, id: u64) -> String {
-    let stamp = DateTime::parse_from_rfc3339(created_at)
-        .map(|d| d.with_timezone(&Local).format("%Y%m%d-%H%M%S").to_string())
-        .unwrap_or_else(|_| "00000000-000000".into());
-    format!("{stamp}-{id}")
+/// `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log`, from the task's creation time (pueue reuses ids, the time tells
+/// them apart). In UTC, so that every process finds the same name, and later names sort later.
+fn log_name(created_at: DateTime<Utc>, id: u64) -> String {
+    format!("{}Z-{id}.log", created_at.format("%Y%m%d-%H%M%S%.6f"))
 }
 
 /// Where the log of a task is saved. Its result has the same name with the extension `json`.
-fn log_file(created_at: &str, id: u64) -> PathBuf {
-    config::log_dir()
-        .join(stem(created_at, id))
-        .with_extension("log")
+fn log_file(created_at: DateTime<Utc>, id: u64) -> PathBuf {
+    config::log_dir().join(log_name(created_at, id))
 }
 
 /// `log_file`, in a directory that exists.
@@ -60,7 +60,7 @@ fn new_log_file(t: &Task) -> Result<PathBuf> {
     let dir = config::log_dir();
     fs::create_dir_all(&dir)
         .map_err(|e| Error::fail(format!("qrun: cannot create {}: {e}", dir.display())))?;
-    Ok(log_file(&t.created_at, t.id))
+    Ok(log_file(t.created_at, t.id))
 }
 
 /// Copy what a task has printed so far, byte for byte, to where its log is saved. Returns the path.
@@ -102,7 +102,7 @@ pub fn prune_logs() {
 fn save_result(path: &Path, t: &Task, fin: &Finished) -> Result<()> {
     let meta = json!({
         "id": fin.id, "group": t.group, "command": t.command, "dir": t.path,
-        "created_at": t.created_at, "result": fin.word, "exit": fin.exit,
+        "created_at": t.created_at.to_rfc3339(), "result": fin.word, "exit": fin.exit,
         "waited_s": fin.waited, "ran_s": fin.ran, "log": fin.log,
     });
     fs::write(path, meta.to_string()).map_err(|e| {
@@ -123,15 +123,16 @@ fn save_cancelled(t: &Task) -> Result<PathBuf> {
         }
         _ => {}
     }
-    let created = DateTime::parse_from_rfc3339(&t.created_at).ok();
-    let since = t.enqueued.or(created.map(|d| d.with_timezone(&Utc)));
+    let since = t.enqueued.unwrap_or(t.created_at);
     let path = log.with_extension("json");
     let (word, exit) = CANCELLED;
     let fin = Finished {
         id: t.id,
+        created_at: t.created_at,
+        command: t.command.clone(),
         word: word.to_string(),
         exit,
-        waited: secs_between(since, Some(Utc::now())),
+        waited: secs_between(Some(since), Some(Utc::now())),
         ran: 0.0,
         log: None,
     };
@@ -149,6 +150,8 @@ fn finalize(client: &Client, t: &Task) -> Result<Finished> {
     let path = log.with_extension("json");
     let fin = Finished {
         id: t.id,
+        created_at: t.created_at,
+        command: t.command.clone(),
         word: outcome.word().to_string(),
         exit: outcome.exit_code(),
         waited: secs_between(t.enqueued, t.start),
@@ -169,6 +172,8 @@ fn read_meta(path: &Path) -> Option<Finished> {
     let v: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
     Some(Finished {
         id: v.get("id")?.as_u64()?,
+        created_at: v.get("created_at")?.as_str()?.parse().ok()?,
+        command: v.get("command")?.as_str()?.to_string(),
         word: v.get("result")?.as_str()?.to_string(),
         exit: v.get("exit")?.as_i64()? as i32,
         waited: v.get("waited_s")?.as_f64()?,
@@ -183,7 +188,7 @@ fn read_meta(path: &Path) -> Option<Finished> {
 /// Where the log of the newest saved task with this id is, or would be: a task that was cancelled
 /// before it ran has only a result.
 fn newest_log_file(id: u64) -> Option<PathBuf> {
-    let names = [format!("-{id}.log"), format!("-{id}.json")];
+    let names = [format!("Z-{id}.log"), format!("Z-{id}.json")];
     fs::read_dir(config::log_dir())
         .ok()?
         .flatten()
@@ -197,12 +202,15 @@ fn newest_log_file(id: u64) -> Option<PathBuf> {
         .max()
 }
 
-fn saved_result(id: u64, created: Option<&str>) -> Result<Finished> {
+/// The saved result of the task with this id and creation time, or without a time, of the newest task
+/// with this id.
+fn saved_result(id: u64, created: Option<DateTime<Utc>>) -> Result<Finished> {
     let log = match created {
         Some(c) => Some(log_file(c, id)),
         None => newest_log_file(id),
     };
     log.and_then(|p| read_meta(&p.with_extension("json")))
+        .filter(|fin| created.is_none_or(|c| c == fin.created_at))
         // The result of a task that ran is of no use once its log is gone.
         .filter(|fin| fin.log.as_ref().is_none_or(|p| p.exists()))
         .ok_or_else(|| {
@@ -210,6 +218,19 @@ fn saved_result(id: u64, created: Option<&str>) -> Result<Finished> {
                 "qrun: task {id} is gone (cancelled or already removed?)"
             ))
         })
+}
+
+/// Says which task a saved result belongs to: ids are reused, so it may not be the one that is meant.
+fn saved_line(fin: &Finished) -> String {
+    let command = fin.command.replace(['\n', '\r'], " ");
+    format!(
+        "qrun: saved result of task {}, created {}: {}",
+        fin.id,
+        fin.created_at
+            .with_timezone(&Local)
+            .format("%Y-%m-%d %H:%M:%S"),
+        fmt::truncate(&command, COMMAND_WIDTH)
+    )
 }
 
 /// Do `step` on a daemon that `ensure` has seen running, and again if that daemon went away in the
@@ -235,29 +256,31 @@ fn ask_alone<T>(client: &Client, step: impl Fn() -> Result<T>) -> Result<T> {
     retry(|| daemon::ensure(client, &lock), step)
 }
 
-/// Block until the task is done and return its result.
-fn wait_for(client: &Client, id: u64, mut created: Option<String>) -> Result<Finished> {
+/// Block until the task is done and return its result. `created` is the creation time of the task, if
+/// it is known; it is filled in once the task has been seen in the daemon, so `None` afterwards means
+/// that the result is an older, saved one.
+fn wait_for(client: &Client, id: u64, created: &mut Option<DateTime<Utc>>) -> Result<Finished> {
     loop {
         // One question for each pause, so no `ask`: that would put another one before it.
         match client.snapshot() {
             Err(e) if e.code == Error::DAEMON => daemon::ready(client)?,
             Ok(s) if !s.paused.is_empty() => daemon::ready(client)?,
             s => match s?.task(id) {
-                Some(t) if created.as_ref().is_none_or(|c| *c == t.created_at) => {
-                    created = Some(t.created_at);
+                Some(t) if created.is_none_or(|c| c == t.created_at) => {
+                    *created = Some(t.created_at);
                     if t.state.is_done() {
                         break;
                     }
                 }
-                _ => return saved_result(id, created.as_deref()),
+                _ => return saved_result(id, *created),
             },
         }
         std::thread::sleep(POLL);
     }
     // Several processes can wait for one task. The first collects it, the others find its result.
     ask_alone(client, || match client.task(id)? {
-        Some(t) if created.as_ref() == Some(&t.created_at) => finalize(client, &t),
-        _ => saved_result(id, created.as_deref()),
+        Some(t) if *created == Some(t.created_at) => finalize(client, &t),
+        _ => saved_result(id, *created),
     })
 }
 
@@ -306,7 +329,7 @@ fn report(fin: &Finished, tail: usize) -> i32 {
 
 pub struct Queued {
     pub id: u64,
-    pub created_at: String,
+    pub created_at: DateTime<Utc>,
     pub attached: bool,
 }
 
@@ -343,7 +366,7 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
         if let Some(t) = found.or_else(|| tasks.iter().find(|t| identical(t))) {
             return Ok(Queued {
                 id: t.id,
-                created_at: t.created_at.clone(),
+                created_at: t.created_at,
                 attached: !own(t),
             });
         }
@@ -373,7 +396,7 @@ pub fn run(group: &str, tail: usize, dir: Option<&Path>, cmd: &[String]) -> Resu
     let client = Client::new();
     let q = queue(&client, group, dir, cmd)?;
     note_queued(&q, group);
-    let fin = wait_for(&client, q.id, Some(q.created_at))?;
+    let fin = wait_for(&client, q.id, &mut Some(q.created_at))?;
     Ok(report(&fin, tail))
 }
 
@@ -392,7 +415,11 @@ pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
 
 pub fn wait(id: u64, tail: usize) -> Result<i32> {
     let client = Client::new();
-    let fin = wait_for(&client, id, None)?;
+    let mut created = None;
+    let fin = wait_for(&client, id, &mut created)?;
+    if created.is_none() {
+        println!("{}", saved_line(&fin));
+    }
     Ok(report(&fin, tail))
 }
 
@@ -476,7 +503,7 @@ pub fn status(json_out: bool) -> Result<i32> {
             fmt::duration(r.3),
             ran,
             fmt::truncate(&home_short(&r.5), 28),
-            fmt::truncate(&r.6, 60)
+            fmt::truncate(&r.6, COMMAND_WIDTH)
         );
     }
     shown.save(&last);
@@ -485,22 +512,29 @@ pub fn status(json_out: bool) -> Result<i32> {
 
 pub fn log(id: u64, print: bool) -> Result<i32> {
     let client = Client::new();
-    let path = ask_alone(&client, || match client.task(id)? {
+    let (path, saved) = ask_alone(&client, || match client.task(id)? {
         // A live (or not yet collected) task: snapshot what it has printed so far.
-        Some(t) => save_output(&client, &t),
-        None => newest_log_file(id)
-            .filter(|p| p.exists())
-            .ok_or_else(|| Error::fail(format!("qrun: no log for task {id}"))),
+        Some(t) => Ok((save_output(&client, &t)?, None)),
+        None => {
+            let path = newest_log_file(id)
+                .filter(|p| p.exists())
+                .ok_or_else(|| Error::fail(format!("qrun: no log for task {id}")))?;
+            let saved = read_meta(&path.with_extension("json"));
+            Ok((path, saved))
+        }
     })?;
+    let line = saved.map(|fin| saved_line(&fin) + "\n").unwrap_or_default();
     if print {
         let text = fs::read(&path)
             .map_err(|e| Error::fail(format!("qrun: cannot read {}: {e}", path.display())))?;
         let mut stdout = io::stdout();
         stdout
-            .write_all(&text)
+            .write_all(line.as_bytes())
+            .and_then(|()| stdout.write_all(&text))
             .and_then(|()| stdout.flush())
             .map_err(|e| Error::fail(format!("qrun: cannot print the log: {e}")))?;
     } else {
+        eprint!("{line}");
         println!("{}", path.display());
     }
     Ok(0)
@@ -510,7 +544,7 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
 #[derive(Default)]
 struct Stopping {
     /// The creation time of the task, once it has been seen.
-    created: Option<String>,
+    created: Option<DateTime<Utc>>,
     /// The saved result of a task that is about to be removed.
     saved: Option<PathBuf>,
 }
@@ -521,14 +555,14 @@ struct Stopping {
 fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
     let mut refused: Option<(State, Error)> = None;
     loop {
-        let t = match (client.task(id)?, &so_far.created) {
+        let t = match (client.task(id)?, so_far.created) {
             (Some(t), None) => t,
-            (Some(t), Some(c)) if t.created_at == *c => t,
+            (Some(t), Some(c)) if t.created_at == c => t,
             (None, None) => return Err(Error::fail(format!("qrun: no task {id}"))),
             // Removed. The daemon may have gone away before it said so.
             _ => return Ok(()),
         };
-        so_far.created = Some(t.created_at.clone());
+        so_far.created = Some(t.created_at);
         if let Some(path) = so_far.saved.take() {
             // The task is still there, so what this file says is not true.
             let _ = fs::remove_file(path);
@@ -558,7 +592,23 @@ pub fn cancel(id: u64) -> Result<i32> {
     let so_far = RefCell::new(Stopping::default());
     ask_alone(&client, || stop(&client, id, &mut so_far.borrow_mut()))?;
     // Collects a task that was running. For one that was queued this finds the saved result.
-    wait_for(&client, id, so_far.into_inner().created)?;
+    wait_for(&client, id, &mut so_far.into_inner().created)?;
     println!("qrun: cancelled task {id}");
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_of_saved_results_ignore_the_time_zone_and_sort_by_creation() {
+        let name = |at: &str| log_name(at.parse().unwrap(), 7);
+        // The clocks in Berlin go back between these two.
+        let earlier = name("2026-10-25T02:30:00+02:00");
+        assert_eq!(earlier, "20261025-003000.000000Z-7.log");
+        let later = name("2026-10-25T02:10:00.000001+01:00");
+        assert_eq!(later, "20261025-011000.000001Z-7.log");
+        assert!(earlier < later);
+    }
 }

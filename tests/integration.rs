@@ -976,7 +976,10 @@ fn output_is_saved_byte_for_byte() {
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     let all = [&start[..], b"\xfeend"].concat();
     assert_eq!(std::fs::read(log_path(&o)).unwrap(), all);
-    assert_eq!(e.qrun(&["log", "--print", &id]).stdout, all);
+    let printed = e.qrun(&["log", "--print", &id]).stdout;
+    let line = printed.iter().position(|b| *b == b'\n').unwrap() + 1;
+    assert!(printed.starts_with(b"qrun: saved result of task "));
+    assert_eq!(printed[line..], all);
 }
 
 /// A queued job has printed nothing yet, which is not an error.
@@ -1036,6 +1039,143 @@ fn several_waiters_all_get_the_result() {
         let o = w.output();
         assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
         assert!(out(&o).contains("qrun: 1 line\nhi\n"), "{}", out(&o));
+    }
+}
+
+/// The line that says which task a saved result belongs to. `zone` is UTC or Asia/Tokyo.
+fn saved_line(result: &Value, zone: &str, command: &str) -> String {
+    let hours = if zone == "Asia/Tokyo" { 9 } else { 0 };
+    let created = result["created_at"].as_str().unwrap();
+    let created: chrono::DateTime<chrono::Utc> = created.parse().unwrap();
+    let created = (created + chrono::TimeDelta::hours(hours)).format("%Y-%m-%d %H:%M:%S");
+    let id = &result["id"];
+    format!("qrun: saved result of task {id}, created {created}: {command}\n")
+}
+
+#[test]
+fn wait_and_log_say_which_task_a_saved_result_belongs_to() {
+    let e = Env::new("which");
+    let script = "sleep 2\necho one\necho two\nexit 3 # 0123456789012345678901234";
+    let cut = "sh -c 'sleep 2 echo one echo two exit 3 # 01234567890123456…";
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let (run, id) = e.run_beside(script);
+    // These see the task end, so they do not print the line. Only one of them collects the task, the
+    // others read the saved result.
+    let waits: Vec<_> = (0..3).map(|_| e.wait_beside(&id)).collect();
+    let run = run.output();
+    let report = out(&run);
+    let start = "qrun: 2 lines\none\ntwo\nqrun: task ";
+    assert!(report.starts_with(start), "{report}{}", err(&run));
+    for w in waits {
+        let o = w.output();
+        assert_eq!(o.status.code(), Some(3), "{}", err(&o));
+        assert_eq!(out(&o), report);
+    }
+
+    let result = &e.results(&id)[0];
+    let log = PathBuf::from(result["log"].as_str().unwrap());
+    let path = format!("{}\n", log.display());
+    for zone in ["UTC", "Asia/Tokyo"] {
+        let qrun = |args: &[&str]| e.command().env("TZ", zone).args(args).output().unwrap();
+        let line = saved_line(result, zone, cut);
+        let o = qrun(&["wait", &id]);
+        assert_eq!(o.status.code(), Some(3), "{}", err(&o));
+        assert_eq!(out(&o), format!("{line}{report}"));
+        let o = qrun(&["log", "--print", &id]);
+        assert_eq!(out(&o), format!("{line}one\ntwo\n"));
+        assert_eq!(err(&o), "");
+        let o = qrun(&["log", &id]);
+        assert_eq!((out(&o), err(&o)), (path.clone(), line));
+    }
+
+    // The result cannot be read, then it is not there.
+    let json = log.with_extension("json");
+    std::fs::write(&json, "{").unwrap();
+    for _ in 0..2 {
+        let o = e.qrun(&["log", &id]);
+        assert_eq!(o.status.code(), Some(0));
+        assert_eq!((out(&o), err(&o)), (path.clone(), String::new()));
+        assert_eq!(out(&e.qrun(&["log", "--print", &id])), "one\ntwo\n");
+        let o = e.qrun(&["wait", &id]);
+        assert_one_error_line(&o, 125);
+        assert!(err(&o).starts_with(&format!("qrun: task {id} is gone ")));
+        let _ = std::fs::remove_file(&json);
+    }
+}
+
+/// Several of these tasks are created within one second.
+#[test]
+fn tasks_with_the_same_id_do_not_share_saved_files() {
+    let e = Env::new("same");
+    for n in 1..=6 {
+        let o = e.run(&[], &["sh", "-c", &format!("echo {n}; exit {n}")]);
+        assert_eq!(o.status.code(), Some(n), "{}", err(&o));
+    }
+    let results = e.results("0");
+    let exits: Vec<_> = results
+        .iter()
+        .map(|r| r["exit"].as_i64().unwrap())
+        .collect();
+    assert_eq!(exits, [1, 2, 3, 4, 5, 6]);
+    for r in results {
+        let log = std::fs::read_to_string(r["log"].as_str().unwrap()).unwrap();
+        assert_eq!(log, format!("{}\n", r["exit"]));
+    }
+}
+
+#[test]
+fn a_waiter_does_not_report_the_result_of_another_task() {
+    let e = Env::new("other");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let (run, id) = e.run_beside("sleep 1; exit 0");
+    // Waits for the lock, which `run` holds until it knows the creation time of its task.
+    assert_eq!(e.qrun(&["log", &id]).status.code(), Some(0));
+    let pid = run.0.as_ref().unwrap().id().to_string();
+    signal(&pid, "-STOP");
+    assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(0));
+
+    let mut result = e.results(&id).remove(0);
+    let json = PathBuf::from(result["log"].as_str().unwrap()).with_extension("json");
+    result["created_at"] = "2026-12-18T20:00:00Z".into();
+    result["exit"] = 7.into();
+    std::fs::write(json, result.to_string()).unwrap();
+    signal(&pid, "-CONT");
+    let o = run.output();
+    assert_eq!(o.status.code(), Some(125), "{}{}", out(&o), err(&o));
+    assert_eq!(out(&o), "");
+    let gone = format!("qrun: task {id} is gone (cancelled or already removed?)\n");
+    assert!(err(&o).ends_with(&gone), "{}", err(&o));
+}
+
+#[test]
+fn saved_results_do_not_depend_on_the_time_zone() {
+    let e = Env::new("zone");
+    let start = |zone: &str, args: &[&str]| {
+        let mut c = e.command();
+        c.env("TZ", zone).args(args);
+        Background::start(c)
+    };
+    let id = e.submit("test", "sleep 1; echo hi; exit 3");
+    let waits = ["UTC", "Asia/Tokyo"].map(|zone| start(zone, &["wait", &id]));
+    for w in waits {
+        let o = w.output();
+        assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
+    }
+
+    // In local time the older of these two would have the later name.
+    for (zone, exit) in [("Asia/Tokyo", 4), ("UTC", 5)] {
+        let job = format!("exit {exit}");
+        let o = start(zone, &["run", "--", "sh", "-c", &job]).output();
+        assert_eq!(o.status.code(), Some(exit), "{}", err(&o));
+        assert!(
+            out(&o).contains(&format!("qrun: task {id} ")),
+            "{}",
+            out(&o)
+        );
+    }
+    for zone in ["UTC", "Asia/Tokyo"] {
+        let o = start(zone, &["wait", &id]).output();
+        assert_eq!(o.status.code(), Some(5), "{}{}", out(&o), err(&o));
     }
 }
 
@@ -1306,12 +1446,6 @@ mod launchd {
     }
 }
 
-/// The file names of saved results hold whole seconds, and pueue gives the id of a removed task to the
-/// next one.
-fn next_second() {
-    std::thread::sleep(Duration::from_millis(1100));
-}
-
 #[test]
 fn a_cancelled_queued_task_is_reported_as_cancelled() {
     let e = Env::new("cancel");
@@ -1320,7 +1454,7 @@ fn a_cancelled_queued_task_is_reported_as_cancelled() {
     let wait = e.wait_beside(&id);
     // Leaves an empty log, which must not survive the cancel.
     assert_eq!(e.qrun(&["log", &id]).status.code(), Some(0));
-    next_second();
+    std::thread::sleep(Duration::from_millis(1100));
 
     let o = e.qrun(&["cancel", &id]);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
@@ -1335,12 +1469,15 @@ fn a_cancelled_queued_task_is_reported_as_cancelled() {
     let waited = waited.strip_suffix("s, ran 0s, no log\n").expect(&s);
     assert!(waited.parse::<f64>().unwrap() >= 1.0, "{s}");
     // The one that was blocked and one that comes later.
-    for o in [wait.output(), e.qrun(&["wait", &id])] {
+    let result = &e.results(&id)[0];
+    let later = saved_line(result, "UTC", "sh -c 'echo hi'") + &s;
+    let mut c = e.command();
+    c.env("TZ", "UTC").args(["wait", &id]);
+    for (o, s) in [(wait.output(), s), (c.output().unwrap(), later)] {
         assert_eq!(o.status.code(), Some(130), "{}", err(&o));
         assert_eq!(out(&o), s);
     }
 
-    let result = &e.results(&id)[0];
     assert_eq!(result["result"], "cancelled");
     assert_eq!(result["exit"], 130);
     assert_eq!(result["ran_s"], 0.0);
@@ -1363,7 +1500,7 @@ fn a_stashed_task_can_be_cancelled() {
         stashed: true,
         ..AddRequest::default()
     }));
-    next_second();
+    std::thread::sleep(Duration::from_millis(1100));
     let o = e.qrun(&["cancel", "0"]);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert_eq!(e.qrun(&["wait", "0"]).status.code(), Some(130));
@@ -1377,7 +1514,6 @@ fn a_reused_id_gives_neither_an_older_log_nor_an_older_cancel() {
     e.submit("test", "sleep 60");
     let old = e.submit("other", "echo old");
     assert_eq!(e.qrun(&["wait", &old]).status.code(), Some(0));
-    next_second();
 
     let id = e.submit("test", "echo new");
     assert_eq!(id, old);
@@ -1388,7 +1524,6 @@ fn a_reused_id_gives_neither_an_older_log_nor_an_older_cancel() {
         assert_one_error_line(&o, 125);
         assert_eq!(err(&o), format!("qrun: no log for task {id}\n"));
     }
-    next_second();
 
     // Not cancelled by qrun: it just disappears.
     let (run, newest) = e.run_beside("echo newest");
