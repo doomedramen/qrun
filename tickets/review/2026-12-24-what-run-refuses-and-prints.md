@@ -1,6 +1,6 @@
 ---
 title: Say only what is true when run refuses, and print no more than the job wrote
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: cli
