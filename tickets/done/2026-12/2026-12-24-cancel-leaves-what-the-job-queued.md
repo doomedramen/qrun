@@ -1,6 +1,6 @@
 ---
 title: Do not let a cancelled job's own jobs go on without a word
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: cli
@@ -65,3 +65,4 @@ Steps to see it, with a `QRUN_HOME` of your own. `build.sh`: `v=$(cat version); 
   - After the rebase onto `c55b2bb`: `cargo build` ok; `scripts/q run -g heavy -- cargo test` exit 0 (129
     integration tests); `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` ok. macOS only, not
     run on Linux.
+- 2026-12-24: merged, done. `cancel` names the unfinished jobs that the cancelled one waited for. After the rebase: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` exit 0 (135 and 4 passed). Review: approve with changes, the changes are follow-ups, added to `2026-12-24-cancel-while-queue-cannot-be-saved`.

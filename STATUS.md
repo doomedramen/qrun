@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- `cancel` names the unfinished jobs that a cancelled job waited for, so that they do not go on without a word.
 - A daemon that cannot save its queue no longer reports a passed job as killed, or a queued job as not queued.
 - The docs say that a job on Linux that opens `/dev/stderr` or `/dev/stdout` empties its own log, and that `>&2` is safe; a test holds it.
 - `run` and `submit` say how many jobs are ahead, what a job was attached to and which result nobody has read; the header no longer names the log.

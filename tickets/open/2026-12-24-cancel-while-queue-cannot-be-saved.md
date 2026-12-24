@@ -27,6 +27,10 @@ file still has the task, and the next daemon runs a job that was reported as can
 - [ ] A test that fails on the commit before the change.
 - [ ] A command that dies in `started_though_refused` between `stash` and `remove` leaves no stashed task
       that the same command, run later, attaches to and waits for without end.
+- [ ] When the log of the killed job cannot be saved, `cancel` still names the jobs left behind before it
+      exits 125.
+- [ ] When the daemon is lost for good just after `cancelled task ID` was printed, `cancel` still exits 0;
+      the line about jobs left is dropped or replaced by a note.
 
 ## Notes
 
@@ -36,8 +40,15 @@ file still has the task, and the next daemon runs a job that was reported as can
   remove the task.
 - Read in the code in the review of `2026-12-24-queue-file-cannot-be-saved`, not provoked:
   `started_though_refused` is in `src/cmd.rs`.
+- From the review of `2026-12-24-cancel-leaves-what-the-job-queued`, reproduced: with `logs/` read-only (a
+  full disk should do the same), `wait_for(...)?` in `cancel` (`src/cmd.rs`) returns exit 125 before the
+  jobs left are named. A repeated `cancel` prints only `cancelled task ID`, because the waits are gone,
+  while the inner job runs on.
+- From the same review, by reading only: if the daemon is lost for good after `cancelled task ID`, the new
+  question for the status makes a successful `cancel` exit non-zero.
 
 ## Log
 
 - 2026-12-24: filed while working on 2026-12-24-queue-file-cannot-be-saved.md.
 - 2026-12-24: one more criterion from the review of `2026-12-24-queue-file-cannot-be-saved`.
+- 2026-12-24: two more criteria from the review of `2026-12-24-cancel-leaves-what-the-job-queued`.
