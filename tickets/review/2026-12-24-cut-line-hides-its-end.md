@@ -1,6 +1,6 @@
 ---
 title: Show the start and the end of a cut line, and fix what else the review of the output limit found
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: cli
