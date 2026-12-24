@@ -1,4 +1,4 @@
-//! The agentq commands.
+//! The qrun commands.
 use crate::config::{self, Config};
 use crate::fmt;
 use crate::pueue::{Client, Error, Result, State, Task};
@@ -41,10 +41,10 @@ fn stem(created_at: &str, id: u64) -> String {
 fn write_file(path: &Path, text: &str) -> Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)
-            .map_err(|e| Error::fail(format!("agentq: cannot create {}: {e}", dir.display())))?;
+            .map_err(|e| Error::fail(format!("qrun: cannot create {}: {e}", dir.display())))?;
     }
     fs::write(path, text)
-        .map_err(|e| Error::fail(format!("agentq: cannot write {}: {e}", path.display())))
+        .map_err(|e| Error::fail(format!("qrun: cannot write {}: {e}", path.display())))
 }
 
 /// Delete logs and metadata older than a week.
@@ -65,7 +65,7 @@ pub fn prune_logs() {
 /// Save the log and metadata of a done task, then remove it from pueue.
 fn finalize(client: &Client, t: &Task) -> Result<Finished> {
     let State::Done(outcome) = &t.state else {
-        return Err(Error::fail(format!("agentq: task {} is not done", t.id)));
+        return Err(Error::fail(format!("qrun: task {} is not done", t.id)));
     };
     let base = config::log_dir().join(stem(&t.created_at, t.id));
     let log = base.with_extension("log");
@@ -128,7 +128,7 @@ fn saved_result(id: u64, created: Option<&str>) -> Result<Finished> {
     path.and_then(|p| read_meta(&p.with_extension("json")))
         .ok_or_else(|| {
             Error::fail(format!(
-                "agentq: task {id} is gone (cancelled or already removed?)"
+                "qrun: task {id} is gone (cancelled or already removed?)"
             ))
         })
 }
@@ -148,7 +148,7 @@ fn wait_for(client: &Client, id: u64, created: Option<String>) -> Result<Finishe
     match client.task(id)? {
         Some(t) if t.created_at == created && t.state.is_done() => finalize(client, &t),
         Some(t) if t.created_at == created => Err(Error::fail(format!(
-            "agentq: task {id} is still {}",
+            "qrun: task {id} is still {}",
             t.state.word()
         ))),
         _ => saved_result(id, Some(&created)),
@@ -166,20 +166,20 @@ fn report(fin: &Finished, tail: usize) -> i32 {
         .unwrap_or_default();
     let (shown, total) = fmt::tail_lines(&text, tail);
     if total == 0 {
-        println!("agentq: no output");
+        println!("qrun: no output");
     } else if total > tail {
         println!(
-            "agentq: last {tail} of {total} lines, full log {}",
+            "qrun: last {tail} of {total} lines, full log {}",
             fin.log.display()
         );
     } else {
-        println!("agentq: {total} line{}", if total == 1 { "" } else { "s" });
+        println!("qrun: {total} line{}", if total == 1 { "" } else { "s" });
     }
     if !shown.is_empty() {
         println!("{shown}");
     }
     let line = format!(
-        "agentq: task {} {} (exit {}), waited {}, ran {}, log {}",
+        "qrun: task {} {} (exit {}), waited {}, ran {}, log {}",
         fin.id,
         fin.word,
         fin.exit,
@@ -207,11 +207,11 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
     let dir = match dir {
         Some(d) => d.to_path_buf(),
         None => std::env::current_dir()
-            .map_err(|e| Error::fail(format!("agentq: no current directory: {e}")))?,
+            .map_err(|e| Error::fail(format!("qrun: no current directory: {e}")))?,
     };
     let dir = dir
         .canonicalize()
-        .map_err(|e| Error::fail(format!("agentq: bad directory {}: {e}", dir.display())))?;
+        .map_err(|e| Error::fail(format!("qrun: bad directory {}: {e}", dir.display())))?;
     let dir_s = dir.to_string_lossy().into_owned();
     let line = quote::join(cmd);
     let cfg = Config::load().map_err(Error::fail)?;
@@ -219,9 +219,9 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
     client.status()?; // daemon check before anything else
     let lock_path = config::cache_dir().join("lock");
     write_file(&lock_path, "")?;
-    let lock = fs::File::open(&lock_path).map_err(|e| Error::fail(format!("agentq: lock: {e}")))?;
+    let lock = fs::File::open(&lock_path).map_err(|e| Error::fail(format!("qrun: lock: {e}")))?;
     lock.lock()
-        .map_err(|e| Error::fail(format!("agentq: lock: {e}")))?;
+        .map_err(|e| Error::fail(format!("qrun: lock: {e}")))?;
 
     client.ensure_group(group, cfg.limit(group))?;
     let tasks = client.status()?;
@@ -236,15 +236,13 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
         });
     }
     let out = client.run(&["add", "-g", group, "-w", &dir_s, "-p", "--", &line])?;
-    let id: u64 = out.trim().parse().map_err(|_| {
-        Error::fail(format!(
-            "agentq: unexpected pueue add output: {}",
-            out.trim()
-        ))
-    })?;
+    let id: u64 = out
+        .trim()
+        .parse()
+        .map_err(|_| Error::fail(format!("qrun: unexpected pueue add output: {}", out.trim())))?;
     let t = client
         .task(id)?
-        .ok_or_else(|| Error::fail(format!("agentq: task {id} vanished after queueing")))?;
+        .ok_or_else(|| Error::fail(format!("qrun: task {id} vanished after queueing")))?;
     Ok(Queued {
         id,
         created_at: t.created_at,
@@ -255,11 +253,11 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
 fn note_queued(q: &Queued, group: &str) {
     if q.attached {
         eprintln!(
-            "agentq: identical command already queued or running, attached to task {}",
+            "qrun: identical command already queued or running, attached to task {}",
             q.id
         );
     } else {
-        eprintln!("agentq: queued task {} in group {group}", q.id);
+        eprintln!("qrun: queued task {} in group {group}", q.id);
     }
 }
 
@@ -276,7 +274,7 @@ pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
     let q = queue(&client, group, dir, cmd)?;
     if q.attached {
         eprintln!(
-            "agentq: identical command already queued or running, attached to task {}",
+            "qrun: identical command already queued or running, attached to task {}",
             q.id
         );
     }
@@ -342,7 +340,7 @@ pub fn status(json_out: bool) -> Result<i32> {
         return Ok(0);
     }
     if rows.is_empty() {
-        println!("agentq: queue empty");
+        println!("qrun: queue empty");
         return Ok(0);
     }
     println!(
@@ -380,12 +378,13 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
             write_file(&p, &client.output(id)?)?;
             p
         }
-        None => newest_log_for(id)
-            .ok_or_else(|| Error::fail(format!("agentq: no log for task {id}")))?,
+        None => {
+            newest_log_for(id).ok_or_else(|| Error::fail(format!("qrun: no log for task {id}")))?
+        }
     };
     if print {
         let text = fs::read(&path)
-            .map_err(|e| Error::fail(format!("agentq: cannot read {}: {e}", path.display())))?;
+            .map_err(|e| Error::fail(format!("qrun: cannot read {}: {e}", path.display())))?;
         print!("{}", String::from_utf8_lossy(&text));
     } else {
         println!("{}", path.display());
@@ -396,7 +395,7 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
 pub fn cancel(id: u64) -> Result<i32> {
     let client = Client::new();
     let Some(t) = client.task(id)? else {
-        return Err(Error::fail(format!("agentq: no task {id}")));
+        return Err(Error::fail(format!("qrun: no task {id}")));
     };
     match t.state {
         State::Running | State::Paused => {
@@ -413,6 +412,6 @@ pub fn cancel(id: u64) -> Result<i32> {
         }
         State::Queued | State::Stashed => client.remove(id),
     }
-    println!("agentq: cancelled task {id}");
+    println!("qrun: cancelled task {id}");
     Ok(0)
 }

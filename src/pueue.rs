@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use std::process::{Command, Output};
 
-/// An agentq failure with the process exit code to use.
+/// A qrun failure with the process exit code to use.
 #[derive(Debug)]
 pub struct Error {
     pub code: i32,
@@ -173,11 +173,11 @@ pub struct Client {
     bin: String,
 }
 
-const DAEMON_HINT: &str = "agentq: pueue daemon is not running; fix: brew services start pueue";
+const DAEMON_HINT: &str = "qrun: pueue daemon is not running; fix: brew services start pueue";
 
 impl Client {
     pub fn new() -> Client {
-        let bin = std::env::var("AGENTQ_PUEUE").unwrap_or_else(|_| {
+        let bin = std::env::var("QRUN_PUEUE").unwrap_or_else(|_| {
             let mut found = "pueue".to_string();
             if which("pueue").is_none() {
                 for p in ["/opt/homebrew/bin/pueue", "/usr/local/bin/pueue"] {
@@ -195,9 +195,9 @@ impl Client {
     fn exec(&self, args: &[&str]) -> Result<Output> {
         Command::new(&self.bin).args(args).output().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                Error::daemon("agentq: pueue is not installed; fix: brew install pueue")
+                Error::daemon("qrun: pueue is not installed; fix: brew install pueue")
             } else {
-                Error::fail(format!("agentq: cannot run pueue: {e}"))
+                Error::fail(format!("qrun: cannot run pueue: {e}"))
             }
         })
     }
@@ -215,7 +215,7 @@ impl Client {
                 err.into_owned()
             };
             Err(Error::fail(format!(
-                "agentq: pueue {}: {}",
+                "qrun: pueue {}: {}",
                 args.join(" "),
                 err.trim()
             )))
@@ -229,7 +229,7 @@ impl Client {
             return Err(Error::daemon(DAEMON_HINT));
         }
         let v: Value = serde_json::from_slice(&out.stdout)
-            .map_err(|e| Error::fail(format!("agentq: unreadable pueue status: {e}")))?;
+            .map_err(|e| Error::fail(format!("qrun: unreadable pueue status: {e}")))?;
         Ok(parse_tasks(&v))
     }
 
@@ -239,7 +239,7 @@ impl Client {
 
     pub fn group_exists(&self, group: &str) -> Result<bool> {
         let v: Value = serde_json::from_str(&self.run(&["group", "--json"])?)
-            .map_err(|e| Error::fail(format!("agentq: unreadable pueue groups: {e}")))?;
+            .map_err(|e| Error::fail(format!("qrun: unreadable pueue groups: {e}")))?;
         Ok(v.get(group).is_some())
     }
 
@@ -260,8 +260,8 @@ impl Client {
     pub fn output(&self, id: u64) -> Result<String> {
         let raw = self.run(&["log", &id.to_string(), "--full", "--json"])?;
         let v: Value = serde_json::from_str(&raw)
-            .map_err(|e| Error::fail(format!("agentq: unreadable pueue log: {e}")))?;
-        parse_log_output(&v, id).ok_or_else(|| Error::fail(format!("agentq: no log for task {id}")))
+            .map_err(|e| Error::fail(format!("qrun: unreadable pueue log: {e}")))?;
+        parse_log_output(&v, id).ok_or_else(|| Error::fail(format!("qrun: no log for task {id}")))
     }
 
     pub fn remove(&self, id: u64) {

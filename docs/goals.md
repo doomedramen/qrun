@@ -1,9 +1,7 @@
 # Goals
 
 The tool is called **qrun** (crate, binary and project). It was called agentq up to
-v0.1.0; the rename is the first ticket of milestone 1
-([decision](decisions/2026-12-24-rename-to-qrun.md)). Until that ticket lands, the
-code and the README still say agentq.
+v0.1.0 ([decision](decisions/2026-12-24-rename-to-qrun.md)).
 
 ## What qrun is
 
