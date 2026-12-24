@@ -23,22 +23,22 @@ Two smaller faults of the start after a crash are in the last two criteria.
 
 ## Acceptance criteria
 
-- [ ] An unreadable `state.json` is renamed, not overwritten. The daemon starts with an empty queue, and
+- [x] An unreadable `state.json` is renamed, not overwritten. The daemon starts with an empty queue, and
       the command that started it prints one line on stderr that names the kept file
       (`docs/features/daemon.md`, "After an upgrade"). Later commands print nothing about it.
-- [ ] A missing `state.json` is not an error and prints nothing.
-- [ ] The jobs that a dead daemon left running are ended in this case too, as today, and a new job gets
+- [x] A missing `state.json` is not an error and prints nothing.
+- [x] The jobs that a dead daemon left running are ended in this case too, as today, and a new job gets
       an id that was never used.
-- [ ] When the daemon cannot tell whether a process group is a job of a daemon that died, the line says
+- [x] When the daemon cannot tell whether a process group is a job of a daemon that died, the line says
       what to do: look at group N, then `kill -KILL -- -N`, with `sudo` if needed. Today it says only
       "cannot tell whether process group N is a job of a daemon that died; no job starts before it is
       gone", while every command takes 3 s and exits 2.
-- [ ] A job that runs a setuid program which the user may end (seen with `top`) does not block the queue
+- [x] A job that runs a setuid program which the user may end (seen with `top`) does not block the queue
       after a crash, because `cancel` can end it too. Or, if that cannot be told apart safely, a new
       decision record says so for setuid programs, as
       `docs/decisions/2026-12-24-end-jobs-of-a-dead-daemon.md` does for programs of another user.
-- [ ] Each behaviour has a test that fails on the commit before the change.
-- [ ] A job that was running when the daemon was killed is reported as killed (exit 137) also when the
+- [x] Each behaviour has a test that fails on the commit before the change.
+- [x] A job that was running when the daemon was killed is reported as killed (exit 137) also when the
       first start after that fails after `take_over`, with a test.
 
 ## Notes
@@ -59,3 +59,23 @@ Two smaller faults of the start after a crash are in the last two criteria.
 - 2026-12-24: split from `2026-12-24-daemon-upgrade.md` in the plan of milestone 2. The last two
   behaviours came there from the review of `2026-12-24-daemon-crash-overlap`.
 - 2026-12-24: one more criterion from the review of `2026-12-24-queue-file-cannot-be-saved`.
+- 2026-12-24 (implementer): done.
+  - `src/jobs.rs`: `keep_unreadable` renames a `state.json` that pueue could not read, after `take_over` and
+    before pueue starts. `settle` writes `Killed` for jobs known to be killed. The lines about a process group
+    that is in the way say what to do. On macOS the start of a process that `proc_pidinfo` hides but that
+    qrun may signal is read with `sysctl`; the rule for what may be ended is unchanged.
+  - `src/daemon.rs`: the daemon logs `qrun note: ...`, and the command that started it prints that.
+  - Decision: `docs/decisions/2026-12-24-setuid-programs-and-the-kept-queue-file.md`.
+  - The new tests were run on the old code (`main` at a24758a) and on the new one, by
+    `scripts/q run -g heavy`. These failed before, each for its own reason, and pass now:
+    `a_queue_file_that_cannot_be_read_is_kept_and_named_once`,
+    `a_kept_queue_file_is_named_although_the_daemon_fails`,
+    `a_job_is_killed_also_when_the_start_after_the_crash_fails` (125 before),
+    `a_group_that_may_be_a_job_is_named_with_what_to_do`,
+    `a_setuid_program_that_we_may_end_does_not_hold_up_the_next_daemon` (macOS only, exit 2 before).
+  - `a_missing_queue_file_is_not_an_error` cannot fail for its own reason on the old code: a missing file was
+    no error there either. It guards the new code. That a dead daemon's jobs are ended and that ids go on
+    was so before too, and is checked in the first test above.
+  - The `kill` built into dash (`sh` on Debian) refuses `kill -KILL -- -N` with "Illegal number: -"; the
+    program `kill`, bash and `sudo kill` take it. The line has the form that this ticket gives.
+  - Not run on Linux.

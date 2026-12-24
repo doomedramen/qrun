@@ -1922,7 +1922,9 @@ fn a_group_that_may_be_a_job_is_named_with_what_to_do() {
     assert!(err(&o).contains(&todo), "{}", err(&o));
     assert!(!group.processes().is_empty(), "it was ended unasked");
 
-    let s = Command::new("sh").args(["-c", &end]).status().unwrap();
+    // Not by `sh`: the `kill` built into dash does not take `--` after the name of a signal.
+    let words: Vec<_> = end.split(' ').collect();
+    let s = Command::new(words[0]).args(&words[1..]).status().unwrap();
     assert!(s.success());
     e.assert_wait(&second, 0, "\nsecond\n");
     e.assert_wait(&first, 137, KILLED);
