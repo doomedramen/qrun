@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-small-cli-faults.md
+blocked-by: 2026-12-24-small-cli-faults.md, 2026-12-24-unreadable-queue-file.md
 ---
 
 ## Problem
@@ -45,6 +45,8 @@ come from `2026-12-24-small-cli-faults.md` and keep their numbers from there.
     agent (496 of the 755 bytes of the report) and never says that output was lost. Cut runs of NUL bytes and say
     it in one line. The record `docs/decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md` does not weigh
     that append mode would avoid the NUL bytes, too.
+16. When a daemon has started without a queue file that it could not read, `wait` on a job of the old queue says
+    `task N is gone (cancelled or already removed?)`, exit 125, and nothing of the queue that was lost.
 
 ## Acceptance criteria
 
@@ -65,6 +67,8 @@ come from `2026-12-24-small-cli-faults.md` and keep their numbers from there.
       lost; `docs/features/run.md` says so, and a test checks it. The record
       `docs/decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md` says whether the job's log is opened in
       append mode, which would avoid the NUL bytes too, and why.
+- [ ] `wait` on a job whose queue file could not be read says so, `docs/features/submit-wait.md` matches, and a
+      test checks it.
 
 ## Notes
 
@@ -75,3 +79,4 @@ come from `2026-12-24-small-cli-faults.md` and keep their numbers from there.
 ## Log
 
 - 2026-12-24 (orchestrator): split from `2026-12-24-small-cli-faults.md`, which had grown to more than one sitting.
+- 2026-12-24 (orchestrator): item 16 and its criterion added from the review of `2026-12-24-unreadable-queue-file.md`.

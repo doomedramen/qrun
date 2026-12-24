@@ -9,6 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
+blocked-by: 2026-12-24-unreadable-queue-file.md
 ---
 
 ## Problem
@@ -35,6 +36,8 @@ status` (20 s, exit 2); the log is gone. `kill -CONT` it afterwards.
 - [ ] One command that waits its full time for a daemon that is alive but gives no answer adds less than
       10 KB to the log. The steps for a daemon that answers nobody without being frozen: move
       `daemon/shared_secret` away.
+- [ ] A queue file that could not be read and was kept is still named when the command that started that daemon
+      ended before it could say so: by the next command, or `docs/features/daemon.md` says where to look.
 - [ ] Each behaviour has a test that fails on the commit before the change.
 
 ## Notes
@@ -48,3 +51,4 @@ status` (20 s, exit 2); the log is gone. `kill -CONT` it afterwards.
 
 - 2026-12-24: filed from the research turn on the pueue boundary.
 - 2026-12-24 (orchestrator): area `queue` instead of `daemon`: it changes how a command finds and reaches the queue.
+- 2026-12-24 (orchestrator): one more criterion from the review of `2026-12-24-unreadable-queue-file.md` (read in the code there, not tried).
