@@ -6,6 +6,15 @@
 #
 # Exits 0 only if the direct runs overlapped and the qrun runs did not. It keeps every core busy
 # for about 20 seconds. The daemon it uses is its own, and is gone at the end.
+#
+# To stop it early, send SIGTERM to the script, also when it runs as a queued job. Its process is
+# the one of `pgrep -fl overlap-demo.sh` that is `/bin/sh` and has no --job.
+# After a hard end (SIGKILL, `qrun cancel`) it cannot clean up. For the DIR that is left, one of
+# ls -d "${TMPDIR:-/tmp}"/qrun-demo.*, first wait until `pgrep -f DIR` finds none of its runs (a few
+# seconds; one that waits would start the daemon again). Then:
+#   kill "$(cat DIR/daemon/pueue.pid)"
+#   launchctl bootout "gui/$(id -u)/LABEL"     (only macOS; LABEL is in DIR/daemon/launchd.plist)
+#   rm -r DIR
 
 # The time in milliseconds, and as a clock shows it.
 now() {
@@ -16,8 +25,15 @@ now() {
     echo "$ms $2.${ms#??????????}"
 }
 
-# The benchmark: count to $1 on every core at once, then write start and end to the file $2.
+# The benchmark: count to $1 on every core at once, then write to the file $2: start, end, and
+# whether another run was under way. That is seen from the file each run keeps while it runs, not
+# from the times, which can be whole seconds.
 job() {
+    met=no
+    : >"$2.on"
+    for run in "${2%/*}"/*.on; do
+        [ "$run" = "$2.on" ] || met=yes
+    done
     start=$(now)
     core=$(getconf _NPROCESSORS_ONLN)
     while [ "$core" -gt 0 ]; do
@@ -26,7 +42,8 @@ job() {
         core=$((core - 1))
     done
     wait
-    echo "$start $(now)" >"$2"
+    echo "$start $(now) $met" >"$2"
+    rm "$2.on"
 }
 
 pids=
@@ -38,16 +55,26 @@ fi
 
 # Stops what still runs, and the daemon: launchd keeps its definition until it is told not to.
 clean() {
-    trap '' HUP INT TERM
+    trap '' HUP INT TERM PIPE
+    # If nobody reads the output any more, the shell of macOS keeps the line it could not write and
+    # puts it into the next $(...). This gets rid of it.
+    exec >/dev/null
+    echo
     [ -z "$pids" ] || kill $pids 2>/dev/null
     wait
-    if daemon=$(cat "$dir/daemon/pueue.pid" 2>/dev/null) && kill "$daemon" 2>/dev/null; then
+    daemon=
+    read -r daemon 2>/dev/null <"$dir/daemon/pueue.pid"
+    case $daemon in
+    '' | 0* | *[!0-9]*) ;; # not a process id
+    *)
+        kill "$daemon" 2>/dev/null
         tries=10
         while kill -0 "$daemon" 2>/dev/null && [ $tries -gt 0 ]; do
             sleep 1
             tries=$((tries - 1))
         done
-    fi
+        ;;
+    esac
     plist=$dir/daemon/launchd.plist
     if [ -f "$plist" ]; then
         label=$(sed -n 's:.*<key>Label</key><string>\(.*\)</string>.*:\1:p' "$plist")
@@ -59,7 +86,7 @@ clean() {
 }
 
 # Runs the benchmark twice at once, with the command $2... in front, and prints both. Sets
-# `overlap` to the milliseconds during which both ran; it is negative if there was a gap.
+# `overlap` to yes or no. Of two runs that overlap, the one that starts last meets the other.
 pair() {
     way=$1
     shift
@@ -69,21 +96,25 @@ pair() {
     done
     wait
     pids=
+    overlap=no
     for n in 1 2; do
         if [ ! -s "$dir/$way$n" ]; then
             echo "overlap-demo: run $way $n failed:" >&2
             tail -n 5 "$dir/$way$n.out" >&2
             exit 1
         fi
-        read -r start from end to <"$dir/$way$n"
+        read -r start from end to met <"$dir/$way$n"
         printf '%-8s  %s  %s  %s\n' "$way $n" "$from" "$to" "$(seconds $((end - start)))"
-        if [ $n = 1 ]; then
-            start1=$start end1=$end
-        fi
+        [ "$met" = no ] || overlap=yes
     done
-    [ "$start" -gt "$start1" ] || start=$start1
-    [ "$end" -lt "$end1" ] || end=$end1
-    overlap=$((end - start))
+}
+
+verdict() {
+    if [ "$2" = yes ]; then
+        echo "$1: the two runs overlapped"
+    else
+        echo "$1: the two runs did not overlap"
+    fi
 }
 
 seconds() {
@@ -103,7 +134,7 @@ fi
 tmp=${TMPDIR:-/tmp}
 dir=$(mktemp -d "${tmp%/}/qrun-demo.XXXXXX") || exit 1
 trap clean EXIT
-trap 'exit 1' HUP INT TERM
+trap 'exit 1' HUP INT TERM PIPE
 export QRUN_HOME="$dir" QRUN_CONFIG="$dir/config.toml"
 
 # Find a count that takes this machine 2 to 4 seconds. The last try is the true time of one run.
@@ -111,25 +142,20 @@ count=20000
 while
     job "$count" "$dir/alone"
     pids=
-    read -r start from end to <"$dir/alone"
+    read -r start from end to met <"$dir/alone"
     [ $((end - start)) -lt 2000 ]
 do
     count=$((count * 2))
 done
 
 echo "One run keeps all $(getconf _NPROCESSORS_ONLN) cores busy. Alone it takes $(seconds $((end - start)))."
+case $(date +%N) in
+'' | *[!0-9]*) echo "The clock of this machine gives whole seconds: a time can be off by one." ;;
+esac
 echo "run       start         end           duration"
 pair direct
 direct=$overlap
 pair qrun "$qrun" run -g demo --
-if [ "$direct" -gt 0 ]; then
-    echo "direct: the two runs overlapped for $(seconds "$direct")"
-else
-    echo "direct: the two runs did not overlap"
-fi
-if [ "$overlap" -gt 0 ]; then
-    echo "qrun: the two runs overlapped for $(seconds "$overlap")"
-else
-    echo "qrun: the two runs did not overlap"
-fi
-[ "$direct" -gt 0 ] && [ "$overlap" -le 0 ]
+verdict direct "$direct"
+verdict qrun "$overlap"
+[ "$direct" = yes ] && [ "$overlap" = no ]

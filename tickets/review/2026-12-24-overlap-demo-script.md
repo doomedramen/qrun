@@ -77,3 +77,27 @@ review pack, not a test in `cargo test`.
     `scripts/q run -g heavy -- cargo test`: 62 and 6 passed, 0 failed.
   - My first edits went into the main checkout by mistake (`scripts/q`, `tests/q.rs`, the new
     script). They were moved here and `main` restored to clean. Only `cargo build --release` ran there meanwhile (up to date, no rebuild).
+- 2026-12-24: back from review. Reasons to address, and what was done:
+  1. *Cut-off output (`| head -5`) leaves the daemon and its launchd job behind: the line that
+     could not be written ends up in the next `$(...)`, so pid and label are garbage.* `clean()`
+     now starts with `exec >/dev/null; echo`, reads the pid with `read` and not `$(...)`, and
+     gives it to `kill` only if it is digits and nothing else, not starting with 0. SIGPIPE is
+     trapped like the other signals. With a stub for `kill`: empty, `direct 1  15:11`, `-1`, `0`,
+     `12 34` and `12x` never reach it, `4242` does.
+     One-core copy, `| head -N` for N = 1 to 7, with `/bin/dash`, and with SIGPIPE ignored: no
+     directory and no launchd job left each time. The old script in the same harness left its
+     launchd job. The real script, `| head -5`, through `scripts/q run -g heavy --`:
+     `launchctl list` before and after shows no new `dev.qrun.daemon.*`, no directory left.
+  2. *`qrun cancel` leaves everything behind and cannot be caught.* The header says how to stop
+     the script with SIGTERM and how to clean up after a hard end. Both tried on a queued
+     one-core copy in its qrun phase: SIGTERM leaves nothing (exit 1); after `qrun cancel` (exit
+     137) the steps of the header leave nothing. The steps wait for the runs to end first: a
+     `qrun run` that still waits starts the daemon again.
+  3. *Without `%N`, an overlap under 1 s can count as none.* The verdict no longer comes from the
+     times: each run keeps a file while it runs, and looks for the other's file at its start. The
+     output says so when the times are whole seconds. A stand-in qrun that lets runs of under a
+     second overlap, with such a `date`: "overlapped" and exit 1 in 6 of 6 runs, also where start
+     and end are the same second. The verdict lines no longer give the length of the overlap.
+  - Full demo, through the queue: exit 0; alone 3.0s, direct 5.7s and 5.8s, qrun 2.9s and 3.0s.
+  - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: pass.
+    `scripts/q run -g heavy -- cargo test`: 70 and 6 passed, 0 failed.
