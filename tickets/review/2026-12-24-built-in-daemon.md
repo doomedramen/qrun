@@ -25,32 +25,32 @@ every platform until `2026-12-24-daemon-reduced-priority.md`.
 
 ## Acceptance criteria
 
-- [ ] `qrun daemon`, hidden from `--help`, runs pueue's daemon in the foreground inside
+- [x] `qrun daemon`, hidden from `--help`, runs pueue's daemon in the foreground inside
       the qrun process until SIGTERM. The crate `pueue` is pinned with `=`.
-- [ ] The daemon's files lie where `docs/architecture.md` ("Where data lives") says, in
+- [x] The daemon's files lie where `docs/architecture.md` ("Where data lives") says, in
       a directory of mode 0700. With `QRUN_HOME` set, nothing but the config file is
       read or written outside it.
-- [ ] `run`, `submit`, `wait`, `status`, `log` and `cancel` start the daemon if it is
+- [x] `run`, `submit`, `wait`, `status`, `log` and `cancel` start the daemon if it is
       not running, wait until it answers (at most 10 seconds), and print nothing about
       it.
-- [ ] A command that started the daemon returns as soon as its own work is done, also
+- [x] A command that started the daemon returns as soon as its own work is done, also
       when its output is a pipe: the daemon holds none of the caller's files open.
-- [ ] Ten `qrun run` of different commands, started at the same moment with no daemon
+- [x] Ten `qrun run` of different commands, started at the same moment with no daemon
       running: one daemon, ten successes, no two jobs overlap.
-- [ ] With one job running and one queued, the daemon is stopped with SIGTERM. The next
+- [x] With one job running and one queued, the daemon is stopped with SIGTERM. The next
       command starts it again, the queued job runs, and no group is left paused.
-- [ ] qrun sets mode 0700 when it creates the daemon's directory and does not change an
+- [x] qrun sets mode 0700 when it creates the daemon's directory and does not change an
       existing one.
-- [ ] The daemon cannot be started because its directory cannot be created: one line with
+- [x] The daemon cannot be started because its directory cannot be created: one line with
       the reason and the path of `daemon.log`, exit 2. A socket path that is too long:
       one line, exit 125.
-- [ ] `tests/integration.rs`: every test has its own `QRUN_HOME` and daemon, stopped at
+- [x] `tests/integration.rs`: every test has its own `QRUN_HOME` and daemon, stopped at
       the end also when the test fails. No test is skipped, and none uses the machine's
       pueue daemon. After `cargo test` no daemon of a test is
       left (checked by the process ids in the tests' own directories; a `qrun daemon`
       that serves the loop may be running on the same machine).
-- [ ] Each behaviour above has a test.
-- [ ] `README.md` no longer tells people or agents to start a pueue service, and neither
+- [x] Each behaviour above has a test.
+- [x] `README.md` no longer tells people or agents to start a pueue service, and neither
       does any message of qrun.
 
 ## Notes
@@ -70,3 +70,31 @@ every platform until `2026-12-24-daemon-reduced-priority.md`.
 ## Log
 
 - 2026-12-24: filed.
+- 2026-12-24: built. `src/daemon.rs` holds the hidden command `qrun daemon` and the start on
+  demand; `src/pueue.rs` calls the installed `pueue` with `-c` on the private config.
+  Evidence, all on macOS; Linux was not run:
+  - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: exit 0.
+  - `agentq run -g heavy -- cargo test`: exit 0, 20 unit and 27 integration tests, none
+    ignored. Afterwards `pgrep -f "$PWD/target/debug/qrun daemon"` found nothing.
+  - `cargo run -- status` with a private `QRUN_HOME`: `qrun: queue empty`; its daemon was
+    stopped after that.
+  - The tests notice the faults they are for. With one line taken out at a time, the test
+    named failed: closing the caller's files (`the_daemon_keeps_no_file_of_the_caller_open`),
+    resuming groups (`the_queue_goes_on_after_the_daemon_was_stopped`), `alias_file`
+    (`qrun_home_holds_everything`), removing `pueue.pid`
+    (`a_leftover_pid_file_does_not_stop_the_daemon`), mode 0700, the start lock
+    (`ten_runs_at_once_...`), the daemon's own lock (`a_second_daemon_gives_up`), the repeat
+    of a step (`commands_do_not_fail_while_the_daemon_stops`). Not noticed: taking out
+    `env_clear` for the daemon, because pueue itself gives a job only its caller's
+    environment.
+  - A throwaway script: 60 rounds of SIGTERM or SIGKILL to the daemon and 8 `submit` at the
+    same moment. No command failed and there were never two daemons. In one round there was
+    none at the end: the stopping daemon had still answered all nine commands. Jobs
+    queued in such a moment are kept and start with the next command.
+  - That script first showed 28 of 480 commands failing while the daemon was stopping. So a
+    step is now repeated when the daemon goes away under it. This also makes a blocked `run`
+    go on after a restart (`a_blocked_run_survives_a_stopped_daemon`), which is a criterion
+    of `2026-12-24-typed-pueue-client.md`: that ticket has to keep it.
+  - When a test fails, the commands it started end before its daemon is stopped. Checked by
+    making `commands_do_not_fail_while_the_daemon_stops` fail 8 times: no daemon was left.
+  - Decision for review: `docs/decisions/2026-12-24-daemon-lifetime-lock.md`.
