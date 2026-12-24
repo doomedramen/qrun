@@ -30,7 +30,10 @@ jobs, on Linux the session.
    it picks all;
 3. ends each of these process groups with SIGKILL, as `cancel` does, and waits until no live
    process is in it. After 3 seconds it gives up: one line, and no job starts. The next command
-   tries again.
+   tries again;
+4. if a record was newer than the queue file and its job was not called running there, notes
+   that job in the file as killed. pueue saves the queue right after each start, so there is at
+   most one, and it is the job that pueue takes first from that group.
 
 **Whose process it is.** A process group is ended only if the machine has not been restarted,
 all its processes are of the daemon's family, and its first process, if it still lives, started
@@ -67,8 +70,10 @@ Priority 1 in [goals](../goals.md), correctness: no overlap. The rest follows
 
 ## Consequences
 
-- If the daemon dies in the few milliseconds between starting a job and saving that, the job is
-  ended and then run from the start, because the queue file still calls it queued.
+- A daemon can die between starting a job and saving that. The queue file still calls the job
+  queued then, and without step 4 it would run twice, which must never happen
+  ([goals](../goals.md)). It was seen: 3 of 40 jobs, with the daemon killed 40 times. qrun
+  writes pueue's queue file for this, once, while no daemon runs.
 - If it dies in the moment (up to 0.3 s) between the end of a job and saving that, the job is
   reported as killed, as before, and what it left behind is ended.
 - The number of the macOS call for the coalition is in the kernel's published sources, not in

@@ -89,6 +89,8 @@ again. It is reported as killed (exit 137): its own exit code can no longer be k
 queued job starts before the processes of that job are gone, so jobs never overlap.
 Queued jobs are kept, as above.
 
+- A job that had started never runs a second time, also when the daemon died before it could
+  save that it had started the job.
 - The processes of a job are those of its process group, the ones `cancel` ends.
 - What a job that had already ended left running is not touched, and holds nothing up.
 - A process that has nothing to do with qrun is never ended, also when it has been given a

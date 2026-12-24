@@ -1216,6 +1216,32 @@ fn the_next_command_ends_what_a_crash_left() {
     }
 }
 
+/// The daemon died after it had started the job and before it had saved that.
+#[test]
+fn a_job_that_had_started_does_not_run_again_after_a_crash() {
+    let e = Env::new("once");
+    let ran = e.home.join("ran").display().to_string();
+    let script = format!("echo x >>{ran}; {}; sleep 60; true", e.note_group("a"));
+    let first = e.submit("test", &script);
+    let second = e.submit("test", "echo second");
+    let group = e.job_group("a");
+    e.crash();
+    let mut state = e.state();
+    let status = &mut state["tasks"][&first]["status"];
+    let enqueued_at = status["Running"]["enqueued_at"].clone();
+    assert!(enqueued_at.is_string(), "{status}");
+    *status = serde_json::json!({"Queued": {"enqueued_at": enqueued_at}});
+    let file = std::fs::File::create(e.daemon_file("state.json")).unwrap();
+    serde_json::to_writer(&file, &state).unwrap();
+    let before = std::time::SystemTime::now() - Duration::from_secs(60);
+    file.set_modified(before).unwrap();
+
+    e.assert_wait(&second, 0, "\nsecond\n");
+    e.assert_wait(&first, 137, KILLED);
+    assert_eq!(group.processes(), [""; 0]);
+    assert_eq!(std::fs::read_to_string(&ran).unwrap(), "x\n");
+}
+
 /// pueue panics when it cannot create the file for a job's output. It removes its socket and
 /// `pueue.pid` then, and leaves the jobs running.
 #[test]

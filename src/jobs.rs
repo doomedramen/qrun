@@ -5,7 +5,9 @@
 //! `jobs/` in the daemon's directory holds one directory for each daemon: `BOOT.FAMILY.PID`, with
 //! `.ended` after it once the next daemon has taken it over. In it is a file for each job, named after
 //! its process group.
-use pueue_lib::{State, TaskStatus};
+use chrono::Local;
+use pueue_lib::{State, Task, TaskResult, TaskStatus};
+use std::cmp::Reverse;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -88,32 +90,74 @@ exec sh -c "$1""#,
     vec!["sh".into(), "-c".into(), script, "sh".into(), command]
 }
 
-/// The records of the jobs that had not ended for the daemon that died. `state` is the queue as that
-/// daemon saved it last, at the time `saved`. Without it every job counts as running.
-fn unfinished(records: Vec<Record>, state: Option<(State, SystemTime)>) -> Vec<Record> {
-    let Some((state, saved)) = state else {
-        return records;
-    };
-    let running = state.tasks.values().filter(|t| {
+/// The records of the jobs that were running for the daemon that died, and of those it had started
+/// without saving that. `state` is the queue as it saved it last, at the time `saved`.
+fn unfinished(records: &[Record], state: &State, saved: SystemTime) -> (Vec<Record>, Vec<Record>) {
+    let is_running = |t: &&Task| {
         matches!(
             t.status,
             TaskStatus::Running { .. } | TaskStatus::Paused { .. }
         )
-    });
-    let mut pgids: Vec<i32> = running
-        .filter_map(|t| {
-            let (group, worker) = (t.envs.get("PUEUE_GROUP")?, t.envs.get("PUEUE_WORKER_ID")?);
-            let same_place = |r: &&Record| r.group == *group && r.worker == *worker;
-            let last = records.iter().filter(same_place).max_by_key(|r| r.time)?;
-            Some(last.pgid)
-        })
+    };
+    let record_of = |t: &Task| {
+        let (group, worker) = (t.envs.get("PUEUE_GROUP")?, t.envs.get("PUEUE_WORKER_ID")?);
+        let same_place = |r: &&Record| r.group == *group && r.worker == *worker;
+        records.iter().filter(same_place).max_by_key(|r| r.time)
+    };
+    let running: Vec<Record> = state
+        .tasks
+        .values()
+        .filter(is_running)
+        .filter_map(record_of)
+        .cloned()
         .collect();
-    // pueue saves the queue right after it has started a job, and when a job has ended. A record
-    // that is newer than the queue is of a job that was started, and perhaps not saved.
-    pgids.extend(records.iter().filter(|r| r.time >= saved).map(|r| r.pgid));
-    let mut records = records;
-    records.retain(|r| pgids.contains(&r.pgid));
-    records
+    // pueue saves the queue right after it has started a job, and when a job has ended.
+    let unsaved = |r: &&Record| r.time >= saved && !running.contains(r);
+    let unsaved = records.iter().filter(unsaved).cloned().collect();
+    (running, unsaved)
+}
+
+/// Note in the queue that the job of this record, which the queue still calls queued, was killed.
+/// Otherwise it would run a second time. It is the one that pueue takes first from its group.
+fn mark_killed(state: &mut State, record: &Record) {
+    let queued = state.tasks.values_mut().filter_map(|t| match t.status {
+        TaskStatus::Queued { enqueued_at } if t.group == record.group => Some((t, enqueued_at)),
+        _ => None,
+    });
+    let first = queued.max_by_key(|(t, _)| (t.priority, Reverse(t.id)));
+    if let Some((task, enqueued_at)) = first {
+        task.status = TaskStatus::Done {
+            enqueued_at,
+            start: record.time.into(),
+            end: Local::now(),
+            result: TaskResult::Killed,
+        };
+    }
+}
+
+/// End the jobs that have their records in `dir`, and see to it that none of them runs again.
+fn end_all(dir: &Path, family: u64, state_file: &Path, deadline: Instant) -> Result<(), String> {
+    let failed = |e: io::Error| format!("cannot use {}: {e}", dir.display());
+    let records = records(dir).map_err(failed)?;
+    let Some((mut state, saved)) = saved_state(state_file) else {
+        // Nobody knows which of them were running.
+        return records.iter().try_for_each(|r| end(r, family, deadline));
+    };
+    let (running, unsaved) = unfinished(&records, &state, saved);
+    for record in running.iter().chain(&unsaved) {
+        end(record, family, deadline)?;
+    }
+    // Last, because the file is then newer than the records.
+    if !unsaved.is_empty() {
+        for record in &unsaved {
+            mark_killed(&mut state, record);
+        }
+        let new = state_file.with_extension("json.qrun");
+        let text = serde_json::to_vec(&state).map_err(|e| failed(e.into()))?;
+        fs::write(&new, text).map_err(failed)?;
+        fs::rename(&new, state_file).map_err(failed)?;
+    }
+    Ok(())
 }
 
 /// Whether the live processes of a process group are those of the recorded job, and not of somebody
@@ -166,10 +210,7 @@ pub fn take_over(daemon_dir: &Path) -> Result<PathBuf, String> {
         let mut parts = name.split('.');
         let same_boot = parts.next() == Some(&boot);
         if let (true, Some(Ok(family))) = (same_boot, parts.next().map(str::parse)) {
-            let state = saved_state(&daemon_dir.join("state.json"));
-            for record in unfinished(records(&dir).map_err(failed)?, state) {
-                end(&record, family, deadline)?;
-            }
+            end_all(&dir, family, &daemon_dir.join("state.json"), deadline)?;
         }
         fs::remove_dir_all(&dir).map_err(failed)?;
     }
@@ -351,7 +392,6 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pueue_lib::Task;
     use std::collections::HashMap;
     use std::process::{Command, Output};
 
@@ -428,7 +468,7 @@ mod tests {
 
     #[test]
     fn the_jobs_to_end_are_those_that_were_running() {
-        let now = chrono::Local::now();
+        let now = Local::now();
         let running = || TaskStatus::Running {
             enqueued_at: now,
             start: now,
@@ -447,19 +487,52 @@ mod tests {
                 record(5, "c", "0", 31), // started just before the daemon died
             ]
         };
-        let ends =
-            |state| -> Vec<i32> { unfinished(all(), state).iter().map(|r| r.pgid).collect() };
+        let pgids = |records: Vec<Record>| records.iter().map(|r| r.pgid).collect::<Vec<_>>();
+        let ends = |state, saved| {
+            let (running, unsaved) = unfinished(&all(), &state, at(saved));
+            (pgids(running), pgids(unsaved))
+        };
         let tasks = vec![
             (running(), "a", "0"),
             (paused, "b", "0"),
             (queued, "a", "1"),
         ];
-        assert_eq!(ends(Some((state(tasks), at(30)))), [2, 4, 5]);
-        assert_eq!(ends(Some((state(vec![]), at(40)))), [0; 0]);
+        assert_eq!(ends(state(tasks), 30), (vec![2, 4], vec![5]));
+        assert_eq!(ends(state(vec![]), 40), (vec![], vec![]));
         // A job that has left no record.
         let tasks = vec![(running(), "z", "0")];
-        assert_eq!(ends(Some((state(tasks), at(40)))), [0; 0]);
-        assert_eq!(ends(None), [1, 2, 3, 4, 5]);
+        assert_eq!(ends(state(tasks), 40), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_job_that_was_started_and_not_saved_is_marked_as_killed() {
+        let now = Local::now();
+        let queued = || TaskStatus::Queued { enqueued_at: now };
+        let mut s = state(vec![
+            (queued(), "b", "0"),
+            (queued(), "a", "0"),
+            (queued(), "a", "0"),
+            (queued(), "a", "0"),
+        ]);
+        let killed = |s: &State| -> Vec<usize> {
+            let is = |t: &&Task| {
+                matches!(
+                    t.status,
+                    TaskStatus::Done {
+                        result: TaskResult::Killed,
+                        ..
+                    }
+                )
+            };
+            s.tasks.values().filter(is).map(|t| t.id).collect()
+        };
+        mark_killed(&mut s, &record(9, "a", "0", 10));
+        assert_eq!(killed(&s), [1]);
+        s.tasks.get_mut(&3).unwrap().priority = 1;
+        mark_killed(&mut s, &record(9, "a", "0", 10));
+        assert_eq!(killed(&s), [1, 3]);
+        mark_killed(&mut s, &record(9, "c", "0", 10));
+        assert_eq!(killed(&s), [1, 3]);
     }
 
     /// Start a job the way pueue does.
