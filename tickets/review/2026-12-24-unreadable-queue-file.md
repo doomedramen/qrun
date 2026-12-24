@@ -1,6 +1,6 @@
 ---
 title: Keep a queue file that cannot be read, and say what to do after a crash
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: daemon
