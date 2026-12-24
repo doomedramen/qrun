@@ -92,3 +92,5 @@ Evidence: `docs/research/2026-12-24-what-names-the-queue.md`, part 1.
     `root_with_the_home_of_a_user_is_told_of_the_other_queue`, `a_closed_home_folder_is_a_daemon_that_cannot_be_reached`.
   - Not tried: qrun in a macOS sandbox that hides the user database (a build without `QRUN_HOME` must not run on this Mac),
     system accounts and `sudo` on macOS, systemd.
+  - Checks on macOS: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` pass;
+    `scripts/q run -g heavy -- cargo test`: exit 0, 135 integration tests and 4 of `scripts/q` passed, none failed.
