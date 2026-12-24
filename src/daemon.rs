@@ -383,8 +383,10 @@ pub fn run() -> Result<i32> {
     let killed = file("pueue.pid").exists();
     let jobs = jobs::take_over(&dir, killed).map_err(|e| Error::fail(format!("qrun: {e}")))?;
     let state_file = file("state.json");
-    let kept = jobs::keep_unreadable(&state_file)
-        .map_err(|e| failed("cannot keep the unreadable queue file", e.to_string()))?;
+    let kept = jobs::keep_unreadable(&state_file).map_err(|e| {
+        let what = format!("cannot rename the unreadable {}", state_file.display());
+        failed(&what, e.to_string())
+    })?;
     if let Some(kept) = kept {
         let kept = kept.display();
         let _ = out::stderr(format!(

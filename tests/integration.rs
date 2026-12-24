@@ -1917,14 +1917,13 @@ fn a_group_that_may_be_a_job_is_named_with_what_to_do() {
     assert!(err(&o).contains(&what), "{}", err(&o));
     let look = format!("look at it with `pgrep -lf -g {pgid}`");
     assert!(err(&o).contains(&look), "{}", err(&o));
-    let end = format!("kill -KILL -- -{pgid}");
+    let end = format!("kill -s KILL -- -{pgid}");
     let todo = format!("end it with `{end}`, with sudo if needed");
     assert!(err(&o).contains(&todo), "{}", err(&o));
     assert!(!group.processes().is_empty(), "it was ended unasked");
 
-    // Not by `sh`: the `kill` built into dash does not take `--` after the name of a signal.
-    let words: Vec<_> = end.split(' ').collect();
-    let s = Command::new(words[0]).args(&words[1..]).status().unwrap();
+    // As a user would. The `kill` built into dash, the `sh` of Debian, takes fewer forms than others.
+    let s = Command::new("sh").args(["-c", &end]).status().unwrap();
     assert!(s.success());
     e.assert_wait(&second, 0, "\nsecond\n");
     e.assert_wait(&first, 137, KILLED);

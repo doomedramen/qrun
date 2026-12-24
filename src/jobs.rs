@@ -354,10 +354,10 @@ fn end(record: &Record, family: Option<u64>, deadline: Instant) -> Result<bool, 
             } else {
                 format!("cannot tell whether process group {pgid} is a job of a daemon that died")
             };
-            // `ps -g` means something else on Linux.
+            // `ps -g` means something else on Linux, and dash does not take `kill -KILL --`.
             return Err(format!(
                 "{what}; no job starts before it is gone: look at it with `pgrep -lf -g {pgid}`, then \
-                 end it with `kill -KILL -- -{pgid}`, with sudo if needed"
+                 end it with `kill -s KILL -- -{pgid}`, with sudo if needed"
             ));
         }
         std::thread::sleep(POLL);

@@ -30,7 +30,7 @@ Two smaller faults of the start after a crash are in the last two criteria.
 - [x] The jobs that a dead daemon left running are ended in this case too, as today, and a new job gets
       an id that was never used.
 - [x] When the daemon cannot tell whether a process group is a job of a daemon that died, the line says
-      what to do: look at group N, then `kill -KILL -- -N`, with `sudo` if needed. Today it says only
+      what to do: look at group N, then `kill -s KILL -- -N`, with `sudo` if needed. Today it says only
       "cannot tell whether process group N is a job of a daemon that died; no job starts before it is
       gone", while every command takes 3 s and exits 2.
 - [x] A job that runs a setuid program which the user may end (seen with `top`) does not block the queue
@@ -76,8 +76,8 @@ Two smaller faults of the start after a crash are in the last two criteria.
   - `a_missing_queue_file_is_not_an_error` cannot fail for its own reason on the old code: a missing file was
     no error there either. It guards the new code. That a dead daemon's jobs are ended and that ids go on
     was so before too, and is checked in the first test above.
-  - The `kill` built into dash (`sh` on Debian) refuses `kill -KILL -- -N` with "Illegal number: -"; the
-    program `kill`, bash and `sudo kill` take it. The line has the form that this ticket gives.
+  - The `kill` built into dash (`sh` on Debian) refuses `kill -KILL -- -N` with "Illegal number: -". The
+    line had that form until the review; see below.
   - Not run on Linux.
 - 2026-12-24 (implementer): checks, rebased onto `main` at 6a194b4. `cargo build`, `cargo clippy --all-targets
   -- -D warnings` and `cargo fmt --check`: no findings. `scripts/q run -g heavy -- cargo test`: first run 139

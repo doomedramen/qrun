@@ -160,7 +160,9 @@ Queued jobs are kept, as above.
 - If the processes of the job cannot be ended within 3 seconds, no job starts: one line, exit 2 (see
   "Errors"). The next command tries again. The same holds if qrun cannot tell whether the processes are
   those of the job: it does not end them then. The line names the process group and says what to do: look
-  at it with `pgrep -lf -g N`, then end it with `kill -KILL -- -N`, with `sudo` if needed.
+  at it with `pgrep -lf -g N`, then end it with `kill -s KILL -- -N`, with `sudo` if needed. Where Linux
+  has no `pgrep` (a small container), `grep -w "^NSpgid:.N" /proc/[0-9]*/status` names the processes of
+  group N, and `/proc/PID/cmdline` says what each one runs.
 - A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that
   runs a program as another user (`sudo`) is a case for that line.
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
