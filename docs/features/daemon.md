@@ -156,14 +156,19 @@ Queued jobs are kept, as above.
   could not be ended, is not touched and holds nothing up.
 - A process that has nothing to do with qrun is never ended, also when it has been given a
   process id that an old job had.
-- If the processes of the job cannot be ended within 3 seconds, no job starts: one line that
-  names the process group, exit 2 (see "Errors"). The next command tries again. The same holds
-  if qrun cannot tell whether the processes are those of the job: it does not end them then.
+- The job is reported as killed also when the first start after the crash ends it and then fails.
+- If the processes of the job cannot be ended within 3 seconds, no job starts: one line, exit 2 (see
+  "Errors"). The next command tries again. The same holds if qrun cannot tell whether the processes are
+  those of the job: it does not end them then. The line names the process group and says what to do: look
+  at it with `pgrep -lf -g N`, then end it with `kill -KILL -- -N`, with `sudo` if needed.
+- A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that
+  runs a program as another user (`sudo`) is a case for that line.
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
   daemon's directory is full or its `jobs/` was deleted, does not run: exit 125, and its output
   says what to do.
 
-([Decision](../decisions/2026-12-24-end-jobs-of-a-dead-daemon.md).)
+([Decision](../decisions/2026-12-24-end-jobs-of-a-dead-daemon.md),
+[setuid programs](../decisions/2026-12-24-setuid-programs-and-the-kept-queue-file.md).)
 
 ## After an upgrade
 
@@ -179,9 +184,16 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   the new one runs.
 - If the running daemon holds another version of pueue that this qrun cannot talk to: one line
   that says so, and that it ends 10 minutes after its last job, exit 2. Its queue is not touched.
-- A queue file that the daemon cannot read, because it is damaged or in another format, is kept
-  under another name. The daemon starts with an empty queue, and the command that started it
-  prints one line on stderr that names the kept file.
+- A queue file (`state.json`) that the daemon cannot read, because it is damaged or in another format, is
+  kept as `state.json.unreadable-YYYYMMDD-HHMMSS.UUUUUUZ` in the same directory, and never deleted. The
+  daemon starts with an empty queue, and the command that started it prints one line on stderr: `qrun: the
+  queue could not be read and is empty now; the old file is kept as PATH`. Later commands print nothing
+  about it.
+  - Jobs that a dead daemon left running are ended as after any crash. The ids go on, so no new job gets
+    the id of one in the kept file.
+  - If the daemon renames the file and then fails, that line comes before the one with the error.
+  - A missing queue file is an empty queue, and nothing is printed.
+  ([Decision](../decisions/2026-12-24-setuid-programs-and-the-kept-queue-file.md).)
 
 ## Errors
 

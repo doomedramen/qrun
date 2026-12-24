@@ -24,7 +24,7 @@ last `status` call showed.
 | `src/main.rs` | The clap CLI: parses arguments, calls one function in `cmd`, exits with its code. |
 | `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning, the printed report. |
 | `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, starting it on demand, and its end when it is idle ([daemon](features/daemon.md)). |
-| `src/jobs.rs` | The process group that each job records, and ending the jobs that a dead daemon left running ([daemon](features/daemon.md), "After a crash"). |
+| `src/jobs.rs` | The process group that each job records, and ending the jobs that a dead daemon left running ([daemon](features/daemon.md), "After a crash"). Also keeps a queue file that cannot be read ("After an upgrade"). |
 | `src/results.rs` | The daemon's log, and in it the results that pueue cannot save in its queue, noted for the next daemon ([daemon](features/daemon.md), "When the queue cannot be saved"). |
 | `src/deadlock.rs` | Which job waits for which task, and whether one more wait would close a circle ([inside a job](#inside-a-job)). |
 | `src/holders.rs` | The jobs that hold a place while a command runs inside them ([inside a job](#inside-a-job)). |
@@ -165,6 +165,8 @@ default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not
   the command would have had. Any other failure to write is one line on stderr; `run` and
   `wait` then still exit with the job's code, the other commands with 125. What the command did
   stands: a `submit` that exits with 125 because of its note has queued the job and printed the id.
+  Whether the line about a kept queue file ([daemon](features/daemon.md), "After an upgrade") can be
+  written changes no exit code.
   Shown by `run_and_wait_keep_the_exit_code_when_stdout_is_closed`, `a_closed_stderr_ends_no_command`,
   `the_other_commands_say_nothing_when_stdout_is_closed`, `output_that_cannot_be_written_is_one_line`
   and `a_note_that_cannot_be_written_loses_no_answer`.

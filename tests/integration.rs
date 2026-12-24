@@ -1781,6 +1781,184 @@ fn a_job_is_ended_after_a_panic_of_the_daemon() {
     e.assert_wait(&first, 137, KILLED);
 }
 
+/// What the tests of a queue file that cannot be read need.
+impl Env {
+    /// The files kept in the daemon's directory.
+    fn kept(&self) -> Vec<PathBuf> {
+        let dir = std::fs::read_dir(self.home.join("daemon")).unwrap();
+        let mut paths: Vec<_> = dir.map(|f| f.unwrap().path()).collect();
+        paths.retain(|p| p.to_str().unwrap().contains("/state.json.unreadable-"));
+        paths.sort();
+        paths
+    }
+}
+
+fn assert_kept_line(o: &Output, kept: &Path) {
+    let line = "qrun: the queue could not be read and is empty now; the old file is kept as";
+    assert_eq!(err(o), format!("{line} {}\n", kept.display()));
+}
+
+#[test]
+fn a_queue_file_that_cannot_be_read_is_kept_and_named_once() {
+    let e = Env::new("unread");
+    let script = format!("{}; sleep 60 & sleep 61; true", e.note_group("a"));
+    let first = e.submit("test", &script);
+    let second = e.submit("test", "echo second");
+    let group = e.job_group("a");
+    assert!(within_10s(|| group.both_sleep()), "the job does not run");
+    e.crash();
+    std::fs::write(e.daemon_file("state.json"), "{\"tasks\": ").unwrap();
+
+    let o = e.qrun(&["status"]);
+    let kept = e.kept();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(out(&o), "qrun: queue empty\n");
+    assert_kept_line(&o, &kept[0]);
+    let text = std::fs::read_to_string(&kept[0]).unwrap();
+    assert_eq!(text, "{\"tasks\": ");
+    // Nothing of the job is left, and the next one does not take its id.
+    assert_eq!(group.processes(), [""; 0]);
+    let o = e.qrun(&["status"]);
+    assert_eq!((o.status.code(), err(&o)), (Some(0), String::new()));
+    let third = e.submit("test", "echo third");
+    let id = |s: &str| s.parse::<u64>().unwrap();
+    assert!(id(&third) > id(&second) && id(&second) > id(&first));
+    e.assert_wait(&third, 0, "\nthird\n");
+
+    // Another one does not replace the first. The daemon has ended by itself this time.
+    e.stop_daemon();
+    std::fs::write(e.daemon_file("state.json"), "").unwrap();
+    let o = e.run(&[], &["sh", "-c", "exit 3"]);
+    assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
+    assert_eq!(e.kept().len(), 2);
+    assert_eq!(e.kept()[0], kept[0]);
+    let named = format!("kept as {}\n", e.kept()[1].display());
+    assert_eq!(err(&o).matches(&named).count(), 1, "{}", err(&o));
+    e.stop_daemon();
+    let o = e.qrun(&["status"]);
+    assert_eq!((o.status.code(), err(&o)), (Some(0), String::new()));
+    assert_eq!(e.kept().len(), 2);
+}
+
+#[test]
+fn a_missing_queue_file_is_not_an_error() {
+    let e = Env::new("noqueue");
+    let first = e.submit("test", "true");
+    e.assert_wait(&first, 0, " ok (exit 0), ");
+    e.stop_daemon();
+    std::fs::remove_file(e.daemon_file("state.json")).unwrap();
+    let o = e.qrun(&["status"]);
+    assert_eq!((o.status.code(), err(&o)), (Some(0), String::new()));
+    assert_eq!(out(&o), "qrun: queue empty\n");
+    assert_eq!(e.kept(), [""; 0].map(PathBuf::from));
+}
+
+/// The daemon renames the file, and then cannot start. Nobody else would tell of it.
+#[test]
+fn a_kept_queue_file_is_named_although_the_daemon_fails() {
+    let e = Env::new("unread2");
+    std::fs::create_dir_all(e.daemon_file("pueue.yml")).unwrap();
+    std::fs::write(e.daemon_file("state.json"), "").unwrap();
+    let o = e.qrun(&["status"]);
+    assert_eq!(o.status.code(), Some(2));
+    let text = err(&o);
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    assert_eq!(e.kept().len(), 1);
+    let name = e.kept()[0].display().to_string();
+    assert!(lines[0].ends_with(&name), "{text}");
+    assert!(lines[1].contains("cannot write the daemon's config: "));
+}
+
+/// The first start after the crash ends the job, and then fails.
+#[test]
+fn a_job_is_killed_also_when_the_start_after_the_crash_fails() {
+    let e = Env::new("crash3");
+    let first = e.submit("test", &format!("{}; sleep 60; true", e.note_group("a")));
+    let second = e.submit("test", "echo second");
+    let group = e.job_group("a");
+    e.wait_for_state(&first, "Running");
+    e.crash();
+    let config = e.daemon_file("pueue.yml");
+    std::fs::remove_file(&config).unwrap();
+    std::fs::create_dir(&config).unwrap();
+    let o = e.qrun(&["status"]);
+    assert_one_error_line(&o, 2);
+    assert!(err(&o).contains("cannot write the daemon's config: "));
+    assert_eq!(group.processes(), [""; 0]);
+    std::fs::remove_dir(&config).unwrap();
+
+    e.assert_wait(&first, 137, KILLED);
+    e.assert_wait(&second, 0, "\nsecond\n");
+}
+
+/// It is not known what the processes of the dead daemon have in common.
+#[test]
+fn a_group_that_may_be_a_job_is_named_with_what_to_do() {
+    let e = Env::new("unsure");
+    let first = e.submit("test", &format!("{}; sleep 60; true", e.note_group("a")));
+    let second = e.submit("test", "echo second");
+    let group = e.job_group("a");
+    e.wait_for_state(&first, "Running");
+    e.crash();
+    let jobs = std::fs::read_dir(e.daemon_file("jobs")).unwrap();
+    let dirs: Vec<PathBuf> = jobs.map(|d| d.unwrap().path()).collect();
+    assert_eq!(dirs.len(), 1);
+    let name = dirs[0].file_name().unwrap().to_str().unwrap();
+    let parts: Vec<_> = name.split('.').collect();
+    let unknown = format!("{}.unknown.{}", parts[0], parts[2]);
+    std::fs::rename(&dirs[0], dirs[0].with_file_name(unknown)).unwrap();
+
+    let o = e.qrun(&["status"]);
+    assert_one_error_line(&o, 2);
+    let pgid = &group.0;
+    let what = format!("cannot tell whether process group {pgid} is a job of a daemon that died");
+    assert!(err(&o).contains(&what), "{}", err(&o));
+    let look = format!("look at it with `pgrep -lf -g {pgid}`");
+    assert!(err(&o).contains(&look), "{}", err(&o));
+    let end = format!("kill -KILL -- -{pgid}");
+    let todo = format!("end it with `{end}`, with sudo if needed");
+    assert!(err(&o).contains(&todo), "{}", err(&o));
+    assert!(!group.processes().is_empty(), "it was ended unasked");
+
+    let s = Command::new("sh").args(["-c", &end]).status().unwrap();
+    assert!(s.success());
+    e.assert_wait(&second, 0, "\nsecond\n");
+    e.assert_wait(&first, 137, KILLED);
+}
+
+/// `top` is setuid on macOS, and still belongs to the user who started it. On Linux the system shows
+/// such a process like any other.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_setuid_program_that_we_may_end_does_not_hold_up_the_next_daemon() {
+    let mode = std::fs::metadata("/usr/bin/top").unwrap().permissions();
+    assert_eq!(mode.mode() & 0o4000, 0o4000, "another program is needed");
+    // As the first process of the job, and as another one.
+    for (name, script) in [
+        ("top1", "exec /usr/bin/top -l 0 -s 5 >/dev/null"),
+        ("top2", "/usr/bin/top -l 0 -s 5 >/dev/null; true"),
+    ] {
+        let e = Env::new(name);
+        let first = e.submit("test", &format!("{}; {script}", e.note_group("a")));
+        let second = e.submit("test", &e.check_alone("a"));
+        let group = e.job_group("a");
+        let runs = || {
+            let commands = group.commands();
+            commands.iter().any(|(_, c)| c.contains("top -l 0 -s 5"))
+        };
+        assert!(within_10s(runs), "top does not run");
+        e.wait_for_state(&first, "Running");
+        e.crash();
+        let o = e.qrun(&["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert_eq!(group.processes(), [""; 0]);
+        e.assert_wait(&second, 0, "\nalone\n");
+        e.assert_wait(&first, 137, KILLED);
+    }
+}
+
 /// The number of the job's process group belongs to somebody else by now.
 #[test]
 fn a_process_of_somebody_else_is_never_ended() {

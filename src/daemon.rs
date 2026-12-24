@@ -2,6 +2,7 @@
 use crate::config::{self, Config};
 use crate::jobs;
 use crate::launch::{self, Daemon, Launched};
+use crate::out;
 use crate::pueue::{Client, Error, Probe, Result};
 use crate::results;
 use pueue_lib::Settings;
@@ -24,6 +25,9 @@ const POLL: Duration = Duration::from_millis(20);
 const IDLE_LIMIT: Duration = Duration::from_secs(600);
 /// A `daemon.log` larger than this is started afresh with the next daemon.
 const LOG_LIMIT: u64 = 1_000_000;
+/// What a line in `daemon.log` begins with that the command prints which started the daemon. Not with
+/// `qrun: `, which is the reason why a daemon has ended.
+const NOTE: &str = "qrun note: ";
 
 fn file(name: &str) -> PathBuf {
     config::daemon_dir().join(name)
@@ -117,7 +121,8 @@ pub fn ensure(client: &Client, _lock: &Lock) -> Result<()> {
     Ok(())
 }
 
-/// Start the daemon, wait until it answers, and return its paused groups.
+/// Start the daemon, wait until it answers, and return its paused groups. Prints what the daemon had to
+/// say, also if it has failed after that, because the next one does not say it again.
 fn start(client: &Client) -> Result<Vec<String>> {
     let dir = config::daemon_dir();
     create_dir(&dir)
@@ -128,6 +133,16 @@ fn start(client: &Client) -> Result<Vec<String>> {
         let _ = fs::remove_file(&log);
         log_start = 0;
     }
+    let paused = launch_and_wait(client, &log, log_start);
+    if let Some(note) = last_line(&log, log_start, NOTE) {
+        // If it cannot be written, the command still does what it was asked for.
+        let _ = out::stderr(format!("qrun: {note}\n"));
+    }
+    paused
+}
+
+/// `start` once the daemon's directory is there. What this daemon logs begins at byte `log_start`.
+fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<String>> {
     let definition =
         definition().map_err(|e| Error::daemon(&format!("cannot find this program: {e}")))?;
     let mut launched = false;
@@ -139,7 +154,7 @@ fn start(client: &Client) -> Result<Vec<String>> {
         // it to answer or to end, never start a second one beside it.
         if !launched && client.unreachable().is_some() && !alive() {
             // systemd can report the start as failed when the daemon has already ended by itself.
-            let failed = |e| Error::daemon(&last_error(&log, log_start).unwrap_or(e));
+            let failed = |e| Error::daemon(&last_error(log, log_start).unwrap_or(e));
             match launch::launch(&definition).map_err(failed)? {
                 Launched::Started(c) => (launched, child) = (true, c),
                 Launched::Running(pid) => from = format!(" from process {pid}"),
@@ -147,7 +162,7 @@ fn start(client: &Client) -> Result<Vec<String>> {
         }
         // Asked before the probe: when the daemon has ended because another one was faster, that one
         // answers now.
-        let mut ended = launched.then(|| last_error(&log, log_start)).flatten();
+        let mut ended = launched.then(|| last_error(log, log_start)).flatten();
         if let Some(Ok(Some(status))) = child.as_mut().map(Child::try_wait) {
             ended = ended.or(Some(format!("it ended at once ({status})")));
         }
@@ -179,11 +194,16 @@ fn start(client: &Client) -> Result<Vec<String>> {
 
 /// The reason a daemon gave for ending, from what it has logged since byte `from`.
 fn last_error(log: &Path, from: u64) -> Option<String> {
+    last_line(log, from, "qrun: ")
+}
+
+/// The newest line that begins with `start`, without it, of what was logged since byte `from`.
+fn last_line(log: &Path, from: u64, start: &str) -> Option<String> {
     let bytes = fs::read(log).ok()?;
     let new = String::from_utf8_lossy(bytes.get(from as usize..)?).into_owned();
     new.lines()
         .rev()
-        .find_map(|l| l.strip_prefix("qrun: "))
+        .find_map(|l| l.strip_prefix(start))
         .map(String::from)
 }
 
@@ -362,6 +382,15 @@ pub fn run() -> Result<i32> {
     // Before pueue starts, because pueue takes these jobs for dead and starts the next ones.
     let killed = file("pueue.pid").exists();
     let jobs = jobs::take_over(&dir, killed).map_err(|e| Error::fail(format!("qrun: {e}")))?;
+    let state_file = file("state.json");
+    let kept = jobs::keep_unreadable(&state_file)
+        .map_err(|e| failed("cannot keep the unreadable queue file", e.to_string()))?;
+    if let Some(kept) = kept {
+        let kept = kept.display();
+        let _ = out::stderr(format!(
+            "{NOTE}the queue could not be read and is empty now; the old file is kept as {kept}\n"
+        ));
+    }
     // Left by a daemon that was killed. pueue refuses to start if any process has this id by now.
     let _ = fs::remove_file(file("pueue.pid"));
     jobs::keep_tidy(jobs.clone());
@@ -371,8 +400,7 @@ pub fn run() -> Result<i32> {
     settings(&jobs)
         .save(&Some(config.clone()))
         .map_err(|e| failed("cannot write the daemon's config", e.to_string()))?;
-    results::follow_log(&jobs, &file("state.json"))
-        .map_err(|e| failed("cannot log", e.to_string()))?;
+    results::follow_log(&jobs, &state_file).map_err(|e| failed("cannot log", e.to_string()))?;
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -412,13 +440,16 @@ mod tests {
     fn last_error_is_the_newest_qrun_line_of_this_start() {
         let log = std::env::temp_dir().join(format!("qrun-unit-log-{}", std::process::id()));
         let old = "qrun: old\n";
-        fs::write(&log, format!("{old}INFO x\nqrun: new one\nnote\n")).unwrap();
+        let text = format!("{old}INFO x\nqrun: new one\n{NOTE}kept\nnote\n");
+        fs::write(&log, text).unwrap();
         let this = last_error(&log, old.len() as u64);
+        let note = last_line(&log, old.len() as u64, NOTE);
         fs::write(&log, format!("{old}INFO x\n")).unwrap();
         let none = last_error(&log, old.len() as u64);
         let _ = fs::remove_file(&log);
 
         assert_eq!(this.as_deref(), Some("new one"));
+        assert_eq!(note.as_deref(), Some("kept"));
         assert_eq!(none, None);
     }
 

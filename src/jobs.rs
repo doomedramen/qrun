@@ -10,7 +10,7 @@
 //!
 //! This code sends SIGKILL, so when something cannot be read it sends no signal, and no job starts.
 use crate::results::{self, Ended};
-use chrono::Local;
+use chrono::{Local, Utc};
 use pueue_lib::{State, Task, TaskResult, TaskStatus};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -272,18 +272,22 @@ impl Left {
         let mut changed = !unsaved.is_empty();
         for (id, killed) in started {
             let result = self.results.get(&id).filter(|e| e.time >= saved).cloned();
-            let unknown = || Ended {
-                result: TaskResult::Errored,
+            // Killed is noted as well. pueue would take the job for killed, but only if it starts now. If
+            // it does not, nothing tells the next daemon any more how this one ended.
+            let result = result.unwrap_or_else(|| Ended {
+                result: if killed {
+                    TaskResult::Killed
+                } else {
+                    TaskResult::Errored
+                },
                 time: SystemTime::now(),
-            };
-            let result = result.or_else(|| (!killed).then(unknown));
-            if let (Some(task), Some(result)) = (state.tasks.get_mut(&id), result) {
+            });
+            if let Some(task) = state.tasks.get_mut(&id) {
                 set_result(task, result);
                 changed = true;
             }
         }
-        // Last, because the file is then newer than the records. What it still calls running, pueue
-        // takes for killed.
+        // Last, because the file is then newer than the records.
         if changed {
             let failed = |e: io::Error| format!("cannot write {}: {e}", state_file.display());
             let new = state_file.with_extension("json.qrun");
@@ -345,14 +349,16 @@ fn end(record: &Record, family: Option<u64>, deadline: Instant) -> Result<bool, 
             Ok((Whose::Unknown, _)) | Err(_) => false,
         };
         if Instant::now() > deadline {
-            return Err(if known {
+            let what = if known {
                 format!("cannot end process group {pgid}, a job of a daemon that died")
             } else {
-                format!(
-                    "cannot tell whether process group {pgid} is a job of a daemon that died; \
-                     no job starts before it is gone"
-                )
-            });
+                format!("cannot tell whether process group {pgid} is a job of a daemon that died")
+            };
+            // `ps -g` means something else on Linux.
+            return Err(format!(
+                "{what}; no job starts before it is gone: look at it with `pgrep -lf -g {pgid}`, then \
+                 end it with `kill -KILL -- -{pgid}`, with sudo if needed"
+            ));
         }
         std::thread::sleep(POLL);
     }
@@ -412,8 +418,27 @@ pub fn take_over(daemon_dir: &Path, killed: bool) -> Result<PathBuf, String> {
 
 fn saved_state(path: &Path) -> Option<(State, SystemTime)> {
     let saved = fs::metadata(path).ok()?.modified().ok()?;
-    let state = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
-    Some((state, saved))
+    Some((read_state(path).ok()?, saved))
+}
+
+/// Read the queue file the way pueue does, so that both find the same files unreadable.
+fn read_state(path: &Path) -> io::Result<State> {
+    Ok(serde_json::from_str(&fs::read_to_string(path)?)?)
+}
+
+/// Rename a queue file that cannot be read, because pueue would overwrite it. Returns its new path, or
+/// `None` if there is nothing to keep. The caller holds the lifetime lock and has not started pueue.
+pub fn keep_unreadable(state_file: &Path) -> io::Result<Option<PathBuf>> {
+    match read_state(state_file) {
+        Ok(_) => return Ok(None),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => (),
+    }
+    // Down to the microsecond, so that it replaces no file that was kept before.
+    let time = Utc::now().format("unreadable-%Y%m%d-%H%M%S%.6fZ");
+    let kept = state_file.with_extension(format!("json.{time}"));
+    fs::rename(state_file, &kept)?;
+    Ok(Some(kept))
 }
 
 /// Remove the records of jobs that are gone, from time to time, for a daemon that runs for months.
@@ -476,7 +501,7 @@ mod platform {
         (got == size && info[0] != 0).then_some(info[0])
     }
 
-    /// `None` if it has ended. Of another user's process the system tells the family only.
+    /// `None` if it has ended. Of another user's process we learn the family only.
     pub fn process(pid: i32) -> Option<Process> {
         // Before the other call, which then shows that the process still lived.
         let family = family(pid);
@@ -488,12 +513,31 @@ mod platform {
             let got = libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, to, size);
             (info, got, size)
         };
-        let start = (got == size).then_some(info.pbi_start_tvsec);
-        let gone = match start {
-            Some(_) => info.pbi_status == libc::SZOMB,
-            None => io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH),
+        let (start, gone) = if got == size {
+            (Some(info.pbi_start_tvsec), info.pbi_status == libc::SZOMB)
+        } else {
+            let gone = io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+            (start_of_setuid(pid), gone)
         };
         (!gone).then_some(Process { pid, family, start })
+    }
+
+    /// The start of a process that the call above does not show although we may end it: one that runs a
+    /// setuid program and is still ours, such as `top`. `None` for a process of another user.
+    fn start_of_setuid(pid: i32) -> Option<u64> {
+        // `struct kinfo_proc` of <sys/sysctl.h>, which `libc` does not have, is 648 bytes long. It begins
+        // with the start time in seconds.
+        let mut info = [0u64; 81];
+        let mut size = std::mem::size_of_val(&info);
+        let mut name = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
+        // SAFETY: signal 0 is not sent. The pointers are to locals, and `size` is the size of the buffer.
+        let read = unsafe {
+            let (name, to) = (name.as_mut_ptr(), info.as_mut_ptr().cast());
+            libc::kill(pid, 0) == 0
+                && libc::sysctl(name, 4, to, &mut size, std::ptr::null_mut(), 0) == 0
+        };
+        // Nothing is written if there is no such process.
+        (read && size == std::mem::size_of_val(&info)).then_some(info[0])
     }
 
     /// `None` if the system lists nothing, not even a process that has ended.
@@ -901,12 +945,35 @@ mod tests {
             by_itself,
             ["Failed(3)", "Errored", "Success", "Success", "-"]
         );
-        // What is still called running, pueue takes for killed.
         let crashed = settled(&left, true, tasks());
-        assert_eq!(crashed, ["Failed(3)", "-", "Success", "Success", "-"]);
+        assert_eq!(crashed, ["Failed(3)", "Killed", "Success", "Success", "-"]);
         // Its directory was deleted.
         let nothing = settled(&Left::default(), false, tasks());
         assert_eq!(nothing, ["Errored", "Errored", "Success", "-", "-"]);
+    }
+
+    #[test]
+    fn only_a_queue_file_that_cannot_be_read_is_renamed() {
+        let dir = Dir::new("qrun-unit-keep");
+        let path = dir.0.join("state.json");
+        assert_eq!(keep_unreadable(&path).unwrap(), None);
+        fs::write(&path, serde_json::to_vec(&state(vec![])).unwrap()).unwrap();
+        assert_eq!(keep_unreadable(&path).unwrap(), None);
+        assert!(path.exists());
+
+        let mut all = vec![];
+        for bad in [&b""[..], b"{\"tasks\": [", b"\xff", b"[]"] {
+            fs::write(&path, bad).unwrap();
+            let kept = keep_unreadable(&path).unwrap().unwrap();
+            assert!(!path.exists());
+            all.push((kept, bad));
+        }
+        for (kept, bad) in all {
+            assert_eq!(fs::read(kept).unwrap(), bad);
+        }
+        // Something that is no file at all.
+        fs::create_dir(&path).unwrap();
+        assert!(keep_unreadable(&path).unwrap().unwrap().is_dir());
     }
 
     /// Start a job the way pueue does.
