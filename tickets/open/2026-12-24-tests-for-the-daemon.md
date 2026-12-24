@@ -39,6 +39,9 @@ of launching, and has no "Works when" section. The milestone asks for a named te
       instead of failing.
 - [ ] A test fails when the daemon ends itself long before its idle limit. None does now (tried with the
       limit divided by 1000).
+- [ ] The comment in `an_idle_daemon_ends_itself_and_keeps_the_results` (`tests/integration.rs`) gives the
+      reason for the `go` file as it is now. It still says that `submit` can return seconds late because of an
+      inherited pipe, which is out of date. The `go` file stays.
 
 ## Notes
 
@@ -50,3 +53,5 @@ of launching, and has no "Works when" section. The milestone asks for a named te
 - 2026-12-24: waits for `2026-12-24-end-what-a-finished-job-leaves.md` too, which changes this doc.
 - 2026-12-24: three criteria added from the review of
   `2026-12-24-two-unsteady-tests-of-the-idle-daemon.md`.
+- 2026-12-24: the last criterion added from the review of
+  `2026-12-24-test-commands-wait-for-foreign-children.md`.

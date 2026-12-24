@@ -1,6 +1,6 @@
 ---
 title: Keep the tests' commands from waiting for the children of other tests
-status: review
+status: done
 milestone: 2. Hardened
 priority: P3
 area: tests
@@ -48,3 +48,7 @@ fail about once in many runs, with nothing wrong in qrun. No failure has been tr
   passed), `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` ok. Time
   of `tests/integration.rs` before the rebase: 41.6 s with 117 tests, against 41.5 s with 116 in an
   earlier run without this change. After it: 44.8 s with 120 tests.
+- 2026-12-24: review: approve with changes; the change is a follow-up, added to
+  `2026-12-24-tests-for-the-daemon.md`. Merged by the merger; after the rebase onto `main`, `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and
+  `scripts/q run -g heavy -- cargo test` (121 and 4 passed): all exit 0.

@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- A test's command no longer waits for the children of other tests.
 - The "do not poll" line of a repeated `status` says what is in the queue.
 - The daemon and the test suite work on Linux, with and without a systemd user manager (CI run on `main` after this merge not yet looked at).
 - A job that never started is reported as that, not as a job that failed with exit 1.
