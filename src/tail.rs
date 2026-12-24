@@ -46,8 +46,13 @@ impl Line {
 
     fn add_text(&mut self, text: &str) {
         let room = LINE.saturating_sub(self.chars);
-        self.start.extend(text.chars().take(room));
-        self.chars += text.chars().count();
+        let count = text.chars().count();
+        if count <= room {
+            self.start.push_str(text);
+        } else {
+            self.start.extend(text.chars().take(room));
+        }
+        self.chars += count;
     }
 
     fn is_cut(&self) -> bool {

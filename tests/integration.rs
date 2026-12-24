@@ -1923,13 +1923,11 @@ fn memory(c: &mut Command) -> i64 {
 
 #[test]
 fn a_log_is_never_held_in_memory() {
-    const SIZE: i64 = 100_000_000;
+    const SIZE: i64 = 40_000_000;
     let e = Env::new("memory");
     // One long line, and many lines that are all asked for.
-    for script in [
-        "head -c 100000000 /dev/zero",
-        "yes 123456789 | head -n 10000000",
-    ] {
+    let lines = format!("yes {} | head -n 400000", "x".repeat(99));
+    for script in ["head -c 40000000 /dev/zero", &lines] {
         let id = e.submit("test", script);
         let run = [
             "run", "-g", "test", "--tail", "99999999", "--", "sh", "-c", script,

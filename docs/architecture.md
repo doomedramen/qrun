@@ -28,7 +28,8 @@ last `status` call showed.
 | `src/launch.rs` | Launching the daemon through launchd, systemd or as a detached process. |
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
 | `src/config.rs` | Group limits from the config file, and the paths. |
-| `src/fmt.rs` | Durations, tail of a text, truncation for the status table. |
+| `src/fmt.rs` | Durations, truncation for the status table. |
+| `src/tail.rs` | The end of a log as `run` and `wait` print it: which lines, how much of each, and the header. |
 | `src/out.rs` | Writes to stdout and stderr, where a reader that went away is not an error ("Exit codes" below). |
 | `src/quote.rs` | Shell-quotes an argument list into one command line. |
 | `src/status_last.rs` | What `status` showed last: its file, and whether a call only repeats it. |
@@ -59,6 +60,8 @@ last `status` call showed.
 6. `finalize`, under the lock again, copies the daemon's file with the output, byte for
    byte, and a JSON result file to the log directory, removes the task from the daemon, and
    prunes ([log](features/log.md), "Pruning"): old saved files, and old finished tasks in the daemon.
+   The copy is written beside the log as `.part` and then renamed, so that a process that reads an
+   earlier copy keeps it whole.
 7. `report` prints the header, the tail and the result line, and returns the job's
    exit code.
 

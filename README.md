@@ -48,7 +48,8 @@ qrun log ID [--print]                               # path of the full log (or p
 qrun cancel ID                                      # cancel a queued or running task
 ```
 
-`run` and `wait` print one header line, the last N lines (default 60) of output, then:
+`run` and `wait` print one header line, the last N lines (default 60) of output and a result
+line. At most 500 characters of a line are printed, and without `--tail` at most 25,000 in all. The result line:
 
 ```
 qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500.482913Z-12.log
@@ -140,7 +141,7 @@ through `qrun` so jobs run one at a time and the output stays small.
 
 - Compile outside the queue (for example `cargo test --no-run`), then run the heavy part queued:
   `qrun run -- cargo test --release --test sim`
-- `qrun run [-g GROUP] [--tail N] -- CMD...` waits in line, runs, prints the last 60 lines and a final
+- `qrun run [-g GROUP] [--tail N] -- CMD...` waits in line, runs, prints the last 60 lines (long ones cut) and a final
   line `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. Its exit code is the job's.
   `cancelled (exit 130)` means that somebody cancelled the task before it ran; 125 is an error of qrun itself.
   Waiting time is queue time, not slowness of the job. Read the full log from PATH only if you need it.

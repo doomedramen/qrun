@@ -11,7 +11,8 @@ Prints the path of a task's full log, or with `--print` the log itself.
   snapshot of what it has printed so far is written to the log path, and that is used. It
   is empty for a queued task.
 - The log holds the exact bytes the job printed, UTF-8 or not, and `--print` prints them,
-  for a collected task after the line described in "Which task".
+  for a collected task after the line described in "Which task". What `--print` has begun to print
+  does not change when the job goes on or is collected meanwhile. The log is not held in memory.
 - No log: `qrun: no log for task ID`, exit 125. That is also the answer for a task that
   was cancelled before it ran ([cancel](cancel.md)).
 
@@ -72,7 +73,8 @@ finished task that nobody collected and that ended more than 7 days ago. Until t
 `wait_log_and_cancel_leave_a_later_job_alone`,
 `a_waiter_does_not_report_the_result_of_another_task`,
 `saved_results_do_not_depend_on_the_time_zone`, `output_is_saved_byte_for_byte`,
-`log_of_a_queued_job_is_empty`,
+`log_of_a_queued_job_is_empty`, `a_log_that_is_read_does_not_change`,
+`a_log_is_never_held_in_memory`,
 `a_finished_task_that_nobody_collected_is_removed_after_a_week`,
 `pruning_leaves_queued_and_running_tasks_alone_however_old`. `src/cmd.rs`:
 `only_a_task_that_ended_more_than_a_week_ago_is_old`.

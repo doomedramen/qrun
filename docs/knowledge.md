@@ -149,7 +149,7 @@ So that an agent does not read time in the queue as slowness of the job.
 
 ### Small output everywhere
 
-Tail of N lines, one result line, one-line errors, no colour unless on a terminal.
+Tail of N lines and of bounded size, one result line, one-line errors, no colour unless on a terminal.
 
 ### Agents poll instead of waiting (known problem)
 
