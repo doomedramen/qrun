@@ -15,16 +15,36 @@ pub struct Config {
     pub groups: BTreeMap<String, u32>,
 }
 
+/// A config error as one line. TOML's reasons and quoted group names can hold line breaks.
+fn bad_config(reason: &str) -> String {
+    let parts: Vec<&str> = reason
+        .split(['\n', '\r'])
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+    format!("qrun: bad config: {}", parts.join(", "))
+}
+
+fn syntax_error(text: &str, e: &toml::de::Error) -> String {
+    match e.span().and_then(|s| text.get(..s.start)) {
+        Some(before) => {
+            let line = before.matches('\n').count() + 1;
+            bad_config(&format!("line {line}: {}", e.message()))
+        }
+        None => bad_config(e.message()),
+    }
+}
+
 impl Config {
     pub fn parse(text: &str) -> Result<Config, String> {
-        let value: toml::Table = text.parse().map_err(|e| format!("bad config: {e}"))?;
+        let value: toml::Table = text.parse().map_err(|e| syntax_error(text, &e))?;
         let mut groups = BTreeMap::new();
         if let Some(t) = value.get("groups").and_then(|v| v.as_table()) {
             for (k, v) in t {
                 let n = v
                     .as_integer()
                     .filter(|n| *n >= 1)
-                    .ok_or_else(|| format!("bad config: group {k} needs an integer limit >= 1"))?;
+                    .ok_or_else(|| bad_config(&format!("group {k} needs an integer limit >= 1")))?;
                 groups.insert(k.clone(), n as u32);
             }
         }
@@ -83,5 +103,17 @@ mod tests {
     fn rejects_bad_limit() {
         assert!(Config::parse("[groups]\ngpu = 0\n").is_err());
         assert!(Config::parse("[groups]\ngpu = \"x\"\n").is_err());
+    }
+
+    #[test]
+    fn errors_are_one_line() {
+        assert_eq!(
+            Config::parse("[groups]\ngpu = = 1\n").unwrap_err(),
+            "qrun: bad config: line 2: invalid string, expected `\"`, `'`"
+        );
+        assert_eq!(
+            Config::parse("[groups]\n\"a\\nb\" = 0\n").unwrap_err(),
+            "qrun: bad config: group a, b needs an integer limit >= 1"
+        );
     }
 }

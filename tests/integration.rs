@@ -169,3 +169,40 @@ fn caller_environment_reaches_the_job() {
         .unwrap();
     assert!(out(&o).contains("target=/some/where"), "{}", out(&o));
 }
+
+/// Queue with the given config text. A bad config fails before the daemon is contacted, so this
+/// needs no daemon and queues nothing.
+fn run_with_config(name: &str, config: &str) -> Output {
+    let home = std::env::temp_dir().join(format!("qrun-test-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("config.toml"), config).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_qrun"))
+        .args(["run", "--", "true"])
+        .env("QRUN_HOME", &home)
+        .env("QRUN_CONFIG", home.join("config.toml"))
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&home);
+    o
+}
+
+#[test]
+fn config_syntax_error_is_one_line() {
+    let o = run_with_config("syntax", "[groups]\ngpu = = 1\n");
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(125), "{err}");
+    assert_eq!(out(&o), "");
+    assert_eq!(err.lines().count(), 1, "{err}");
+    assert!(err.starts_with("qrun: bad config: line 2: "), "{err}");
+}
+
+#[test]
+fn config_bad_limit_is_one_line() {
+    let o = run_with_config("limit", "[groups]\ngpu = 0\n");
+    assert_eq!(o.status.code(), Some(125));
+    assert_eq!(out(&o), "");
+    assert_eq!(
+        String::from_utf8_lossy(&o.stderr),
+        "qrun: bad config: group gpu needs an integer limit >= 1\n"
+    );
+}

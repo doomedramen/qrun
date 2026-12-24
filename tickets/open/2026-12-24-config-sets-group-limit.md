@@ -34,7 +34,7 @@ above 32 bits wraps and can become 0.
 - [ ] If the limit cannot be set, the command prints one line, exits 125, and has
       queued nothing.
 - [ ] A limit that does not fit in 32 bits is rejected with the existing
-      `bad config: group NAME needs an integer limit >= 1` message. Unit test.
+      `qrun: bad config: group NAME needs an integer limit >= 1` message. Unit test.
 - [ ] Each new test fails on the commit before the change; the log names the command
       that showed it.
 - [ ] The "Groups" section of `README.md` matches `docs/features/groups.md`, and the

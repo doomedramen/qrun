@@ -31,5 +31,7 @@ cpu = 2
   - two callers with different config files: the last one to queue wins.
 - A limit must fit in 32 bits; a larger number is a bad limit.
 - A limit must be an integer of 1 or more. Otherwise:
-  `bad config: group NAME needs an integer limit >= 1`, exit 125.
+  `qrun: bad config: group NAME needs an integer limit >= 1`, exit 125.
+- A file that is not valid TOML: `qrun: bad config: line N: REASON`, exit 125. `REASON`
+  is the TOML parser's, put on one line.
 - A missing config file is not an error: every group has limit 1.
