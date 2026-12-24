@@ -1,6 +1,6 @@
 ---
 title: Give every job an empty input, so that a job that reads it does not hang the queue
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: daemon
