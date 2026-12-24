@@ -1,6 +1,6 @@
 ---
 title: Report a cancelled queued task as cancelled with exit 130
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
@@ -80,3 +80,9 @@ in `src/pueue.rs` does when the task is removed, and write what you find in the 
     gave exit 101, 0 passed, 7 failed.
   - The two races are not left to chance: the test puts a relay on the daemon's socket that lets
     the task start (or end) after `cancel` has looked and before its request arrives.
+- 2026-12-24: merged and closed. A cancelled queued or stashed task is saved and reported as
+  cancelled, exit 130 (`src/cmd.rs`). After rebasing on `main` (both sides' tests kept in
+  `tests/integration.rs`): `cargo build`, `agentq run -g heavy -- cargo test` (27 unit, 49
+  integration tests) and `cargo clippy --all-targets -- -D warnings && cargo fmt --check` all
+  exit 0. Review verdict: approve, no follow-ups. The path where the daemon is lost in the
+  middle of a cancel was checked by reading only; no test covers it.
