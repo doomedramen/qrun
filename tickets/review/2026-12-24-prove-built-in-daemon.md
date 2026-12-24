@@ -1,6 +1,6 @@
 ---
 title: Prove that pueue's daemon can run inside our own binary
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
