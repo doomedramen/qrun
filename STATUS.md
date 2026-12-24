@@ -34,6 +34,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - A cancelled queued task is reported as cancelled, exit 130, to `run` and `wait`, instead of as a gone task.
 - A `status` call that only repeats the last one is answered with one line.
 - `wait` and `log` say which task a saved result belongs to; saved results have unique names that do not depend on the time zone.
+- The daemon-stop test no longer fails now and then: it waits for the stopped daemon to end.
 
 ## Milestones
 

@@ -1,6 +1,6 @@
 ---
 title: Find why the daemon-stop test found no process id after a successful status
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
@@ -58,3 +58,4 @@ did not stop on the exit code.
     off for a trial, 5 of 5 repeats failed with "the daemon is not available".
   - `cargo build`: ok. `agentq run -g heavy -- cargo test`: exit 0, 54 passed.
     `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: no issues.
+- 2026-12-24: merged. The daemon-stop test now waits for the stopped daemon to end. Review verdict: approve, no follow-ups. The reviewer confirmed the cause with trials of their own (status after SIGTERM answered while the old pueue.pid was still there, 8 of 8) but did not trigger the panic itself; that rests on the implementer's log (3 of 60 repeats). After rebase on `main`: `cargo build` ok; `agentq run -g heavy -- cargo test` exit 0, 58 passed; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0.
