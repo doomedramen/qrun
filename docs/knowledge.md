@@ -192,6 +192,34 @@ Offered with the repeat-check line and not picked: the queued notes of `submit` 
 until the queue changes; removing `status` from the agent instructions block. Not
 rejected; not to be built unless the human moves them to "In scope".
 
+### PROPOSED: advice for benchmarks in the instructions
+
+Two lines for agents: where benchmark results matter, queue builds too, in the same group, because a build
+outside the queue disturbs a benchmark; and compare two versions in one job, not in two. It narrows the
+present advice to compile outside the queue. Costs words only.
+([Finding](research/2026-12-24-benchmark-isolation.md), part 2.)
+
+### PROPOSED: keep the computer awake while a job runs
+
+qrun does nothing against idle sleep, and an agent that stops and waits may no longer prevent it either.
+The daemon could do so while a job runs, as `caffeinate -i` and `systemd-inhibit` do. It would
+then also hold a laptop on battery awake. Not tried.
+([Finding](research/2026-12-24-benchmark-isolation.md), part 3.)
+
+### PROPOSED: say when something else ran beside a job
+
+The result line could name jobs of other groups that ran at the same time. Further,
+it could say how much CPU everything else used, which also covers builds outside the queue but needs the
+job's own CPU time, which qrun does not have today. Not tried.
+([Finding](research/2026-12-24-benchmark-isolation.md), part 4.)
+
+### PROPOSED: a group that runs alone
+
+A group marked exclusive runs a job only while no other group does, as Bazel's `exclusive` tag does for
+tests. Today the same is reached by putting everything heavy into one group. It needs a rule of our own on
+top of pueue's limits, so it goes against "stay a thin layer".
+([Finding](research/2026-12-24-benchmark-isolation.md), part 1.)
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.

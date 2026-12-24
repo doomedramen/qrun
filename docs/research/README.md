@@ -49,7 +49,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
   from disturbing each other: CPU pinning, load checks, warm-up.
 - **Looking for**: what else, beyond not overlapping, makes a queued benchmark's
   result trustworthy. Findings are ideas for the human, not scope.
-- **Last run**: never
+- **Last run**: 2026-12-24
 
 ### Use it as an agent
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-24, track benchmark isolation: what, beyond not overlapping in one group, can still make a queued benchmark wrong, and which part of it is qrun's? [Finding](2026-12-24-benchmark-isolation.md)
 - 2026-12-24, track CLI release practice: what is the simplest sound way to release qrun, and does each way to install or upgrade work while the daemon runs? [Finding](2026-12-24-release-path.md)
 - 2026-12-24, track agent harness conventions: what happens to a long `run` or `wait` in each harness, and are the README's instructions true there? [Finding](2026-12-24-waiting-in-each-harness.md)
 - 2026-12-24, track the pueue boundary: what does qrun assume about the built-in pueue without checking it, and is what it is built on maintained? [Finding](2026-12-24-pueue-boundary.md)
