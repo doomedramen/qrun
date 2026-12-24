@@ -37,7 +37,7 @@ call showed.
 2. It takes an exclusive file lock on the lock file, so that two qrun processes cannot
    both start a daemon, or both miss each other's task and queue a duplicate. The other
    commands take it when the daemon has to be started or a group to be resumed, and while
-   they collect a task or copy its output.
+   they collect or cancel a task or copy its output.
 3. It starts the daemon if it is not running, waits until it answers, and resumes paused
    groups.
 4. It creates the group if missing (see [groups](features/groups.md)), then looks for an
@@ -67,7 +67,7 @@ file.
 | Path | Holds |
 |---|---|
 | `~/.config/qrun/config.toml` | Group limits. `QRUN_CONFIG` names another file. |
-| `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS-ID.log` (full output) and `.json` (result) per collected task. Pruned after 7 days. |
+| `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran. Pruned after 7 days. |
 | `~/.cache/qrun/status-last` | The tasks and states shown by the last `status` call, and when (see [status](features/status.md)). |
 | `~/.cache/qrun/lock` | The lock file. |
 | `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |

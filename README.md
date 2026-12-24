@@ -54,8 +54,15 @@ qrun cancel ID                                      # cancel a queued or running
 qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500-12.log
 ```
 
-The exit code is the job's own. Errors of qrun itself exit with 125; a daemon that cannot be started or
-reached exits with 2.
+The exit code is the job's own. If the task is cancelled while it is still queued, the exit code is 130 and
+the output is:
+
+```
+qrun: no output
+qrun: task 12 cancelled (exit 130), waited 3m12s, ran 0s, no log
+```
+
+Errors of qrun itself exit with 125; a daemon that cannot be started or reached exits with 2.
 
 Behaviour notes:
 
@@ -119,6 +126,7 @@ through `qrun` so jobs run one at a time and the output stays small.
   `qrun run -- cargo test --release --test sim`
 - `qrun run [-g GROUP] [--tail N] -- CMD...` waits in line, runs, prints the last 60 lines and a final
   line `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. Its exit code is the job's.
+  `cancelled (exit 130)` means that somebody cancelled the task before it ran; 125 is an error of qrun itself.
   Waiting time is queue time, not slowness of the job. Read the full log from PATH only if you need it.
 - `run` blocks until the job is done, queue time included. Use it only when the wait fits inside your
   harness's limit for one command. For anything longer: `qrun submit -- CMD...` prints a task id; then

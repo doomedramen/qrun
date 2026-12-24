@@ -30,8 +30,7 @@ Cancels a queued or running task. Prints `qrun: cancelled task ID`, exit 0.
   no log file, so a later `wait ID` gives the same answer.
   For a stashed task with no queue time, `waited` counts from its creation. The
   result line is red when colour is on, like any non-zero result.
-  (Human, 2026-12-24, [decision](../decisions/2026-12-24-cancelled-exit-130.md). Not
-  yet built: today it fails with `task ID is gone`, exit 125, and nothing is saved.)
+  (Human, 2026-12-24, [decision](../decisions/2026-12-24-cancelled-exit-130.md).)
 
 ## Details
 
@@ -40,7 +39,10 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 - `cancel` on a queued task saves the result file first and removes the task second,
   so that a waiter never finds neither. If saving fails: one line, exit 125, and the
   task stays queued. If removing fails after the save and the task is not running,
-  the saved file is deleted: one line, exit 125.
+  the saved file is deleted: one line, exit 125. If the daemon goes away for good before it
+  is known whether the task was removed, the file stays: exit 2
+  ([decision](../decisions/2026-12-24-cancelled-result-of-lost-daemon.md)).
+- An empty log that `log` left for the queued task is deleted.
 - If the task starts running between `cancel` reading it and removing it, `cancel`
   kills it and collects it as a running task. It never prints "cancelled" for a task
   that is still running.
@@ -51,3 +53,13 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
   `qrun: no log for task ID`, exit 125. It does not fall back to an older task's log.
 - A task that disappears without a saved result (for example because the daemon's files
   were deleted) is not a cancel: waiters get `task ID is gone`, exit 125.
+
+## Works when
+
+`tests/integration.rs`: `a_cancelled_queued_task_is_reported_as_cancelled`,
+`a_stashed_task_can_be_cancelled`,
+`a_reused_id_gives_neither_an_older_log_nor_an_older_cancel`,
+`a_cancel_that_cannot_be_saved_leaves_the_task_queued`,
+`a_cancel_that_the_daemon_refuses_leaves_no_result`,
+`a_task_that_starts_while_it_is_cancelled_is_killed`,
+`cancel_and_waiters_may_collect_a_running_task_together`.

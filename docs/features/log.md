@@ -11,7 +11,8 @@ Prints the path of a task's full log, or with `--print` the log itself.
   snapshot of what it has printed so far is written to the log path, and that is used. It
   is empty for a queued task.
 - The log holds the exact bytes the job printed, UTF-8 or not, and `--print` prints them.
-- No log: `qrun: no log for task ID`, exit 125.
+- No log: `qrun: no log for task ID`, exit 125. That is also the answer when the newest saved
+  result of the id is a task that was cancelled before it ran ([cancel](cancel.md)).
 
 ## Saved files
 
@@ -20,7 +21,8 @@ For every collected task, in `~/.cache/qrun/logs/` (or `$QRUN_HOME/logs/`):
 - `YYYYMMDD-HHMMSS-ID.log`: the full output. The time is when the task was created,
   in local time.
 - `YYYYMMDD-HHMMSS-ID.json`: `id`, `group`, `command`, `dir`, `created_at`, `result`,
-  `exit`, `waited_s`, `ran_s`, `log`.
+  `exit`, `waited_s`, `ran_s`, `log`. A task that was cancelled before it ran has only this
+  file, with `log` null.
 
 ## Which task
 
