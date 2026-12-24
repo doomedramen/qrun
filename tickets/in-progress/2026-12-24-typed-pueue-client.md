@@ -1,13 +1,13 @@
 ---
 title: Talk to the daemon directly and drop the pueue program
-status: open
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
 created: 2026-12-24
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-typed-pueue-client
 rejections: 0
 blocked-by: 2026-12-24-built-in-daemon.md
 ---
