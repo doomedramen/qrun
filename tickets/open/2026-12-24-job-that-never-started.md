@@ -35,14 +35,19 @@ doc mentions the word `error`.
 - [ ] A later `wait` gives the same answer from the saved result.
 - [ ] `docs/features/log.md` lists every result word and what it means, and `run.md` links to it.
 - [ ] Each behaviour has a test that fails on the commit before the change.
+- [ ] A job starts also when the caller's `PATH` holds no `sh`: `PATH=/nonexistent qrun run -- /bin/echo hi`
+      prints `hi`, exit 0. Today it is `error (exit 1)`. The job still gets the caller's `PATH`.
 
 ## Notes
 
 - `docs/research/2026-12-24-docs-against-code.md`, part 1.
 - `queue` in `src/cmd.rs` checks the directory with `canonicalize` only. `Outcome::Other` in
   `src/pueue.rs` stands for pueue's `FailedToSpawn`, `Errored` and `DependencyFailed`.
+- For the `PATH`: `docs/research/2026-12-24-pueue-boundary.md`, part 3. `shell_command` in `src/jobs.rs`
+  names `sh` twice without a path.
 
 ## Log
 
 - 2026-12-24: filed from the research turn on docs against code.
 - 2026-12-24: plan of milestone 2: word and exit code decided.
+- 2026-12-24: criterion on `PATH` added by the research turn on the pueue boundary.
