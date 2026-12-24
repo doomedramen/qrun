@@ -1,6 +1,6 @@
 ---
 title: Answer a repeated status check with one "do not poll" line
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: cli
@@ -72,3 +72,9 @@ call.
   - `cargo run -- status` twice, with a `QRUN_HOME` of its own: `qrun: queue empty`, then
     `qrun: no change since 0.5s ago; do not poll, a wait returns when its task is done`,
     both exit 0. Then under `script` (a terminal): `qrun: queue empty` again.
+- 2026-12-24: merged and closed. A repeated `status` call is answered with one line
+  (`src/status_last.rs`). After rebasing on `main` (one conflict in the path table of
+  `docs/architecture.md`, both changes kept): `cargo build`, `agentq run -g heavy -- cargo test`
+  (30 unit, 54 integration tests) and
+  `cargo clippy --all-targets -- -D warnings && cargo fmt --check` all exit 0. Review verdict:
+  approve, no follow-ups.
