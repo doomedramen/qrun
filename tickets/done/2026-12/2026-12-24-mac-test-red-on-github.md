@@ -1,6 +1,6 @@
 ---
 title: Compare a job with a shell that has no extra files open
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: tests
@@ -73,3 +73,9 @@ would happen to anybody who runs the tests from a program that leaves files open
     this test now use `own_variables`, which leaves such a variable out, as qrun does.
   - `cargo build`: ok. `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: ok.
     `scripts/q run -g heavy -- cargo test`: exit 0, 88 passed in `integration`, 6 in `q`.
+- 2026-12-24: closed by the merger. The test now compares a job with a shell that has no extra files open,
+  and no test prints the environment. Review verdict: approve, no follow-ups. After rebasing onto `main`
+  (with `2026-12-24-closed-pipe-exit-code`): `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check`, `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` exit 0
+  (93 integration tests and 6 of `tests/q.rs` passed). The last criterion (the macOS job on GitHub is green)
+  is left unticked: the orchestrator checks it after the push.
