@@ -71,10 +71,11 @@ Behaviour notes:
 - Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as written.
 - Dedupe: same command, directory and group while queued or running means attach to that task
   (a note goes to stderr).
+- A task id is never given to another task, so `wait`, `log` and `cancel` cannot hit the wrong job.
 - Finished tasks are removed from the daemon once their result is read. Full logs stay in
   `~/.cache/qrun/logs/` (named `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log`, the creation time in UTC, plus a
   `.json` with the result) and are pruned after 7 days. `wait` on an already collected task answers
-  from the saved result. Ids are used again, so its first line then says which task that was:
+  from the saved result, and its first line then says which task that was:
   `qrun: saved result of task 12, created 2026-12-18 21:15:00: cargo test --release`.
   `log` says the same, on stderr unless `--print` is given.
 - If `run` is killed (for example by an agent harness timeout) the task stays queued or running; run the same

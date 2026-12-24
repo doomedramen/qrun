@@ -13,8 +13,8 @@
 
 pueue owns the queue and the running of jobs. qrun is a thin layer around it: it runs
 pueue's daemon from its own binary, privately, and talks to it over a Unix socket. qrun
-itself stores only finished logs and results, a lock file, and what the last `status`
-call showed.
+itself stores only finished logs and results, a lock file, the last task id, and what the
+last `status` call showed.
 
 ## Parts
 
@@ -47,7 +47,8 @@ call showed.
    [groups](features/groups.md); a paused group gets its limit before step 3 resumes it).
    Then it looks for an identical live task (see dedupe in [run](features/run.md)). If
    there is none, it adds the task with the caller's directory and environment, and a label
-   by which it finds its own task again if the daemon goes away before it answers.
+   that holds the task's id (see "Task identity") and a mark by which it finds its own task
+   again if the daemon goes away before it answers.
 5. `wait_for` asks the daemon for its tasks, with a pause of 250 ms between two questions,
    until the task is done.
 6. `finalize`, under the lock again, copies the daemon's file with the output, byte for
@@ -61,10 +62,25 @@ A step that fails because the daemon went away under it is repeated on a new dae
 
 ## Task identity
 
-pueue reuses task ids after tasks are removed. qrun tells tasks apart by id plus
-pueue's `created_at` time. `run` remembers the creation time of the task it queued; if
-the id now belongs to another task, or to none, the result is read from the saved result
-file, whose name holds the creation time and the id (see [log](features/log.md)).
+The id of a task is a number of qrun's own. It is what every command prints and takes, and
+what the saved files are named by. pueue has ids too, but gives one again once its task was
+removed, so qrun uses those only in its requests to the daemon
+([decision](decisions/2026-12-24-task-numbers-from-a-counter.md)).
+
+- `queue` picks the number under the lock, just before it adds the task: one more than the
+  highest of the number in `last-id`, the ids of the live tasks, and the ids in the names of
+  the saved files. It writes the number to `last-id` before the task is added; if it cannot,
+  nothing is queued: one line, exit 125. The first number is 0.
+- So an id never comes to mean another task, also after the daemon was restarted, the cache
+  was cleared, or the daemon's directory was deleted. Only when a result and `last-id` are
+  both gone can its id come back, and never while a task with that id is live.
+- The number is the first word of the task's label in pueue, which pueue keeps with the
+  queue. The rest of the label is a mark by which `queue` finds its own task again.
+- A task without such a label (added by another program, or by a qrun from before this) goes
+  by its id in pueue.
+
+`run` and `wait` also remember the creation time of the task they have seen, and never report
+a saved result with another one.
 
 ## Where data lives
 
@@ -74,7 +90,7 @@ file, whose name holds the creation time and the id (see [log](features/log.md))
 | `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran. Pruned after 7 days. |
 | `~/.cache/qrun/status-last` | The tasks and states the last printed `status` table showed, and when (see [status](features/status.md)). |
 | `~/.cache/qrun/lock` | The lock file. |
-| `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
+| `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives), `last-id` (the id of the newest task, written by the commands), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
 
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,
 `status-last`, `lock`, and the daemon's files in `daemon/`. `QRUN_GROUP` sets the

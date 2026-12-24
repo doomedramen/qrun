@@ -11,7 +11,8 @@ Cancels a queued or running task. Prints `qrun: cancelled task ID`, exit 0.
 - A running or paused task is killed, then collected: its log and result
   file are saved as for any finished task.
 - A task that is done but not collected is collected.
-- No such task: `qrun: no task ID`, exit 125.
+- No such task, or one that was already collected: `qrun: no task ID`, exit 125. An id never
+  comes to mean another task, so no other job is cancelled in its place.
 
 ## A run or wait blocked on the cancelled task
 
@@ -49,8 +50,7 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 - Every `run` and `wait` blocked on the task gets the same answer, also those attached
   by dedupe. When `cancel` and a waiter both try to collect a killed task, both
   succeed: the second reads the saved result.
-- `log ID` on an id whose newest saved result is a cancelled task:
-  `qrun: no log for task ID`, exit 125. It does not fall back to an older task's log.
+- `log ID` on a task that was cancelled before it ran: `qrun: no log for task ID`, exit 125.
 - A task that disappears without a saved result (for example because the daemon's files
   were deleted) is not a cancel: waiters get `task ID is gone`, exit 125.
 
@@ -58,7 +58,8 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 
 `tests/integration.rs`: `a_cancelled_queued_task_is_reported_as_cancelled`,
 `a_stashed_task_can_be_cancelled`,
-`a_reused_id_gives_neither_an_older_log_nor_an_older_cancel`,
+`a_task_that_disappears_is_not_reported_as_cancelled`,
+`wait_log_and_cancel_leave_a_later_job_alone`,
 `a_cancel_that_cannot_be_saved_leaves_the_task_queued`,
 `a_cancel_that_the_daemon_refuses_leaves_no_result`,
 `a_task_that_starts_while_it_is_cancelled_is_killed`,

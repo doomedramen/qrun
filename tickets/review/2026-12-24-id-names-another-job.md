@@ -32,18 +32,18 @@ result only, and here the task is live.
 
 ## Acceptance criteria
 
-- [ ] An id that `submit` or `run` has printed never comes to mean another job, for as long
+- [x] An id that `submit` or `run` has printed never comes to mean another job, for as long
       as the saved result of the first is kept (7 days): not after it was collected, by
       whomever, not after it was cancelled while queued, and not after a restart of the
       daemon.
-- [ ] After the steps above, the first agent's `wait` gives its own job's result, `log` its own
+- [x] After the steps above, the first agent's `wait` gives its own job's result, `log` its own
       job's log, and `cancel` leaves the other job alone.
-- [ ] The same when the first job was collected by a `run` that dedupe had attached to it,
+- [x] The same when the first job was collected by a `run` that dedupe had attached to it,
       before the first `wait`.
-- [ ] If what qrun remembers for this is deleted (a cleared cache), no job is lost, and the
+- [x] If what qrun remembers for this is deleted (a cleared cache), no job is lost, and the
       next id is not that of a live task.
-- [ ] Each behaviour has a test that fails on the commit before the change.
-- [ ] The docs that say ids are reused are put right: `docs/architecture.md` ("Task
+- [x] Each behaviour has a test that fails on the commit before the change.
+- [x] The docs that say ids are reused are put right: `docs/architecture.md` ("Task
       identity"), `docs/features/log.md`, `docs/features/submit-wait.md`,
       `docs/features/status.md`.
 
@@ -60,3 +60,24 @@ result only, and here the task is live.
   research (edge case 3) without a ticket.
 - 2026-12-24: the human moved it into milestone 1
   (`docs/decisions/2026-12-24-own-job-numbers-in-milestone-1.md`).
+- 2026-12-24: built. The id is now a number of qrun's own, carried in the task's label and counted
+  up in `last-id` in the daemon's directory
+  (`docs/decisions/2026-12-24-task-numbers-from-a-counter.md`, to review). Code: `next_id` and
+  `queue` in `src/cmd.rs`, `Task::id` in `src/pueue.rs`; `src/daemon.rs` is untouched.
+  - Fails before, passes after: the new tests `wait_log_and_cancel_leave_a_later_job_alone`,
+    `a_job_that_an_attached_run_collected_keeps_its_id`,
+    `ids_go_on_after_a_cancel_and_a_restart_of_the_daemon`,
+    `a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice`,
+    `every_task_has_an_id_and_saved_files_of_its_own`. With `src/` of `main` (31fe5bd),
+    `agentq run -g heavy -- cargo test --test integration -- ...` gave 0 passed, 6 failed (the sixth
+    is `every_command_starts_the_daemon`, which now expects the second id to be 1).
+  - Tests that relied on ids coming back were changed: `tasks_with_the_same_id_do_not_share_saved_files`
+    became `every_task_has_an_id_and_saved_files_of_its_own`,
+    `a_reused_id_gives_neither_an_older_log_nor_an_older_cancel` became
+    `a_task_that_disappears_is_not_reported_as_cancelled`, and the end of
+    `saved_results_do_not_depend_on_the_time_zone` now looks at one job from both zones. The order of
+    saved names is still covered by the unit test in `src/cmd.rs`.
+  - Checks: `cargo build` ok; `cargo clippy --all-targets -- -D warnings && cargo fmt --check` ok;
+    `agentq run -g heavy -- cargo test` exit 0, 68 integration tests passed. The steps of this
+    ticket by hand, with a private `QRUN_HOME`: the ids are 0 and 1, the second `wait 0` exits 0,
+    `cancel 0` says `no task 0` (exit 125), and `wait 1` exits 9.

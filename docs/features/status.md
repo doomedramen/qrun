@@ -38,7 +38,7 @@ Details ([decision](../decisions/2026-12-24-milestone-1-details.md)):
   a terminal or not. A call answered with the one line does not count, so with nothing
   changing the table is still printed once every 5 minutes, and the time in the line
   is how long ago the table was last printed, in the duration format used elsewhere.
-- A task is the same task when id and creation time match (pueue reuses ids). Queued,
+- A task is the same task when id and creation time match. Queued,
   running, paused and stashed tasks count; finished ones do not.
 - Exactly 5 minutes, or a remembered time in the future, prints the table.
 - If the state file cannot be written, nothing is said. If the daemon cannot be

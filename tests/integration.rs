@@ -1370,6 +1370,17 @@ fn a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice() {
     }
 }
 
+#[test]
+fn an_id_that_cannot_be_written_down_queues_nothing() {
+    let e = Env::new("noid");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    std::fs::create_dir(e.daemon_file("last-id")).unwrap();
+    let o = e.qrun(&["submit", "--", "true"]);
+    assert_one_error_line(&o, 125);
+    assert!(err(&o).starts_with("qrun: cannot write "), "{}", err(&o));
+    assert_eq!(out(&e.qrun(&["status", "--json"])), "[]\n");
+}
+
 /// Queued by a qrun from before tasks had numbers of their own, or by somebody else's pueue.
 #[test]
 fn a_task_without_a_number_goes_by_its_id_in_pueue() {
