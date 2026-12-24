@@ -1,10 +1,8 @@
 # Architecture
 
-Not yet built: the typed client and the launch through the operating system. Until the
-tickets named in the [decision](decisions/2026-12-24-built-in-daemon.md) land,
-`src/pueue.rs` runs the installed `pueue` program (or the one `QRUN_PUEUE` names) against
-qrun's own daemon, and the daemon is started as a detached background process on every
-platform.
+Not yet built: the launch through the operating system. Until the last ticket named in the
+[decision](decisions/2026-12-24-built-in-daemon.md) lands, the daemon is started as a
+detached background process on every platform.
 
 ## Stack
 
@@ -29,7 +27,7 @@ call showed.
 | `src/main.rs` | The clap CLI: parses arguments, calls one function in `cmd`, exits with its code. |
 | `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning logs, the printed report. |
 | `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, and starting it on demand ([daemon](features/daemon.md)). |
-| `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Also the `Error` type with its exit code. |
+| `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
 | `src/config.rs` | Group limits from the config file, and the paths. |
 | `src/fmt.rs` | Durations, tail of a text, truncation for the status table. |
 | `src/quote.rs` | Shell-quotes an argument list into one command line. |
@@ -41,15 +39,19 @@ call showed.
    arguments into one line, and loads the config.
 2. It takes an exclusive file lock on the lock file, so that two qrun processes cannot
    both start a daemon, or both miss each other's task and queue a duplicate. The other
-   commands take it only when the daemon has to be started or a group to be resumed.
+   commands take it when the daemon has to be started or a group to be resumed, and while
+   they collect a task or copy its output.
 3. It starts the daemon if it is not running, waits until it answers, and resumes paused
    groups.
 4. It creates the group if missing (see [groups](features/groups.md)), then looks for an
    identical live task (see dedupe in [run](features/run.md)). If there is none, it adds
-   the task with the caller's directory and environment and gets the task id.
-5. `wait_for` waits until the task is done and reads it.
-6. `finalize` copies the full output, byte for byte, and a JSON result file to the log
-   directory, removes the task from the daemon, and prunes old logs.
+   the task with the caller's directory and environment, and a label by which it finds its
+   own task again if the daemon goes away before it answers.
+5. `wait_for` asks the daemon for its tasks, with a pause of 250 ms between two questions,
+   until the task is done.
+6. `finalize`, under the lock again, copies the daemon's file with the output, byte for
+   byte, and a JSON result file to the log directory, removes the task from the daemon, and
+   prunes old logs.
 7. `report` prints the header, the tail and the result line, and returns the job's
    exit code.
 

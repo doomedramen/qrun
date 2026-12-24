@@ -18,7 +18,7 @@ queues and returns at once, `wait` blocks until the task is done.
 ## wait
 
 - Blocks until task ID is done, then prints the same header, tail and result line as
-  `run`, and exits with the job's exit code.
+  `run`, and exits with the job's exit code. Several waits on one task all get its result.
 - On a task that was already collected, it answers from the newest saved result for
   that id. pueue reuses ids, so that result may belong to an older task; see
   "Which task" in [log](log.md) for how the output makes that visible.
@@ -33,4 +33,5 @@ polling.
 
 ## Works when
 
-`tests/integration.rs`: `submit_then_wait_and_dedupe`.
+`tests/integration.rs`: `submit_then_wait_and_dedupe`,
+`several_waiters_all_get_the_result`.

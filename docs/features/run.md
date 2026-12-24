@@ -8,11 +8,13 @@ job's exit code. This is the main command.
 ## Behaviour
 
 1. The job runs in the caller's directory, or `-C DIR`, with the caller's environment
-   (`CARGO_TARGET_DIR` and the like pass through).
+   (`CARGO_TARGET_DIR` and the like pass through). A variable whose name or value is not
+   UTF-8 is left out, without a message: the daemon cannot take it.
 2. Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as
    written.
 3. To stderr: `qrun: queued task ID in group GROUP`.
-4. It blocks until the job is done, queue time included.
+4. It blocks until the job is done, queue time included, and returns within 1 second of
+   its end.
 5. To stdout: a header line, the last N lines of output (default 60), then the result
    line.
 
@@ -50,7 +52,7 @@ attach to that task and do not queue a copy. To stderr:
 ## Errors
 
 - The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)).
-- Bad directory, bad config, an unexpected answer from the daemon: one line, exit 125.
+- Bad directory, bad config, an error answer from the daemon: one line, exit 125.
 - If `run` itself is killed (for example by a harness timeout), the task stays queued
   or running. Running the same command again re-attaches; `qrun cancel ID` removes
   it.
@@ -64,4 +66,5 @@ JSON result file are kept (see [log](log.md)).
 
 `tests/integration.rs`: `run_reports_exit_codes`, `arguments_survive_quoting`,
 `tail_limits_output_and_keeps_full_log`, `caller_environment_reaches_the_job`,
-`a_blocked_run_survives_a_stopped_daemon`.
+`a_blocked_run_survives_a_stopped_daemon`,
+`run_and_wait_return_within_a_second_of_the_end`, `a_variable_that_is_not_utf8_is_left_out`.

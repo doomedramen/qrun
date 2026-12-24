@@ -15,17 +15,16 @@ What it does for an agent:
 ## Install
 
 ```sh
-brew install pueue
 cargo install --path .
 ```
 
-For now qrun still calls the program `pueue`, so that has to be installed. There is no service to
-start: pueue's daemon is built into qrun, and the first command that needs it starts it. It is
-private to qrun, and a pueue you use yourself is left alone.
+That is all: there is nothing else to install and no service to start. pueue's daemon is built into
+qrun, and the first command that needs it starts it. It is private to qrun, and a pueue you use
+yourself is left alone.
 
 The daemon keeps running in the background. `kill $(cat ~/.local/state/qrun/pueue.pid)` stops it,
 which kills the running jobs; queued jobs are kept and go on with the next qrun command. If it
-cannot be started, qrun prints one line with the reason and the path of the daemon's log, and exits
+cannot be started or does not answer, qrun prints one line with the reason and the path of the daemon's log, and exits
 with code 2.
 
 ### Renamed from agentq
@@ -55,23 +54,24 @@ qrun cancel ID                                      # cancel a queued or running
 qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500-12.log
 ```
 
-The exit code is the job's own. Errors of qrun itself exit with 125; a daemon that cannot be started exits with 2.
+The exit code is the job's own. Errors of qrun itself exit with 125; a daemon that cannot be started or
+reached exits with 2.
 
 Behaviour notes:
 
 - The job runs in the caller's directory (or `-C DIR`) with the caller's environment
-  (`CARGO_TARGET_DIR` and friends are passed through).
+  (`CARGO_TARGET_DIR` and friends are passed through). A variable that is not UTF-8 is left out.
 - Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as written.
 - Dedupe: same command, directory and group while queued or running means attach to that task
   (a note goes to stderr).
-- Finished tasks are removed from pueue once their result is read. Full logs stay in
+- Finished tasks are removed from the daemon once their result is read. Full logs stay in
   `~/.cache/qrun/logs/` (named `YYYYMMDD-HHMMSS-ID.log`, plus a `.json` with the result)
   and are pruned after 7 days. `wait` on an already collected task answers from the saved result.
 - If `run` is killed (for example by an agent harness timeout) the task stays queued; run the same
   command again to re-attach, or `qrun cancel ID`.
 - Output has no colour unless stdout is a terminal (and `NO_COLOR` is unset).
-- `QRUN_GROUP` sets the default group; `QRUN_CONFIG` and `QRUN_PUEUE` override the config file and
-  the pueue binary. `QRUN_HOME` names one directory for everything but the config file: logs and the
+- `QRUN_GROUP` sets the default group; `QRUN_CONFIG` names another config file.
+  `QRUN_HOME` names one directory for everything but the config file: logs and the
   daemon's files. Each `QRUN_HOME` has a daemon and a queue of its own.
 
 ## Groups

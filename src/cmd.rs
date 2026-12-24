@@ -16,6 +16,7 @@ const LOG_KEEP_DAYS: u64 = 7;
 /// The pause between two questions to the daemon while a task is waited for. The daemon itself looks
 /// for finished jobs every 300 ms.
 const POLL: Duration = Duration::from_millis(250);
+const _: () = assert!(POLL.as_millis() >= 250, "waiting must stay cheap");
 
 /// A finished task, read from pueue or from the metadata file left behind.
 #[derive(Debug)]

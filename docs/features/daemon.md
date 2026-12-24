@@ -4,9 +4,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
 `qrun` binary. Nobody has to install, start or configure anything.
 ([Decision](../decisions/2026-12-24-built-in-daemon.md).)
 
-Not yet built, with a ticket each named in the decision: qrun still runs an installed
-`pueue` program as its client, and it starts the daemon as a detached background process
-on every platform, not as "How it is launched" says.
+Not yet built, with a ticket named in the decision: qrun starts the daemon as a detached
+background process on every platform, not as "How it is launched" says.
 
 ## Starting
 
@@ -82,6 +81,11 @@ Not yet built: see the ticket named in the
 
 - The daemon cannot be started or reached: one line with the reason and the path of the
   daemon's log, exit 2.
+- The daemon is alive but does not answer (frozen): a command gives up on an answer after 5
+  seconds, tries again for 10 more, and then ends as above, after about 20 seconds in all.
+  It never starts a second daemon beside one that is alive.
+  ([Decision](../decisions/2026-12-24-client-time-limit-and-lock.md).)
+- The daemon answers with an error: one line with its reason, exit 125.
 - launchd refuses to start the daemon: one line that says so, that a sandbox does this,
   and that `qrun` has to be allowed to run outside the sandbox, exit 2. It does not tell
   anyone to start something in a terminal: that does not help while the sandbox is in the

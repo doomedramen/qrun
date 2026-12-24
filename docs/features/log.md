@@ -8,7 +8,9 @@ Prints the path of a task's full log, or with `--print` the log itself.
 
 - For a collected task: the saved log. the newest one for that id.
 - For a task the daemon still holds (queued, running, or done but not collected): a
-  snapshot of what it has printed so far is written to the log path, and that is used.
+  snapshot of what it has printed so far is written to the log path, and that is used. It
+  is empty for a queued task.
+- The log holds the exact bytes the job printed, UTF-8 or not, and `--print` prints them.
 - No log: `qrun: no log for task ID`, exit 125.
 
 ## Saved files
