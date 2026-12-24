@@ -1,6 +1,6 @@
 ---
 title: Answer a repeated status check with one "do not poll" line
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: cli
