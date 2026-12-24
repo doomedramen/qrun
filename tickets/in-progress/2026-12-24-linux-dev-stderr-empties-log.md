@@ -25,14 +25,14 @@ that writes to its log by path: 1000 lines were gone.
 
 ## Acceptance criteria
 
-- [ ] The log says whether `qrun run -- sh -c 'seq 1000; echo oops > /dev/stderr; echo last'` loses
+- [x] The log says whether `qrun run -- sh -c 'seq 1000; echo oops > /dev/stderr; echo last'` loses
       output on Linux. If it does not, the ticket ends here, with a test that shows it.
-- [ ] If it does: all 1002 lines are printed and saved, in order, on Linux and macOS, also with
+- [x] If it does: all 1002 lines are printed and saved, in order, on Linux and macOS, also with
       `> /dev/stdout` and `| tee /dev/stderr`. Or, if that costs too much, a decision record says why
       not, and `docs/features/log.md` and the README say what happens and that `>&2` is safe.
-- [ ] With a fix, these are as before: the job's exit code, `cancel`, the end of a job's processes after
+- [x] With a fix, these are as before: the job's exit code, `cancel`, the end of a job's processes after
       a crash, and that a process which a finished job left behind does not hold up the next job.
-- [ ] The behaviour has a test that runs on both systems.
+- [x] The behaviour has a test that runs on both systems.
 
 ## Notes
 
@@ -44,3 +44,17 @@ that writes to its log by path: 1000 lines were gone.
 ## Log
 
 - 2026-12-24: filed from the research turn on the pueue boundary.
+- 2026-12-24: tried on Ubuntu 24.04 (arm64, own `QRUN_HOME`). The output is lost:
+  `qrun run -- sh -c 'seq 1000; echo oops > /dev/stderr; echo last'` exits 0, and the saved log has 3898 bytes:
+  `oops`, 3888 NUL bytes, `last`. The same with `> /dev/stdout` and `| tee /dev/stderr`, in `dash` and `bash`.
+  With `>&2` all 1002 lines are there. `>> /dev/stderr` loses the message itself.
+- 2026-12-24: no fix, decided as agent in
+  `docs/decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md`. A pipe read to its end kept the job from
+  ending while a detached process lived (3009 ms against 0), and a pipe whose reader ends with the job killed
+  that process. Append mode still lost the 1000 lines. So criterion 2 is met by its second half, and for
+  criterion 3 nothing changed: no code under `src/` was touched.
+- 2026-12-24: changed `docs/features/log.md`, `docs/features/run.md`, the README, and added the test
+  `only_linux_lets_a_job_empty_its_own_log`. Evidence, on top of `main` at 473f4a9:
+  `scripts/q run -g heavy -- cargo test`: exit 0, 122 and 4 passed (macOS, task 196); the same on Linux:
+  exit 0, 116 and 4 passed (task 197). `cargo build`, `cargo clippy --all-targets -- -D warnings` and
+  `cargo fmt --check` pass. An earlier macOS run (task 193) was killed after 1.3 s when the app stopped.
