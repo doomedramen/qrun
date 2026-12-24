@@ -27,8 +27,14 @@ and for what a finished job leaves (`2026-12-24-end-what-a-finished-job-leaves.m
   by itself. If the job is cancelled or killed before that, it is ended. `set -m; (CMD &)` detaches at once,
   because the shell in the brackets ends right away.
 
-**How**: all of them get SIGSTOP, until a new look finds none that runs and none that is new. Then all but the
-job's first process get SIGKILL, and once they are gone, the first one with its process group.
+**How**: all of them get SIGSTOP, until a new look finds none that runs and none that is new. One that was found
+and is gone before its signal counts as new, because it may have started another one just before. Then all
+but the job's first process get SIGKILL, each one once those that were found through it are gone, and at last the
+first one with its process group.
+
+Where a process of the job leads a process group, the whole group gets both signals as well. That reaches
+a process that starts the next one and ends, over and over, which can be gone at every look. The job's own
+group is left out, because its first process ends last, and so is the group of the `cancel` itself.
 
 **Who does it**:
 
@@ -40,11 +46,13 @@ job's first process get SIGKILL, and once they are gone, the first one with its 
 **No other process is signalled.** Each one is known by its number and the time of its start. Right before
 it gets a signal, both are read again, and so is the link by which it was found. The job's first process has
 to be a child of the live daemon, or after a crash to fit the record as before. What cannot be confirmed gets no
-signal.
+signal. A whole group gets one only right after its leader was found to be the same process, still leading it: as
+long as the leader has not been collected by its parent, no other group can have that number.
 
 **What cannot be ended**, a program of another user for example: `cancel` and a daemon that stops go on
 without it, the latter with a line in its log. After a crash no job starts, as for the job itself, and the line
-that is printed names the process.
+that is printed names the process. For that, those that it was found through are not killed but stay stopped, so
+the next command finds it again, and so on until it is gone. Then the rest of the job is ended.
 
 ## Why
 
@@ -88,7 +96,17 @@ that is printed names the process.
   start, goes on after `cancel`, as before.
 - Between the last look at a process and the signal there are some microseconds. For a process whose parent is
   stopped the number cannot change hands in them. For one whose parent has ended it could, if it ended just
-  then and the system had come round to that very number. The signal to a process group had the same gap.
+  then and the system had come round to that very number. The signal to a process group has the same gap: it
+  would hit another group only if in these microseconds the leader and all others in the group ended, the
+  leader was collected, and its number was given out again to a process that leads a group.
+- If the leader of a group ends in the moment between the look and the signal, those in its group whose parent has
+  ended too can no longer be confirmed. They get no signal and go on. The safe side was taken here: nothing shows any
+  more that the number still means the job's group.
+- On Linux, a parent in `vfork` waits for its child in a way that no signal interrupts (state D). It is not waited
+  for: it takes the SIGSTOP before it can start anything. A process whose first thread has ended is
+  shown as a zombie while its other threads run; it counts as ended only when they are gone too.
+- A daemon that stops gives all of its jobs 3 seconds together, and each one its share of what is left, so that
+  one job cannot use up the time of the others.
 - `cancel` holds back SIGINT, SIGTERM, SIGHUP, SIGQUIT and SIGTSTP while the job is stopped. If it is killed with
   SIGKILL at that moment, the job stays stopped and keeps its place. `status` shows it as running, and
   another `cancel` ends it.

@@ -1839,6 +1839,37 @@ fn a_job_is_ended_with_what_has_a_process_group_of_its_own() {
     });
 }
 
+/// Each of its processes starts the next one and ends, so one that was just found is often gone, and what
+/// it has started is known only by the leader of its group.
+#[test]
+fn a_job_whose_processes_start_the_next_one_and_end_is_ended() {
+    std::thread::scope(|s| {
+        for how in ENDS {
+            s.spawn(move || {
+                let e = Env::new(&format!("chain{how}"));
+                let marks = e.home.join("marks");
+                let script = format!(
+                    "{}; c() {{ echo x >>'{}'; sleep 0.001; [ $SECONDS -lt 20 ] && c & }}; c; sleep 22",
+                    e.note_own_group("c"),
+                    marks.display()
+                );
+                let id = e.submit_bash("test", &in_own_group(&script));
+                let job = e.job_group("c");
+                let count = || std::fs::read(&marks).unwrap_or_default().len();
+                assert!(within_10s(|| count() > 20), "not started");
+                let next = e.submit("test", &e.check_alone("c"));
+
+                e.end_job(&id, how);
+                e.assert_wait(&next, 0, "\nalone\n");
+                let before = count();
+                std::thread::sleep(Duration::from_millis(300));
+                assert_eq!(count(), before, "{how}: it goes on");
+                assert_eq!(job.processes(), [""; 0], "{how}");
+            });
+        }
+    });
+}
+
 /// A job that it has queued, the job beside it, what it has detached in one of two ways, and the daemon of
 /// another `QRUN_HOME` that it has started: on Linux without systemd that is a child of its `qrun`.
 #[test]

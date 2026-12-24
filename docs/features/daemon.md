@@ -145,7 +145,8 @@ that it has started.
 Not found is a process that has left the job's groups and whose parent has ended, as a program does that makes itself
 a daemon. ([Decision](../decisions/2026-12-24-which-processes-belong-to-a-job.md).)
 
-Shown by `a_job_is_ended_with_what_has_a_process_group_of_its_own` and
+Shown by `a_job_is_ended_with_what_has_a_process_group_of_its_own`,
+`a_job_whose_processes_start_the_next_one_and_end_is_ended` and
 `what_is_not_part_of_a_job_is_not_ended_with_it`, each for `cancel` and for a daemon that ends by SIGTERM and by
 SIGKILL.
 
@@ -278,7 +279,9 @@ Queued jobs are kept, as above.
   at it with `pgrep -lf -g N`, then end it with `kill -s KILL -- -N`, with `sudo` if needed. Where Linux
   has no `pgrep` (a small container), `grep -w "^NSpgid:.N" /proc/[0-9]*/status` names the processes of
   group N, and `/proc/PID/cmdline` says what each one runs. For a process that the job has started in
-  another group, the line names that process: `ps -p N`, then `kill -s KILL N`.
+  another group, the line names that process: `ps -p N`, then `kill -s KILL N`. Until it is gone, every command that
+  needs the queue prints the line, and what the process was found through stays stopped.
+  (`a_process_that_cannot_be_ended_is_named_in_every_try`)
 - A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that
   runs a program as another user (`sudo`) is a case for that line.
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the

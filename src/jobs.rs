@@ -366,7 +366,7 @@ fn end(record: &Record, family: Option<u64>, deadline: Instant) -> Result<bool, 
             Ok((Whose::Job, group)) => {
                 first |= group.iter().any(|p| p.pid == pgid);
                 // The group last: without it nobody can tell any more what the job has started.
-                match tree::end_rest(pgid, |_| is_job(), deadline) {
+                match tree::end_rest(pgid, |_| is_job(), true, deadline) {
                     Ok(Some(p)) if p.group != pgid => outside = Some(p.pid),
                     Ok(_) if is_job() => kill_group(pgid),
                     _ => (),
@@ -440,7 +440,12 @@ impl Running {
 fn end_rest(first: &tree::Process, deadline: Instant) -> io::Result<Option<tree::Process>> {
     let same = |p: &tree::Process| (p.start, p.parent) == (first.start, first.parent);
     let is_first = |p: &tree::Process| p.pid == first.pid && same(p);
-    tree::end_rest(first.pid, |group| group.iter().any(is_first), deadline)
+    tree::end_rest(
+        first.pid,
+        |group| group.iter().any(is_first),
+        false,
+        deadline,
+    )
 }
 
 /// End what the jobs of this daemon have started, just before pueue kills their process groups. pueue holds
@@ -454,8 +459,13 @@ pub fn end_rest_of_all(dir: &Path) {
     let is_job = |p: &tree::Process| me != 1 || dir.join(p.pid.to_string()).exists();
     let mut jobs = tree::all().unwrap_or_default();
     jobs.retain(|p| p.parent == me && p.group == p.pid && is_job(p));
+    let mut others = jobs.len() as u32;
     for first in jobs {
-        let left = match end_rest(&first, deadline) {
+        // One that takes long leaves the others their share of the time.
+        let now = Instant::now();
+        let share = deadline.saturating_duration_since(now) / others;
+        others -= 1;
+        let left = match end_rest(&first, now + share) {
             Ok(None) => continue,
             Ok(Some(p)) => format!("process {}, which a job has started", p.pid),
             Err(e) => format!("what a job has started: {e}"),
@@ -718,7 +728,7 @@ mod platform {
         };
         let fields = fields(&stat);
         let number = |i: usize| fields.get(i).and_then(|f| f.parse::<u64>().ok());
-        let (Some(state), Some(pgid)) = (fields.first(), number(2)) else {
+        let Some(pgid) = number(2) else {
             return unread();
         };
         let process = Process {
@@ -726,7 +736,7 @@ mod platform {
             family: number(3),
             start: start(&fields),
         };
-        let ended = matches!(*state, "Z" | "X");
+        let ended = tree::state(pid, &fields) == Some(tree::State::Ended);
         Some((pgid as i32, (!ended).then_some(process)))
     }
 
@@ -790,6 +800,55 @@ mod tests {
             family: Some(family),
             start: Some(start),
         }
+    }
+
+    /// Each try is what one command does after a crash.
+    #[test]
+    fn a_process_that_cannot_be_ended_is_named_in_every_try() {
+        use std::os::unix::process::CommandExt;
+        let dir = Dir::new("qrun-refuses");
+        fs::create_dir_all(&dir.0).unwrap();
+        let note = dir.0.join("pid");
+        // The process that starts it is not the first one of the job, and in another group.
+        let script = format!(
+            "set -m; (set -m; sleep 60 & echo $! >'{}'; wait; true) & wait; true",
+            note.display()
+        );
+        let mut job = Command::new("bash");
+        let mut job = job.args(["-c", &script]).process_group(0).spawn().unwrap();
+        let limit = Instant::now() + Duration::from_secs(10);
+        let read = || fs::read_to_string(&note).ok()?.trim().parse::<i32>().ok();
+        let pid = loop {
+            match read() {
+                Some(pid) => break pid,
+                None => assert!(Instant::now() < limit, "not started"),
+            }
+            std::thread::sleep(POLL);
+        };
+        let family = platform::family(std::process::id() as i32);
+        let record = Record {
+            start: u64::MAX,
+            ..record(job.id() as i32, "g", "0", 50)
+        };
+        let lives = || tree::look(pid).is_some_and(|p| p.state != tree::State::Ended);
+        let end = |ms| end(&record, family, Instant::now() + Duration::from_millis(ms));
+
+        tree::REFUSES.set(pid);
+        let tries = [(); 2].map(|_| (end(200), lives()));
+        tree::REFUSES.set(0);
+        let last = (end(5000), lives());
+        let _ = job.kill();
+        job.wait().unwrap();
+
+        for (result, lives) in tries {
+            let line = result.unwrap_err();
+            assert!(
+                line.starts_with(&format!("cannot end process {pid}, ")),
+                "{line}"
+            );
+            assert!(lives);
+        }
+        assert_eq!(last, (Ok(true), false));
     }
 
     #[test]

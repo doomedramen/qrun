@@ -6,9 +6,10 @@
 //! leads, as long as it is in the session of the job. A process that has a session of its own (`setsid`) has
 //! detached itself, and so have those that it starts.
 //!
-//! This code sends signals to single processes. A number can be given to another process at any time, so
-//! each one is known by its number and its start, and is looked at again right before a signal.
-use std::collections::BTreeMap;
+//! A number can be given to another process at any time, so each process is known by its number and its
+//! start, and is looked at again right before a signal. A whole process group gets one only while the
+//! process that leads it, and so keeps its number, is still the one that was found.
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::time::{Duration, Instant};
 
@@ -18,6 +19,9 @@ const POLL: Duration = Duration::from_millis(1);
 pub enum State {
     Runs,
     Stopped,
+    /// Linux: in a call to the system that a signal does not interrupt, as a parent in `vfork` is until its child
+    /// goes on. It takes a signal it was sent before it does anything else, so it starts nothing.
+    Waits,
     /// Only its exit code is left. Its number is not given out before its parent has read that.
     Ended,
 }
@@ -32,7 +36,25 @@ pub struct Process {
     pub state: State,
 }
 
+/// A process of a job, as `stop` found it.
+#[derive(Clone, Copy, Debug)]
+struct Member {
+    process: Process,
+    /// The process that it was found by, or `None` for one of the job's own group.
+    by: Option<Process>,
+    /// The system does not let us send it a signal.
+    refused: bool,
+}
+
+#[cfg(not(target_os = "macos"))]
+pub use platform::state;
 pub use platform::{all, look};
+
+#[cfg(test)]
+thread_local! {
+    /// A process that acts as if it were another user's, and leads a process group.
+    pub static REFUSES: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+}
 
 fn own_pid() -> i32 {
     // SAFETY: no preconditions.
@@ -59,9 +81,34 @@ pub fn signal(p: &Process, signal: i32) -> bool {
     if p.pid <= 1 || p.pid == own_pid() || !lives(p) {
         return true;
     }
+    #[cfg(test)]
+    if REFUSES.get() == p.pid {
+        return false;
+    }
     // SAFETY: no pointers, and the number is that of one process.
     let r = unsafe { libc::kill(p.pid, signal) };
     r == 0 || io::Error::last_os_error().raw_os_error() != Some(libc::EPERM)
+}
+
+/// Send a signal to the whole process group that this process leads, also to those in it that no list has shown:
+/// one that starts the next and ends, over and over, can be gone each time it is looked at. Not to the
+/// group of the job, whose first process ends last, and not to our own.
+fn signal_group(leader: &Process, job: i32, signal: i32) {
+    let group = leader.pid;
+    // SAFETY: no preconditions.
+    let own = unsafe { libc::getpgrp() };
+    if group <= 1 || group == job || group == own {
+        return;
+    }
+    #[cfg(test)]
+    if REFUSES.get() == group {
+        return;
+    }
+    // Also if it has ended: it keeps the number until its parent has read the exit code.
+    if again(leader).is_some_and(|now| now.group == group) {
+        // SAFETY: no pointers, and the number is that of one process group.
+        unsafe { libc::kill(-group, signal) };
+    }
 }
 
 /// The processes in `all` that belong to the job with the process group `job`, each one after the one it was
@@ -106,17 +153,17 @@ fn confirmed(p: &Process, by: Option<&Process>) -> bool {
 }
 
 /// Stop every process of the job, so that none of them can start another one, and return them, each one
-/// after the one that it was found by. With them, whether the system refused to stop it.
+/// after the one that it was found by.
 fn stop(
     job: i32,
     is_job: &dyn Fn(&[Process]) -> bool,
     deadline: Instant,
-) -> io::Result<Vec<(Process, bool)>> {
-    let mut stopped: Vec<(Process, bool)> = vec![];
+) -> io::Result<Vec<Member>> {
+    let mut stopped: Vec<Member> = vec![];
     loop {
         // Before the list is made: one that still ran then may have started another one unseen.
-        let runs = |(p, refused): &(Process, bool)| {
-            let now = again(p).filter(|_| !refused && p.pid != own_pid());
+        let runs = |m: &Member| {
+            let now = again(&m.process).filter(|p| !m.refused && p.pid != own_pid());
             now.is_some_and(|now| now.state == State::Runs)
         };
         let calm = !stopped.iter().any(runs);
@@ -134,14 +181,32 @@ fn stop(
         let of_job = session(first.pid);
         let inside =
             |p: &Process| p.state == State::Ended || of_job.is_some() && session(p.pid) == of_job;
+        let members = members(&all, job, inside);
         let mut new = false;
-        for (p, by) in members(&all, job, inside) {
-            let known = |(k, _): &(Process, bool)| (k.pid, k.start) == (p.pid, p.start);
-            if stopped.iter().any(known) || !confirmed(&p, by.as_ref()) {
+        let mut groups = BTreeSet::new();
+        for (p, by) in &members {
+            let known = |m: &Member| (m.process.pid, m.process.start) == (p.pid, p.start);
+            if stopped.iter().any(known) {
                 continue;
             }
-            stopped.push((p, !signal(&p, libc::SIGSTOP)));
+            if confirmed(p, by.as_ref()) {
+                let refused = !signal(p, libc::SIGSTOP);
+                stopped.push(Member {
+                    process: *p,
+                    by: *by,
+                    refused,
+                });
+            } else if p.state == State::Ended {
+                continue;
+            }
+            // Also one that is gone by now: it may have started another one after the list was made.
             new = true;
+            groups.insert(p.group);
+        }
+        for (p, by) in &members {
+            if p.pid == p.group && groups.contains(&p.group) && confirmed(p, by.as_ref()) {
+                signal_group(p, job, libc::SIGSTOP);
+            }
         }
         if calm && !new || Instant::now() > deadline {
             return Ok(stopped);
@@ -152,39 +217,85 @@ fn stop(
     }
 }
 
+/// Kill the stopped processes, each one once those that were found by it are gone, so that these can be found
+/// again as long as they live. Returns one that cannot be ended. If it is outside the job's own group and
+/// `hold` is set, those that it was found by stay, stopped.
+fn kill(rest: &[Member], job: i32, hold: bool, deadline: Instant) -> Option<Process> {
+    let living = || -> Vec<&Member> { rest.iter().filter(|m| lives(&m.process)).collect() };
+    let end = |m: &Member| {
+        if m.process.pid == m.process.group {
+            signal_group(&m.process, job, libc::SIGKILL);
+        }
+        signal(&m.process, libc::SIGKILL);
+    };
+    loop {
+        let left = living();
+        // Those that others were found by.
+        let by = |m: &&Member| {
+            [m.by.map(|by| by.pid), Some(m.process.group)].map(|n| (n, m.process.pid))
+        };
+        let needed: BTreeSet<i32> = (left.iter().flat_map(by))
+            .filter_map(|(by, pid)| by.filter(|by| *by != pid))
+            .collect();
+        let mut last = left.iter().filter(|m| !needed.contains(&m.process.pid));
+        if left.is_empty() {
+            return None;
+        }
+        let late = Instant::now() > deadline;
+        let mut any = false;
+        for m in last.clone().filter(|m| !m.refused) {
+            end(m);
+            any = true;
+        }
+        if any && !late {
+            std::thread::sleep(POLL);
+            continue;
+        }
+        if let Some(m) = last.find(|m| hold && m.process.group != job && lives(&m.process)) {
+            return Some(m.process);
+        }
+        break;
+    }
+    // The job ends without what cannot be ended.
+    for m in rest.iter().rev() {
+        end(m);
+    }
+    loop {
+        let left = living();
+        if left.iter().all(|m| m.refused) || Instant::now() > deadline {
+            return left.first().map(|m| m.process);
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
 /// End every process of a job but its first one, which stays, stopped, for the caller to end: as long as it is
 /// there, the rest can be found, so whoever is cut off here can be followed by another try. Returns once
-/// they are gone. `Some` is a process that cannot be ended.
+/// they are gone. `Some` is a process that cannot be ended. With `hold`, what it was found by stays as well if
+/// it is not in the job's own group, so that another try finds it again.
 ///
 /// `job` is the number of the job's process group. `is_job` is asked, with the live processes of that group,
 /// whether it still is the job.
 pub fn end_rest(
     job: i32,
     is_job: impl Fn(&[Process]) -> bool,
+    hold: bool,
     deadline: Instant,
 ) -> io::Result<Option<Process>> {
     loop {
         let mut rest = stop(job, &is_job, deadline)?;
-        rest.retain(|(p, _)| p.pid != job && p.pid != own_pid() && lives(p));
+        rest.retain(|m| {
+            let p = &m.process;
+            p.pid != job && p.pid != own_pid() && lives(p)
+        });
         if rest.is_empty() {
             return Ok(None);
         }
-        // Those that were started last come first. The end of a parent can make the system continue what it
-        // has started.
-        for (p, _) in rest.iter().rev() {
-            signal(p, libc::SIGKILL);
-        }
-        if let Some((p, _)) = rest.iter().find(|(p, refused)| *refused && lives(p)) {
-            return Ok(Some(*p));
-        }
-        while let Some((p, _)) = rest.iter().find(|(p, _)| lives(p)) {
-            if Instant::now() > deadline {
-                return Ok(Some(*p));
-            }
-            std::thread::sleep(POLL);
+        if let Some(p) = kill(&rest, job, hold, deadline) {
+            return Ok(Some(p));
         }
         if Instant::now() > deadline {
-            return Ok(Some(rest[0].0));
+            return Ok(Some(rest[0].process));
         }
         // Once more, for what came to be while they were stopped.
     }
@@ -317,16 +428,43 @@ mod platform {
         let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         let fields = fields(&stat);
         Some(Process {
+            state: state(pid, &fields)?,
             pid,
             parent: fields.get(1)?.parse().ok()?,
             group: fields.get(2)?.parse().ok()?,
             start: fields.get(19)?.parse().ok()?,
-            state: match *fields.first()? {
-                "Z" | "X" => State::Ended,
-                "T" | "t" => State::Stopped,
-                _ => State::Runs,
-            },
         })
+    }
+
+    fn of_thread(fields: &[&str]) -> Option<State> {
+        Some(match *fields.first()? {
+            "Z" | "X" => State::Ended,
+            "T" | "t" => State::Stopped,
+            "D" => State::Waits,
+            _ => State::Runs,
+        })
+    }
+
+    /// The state of a process, by the fields of its line in `/proc`. That line tells of its first thread, which
+    /// can end before the others: then theirs count.
+    pub fn state(pid: i32, line: &[&str]) -> Option<State> {
+        let first = of_thread(line)?;
+        let threads = line.get(17).and_then(|n| n.parse().ok()).unwrap_or(1);
+        if first != State::Ended || threads < 2 {
+            return Some(first);
+        }
+        let Ok(dir) = fs::read_dir(format!("/proc/{pid}/task")) else {
+            return Some(first);
+        };
+        let stats = dir
+            .flatten()
+            .map(|e| fs::read_to_string(e.path().join("stat")));
+        let states: Vec<State> = stats
+            .filter_map(|stat| of_thread(&fields(&stat.ok()?)))
+            .collect();
+        let of_all = [State::Runs, State::Waits, State::Stopped];
+        let found = of_all.into_iter().find(|s| states.contains(s));
+        Some(found.unwrap_or(State::Ended))
     }
 }
 
@@ -419,6 +557,105 @@ mod tests {
         assert!(all().unwrap().iter().any(|p| p.pid == own_pid()));
     }
 
+    /// Run this in a new process with a process group of its own, which ends after it.
+    #[cfg(not(target_os = "macos"))]
+    fn forked(run: impl FnOnce()) -> i32 {
+        // SAFETY: the new process makes only calls to the system, and ends without coming back.
+        unsafe {
+            let pid = libc::fork();
+            assert!(pid >= 0);
+            libc::setpgid(pid, 0);
+            if pid == 0 {
+                run();
+                libc::_exit(0);
+            }
+            pid
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    extern "C" fn pause(_: *mut libc::c_void) -> *mut libc::c_void {
+        loop {
+            // SAFETY: no preconditions.
+            unsafe { libc::pause() };
+        }
+    }
+
+    /// End a job of two processes after the state of one of them, picked by `which`, is `state`. Returns that
+    /// one's state afterwards, and how long it took.
+    #[cfg(not(target_os = "macos"))]
+    fn end_two(job: i32, which: fn(&Process, i32) -> bool, state: State) -> (State, Duration) {
+        let limit = Instant::now() + Duration::from_secs(10);
+        let picked = loop {
+            let all = all().unwrap();
+            let two = all.iter().filter(|p| p.group == job).count() == 2;
+            let found = all.iter().find(|p| which(p, job) && p.state == state);
+            match found.filter(|_| two) {
+                Some(p) => break *p,
+                None => assert!(Instant::now() < limit, "not in that state"),
+            }
+            std::thread::sleep(POLL);
+        };
+        let begin = Instant::now();
+        let left = end_rest(job, |_| true, false, begin + Duration::from_secs(3)).unwrap();
+        let took = begin.elapsed();
+        let after = again(&picked).map_or(State::Ended, |p| p.state);
+        // SAFETY: the child has not been waited for, so the number is still its own.
+        unsafe {
+            libc::kill(job, libc::SIGKILL);
+            libc::waitpid(job, std::ptr::null_mut(), 0);
+        }
+        assert_eq!(left, None);
+        (after, took)
+    }
+
+    /// As dash and others start a program: the parent waits, in a way that no signal interrupts, until the child
+    /// goes on. A stopped child does not.
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn a_parent_in_vfork_does_not_hold_up_the_end() {
+        let job = forked(|| {
+            // SAFETY: without CLONE_VM the child has memory of its own, as after `fork`.
+            let child = unsafe {
+                let flags = libc::CLONE_VFORK | libc::SIGCHLD;
+                libc::syscall(libc::SYS_clone, flags as libc::c_long, 0, 0, 0, 0)
+            };
+            if child == 0 {
+                pause(std::ptr::null_mut());
+            }
+            pause(std::ptr::null_mut());
+        });
+        let (after, took) = end_two(job, |p, job| p.pid == job, State::Waits);
+        assert!(
+            after != State::Ended && took < Duration::from_secs(1),
+            "{took:?}"
+        );
+    }
+
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn a_process_whose_first_thread_has_ended_is_ended_too() {
+        let job = forked(|| {
+            // SAFETY: the thread uses nothing of this one, whose end leaves the process to it.
+            unsafe {
+                if libc::fork() == 0 {
+                    let (mut thread, null) = (std::mem::zeroed(), std::ptr::null_mut());
+                    libc::pthread_create(&mut thread, null, pause, null.cast());
+                    libc::syscall(libc::SYS_exit, 0);
+                }
+            }
+            pause(std::ptr::null_mut());
+        });
+        let threads = |p: &Process, job: i32| {
+            p.parent == job && p.state != State::Ended && {
+                let stat = std::fs::read_to_string(format!("/proc/{}/stat", p.pid));
+                stat.is_ok_and(|s| s.contains(") Z "))
+            }
+        };
+        let (after, _) = end_two(job, threads, State::Runs);
+        assert_eq!(after, State::Ended);
+    }
+
     #[test]
     fn signals_are_held_back_only_as_long_as_asked_for() {
         let held = || {
@@ -442,10 +679,10 @@ mod tests {
         let mut child = sleep();
         let pid = child.id() as i32;
         let deadline = Instant::now() + Duration::from_secs(3);
-        let left = end_rest(pid, |_| false, deadline).unwrap();
+        let left = end_rest(pid, |_| false, false, deadline).unwrap();
         let state = look(pid).map(|p| p.state);
         // It is the first process of its group, and that is left to the caller, stopped.
-        let rest = end_rest(pid, |g| g[0].pid == pid, deadline).unwrap();
+        let rest = end_rest(pid, |g| g[0].pid == pid, false, deadline).unwrap();
         let after = look(pid).map(|p| p.state);
         child.kill().unwrap();
         child.wait().unwrap();

@@ -137,6 +137,7 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 `cancel_and_waiters_may_collect_a_running_task_together`,
 `cancel_says_that_a_job_had_already_ended`,
 `a_job_is_ended_with_what_has_a_process_group_of_its_own`,
+`a_job_whose_processes_start_the_next_one_and_end_is_ended`,
 `what_is_not_part_of_a_job_is_not_ended_with_it`,
 `a_job_can_cancel_itself_from_a_process_group_of_its_own`,
 `a_job_that_was_left_stopped_can_be_cancelled`.
