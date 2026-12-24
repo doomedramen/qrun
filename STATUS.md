@@ -27,8 +27,8 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 - The tool is renamed from agentq to qrun (crate, binary, messages, environment variables, directories); MIT `LICENSE` added.
 - A bad config file (unreadable, `groups` not a table, or a syntax error) is reported as one `qrun:` line with a reason, exit 125; only a missing file is ignored.
-- Proof that pueue's daemon can run inside our own binary: verdict go ([finding](docs/research/2026-12-24-built-in-daemon-proof.md)). No code yet.
-- qrun runs jobs through its own private pueue daemon (`qrun daemon`), started by itself on first use. The `pueue` program is still needed as the client.
+- Proof that pueue's daemon can run inside our own binary: verdict go ([finding](docs/research/2026-12-24-built-in-daemon-proof.md)).
+- qrun runs jobs through its own private pueue daemon (`qrun daemon`), started by itself on first use.
 - qrun talks to its daemon through `pueue-lib`; the `pueue` program is no longer needed. Output is saved byte for byte, daemon errors are one line, and a frozen daemon no longer blocks a command for ever.
 
 ## Milestones
