@@ -30,6 +30,8 @@ call showed.
 | `src/quote.rs` | Shell-quotes an argument list into one command line. |
 | `src/status_last.rs` | What `status` showed last: its file, and whether a call only repeats it. |
 | `tests/integration.rs` | End-to-end tests. |
+| `scripts/q` | Queues the heavy commands of this project's own loop ([dogfooding](#dogfooding)). Not part of the tool. |
+| `tests/q.rs` | Tests of `scripts/q`. |
 
 ## How a job flows
 
@@ -95,6 +97,29 @@ Each integration test has its own `QRUN_HOME`, and with it its own daemon, which
 stops at the end, also when it fails. On macOS it also unloads its launchd job. There
 `cargo test` has to run outside an agent's sandbox, because launchd refuses a sandboxed
 caller. No test uses the machine's pueue or qrun daemon, and none is skipped.
+
+## Dogfooding
+
+The loop that builds qrun queues its heavy commands with `scripts/q run -g heavy -- CMD`
+([decision](decisions/2026-12-24-dogfood-the-queue.md)). `scripts/q` is a POSIX shell
+script that picks the tool on every call. It takes only `run`, and it adds nothing to the
+output and the exit code of the tool.
+
+1. The qrun to use is `target/release/qrun` in the main checkout, whichever worktree the
+   script is in, if `--version` exits 0 there. `QRUN_DOGFOOD=0` skips it. Otherwise it is
+   the `qrun` on `PATH`, if there is one.
+2. With `agentq` on `PATH`, that qrun runs inside agentq's queue:
+   `agentq run -g heavy -- QRUN run ARGS...`. qrun's daemon knows nothing of the jobs that
+   other projects queue with agentq, so the job holds a place in both queues. With no
+   usable qrun it is `agentq run ARGS...`.
+3. Without `agentq`, that qrun runs directly. With no tool at all: one line on stderr,
+   exit 125.
+
+A nested job is cancelled with `qrun cancel ID` of the same qrun, and the agentq job then
+ends by itself. `agentq cancel` would end only the waiting `qrun run`: the job would run on
+in qrun's daemon while its place in agentq's queue is free.
+
+`tests/q.rs` runs the script with stand-ins for both tools in a temporary repository.
 
 ## Constraints
 

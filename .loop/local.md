@@ -10,11 +10,11 @@ of the loop never replaces this file, and the human may edit it at any time.
 - L9 (heavy commands go through the queue): here, the queue is this project's own
   tool. The project dogfoods
   ([decision](../docs/decisions/2026-12-24-dogfood-the-queue.md)): the prefix in
-  `.loop/config.toml` is `scripts/q run -g heavy --` once the ticket
-  `2026-12-24-dogfood-queue-wrapper.md` is done. `scripts/q` uses the `qrun` built
-  from `main` when it works, and the globally installed tool when it does not. While
-  other projects on the machine still use `agentq`, it runs the built `qrun` inside
-  agentq's queue. Until that ticket is done the prefix is the installed `agentq`.
+  `.loop/config.toml` is `scripts/q run -g heavy --`, run from the root of your
+  worktree. `scripts/q` uses the `qrun` built from `main` when it works, and the
+  globally installed tool when it does not. While `agentq` is installed, because other
+  projects on the machine still use it, that `qrun` runs inside agentq's queue
+  ([how it picks](../docs/architecture.md#dogfooding)).
   Cancel a nested job with the built `qrun cancel ID` (the id in its own output), never
   with `agentq cancel`, which would leave the job running outside the queue.
 - Merger brief: here, after each merge the merger also runs

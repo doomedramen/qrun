@@ -1,0 +1,44 @@
+#!/bin/sh
+# Runs a heavy command of the loop through the qrun built from main, or through the installed tool.
+# See "Dogfooding" in docs/architecture.md.
+#
+#   scripts/q run [-g GROUP] [OPTIONS] -- CMD...
+#   QRUN_DOGFOOD=0 scripts/q run ...    (without the qrun built from main)
+
+if [ "$1" != run ]; then
+    echo "scripts/q: usage: scripts/q run ARGS..." >&2
+    exit 125
+fi
+
+# The main checkout is the parent of the git directory that all worktrees share. That path may be
+# relative to the directory git ran in. Empty if git finds no repository.
+built=$(
+    exec 2>/dev/null
+    unset CDPATH
+    cd -- "$(dirname -- "$0")" &&
+        git_dir=$(git rev-parse --git-common-dir) &&
+        cd -- "$git_dir/.." &&
+        echo "$(pwd)/target/release/qrun"
+)
+
+# The braces also silence the shell's own message about a binary that is killed.
+if [ "$QRUN_DOGFOOD" != 0 ] && { "$built" --version </dev/null; } >/dev/null 2>&1; then
+    qrun=$built
+else
+    qrun=$(command -v qrun)
+fi
+
+if command -v agentq >/dev/null; then
+    # Other projects may still use agentq, and qrun's daemon knows nothing of their jobs. So the job
+    # also holds a place in agentq's queue.
+    if [ -n "$qrun" ]; then
+        exec agentq run -g heavy -- "$qrun" "$@"
+    fi
+    exec agentq "$@"
+fi
+
+if [ -n "$qrun" ]; then
+    exec "$qrun" "$@"
+fi
+echo "scripts/q: no usable qrun, and neither qrun nor agentq on PATH" >&2
+exit 125

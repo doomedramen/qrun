@@ -14,7 +14,7 @@ run = "cargo run -- status"              # starts the project so a person can lo
 [heavy]
 queue = "agentq"         # "agentq", "pueue", or "none" (then max_parallel is treated as 1)
 commands = ["test"]           # names from [commands], for example ["run", "test"]
-prefix = "agentq run -g heavy --"             # put in front of a heavy command, for example "agentq run -g heavy --"
+prefix = "scripts/q run -g heavy --"             # put in front of a heavy command, for example "agentq run -g heavy --"
 
 [loop]
 max_parallel = 2        # implementers working at the same time

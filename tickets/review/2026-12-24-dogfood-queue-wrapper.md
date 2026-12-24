@@ -25,23 +25,23 @@ too, or heavy jobs would overlap.
 
 ## Acceptance criteria
 
-- [ ] `scripts/q run ARGS...` is a POSIX shell script that prints nothing of its own. The
+- [x] `scripts/q run ARGS...` is a POSIX shell script that prints nothing of its own. The
       output and the exit code are those of the tool it runs.
-- [ ] It finds the main checkout from any worktree (the parent of
+- [x] It finds the main checkout from any worktree (the parent of
       `git rev-parse --git-common-dir`). The built binary is `target/release/qrun`
       there. It is usable if it exists and its `--version` exits 0. `QRUN_DOGFOOD=0`
       makes it count as not usable.
-- [ ] The qrun it uses is the built binary if usable, otherwise the `qrun` on `PATH` if
+- [x] The qrun it uses is the built binary if usable, otherwise the `qrun` on `PATH` if
       there is one. Both talk to the same daemon.
-- [ ] With `agentq` on `PATH`, other projects may still use it: that qrun runs inside
+- [x] With `agentq` on `PATH`, other projects may still use it: that qrun runs inside
       agentq's queue (`agentq run -g heavy -- QRUN run ARGS...`). With no usable qrun:
       `agentq run ARGS...`.
-- [ ] Without `agentq`: that qrun directly. With no usable qrun either: one line on
+- [x] Without `agentq`: that qrun directly. With no usable qrun either: one line on
       stderr, exit 125.
-- [ ] A test covers each case with stand-in binaries in a temporary directory.
-- [ ] `.loop/config.toml`: `prefix = "scripts/q run -g heavy --"`. `queue` stays
+- [x] A test covers each case with stand-in binaries in a temporary directory.
+- [x] `.loop/config.toml`: `prefix = "scripts/q run -g heavy --"`. `queue` stays
       `"agentq"` until the loop's templates know the new name.
-- [ ] `docs/architecture.md` describes the script under "Dogfooding" and links the
+- [x] `docs/architecture.md` describes the script under "Dogfooding" and links the
       decision.
 
 ## Notes
@@ -58,3 +58,12 @@ to the root of the worktree.
 
 - 2026-12-24: filed.
 - 2026-12-24: rewritten for the built-in daemon, which agentq's queue does not know about.
+- 2026-12-24: implemented. `scripts/q`, `tests/q.rs`, the prefix in `.loop/config.toml`, the L9
+  entry in `.loop/local.md`, "Dogfooding" in `docs/architecture.md`. Anything but `run` gets a
+  usage line and exit 125. Evidence, in the worktree:
+  - `cargo build`: ok. `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: ok.
+  - `agentq run -g heavy -- cargo test`: exit 0, 58 end-to-end and 6 `tests/q.rs` tests passed.
+  - With the real tools and a `QRUN_HOME` of its own: `scripts/q run -g heavy -- true` exited 0
+    and `scripts/q run -g heavy -- sh -c 'echo hello; exit 3'` exited 3, each with a task line
+    from both queues. `QRUN_DOGFOOD=0 scripts/q run -g heavy -- sh -c 'exit 3'` exited 3 from
+    agentq alone. That daemon was stopped and its launchd job unloaded.
