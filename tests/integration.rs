@@ -1800,7 +1800,7 @@ fn assert_kept_line(o: &Output, kept: &Path) {
 
 #[test]
 fn a_queue_file_that_cannot_be_read_is_kept_and_named_once() {
-    let e = Env::new("unread");
+    let e = Env::new("damaged");
     let script = format!("{}; sleep 60 & sleep 61; true", e.note_group("a"));
     let first = e.submit("test", &script);
     let second = e.submit("test", "echo second");
@@ -1857,7 +1857,7 @@ fn a_missing_queue_file_is_not_an_error() {
 /// The daemon renames the file, and then cannot start. Nobody else would tell of it.
 #[test]
 fn a_kept_queue_file_is_named_although_the_daemon_fails() {
-    let e = Env::new("unread2");
+    let e = Env::new("damaged2");
     std::fs::create_dir_all(e.daemon_file("pueue.yml")).unwrap();
     std::fs::write(e.daemon_file("state.json"), "").unwrap();
     let o = e.qrun(&["status"]);
