@@ -33,6 +33,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - The daemon is launched by launchd (macOS) or a systemd user unit (Linux, not yet run there), at normal priority and limits, not inside the starter's sandbox.
 - A cancelled queued task is reported as cancelled, exit 130, to `run` and `wait`, instead of as a gone task.
 - A `status` call that only repeats the last one is answered with one line.
+- `wait` and `log` say which task a saved result belongs to; saved results have unique names that do not depend on the time zone.
 
 ## Milestones
 

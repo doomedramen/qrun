@@ -1,6 +1,6 @@
 ---
 title: Print which task a saved result belongs to in wait and log
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: logs
@@ -84,3 +84,4 @@ because both change `saved_result` and `read_meta` in `src/cmd.rs`.
     `commands_do_not_fail_while_the_daemon_stops` failed (`tests/integration.rs:733`, no pid),
     the known failure of `2026-12-24-daemon-stop-test-fails-without-pid.md`. Third, same
     code: 31 unit and 58 integration tests passed, exit 0.
+- 2026-12-24: merged. `wait` and `log` now say which task a saved result belongs to, and saved results are named uniquely and in UTC. Review verdict: approve, no follow-ups. The reviewer did not rerun the new tests against the old source; that they fail there rests on the implementer's log. After rebase on `main`: `cargo build` ok; `agentq run -g heavy -- cargo test` exit 0, 58 passed; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0.
