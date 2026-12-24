@@ -1,6 +1,6 @@
 ---
 title: Never let wait, log or cancel act on another job that was given the same id
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
@@ -81,3 +81,4 @@ result only, and here the task is live.
     `agentq run -g heavy -- cargo test` exit 0, 68 integration tests passed. The steps of this
     ticket by hand, with a private `QRUN_HOME`: the ids are 0 and 1, the second `wait 0` exits 0,
     `cancel 0` says `no task 0` (exit 125), and `wait 1` exits 9.
+- 2026-12-24: merged. Every task gets a number of qrun's own that is never used again. Review verdict: approve with changes; the three follow-ups are criteria added to 2026-12-24-submit-prints-queued-note.md. The reviewer took the runs that fail before the change from the implementer's log; a probe of their own (5 rounds of 18 callers at once) gave 90 unique ids and every caller its own result. After rebase on `main`: `cargo build` ok; `scripts/q run -g heavy -- cargo test` exit 0, 68 and 6 passed, `qrun: task 0 ok (exit 0), waited 0.1s, ran 25s`; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0.
