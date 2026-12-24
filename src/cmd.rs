@@ -78,6 +78,10 @@ fn new_log_file(t: &Task) -> Result<PathBuf> {
 fn save_output(client: &Client, t: &Task) -> Result<PathBuf> {
     let path = new_log_file(t)?;
     let output = client.output(t)?;
+    if output.is_none() && path.exists() {
+        // The task was collected before, and the daemon could not save that it removed it.
+        return Ok(path);
+    }
     let part = path.with_extension("part");
     let copy = || {
         let mut to = File::create(&part)?;
@@ -455,6 +459,30 @@ pub struct Queued {
     wait: Option<Wait>,
 }
 
+/// See to it that a task that the daemon refused never runs. pueue puts a task into its queue before it
+/// saves that, and refuses it if it cannot save. True if it has started all the same: then it is queued
+/// like any other.
+fn started_though_refused(client: &Client, own: impl Fn(&Task) -> bool) -> Result<bool> {
+    let find = || Ok(client.status()?.into_iter().find(&own));
+    let Some(t) = find()? else {
+        return Ok(false);
+    };
+    // A stashed task never starts, so between the next look and the removal nothing can happen to it.
+    match client.stash(&t) {
+        Err(e) if e.code == Error::DAEMON => return Err(e),
+        // Refused for one that has started.
+        _ => {}
+    }
+    match find()? {
+        Some(t) if t.state == State::Stashed => match client.remove(&t) {
+            Err(e) if e.code == Error::DAEMON => Err(e),
+            // This cannot be saved either, and the daemon says so, but the task is gone.
+            _ => Ok(false),
+        },
+        t => Ok(t.is_some()),
+    }
+}
+
 /// The newest finished task with the command, directory and group of `t` that is still in the daemon, so
 /// that nobody has read its result. `None` if a newer one has been collected.
 fn unread<'a>(t: &Task, now: &'a Snapshot) -> Option<&'a Task> {
@@ -571,7 +599,15 @@ fn queue(
         }
         let label = pueue::label(next_id(tasks)?, &mark);
         let holders = holders.for_task(&label, tasks);
-        client.add(group, &dir_s, &line, &label, holders)?;
+        match client.add(group, &dir_s, &line, &label, holders) {
+            Err(e) if e.code != Error::DAEMON => {
+                if !started_though_refused(client, own)? {
+                    let reason = e.msg.trim_start_matches("qrun: ");
+                    return Err(Error::fail(format!("qrun: not queued: {reason}")));
+                }
+            }
+            added => added?,
+        }
         let now = client.snapshot()?;
         let t = now.tasks.iter().find(|t| own(t));
         let t = t.ok_or_else(|| Error::fail("qrun: the task vanished after queueing"))?;

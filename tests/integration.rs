@@ -4019,3 +4019,196 @@ fn a_job_starts_when_the_path_of_the_caller_holds_no_sh() {
         assert!(out(&o).starts_with(&start), "{}", out(&o));
     }
 }
+
+/// What only the tests of a queue or a result that cannot be saved need. A directory in the place of a
+/// file stops root as well.
+impl Env {
+    fn block_queue(&self) -> Blocked {
+        Blocked::new(self.daemon_file("state.json.partial"))
+    }
+
+    /// A script that ends as soon as the file `name` is there.
+    fn until(&self, name: &str) -> String {
+        let file = self.home.join(name);
+        format!("until [ -e \"{}\" ]; do sleep 0.05; done", file.display())
+    }
+
+    fn make(&self, name: &str) {
+        std::fs::write(self.home.join(name), "").unwrap();
+    }
+
+    fn lines(&self, name: &str) -> usize {
+        let text = std::fs::read_to_string(self.home.join(name));
+        text.unwrap_or_default().lines().count()
+    }
+
+    /// Where the log of a task that the daemon holds is going to be saved.
+    fn future_log(&self, id: &str) -> PathBuf {
+        let state = self.state();
+        let mut tasks = state["tasks"].as_object().unwrap().values();
+        let task = tasks.find(|t| number(t) == id).unwrap();
+        let created: chrono::DateTime<chrono::Utc> =
+            task["created_at"].as_str().unwrap().parse().unwrap();
+        let time = created.format("%Y%m%d-%H%M%S%.6f");
+        self.home.join("logs").join(format!("{time}Z-{id}.log"))
+    }
+}
+
+/// A file that cannot be written until this is dropped.
+struct Blocked(PathBuf);
+
+impl Blocked {
+    fn new(path: PathBuf) -> Blocked {
+        std::fs::create_dir_all(&path).unwrap();
+        Blocked(path)
+    }
+}
+
+impl Drop for Blocked {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir(&self.0);
+    }
+}
+
+/// Runs a job that ends with `code` while the queue cannot be saved, beside another one that runs and one
+/// that is queued. `before` is called once both run. Returns the environment and the three ids.
+fn end_unsaved(name: &str, code: i32, before: impl FnOnce(&Env)) -> (Env, [String; 3]) {
+    let e = Env::new(name);
+    let ends = e.submit("test", &format!("echo end; {}; exit {code}", e.until("go")));
+    let runs = e.submit("other", "sleep 60; true");
+    let ran = e.home.join("ran");
+    let queued = e.submit("test", &format!("echo x >>'{}'; exit 5", ran.display()));
+    e.wait_for_state(&ends, "Running");
+    e.wait_for_state(&runs, "Running");
+    before(&e);
+    let blocked = e.block_queue();
+    let pid = e.daemon_pid().unwrap();
+    e.make("go");
+    assert!(within_10s(|| process(&pid).is_none()), "the daemon goes on");
+    // No result is made up while it is not known.
+    let o = e.qrun(&["wait", &ends]);
+    assert_one_error_line(&o, 2);
+    assert!(err(&o).contains("Failed to save state"), "{}", err(&o));
+    drop(blocked);
+    (e, [ends, runs, queued])
+}
+
+#[test]
+fn a_job_that_ended_while_the_queue_could_not_be_saved_keeps_its_result() {
+    for (code, text) in [(0, " ok (exit 0), "), (7, " failed (exit 7), ")] {
+        let (e, [ended, killed, queued]) = end_unsaved(&format!("unsaved{code}"), code, |_| ());
+        let o = e.qrun(&["wait", &ended]);
+        assert_eq!(o.status.code(), Some(code), "{}{}", out(&o), err(&o));
+        assert!(out(&o).contains("\nend\n"), "{}", out(&o));
+        assert!(out(&o).contains(text), "{}", out(&o));
+        // pueue ends the others when it cannot save its queue.
+        e.assert_wait(&killed, 137, KILLED);
+        e.assert_wait(&queued, 5, " failed (exit 5), ");
+        assert_eq!(e.lines("ran"), 1);
+    }
+}
+
+#[test]
+fn a_result_that_could_not_even_be_noted_is_unknown() {
+    let forget = |e: &Env| std::fs::remove_dir_all(e.daemon_file("jobs")).unwrap();
+    let (e, [ended, _, queued]) = end_unsaved("unnoted", 0, forget);
+    let o = e.qrun(&["wait", &ended]);
+    assert_eq!(o.status.code(), Some(125), "{}{}", out(&o), err(&o));
+    let unknown = format!("\nqrun: task {ended} result unknown (exit 125), ");
+    assert!(out(&o).contains(&unknown), "{}", out(&o));
+    e.assert_wait(&queued, 5, " failed (exit 5), ");
+    assert_eq!(e.lines("ran"), 1);
+}
+
+#[test]
+fn a_job_that_was_refused_never_runs() {
+    let e = Env::new("refused");
+    let first = e.submit("test", &e.until("go"));
+    e.wait_for_state(&first, "Running");
+    let ran = e.home.join("ran").display().to_string();
+    let script = format!("echo x >>'{ran}'; exit 3");
+    let blocked = e.block_queue();
+    for command in ["submit", "run"] {
+        let mut c = e.command();
+        c.args([command, "-g", "test", "--", "sh", "-c", &script]);
+        let o = Background::start(c).output_within_10s();
+        assert_one_error_line(&o, 125);
+        assert_eq!(out(&o), "");
+        let start = "qrun: not queued: Failed to save state";
+        assert!(err(&o).starts_with(start), "{}", err(&o));
+    }
+    drop(blocked);
+    let status = e.qrun(&["status", "--json"]);
+    let tasks: Vec<Value> = serde_json::from_slice(&status.stdout).unwrap();
+    assert_eq!(tasks.len(), 1, "{tasks:?}");
+    e.make("go");
+    e.assert_wait(&first, 0, " ok (exit 0), ");
+    // Whoever queues it again now runs it once.
+    let o = e.run(&[], &["sh", "-c", &script]);
+    assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
+    assert_eq!(e.lines("ran"), 1);
+}
+
+/// The daemon refused it, and started it before it could be taken back.
+#[test]
+fn a_job_that_started_although_it_was_refused_counts_as_queued() {
+    let e = Env::new("started");
+    let first = e.submit("test", &e.until("go"));
+    e.wait_for_state(&first, "Running");
+    let blocked = e.block_queue();
+    let (go, ran) = (e.home.join("go"), e.home.join("ran"));
+    let script = format!("echo x >>'{}'; sleep 1; exit 4", ran.display());
+    let asked = e.before_request("Stash", move || {
+        drop(blocked);
+        std::fs::write(go, "").unwrap();
+        within_10s(|| ran.exists());
+    });
+    let id = e.submit("test", &script);
+    assert!(*asked.lock().unwrap(), "it was not taken back");
+    e.assert_wait(&id, 4, " failed (exit 4), ");
+    assert_eq!(e.lines("ran"), 1);
+}
+
+#[test]
+fn a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon() {
+    for extension in ["part", "json"] {
+        let e = Env::new(&format!("full-{extension}"));
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        let script = format!("echo text; {}; exit 6", e.until("go"));
+        let (run, id) = e.run_beside(&script);
+        let blocked = Blocked::new(e.future_log(&id).with_extension(extension));
+        e.make("go");
+        let run = run.output_within_10s();
+        let wait = e.wait_beside(&id).output_within_10s();
+        for o in [&run, &wait] {
+            assert_eq!(o.status.code(), Some(125), "{}{}", out(o), err(o));
+            assert_eq!(out(o), "");
+        }
+        let note = format!("qrun: queued task {id} in group test\n");
+        let line = err(&run).strip_prefix(&note).unwrap().to_string();
+        assert_eq!(line, err(&wait));
+        assert_eq!(line.lines().count(), 1, "{line}");
+        assert!(line.starts_with("qrun: cannot write "), "{line}");
+        assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
+        drop(blocked);
+        e.assert_wait(&id, 6, "\ntext\n");
+        assert_eq!(e.task_state(&id), None);
+    }
+}
+
+/// The daemon removed the task and could not save that, so the next daemon has it again, without its
+/// output.
+#[test]
+fn a_task_that_comes_back_after_it_was_collected_keeps_its_log() {
+    let e = Env::new("back");
+    let id = e.submit("test", "echo text; exit 6");
+    e.wait_for_state(&id, "Done");
+    let blocked = e.block_queue();
+    e.assert_wait(&id, 6, "\ntext\n");
+    e.crash();
+    drop(blocked);
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
+    e.assert_wait(&id, 6, "\ntext\n");
+    assert_eq!(e.task_state(&id), None);
+}

@@ -5,7 +5,8 @@ use crate::holders;
 use chrono::{DateTime, Local, Utc};
 use pueue_lib::error::Error as LibError;
 use pueue_lib::message::{
-    AddRequest, GroupRequest, KillRequest, ParallelRequest, StartRequest, TaskSelection,
+    AddRequest, GroupRequest, KillRequest, ParallelRequest, StartRequest, StashRequest,
+    TaskSelection,
 };
 use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
 use pueue_lib::secret::read_shared_secret;
@@ -89,7 +90,7 @@ impl Outcome {
             Outcome::Failed(_) => "failed",
             Outcome::Killed => "killed",
             Outcome::NotStarted(_) => "not started",
-            Outcome::Lost => "error",
+            Outcome::Lost => "result unknown",
         }
     }
 }
@@ -458,6 +459,13 @@ impl Client {
         self.ask_about(t, "kill", KillRequest { tasks, signal })
     }
 
+    /// Keep a task from starting. Nothing happens to one that has started. The daemon does not save this.
+    pub fn stash(&self, t: &Task) -> Result<()> {
+        let tasks = TaskSelection::TaskIds(vec![t.pueue_id]);
+        let enqueue_at = None;
+        self.ask_about(t, "stash", StashRequest { tasks, enqueue_at })
+    }
+
     /// Remove a task that is not running, and with it the daemon's file with its output.
     pub fn remove(&self, t: &Task) -> Result<()> {
         self.ask_about(t, "remove", Request::Remove(vec![t.pueue_id]))
@@ -621,7 +629,7 @@ mod tests {
             (TaskResult::Killed, "killed", 137),
             (TaskResult::FailedToSpawn("".into()), "not started", 125),
             (TaskResult::DependencyFailed, "not started", 125),
-            (TaskResult::Errored, "error", 125),
+            (TaskResult::Errored, "result unknown", 125),
         ] {
             let outcome = Outcome::from(result);
             assert_eq!((outcome.word(), outcome.exit_code()), (word, code));

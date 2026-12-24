@@ -3,6 +3,7 @@ use crate::config::{self, Config};
 use crate::jobs;
 use crate::launch::{self, Daemon, Launched};
 use crate::pueue::{Client, Error, Probe, Result};
+use crate::results;
 use pueue_lib::Settings;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write};
@@ -358,10 +359,11 @@ pub fn run() -> Result<i32> {
     let lock = lifetime_lock()?;
     #[cfg(target_os = "macos")]
     raise_open_files_limit();
+    // Before pueue starts, because pueue takes these jobs for dead and starts the next ones.
+    let killed = file("pueue.pid").exists();
+    let jobs = jobs::take_over(&dir, killed).map_err(|e| Error::fail(format!("qrun: {e}")))?;
     // Left by a daemon that was killed. pueue refuses to start if any process has this id by now.
     let _ = fs::remove_file(file("pueue.pid"));
-    // Before pueue starts, because pueue takes these jobs for dead and starts the next ones.
-    let jobs = jobs::take_over(&dir).map_err(|e| Error::fail(format!("qrun: {e}")))?;
     jobs::keep_tidy(jobs.clone());
     end_when_idle(&lock);
 
@@ -369,7 +371,8 @@ pub fn run() -> Result<i32> {
     settings(&jobs)
         .save(&Some(config.clone()))
         .map_err(|e| failed("cannot write the daemon's config", e.to_string()))?;
-    pueue::tracing::install_tracing(1).map_err(|e| failed("cannot log", format!("{e:#}")))?;
+    results::follow_log(&jobs, &file("state.json"))
+        .map_err(|e| failed("cannot log", e.to_string()))?;
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()

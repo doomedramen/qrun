@@ -17,3 +17,6 @@ pueue-lib = "=0.32.0"
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 toml = "0.8"
+# To follow the log of pueue, in the versions that it uses.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["chrono", "fmt"] }
