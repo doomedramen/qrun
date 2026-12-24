@@ -56,6 +56,11 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
       SIGQUIT: a job from a normal shell shows the normal values after the daemon was
       started under `umask 077; ulimit -n 300; nice -n 5`. Reset them in `spawn`
       (`src/daemon.rs`), or correct "keeps nothing" in `docs/features/daemon.md`.
+- [ ] macOS: a queued job's open-file limit (`ulimit -n`) is not launchd's default of 256
+      but as high as the system lets the daemon set it. Measured on 2026-12-24: 256 in a job
+      of a launchd-started pueue, 1048576 in the agent shell that queued it. A test suite
+      that passes in the shell can fail in the queue for this reason alone.
+      `docs/features/daemon.md` ("Jobs") says what a job gets.
 
 ## Notes
 
@@ -91,3 +96,4 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
 - 2026-12-24: from the review of `2026-12-24-built-in-daemon.md`: with the daemon started
   under `umask 077; ulimit -n 300; nice -n 5`, a job from a normal shell showed
   0077/300/5. launchd may cover macOS; the detached start on Linux stays affected.
+- 2026-12-24: criterion on the open-file limit added, from a check on the machine's queue.
