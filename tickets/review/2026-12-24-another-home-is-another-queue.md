@@ -94,3 +94,21 @@ Evidence: `docs/research/2026-12-24-what-names-the-queue.md`, part 1.
     system accounts and `sudo` on macOS, systemd.
   - Checks on macOS: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` pass;
     `scripts/q run -g heavy -- cargo test`: exit 0, 135 integration tests and 4 of `scripts/q` passed, none failed.
+- 2026-12-24 (implementer, third round). Rebased onto `2026-12-24-small-cli-faults` (`7328e52`), then onto `main` once it had it.
+  Reasons from the brief, and what was done:
+  1. The conflicts, each settled so that both changes stay:
+     - `README.md`: "An empty variable counts as not set" stays, and the item on one queue per user follows it.
+     - `docs/architecture.md`: the item on messages names both exceptions, usage errors (clap's text) and the line about a `HOME` of
+       another user, which goes to stderr.
+     - `src/config.rs`: `config_path` goes through `own_places`, which now reads `QRUN_CONFIG` with `variable`, so an
+       empty one counts as not set. The imports are those of both.
+     - `src/main.rs`: first the parsing, where a usage error exits 125, then the line about `HOME`, then the group. So a usage
+       error prints only clap's text.
+  2. The record says that the user's own `run` "can fail" after root's job, and when (2 of 4 trials of the review).
+  3. `fakeroot` and a shared, world-writable home folder are in the record and in `daemon.md`, with `QRUN_HOME` as the way out.
+     Both are the review's findings, not tried again here.
+  - Where the changes meet: `another_home_is_the_same_queue` now also runs with `QRUN_HOME` and `QRUN_CONFIG` empty under another
+    `HOME`. With `var_os` in place of `variable` for `QRUN_CONFIG` it fails.
+  - Checks on macOS, before the last rebase, which brought in only ticket files and `STATUS.md`: `cargo build`,
+    `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` pass; `scripts/q run -g heavy -- cargo test`: exit 0,
+    139 integration tests and 4 of `scripts/q` passed, none failed.
