@@ -1,6 +1,6 @@
 ---
 title: Never ignore a bad config file, and always name the reason
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P3
 area: cli
