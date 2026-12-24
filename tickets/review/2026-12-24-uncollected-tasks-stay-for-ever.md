@@ -1,6 +1,6 @@
 ---
 title: Clean up finished jobs that nobody waited for
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: logs
