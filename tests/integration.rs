@@ -3589,15 +3589,14 @@ mod launchd {
         ["sandbox-exec".into(), "-p".into(), profile]
     }
 
-    /// False if the tests run inside a sandbox themselves: macOS lets nobody start another one there.
+    /// False if the tests run inside a sandbox themselves. macOS may refuse to start another one there, and
+    /// launchd refuses the daemon.
     fn can_sandbox() -> bool {
-        let [program, p, profile] = sandbox("");
-        let mut c = Command::new(program);
-        let o = c.args([&p, &profile, "true"]).output().unwrap();
-        if !o.status.success() {
-            eprintln!("not tested, no sandbox can be started here: {}", err(&o));
+        let can = qrun::sandbox::sandboxed() == Some(false);
+        if !can {
+            eprintln!("not tested: this test runs inside a sandbox itself");
         }
-        o.status.success()
+        can
     }
 
     /// The daemon runs, and the sandbox keeps the command from its socket.

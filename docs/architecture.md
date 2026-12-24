@@ -193,7 +193,7 @@ stops at the end, also when it fails. No test starts qrun without `QRUN_HOME`, a
 `src/config.rs`, on paths alone. On macOS it also unloads its launchd job. There
 `cargo test` has to run outside an agent's sandbox, because launchd refuses a sandboxed
 caller. No test uses the machine's pueue or qrun daemon. None is skipped, but the tests of what a macOS sandbox
-blocks test nothing where `sandbox-exec` cannot start one, as inside another sandbox, and say so.
+blocks test nothing when they run inside a sandbox themselves, and say so.
 
 ### CI
 

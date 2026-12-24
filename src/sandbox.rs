@@ -66,22 +66,28 @@ pub fn access(path: &Path) -> Result<(), i32> {
     }
 }
 
-/// Whether this process is in a sandbox, whatever that forbids.
+#[cfg(target_os = "macos")]
+type Check =
+    unsafe extern "C" fn(libc::pid_t, *const libc::c_char, libc::c_int, ...) -> libc::c_int;
+
+/// Apple does not document this function, so qrun has to start without it too.
+#[cfg(target_os = "macos")]
+fn sandbox_check() -> Option<Check> {
+    // SAFETY: the name ends with a zero byte, and `Check` is the signature of the function. A null pointer
+    // is `None`.
+    unsafe {
+        let function = libc::dlsym(libc::RTLD_DEFAULT, c"sandbox_check".as_ptr());
+        std::mem::transmute::<*mut libc::c_void, Option<Check>>(function)
+    }
+}
+
+/// Whether this process is in a sandbox, whatever that forbids. If the system does not say it any more, every
+/// EPERM counts as a sandbox, which it nearly always is.
 #[cfg(target_os = "macos")]
 pub fn sandboxed() -> Option<bool> {
-    type Check = unsafe extern "C" fn(libc::pid_t, *const libc::c_char, libc::c_int, ...) -> i32;
-    // Apple does not document this function, so qrun has to start without it too. Then every EPERM counts
-    // as a sandbox, which it nearly always is.
-    // SAFETY: the name ends with a zero byte.
-    let check = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"sandbox_check".as_ptr()) };
-    if check.is_null() {
-        return Some(true);
-    }
-    // SAFETY: this is its signature. Without an operation it takes no more arguments.
-    unsafe {
-        let check: Check = std::mem::transmute(check);
-        Some(check(libc::getpid(), std::ptr::null(), 0) != 0)
-    }
+    // SAFETY: without an operation the function takes no more arguments.
+    let ask = |check: Check| unsafe { check(libc::getpid(), std::ptr::null(), 0) != 0 };
+    Some(sandbox_check().is_none_or(ask))
 }
 
 /// Linux has many kinds of sandbox, and no way to ask.
@@ -103,6 +109,12 @@ mod tests {
                 assert_eq!(decide(code, sandboxed, None), Blame::Other);
             }
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn this_macos_can_be_asked() {
+        assert!(sandbox_check().is_some());
     }
 
     #[test]
