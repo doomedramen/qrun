@@ -23,14 +23,22 @@ of the loop never replaces this file, and the human may edit it at any time.
   `launchctl bootout` in the header of `scripts/overlap-demo.sh`. Take the process id and the
   label from the files in your own folder, never by guessing which daemon looks new: other
   agents' trials and test runs start daemons that look just like yours.
-- Merger brief: here, after each merge the merger also runs
-  `cargo build --release` in the main checkout (not a heavy command), so that
-  `scripts/q` finds a `qrun` built from the new `main`. A failed build is reported in
-  the merger's report and a P1 ticket is filed; `scripts/q` then falls back by itself.
+- Merger brief: here, after each merge that changes code, the merger also runs these in the main
+  checkout, one by one (none of them is a heavy command):
+  1. `cargo build --release`, so that `scripts/q` finds a `qrun` built from the new `main`.
+  2. `scripts/q run -g check -- sh -c 'exit 3'`, which must end with exit 3.
+  3. `ln -f ~/.cargo/bin/qrun target/release/qrun-previous`, which keeps the installed `qrun` as a way back.
+  4. `cargo install --path . --locked`. The human's other projects use the installed `qrun`, and it is to be
+     as new as `main` (the human, 2026-12-24). Never put it there with `cp`: while a daemon runs, every
+     later command would die with exit 137.
+
+  If a step fails, the merger stops there, says so in its report and files a P1 ticket. The installed
+  `qrun` then stays as it was. If it was the build that failed, `scripts/q` falls back to it by itself.
 - Every role: a failure that looks like the queue's own fault (exit 125, a job lost,
   a wrong exit code, two heavy jobs overlapping) is a finding about this project. File
-  a P1 ticket with the exact command and output, then rerun the command with the
-  installed `qrun` (`QRUN_DOGFOOD=0 scripts/q ...`). That one talks to the same daemon, so
+  a P1 ticket with the exact command and output, then rerun the command with the `qrun`
+  from before the last merge: `target/release/qrun-previous` in the main checkout, in the place of
+  `scripts/q` (the installed one is as new as the one that failed). It talks to the same daemon, so
   it helps against a fault in the command `qrun`, not against one in the daemon. If the
   job is still queued or running, cancel it first, with the built `qrun cancel ID` and the
   id that `run` printed. Otherwise the rerun attaches to it.
