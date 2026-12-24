@@ -14,7 +14,7 @@ Prints the path of a task's full log, or with `--print` the log itself.
   for a collected task after the line described in "Which task". What `--print` has begun to print
   does not change when the job goes on or is collected meanwhile. The log is not held in memory.
 - No log: `qrun: no log for task ID`, exit 125. That is also the answer for a task that
-  was cancelled before it ran ([cancel](cancel.md)).
+  was cancelled before it ran ([cancel](cancel.md)) or could not be started.
 
 ## Saved files
 
@@ -23,14 +23,28 @@ For every collected task, in `~/.cache/qrun/logs/` (or `$QRUN_HOME/logs/`):
 - `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log`: the full output. The time is when the task was
   created, to the microsecond and in UTC (hence the `Z`), not in local time.
 - The same name with `.json`: `id`, `group`, `command`, `dir`, `created_at` (in UTC),
-  `result`, `exit`, `waited_s`, `ran_s`, `log`. A task that was cancelled before it ran has
-  only this file, with `log` null.
+  `result`, `exit`, `reason`, `waited_s`, `ran_s`, `log`. A task that was cancelled before it ran or
+  could not be started has only this file, with `log` null. `reason` says why a task could not be
+  started, and is null for every other.
 
 No two tasks have the same id ([architecture](../architecture.md), "Task identity"), so they
 never share a file, and every process finds the same name whatever its time zone
 ([decision](../decisions/2026-12-24-saved-result-names-in-utc.md)). A `run` or `wait` that
 has seen its task also compares `created_at` in the `.json`, and never reports a result
 with another one.
+
+## Result words
+
+The word in the result line of `run` and `wait`, which is also `result` in the `.json`:
+
+| Word | Exit code | What it means |
+|---|---|---|
+| `ok` | 0 | The job ended with 0. |
+| `failed` | the job's own | The job ended with another code. Also a job that could not be recorded, with 125 and the reason in its output ([daemon](daemon.md), "After a crash"). |
+| `killed` | 137 | The job was ended by a signal, by `cancel`, or together with its daemon. |
+| `cancelled` | 130 | The task was cancelled before it ran ([cancel](cancel.md)). |
+| `not started` | 125 | The job's turn came, but it could not be started ([run](run.md), "Errors"). It did nothing. |
+| `error` | 125 | The job ran, but the system did not tell the daemon how it ended. Never seen so far. |
 
 ## Which task
 
@@ -76,5 +90,6 @@ finished task that nobody collected and that ended more than 7 days ago. Until t
 `log_of_a_queued_job_is_empty`, `a_log_that_is_read_does_not_change`,
 `a_log_is_never_held_in_memory`,
 `a_finished_task_that_nobody_collected_is_removed_after_a_week`,
-`pruning_leaves_queued_and_running_tasks_alone_however_old`. `src/cmd.rs`:
-`only_a_task_that_ended_more_than_a_week_ago_is_old`.
+`pruning_leaves_queued_and_running_tasks_alone_however_old`,
+`a_job_that_never_started_is_not_reported_as_failed`. `src/cmd.rs`:
+`only_a_task_that_ended_more_than_a_week_ago_is_old`. `src/pueue.rs`: `every_result_has_a_word_and_an_exit_code`.

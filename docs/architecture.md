@@ -139,7 +139,7 @@ whoever moves the pin decides which older ones stay in it.
 | Path | Holds |
 |---|---|
 | `~/.config/qrun/config.toml` | Group limits. `QRUN_CONFIG` names another file. |
-| `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran. Pruned after 7 days. |
+| `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran or could not be started. Pruned after 7 days. |
 | `~/.cache/qrun/status-last` | The tasks and states the last printed `status` table showed, and when (see [status](features/status.md)). |
 | `~/.cache/qrun/lock` | The lock file. |
 | `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives, with its process id in it), `jobs/` (the process groups of its jobs), `last-id` (the id of the newest task, written by the commands), `waits/` (the waits that go on inside jobs, written by the commands), and `daemon.log` (started afresh when it is over 1 MB at a start). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
@@ -151,7 +151,8 @@ default group.
 ## Exit codes
 
 - The job's own exit code, for `run` and `wait`.
-- `125`: an error of qrun itself.
+- `125`: an error of qrun itself, or a job that could not be started or whose own code got lost
+  ([log](features/log.md), "Result words").
 - `130`: the task was cancelled while queued (see [cancel](features/cancel.md)).
 - `2`: the daemon cannot be started or reached. One line with the reason is printed.
 - A reader that goes away (`| head`) changes nothing: no message, and the exit code is the one

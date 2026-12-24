@@ -118,8 +118,9 @@ fn group(pgid: i32) -> io::Result<Vec<Process>> {
 }
 
 /// The shell command by which pueue starts a job: it writes the record into `dir` and then becomes
-/// the `sh -c COMMAND` that pueue would have started, in the same process. It sets no variable, as
-/// that could change one of the job's. If the record is not there afterwards the job must not run:
+/// the `sh -c COMMAND` that pueue would have started, in the same process. The shell has its path, because
+/// the `PATH` here is that of the caller and may hold none. It sets no variable, as that could change one
+/// of the job's. If the record is not there afterwards the job must not run:
 /// nobody could end it, or a new daemon has already looked for such jobs.
 ///
 /// The job's input is empty: pueue gives it a pipe that is never closed, and a job that reads that would
@@ -135,12 +136,12 @@ echo "qrun: this job did not run, because it cannot be recorded in $2" >&2
 echo "qrun: if that directory was deleted, wait until no job runs and stop the daemon (kill {pid}); the next command starts a new one" >&2
 exit 125
 }}
-exec sh -c "$1" </dev/null"#,
+exec /bin/sh -c "$1" </dev/null"#,
         stat = platform::READ_STAT,
         pid = std::process::id(),
     );
     let command = "{{ pueue_command_string }}".into();
-    vec!["sh".into(), "-c".into(), script, "sh".into(), command]
+    vec!["/bin/sh".into(), "-c".into(), script, "sh".into(), command]
 }
 
 /// The records of the jobs that were running for the daemon that died, and of those it had started
@@ -768,7 +769,7 @@ mod tests {
         let o = start(&dir.0, "echo $$ $0 $#; exit 3");
         assert_eq!(o.status.code(), Some(3));
         let text = String::from_utf8(o.stdout).unwrap();
-        let pid = text.strip_suffix(" sh 0\n").unwrap();
+        let pid = text.strip_suffix(" /bin/sh 0\n").unwrap();
         let all = records(&dir.0).unwrap();
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].pgid.to_string(), pid);

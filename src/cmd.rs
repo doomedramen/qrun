@@ -7,7 +7,7 @@ use crate::deadlock::{self, Target, Wait};
 use crate::fmt;
 use crate::holders::Holders;
 use crate::out;
-use crate::pueue::{self, Client, Error, Result, State, Task};
+use crate::pueue::{self, Client, Error, Outcome, Result, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
 use crate::tail::{self, Lines, Tail, PIECE};
@@ -40,6 +40,8 @@ pub struct Finished {
     pub exit: i32,
     pub waited: f64,
     pub ran: f64,
+    /// Why the job could not be started, if that is so.
+    pub reason: Option<String>,
     /// `None` for a task that never ran.
     pub log: Option<PathBuf>,
 }
@@ -130,7 +132,7 @@ fn save_result(path: &Path, t: &Task, fin: &Finished) -> Result<()> {
     let meta = json!({
         "id": fin.id, "group": t.group, "command": t.command, "dir": t.path,
         "created_at": t.created_at.to_rfc3339(), "result": fin.word, "exit": fin.exit,
-        "waited_s": fin.waited, "ran_s": fin.ran, "log": fin.log,
+        "reason": fin.reason, "waited_s": fin.waited, "ran_s": fin.ran, "log": fin.log,
     });
     fs::write(path, meta.to_string()).map_err(|e| {
         let _ = fs::remove_file(path);
@@ -138,20 +140,24 @@ fn save_result(path: &Path, t: &Task, fin: &Finished) -> Result<()> {
     })
 }
 
-/// Save the result of a task that is cancelled before it ran. Returns the path. The caller holds the
-/// lock.
-fn save_cancelled(t: &Task) -> Result<PathBuf> {
+/// Where the result of a task that never ran is saved. `qrun log` on a queued task leaves an empty log,
+/// which is deleted here. The caller holds the lock.
+fn result_without_log(t: &Task) -> Result<PathBuf> {
     let log = new_log_file(t)?;
-    // `qrun log` on a queued task leaves an empty one.
     match fs::remove_file(&log) {
         Err(e) if e.kind() != ErrorKind::NotFound => {
             let msg = format!("qrun: cannot delete {}: {e}", log.display());
-            return Err(Error::fail(msg));
+            Err(Error::fail(msg))
         }
-        _ => {}
+        _ => Ok(log.with_extension("json")),
     }
+}
+
+/// Save the result of a task that is cancelled before it ran. Returns the path. The caller holds the
+/// lock.
+fn save_cancelled(t: &Task) -> Result<PathBuf> {
+    let path = result_without_log(t)?;
     let since = t.enqueued.unwrap_or(t.created_at);
-    let path = log.with_extension("json");
     let (word, exit) = CANCELLED;
     let fin = Finished {
         id: t.id,
@@ -161,6 +167,7 @@ fn save_cancelled(t: &Task) -> Result<PathBuf> {
         exit,
         waited: secs_between(Some(since), Some(Utc::now())),
         ran: 0.0,
+        reason: None,
         log: None,
     };
     save_result(&path, t, &fin)?;
@@ -173,8 +180,16 @@ fn finalize(client: &Client, t: &Task) -> Result<Finished> {
     let State::Done(outcome) = &t.state else {
         return Err(Error::fail(format!("qrun: task {} is not done", t.id)));
     };
-    let log = save_output(client, t)?;
-    let path = log.with_extension("json");
+    let (path, reason, log) = match outcome {
+        Outcome::NotStarted(why) => {
+            let reason = format!("cannot start in {}: {why}", fmt::one_line(&t.path));
+            (result_without_log(t)?, Some(reason), None)
+        }
+        _ => {
+            let log = save_output(client, t)?;
+            (log.with_extension("json"), None, Some(log))
+        }
+    };
     let fin = Finished {
         id: t.id,
         created_at: t.created_at,
@@ -183,7 +198,8 @@ fn finalize(client: &Client, t: &Task) -> Result<Finished> {
         exit: outcome.exit_code(),
         waited: secs_between(t.enqueued, t.start),
         ran: secs_between(t.start, t.end),
-        log: Some(log),
+        reason,
+        log,
     };
     save_result(&path, t, &fin)?;
     match client.remove(t) {
@@ -206,6 +222,8 @@ fn read_meta(path: &Path) -> Option<Finished> {
         exit: v.get("exit")?.as_i64()? as i32,
         waited: v.get("waited_s")?.as_f64()?,
         ran: v.get("ran_s")?.as_f64()?,
+        // Not there in the result of an older qrun.
+        reason: v.get("reason").and_then(Value::as_str).map(str::to_string),
         log: match v.get("log")? {
             Value::Null => None,
             log => Some(PathBuf::from(log.as_str()?)),
@@ -384,9 +402,10 @@ fn print_report<R: Read + Seek>(
     last.push('\n');
 
     let mut text = first;
-    match &fin.log {
-        None => text += &Tail::default().header(&log),
-        Some(path) => {
+    match (&fin.log, &fin.reason) {
+        (None, Some(reason)) => text += &format!("qrun: task {} {reason}\n", fin.id),
+        (None, None) => text += &Tail::default().header(&log),
+        (Some(path), _) => {
             let around = [&text, &log, &last].map(|t| tail::size(t)).iter().sum();
             let read = || {
                 let mut file = open(path)?;
@@ -449,9 +468,10 @@ fn queue(
         None => std::env::current_dir()
             .map_err(|e| Error::fail(format!("qrun: no current directory: {e}")))?,
     };
-    let dir = dir
-        .canonicalize()
-        .map_err(|e| Error::fail(format!("qrun: bad directory {}: {e}", dir.display())))?;
+    let bad = |e| Error::fail(format!("qrun: bad directory {}: {e}", dir.display()));
+    // The `.` can be looked up only in a directory that may be entered.
+    fs::metadata(dir.join(".")).map_err(bad)?;
+    let dir = dir.canonicalize().map_err(bad)?;
     let dir_s = dir.to_string_lossy().into_owned();
     let line = quote::join(cmd);
     let limit = Config::load().map_err(Error::fail)?.limit(group);
@@ -662,13 +682,16 @@ pub fn status(json_out: bool) -> Result<i32> {
 
 pub fn log(id: u64, print: bool) -> Result<i32> {
     let client = Client::new();
+    let none = || Error::fail(format!("qrun: no log for task {id}"));
     let (path, saved) = ask_alone(&client, || match client.task(id)? {
+        // What the daemon has as its output is a text of pueue.
+        Some(t) if matches!(t.state, State::Done(Outcome::NotStarted(_))) => Err(none()),
         // A live (or not yet collected) task: snapshot what it has printed so far.
         Some(t) => Ok((save_output(&client, &t)?, None)),
         None => {
             let path = newest_log_file(id)
                 .filter(|p| p.exists())
-                .ok_or_else(|| Error::fail(format!("qrun: no log for task {id}")))?;
+                .ok_or_else(none)?;
             let saved = read_meta(&path.with_extension("json"));
             Ok((path, saved))
         }
@@ -787,6 +810,7 @@ mod tests {
             exit: 7,
             waited: 0.0,
             ran: 0.0,
+            reason: None,
             log: Some("LOG".into()),
         };
         // It is read to count the lines, to measure them and to print them.

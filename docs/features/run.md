@@ -12,7 +12,7 @@ job's exit code. This is the main command.
    UTF-8 is left out, without a message: the daemon cannot take it. The job's input is
    empty: what is piped into `qrun run` does not reach it.
 2. Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as
-   written.
+   written. The shell that runs the line is `/bin/sh`, whatever the caller's `PATH` holds.
 3. To stderr: `qrun: queued task ID in group GROUP, N ahead`. `N` is the number of unfinished jobs of the
    group, running or queued, that come before this one. Without `, N ahead` the job starts at once: there
    are fewer such jobs than the group's limit.
@@ -56,7 +56,7 @@ lines cut as always. ([Decision](../decisions/2026-12-24-limit-on-the-whole-repo
 A log is read in pieces, so its size does not matter for the memory qrun needs.
 
 `waited` is time in the queue; `ran` is the job's run time. The result word
-is `ok` for exit 0 and otherwise names what happened (failed, killed and so on). The
+is `ok` for exit 0 and otherwise names what happened: [log](log.md), "Result words", lists them all. The
 result line is green on exit 0 and red otherwise, when colour is on.
 
 ## Dedupe
@@ -155,10 +155,18 @@ qrun: task 12 still running, 4m10s
 ## Errors
 
 - The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)).
-- Bad directory (missing, not a directory, or one that may not be entered), bad config, an error
-  answer from the daemon: one line, exit 125.
-- The job cannot be started when its turn comes, for example because its directory was deleted:
-  the result line says `not started (exit 125)`, and a line before it gives the reason.
+- Bad directory (missing, not a directory, or one that may not be entered) or bad config: one line,
+  exit 125, and nothing is queued.
+- An error answer from the daemon: one line, exit 125.
+- The job cannot be started when its turn comes, for example because its directory was deleted: exit 125,
+  and a line with the reason takes the place of the header and the output. There is no log.
+
+  ```
+  qrun: task 12 cannot start in /Users/me/project: No such file or directory
+  qrun: task 12 not started (exit 125), waited 3m12s, ran 0s, no log
+  ```
+
+  ([Decision](../decisions/2026-12-24-report-of-a-job-that-never-started.md).)
 - The saved log cannot be read: one line on stderr with the reason, in place of the header and the
   output. If reading fails after some lines were printed, the reason comes after them. Either way the
   result line and the exit code are those of the job.
@@ -182,7 +190,8 @@ JSON result file are kept (see [log](log.md)).
 `run_and_wait_return_within_a_second_of_the_end`, `a_variable_that_is_not_utf8_is_left_out`,
 `a_job_that_reads_its_input_ends_at_once`,
 `a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it`,
-`a_job_that_reads_its_input_is_reported_as_it_was_given`.
+`a_job_that_reads_its_input_is_reported_as_it_was_given`,
+`a_job_starts_when_the_path_of_the_caller_holds_no_sh`.
 
 "Output": `a_long_line_is_cut_and_the_log_keeps_it`, `a_cut_line_shows_the_error_at_its_end`,
 `a_cut_line_does_not_colour_what_comes_after_it`,
@@ -190,6 +199,9 @@ JSON result file are kept (see [log](log.md)).
 `a_report_has_at_most_25000_characters_by_default`, `a_log_is_never_held_in_memory`,
 `a_log_that_cannot_be_read_is_one_line_and_keeps_the_exit_code`, and the unit tests in `src/tail.rs`.
 In `src/cmd.rs`: `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.
+
+"Errors": `a_bad_directory_is_one_line_and_queues_nothing`,
+`a_job_that_never_started_is_not_reported_as_failed`.
 
 "Inside a job": `a_run_in_the_group_of_its_own_job_is_refused`,
 `a_run_in_the_group_of_an_outer_job_is_refused`, `a_wait_that_would_never_end_is_refused`,

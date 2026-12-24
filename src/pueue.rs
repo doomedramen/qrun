@@ -68,7 +68,10 @@ pub enum Outcome {
     Success,
     Failed(i32),
     Killed,
-    Other(String),
+    /// With the reason, on one line.
+    NotStarted(String),
+    /// The job ran, but nobody knows how it ended.
+    Lost,
 }
 
 impl Outcome {
@@ -77,7 +80,7 @@ impl Outcome {
             Outcome::Success => 0,
             Outcome::Failed(n) => (*n).clamp(1, 255),
             Outcome::Killed => 137,
-            Outcome::Other(_) => 1,
+            Outcome::NotStarted(_) | Outcome::Lost => 125,
         }
     }
     pub fn word(&self) -> &'static str {
@@ -85,7 +88,8 @@ impl Outcome {
             Outcome::Success => "ok",
             Outcome::Failed(_) => "failed",
             Outcome::Killed => "killed",
-            Outcome::Other(_) => "error",
+            Outcome::NotStarted(_) => "not started",
+            Outcome::Lost => "error",
         }
     }
 }
@@ -155,9 +159,21 @@ impl From<TaskResult> for Outcome {
             TaskResult::Success => Outcome::Success,
             TaskResult::Failed(n) => Outcome::Failed(n),
             TaskResult::Killed => Outcome::Killed,
-            other => Outcome::Other(other.to_string()),
+            TaskResult::FailedToSpawn(text) => Outcome::NotStarted(spawn_error(&text)),
+            TaskResult::DependencyFailed => {
+                Outcome::NotStarted("a task that it depends on has failed".into())
+            }
+            TaskResult::Errored => Outcome::Lost,
         }
     }
+}
+
+/// The reason in pueue's `Failed to spawn child 0 with err: Os { code: 2, kind: NotFound, message: "No such
+/// file or directory" }`. The number there is pueue's own for the task. A text of another form is kept.
+fn spawn_error(text: &str) -> String {
+    let message = text.split_once("message: \"");
+    let message = message.and_then(|(_, rest)| rest.strip_suffix("\" }"));
+    one_line(message.unwrap_or(text))
 }
 
 impl From<pueue_lib::Task> for Task {
@@ -513,8 +529,8 @@ mod tests {
         assert_eq!(tasks[0].state, State::Done(Outcome::Failed(3)));
         assert_eq!(tasks[1].state, State::Done(Outcome::Success));
         assert_eq!(tasks[2].state, State::Done(Outcome::Killed));
-        let not_spawned = Outcome::Other("FailedToSpawn".into());
-        assert_eq!(tasks[3].state, State::Done(not_spawned));
+        let not_started = Outcome::NotStarted("no such dir".into());
+        assert_eq!(tasks[3].state, State::Done(not_started));
         assert_eq!(tasks[4].state, State::Queued);
         assert_eq!(tasks[5].state, State::Queued);
         assert_eq!(tasks[0].group, "gpu");
@@ -549,12 +565,27 @@ mod tests {
     }
 
     #[test]
-    fn exit_codes() {
-        assert_eq!(Outcome::Success.exit_code(), 0);
-        assert_eq!(Outcome::Failed(3).exit_code(), 3);
-        assert_eq!(Outcome::Failed(0).exit_code(), 1);
-        assert_eq!(Outcome::Killed.exit_code(), 137);
-        assert_eq!(Outcome::Other("Errored".into()).exit_code(), 1);
+    fn every_result_has_a_word_and_an_exit_code() {
+        for (result, word, code) in [
+            (TaskResult::Success, "ok", 0),
+            (TaskResult::Failed(3), "failed", 3),
+            (TaskResult::Failed(0), "failed", 1),
+            (TaskResult::Killed, "killed", 137),
+            (TaskResult::FailedToSpawn("".into()), "not started", 125),
+            (TaskResult::DependencyFailed, "not started", 125),
+            (TaskResult::Errored, "error", 125),
+        ] {
+            let outcome = Outcome::from(result);
+            assert_eq!((outcome.word(), outcome.exit_code()), (word, code));
+        }
+    }
+
+    #[test]
+    fn the_reason_of_a_failed_start_is_taken_out_of_the_text_of_pueue() {
+        let text = "Failed to spawn child 0 with err: \
+                    Os { code: 20, kind: NotADirectory, message: \"Not a directory\" }";
+        assert_eq!(spawn_error(text), "Not a directory");
+        assert_eq!(spawn_error("something\nelse"), "something, else");
     }
 
     #[test]

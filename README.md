@@ -76,6 +76,9 @@ qrun: no output
 qrun: task 12 cancelled (exit 130), waited 3m12s, ran 0s, no log
 ```
 
+If the job cannot be started when its turn comes, for example because its directory was deleted, the exit
+code is 125 and the result line says `not started`.
+
 Errors of qrun itself exit with 125; a daemon that cannot be started or reached exits with 2.
 A reader that closes the output early (`| head`, `| grep -q`) does not change the exit code.
 
@@ -156,7 +159,8 @@ through `qrun` so jobs run one at a time and the output stays small.
   `qrun run -- cargo test --release --test sim`
 - `qrun run [-g GROUP] [--tail N] -- CMD...` waits in line, runs, prints the last 60 lines (long ones cut) and a final
   line `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. Its exit code is the job's.
-  `cancelled (exit 130)` means that somebody cancelled the task before it ran; 125 is an error of qrun itself.
+  `cancelled (exit 130)` means that somebody cancelled the task before it ran; 125 is an error of qrun itself,
+  or a job that could not be started (`not started`).
   Waiting time is queue time, not slowness of the job. Read the full log from PATH only if you need it.
 - `run` blocks until the job is done, queue time included. Use it only when the wait fits inside your
   harness's limit for one command. For anything longer: `qrun submit -- CMD...` prints a task id; then

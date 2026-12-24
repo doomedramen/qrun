@@ -1630,7 +1630,7 @@ fn a_job_does_not_notice_that_it_is_recorded() {
     let job_variables = variables();
     let odd = ("QRUN_ODD".to_string(), "{{ x }} 'y'\nz".to_string());
     assert!(job_variables.contains(&odd), "QRUN_ODD is not as given");
-    let mut plain = Command::new("sh");
+    let mut plain = Command::new("/bin/sh");
     plain
         .args(["-c", line])
         .current_dir(&e.home)
@@ -3611,4 +3611,114 @@ fn a_run_that_gets_the_second_place_of_a_group_is_not_refused() {
     std::fs::write(waits, "").unwrap();
     let printed = e.all_printed(&[&second, &first]);
     assert!(printed[0].contains("\ninner\n"), "{}", printed[0]);
+}
+
+#[test]
+fn a_bad_directory_is_one_line_and_queues_nothing() {
+    let e = Env::new("baddir");
+    let (file, closed) = (e.home.join("file"), e.home.join("closed"));
+    std::fs::write(&file, "").unwrap();
+    std::fs::create_dir(&closed).unwrap();
+    // It may be listed, but not entered.
+    std::fs::set_permissions(&closed, PermissionsExt::from_mode(0o600)).unwrap();
+    for command in ["run", "submit"] {
+        for (dir, why) in [
+            (&e.home.join("missing"), "No such file or directory"),
+            (&file, "Not a directory"),
+            (&closed, "Permission denied"),
+        ] {
+            let dir = dir.to_str().unwrap();
+            let o = e.qrun(&[command, "-g", "test", "-C", dir, "--", "true"]);
+            assert_one_error_line(&o, 125);
+            let line = format!("qrun: bad directory {dir}: {why} (");
+            assert!(err(&o).starts_with(&line), "{command}: {}", err(&o));
+        }
+    }
+    let first = e.submit("test", "true");
+    assert_eq!(first, "0", "something was queued before");
+}
+
+/// One directory is deleted while the jobs are queued, as happens to a git worktree, and in the place
+/// of the other there is a file.
+#[test]
+fn a_job_that_never_started_is_not_reported_as_failed() {
+    let e = Env::new("nostart");
+    let home = e.home.canonicalize().unwrap();
+    let (deleted, replaced, go) = (home.join("a"), home.join("b"), home.join("go"));
+    std::fs::create_dir(&deleted).unwrap();
+    std::fs::create_dir(&replaced).unwrap();
+    e.submit("test", &until(&go));
+
+    let mut c = e.command();
+    c.args(["run", "-g", "test", "-C"]).arg(&deleted);
+    c.args(["--", "true"]);
+    let run = Background::start(c);
+    let queued = || e.state()["tasks"].as_object().unwrap().len() == 2;
+    assert!(within_10s(queued), "the run has queued nothing");
+    let dir = replaced.to_str().unwrap();
+    let o = e.qrun(&["submit", "-g", "test", "-C", dir, "--", "true"]);
+    assert_eq!((out(&o).as_str(), o.status.code()), ("2\n", Some(0)));
+    // Leaves an empty log, which must not survive.
+    assert_eq!(e.qrun(&["log", "2"]).status.code(), Some(0));
+
+    std::fs::remove_dir(&deleted).unwrap();
+    std::fs::remove_dir(&replaced).unwrap();
+    std::fs::write(&replaced, "").unwrap();
+    std::fs::write(&go, "").unwrap();
+    let run = run.output_within_10s();
+    e.wait_for_state("2", "Done");
+    let no_log = || {
+        let o = e.qrun(&["log", "2"]);
+        assert_one_error_line(&o, 125);
+        assert_eq!(err(&o), "qrun: no log for task 2\n");
+    };
+    no_log();
+    let wait = e.qrun(&["wait", "2"]);
+
+    for (id, o, dir, why) in [
+        ("1", run, &deleted, "No such file or directory"),
+        ("2", wait, &replaced, "Not a directory"),
+    ] {
+        assert_eq!(o.status.code(), Some(125), "{}{}", out(&o), err(&o));
+        let reason = format!("cannot start in {}: {why}", dir.display());
+        let report = out(&o);
+        let start =
+            format!("qrun: task {id} {reason}\nqrun: task {id} not started (exit 125), waited ");
+        let waited = report.strip_prefix(&start).expect(&report);
+        let waited = waited.strip_suffix("s, ran 0s, no log\n").expect(&report);
+        assert!(waited.parse::<f64>().is_ok(), "{report}");
+
+        let result = &e.results(id)[0];
+        assert_eq!(result["result"], "not started");
+        assert_eq!(result["exit"], 125);
+        assert_eq!(result["reason"], *reason);
+        assert_eq!(result["log"], Value::Null);
+        let later = e.command().env("TZ", "UTC").args(["wait", id]).output();
+        let later = later.unwrap();
+        assert_eq!(later.status.code(), Some(125), "{}", err(&later));
+        assert_eq!(out(&later), saved_line(result, "UTC", "true") + &report);
+    }
+    no_log();
+}
+
+/// The shell that starts a job is not looked up in the `PATH` of the caller, which the job still gets.
+#[test]
+fn a_job_starts_when_the_path_of_the_caller_holds_no_sh() {
+    let e = Env::new("nosh");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let run = |cmd: &[&str]| {
+        let mut c = e.command();
+        c.env("PATH", "/nonexistent")
+            .args(["run", "-g", "test", "--"]);
+        c.args(cmd).output().unwrap()
+    };
+    for (cmd, printed) in [
+        (&["/bin/echo", "hi"][..], "hi"),
+        (&["/bin/sh", "-c", "echo \"$PATH\""], "/nonexistent"),
+    ] {
+        let o = run(cmd);
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        let start = format!("qrun: 1 line\n{printed}\nqrun: task ");
+        assert!(out(&o).starts_with(&start), "{}", out(&o));
+    }
 }
