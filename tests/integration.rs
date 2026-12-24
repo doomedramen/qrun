@@ -1,63 +1,127 @@
-//! Runs against the real pueue daemon, in a private group. Skipped (with a note) if the daemon is down.
-use std::path::PathBuf;
-use std::process::{Command, Output};
+//! Runs the built binary. Every test has a `QRUN_HOME` of its own, and with it a daemon of its own,
+//! which is stopped at the end, also when the test fails.
+use serde_json::Value;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 struct Env {
-    group: String,
+    group: &'static str,
     home: PathBuf,
 }
 
-impl Env {
-    fn new(name: &str) -> Option<Env> {
-        let up = Command::new("pueue")
-            .args(["status", "--json"])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false);
-        if !up {
-            eprintln!("qrun integration test {name}: pueue daemon is down, skipped");
-            return None;
+/// Wait until `done` says so. False if that takes longer than 10 seconds.
+fn within_10s(mut done: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !done() {
+        if Instant::now() > deadline {
+            return false;
         }
-        let group = format!("qrun-test-{name}-{}", std::process::id());
-        let home = std::env::temp_dir().join(&group);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
+/// The command line of a process, or `None` if there is no such process. A zombie has ended.
+fn process(pid: &str) -> Option<String> {
+    let o = Command::new("ps")
+        .args(["-o", "stat=,command=", "-p", pid])
+        .output()
+        .unwrap();
+    let line = out(&o).trim().to_string();
+    (!line.is_empty() && !line.starts_with('Z')).then_some(line)
+}
+
+fn signal(pid: &str, name: &str) {
+    let s = Command::new("kill").args([name, pid]).status().unwrap();
+    assert!(s.success(), "kill {name} {pid}");
+}
+
+impl Env {
+    /// Keep `name` short: the path of the daemon's socket may have about 100 characters, and a
+    /// temporary directory on macOS takes 50 of them.
+    fn new(name: &str) -> Env {
+        let home = std::env::temp_dir().join(format!("q-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        std::fs::write(home.join("config.toml"), format!("[groups]\n{group} = 1\n")).unwrap();
-        Some(Env { group, home })
+        std::fs::write(home.join("config.toml"), "[groups]\ntest = 1\n").unwrap();
+        Env {
+            group: "test",
+            home,
+        }
+    }
+
+    fn command(&self) -> Command {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_qrun"));
+        c.env("QRUN_HOME", &self.home)
+            .env("QRUN_CONFIG", self.home.join("config.toml"))
+            .env("NO_COLOR", "1");
+        c
     }
 
     fn qrun(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_qrun"))
-            .args(args)
-            .env("QRUN_HOME", &self.home)
-            .env("QRUN_CONFIG", self.home.join("config.toml"))
-            .env("NO_COLOR", "1")
-            .output()
-            .unwrap()
+        self.command().args(args).output().unwrap()
     }
 
     /// `qrun run -g GROUP [extra] -- cmd`
     fn run(&self, extra: &[&str], cmd: &[&str]) -> Output {
-        let mut a = vec!["run", "-g", &self.group];
+        let mut a = vec!["run", "-g", self.group];
         a.extend_from_slice(extra);
         a.push("--");
         a.extend_from_slice(cmd);
         self.qrun(&a)
     }
+
+    /// `qrun submit -g GROUP -- sh -c SCRIPT`, returning the task id.
+    fn submit(&self, group: &str, script: &str) -> String {
+        let o = self.qrun(&["submit", "-g", group, "--", "sh", "-c", script]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        out(&o).trim().to_string()
+    }
+
+    fn daemon_file(&self, name: &str) -> PathBuf {
+        self.home.join("daemon").join(name)
+    }
+
+    /// The process id of this test's daemon, if it runs. The name is checked, because the file of a
+    /// daemon that was killed can hold the id of somebody else's process.
+    fn daemon_pid(&self) -> Option<String> {
+        let pid = std::fs::read_to_string(self.daemon_file("pueue.pid")).ok()?;
+        process(&pid)?.ends_with("qrun daemon").then_some(pid)
+    }
+
+    /// Stop the daemon with SIGTERM and wait for its end.
+    fn stop_daemon(&self) {
+        let pid = self.daemon_pid().expect("a running daemon");
+        signal(&pid, "-TERM");
+        assert!(within_10s(|| process(&pid).is_none()), "still running");
+    }
+
+    fn state(&self) -> Value {
+        let text = std::fs::read_to_string(self.daemon_file("state.json")).unwrap();
+        serde_json::from_str(&text).unwrap()
+    }
 }
 
 impl Drop for Env {
     fn drop(&mut self) {
-        let _ = Command::new("pueue")
-            .args(["clean", "-g", &self.group])
-            .output();
-        let _ = Command::new("pueue")
-            .args(["remove", "-g", &self.group])
-            .output();
-        let _ = Command::new("pueue")
-            .args(["group", "remove", &self.group])
-            .output();
+        let mut left = None;
+        if let Some(pid) = self.daemon_pid() {
+            let _ = Command::new("kill").args(["-TERM", &pid]).status();
+            if !within_10s(|| process(&pid).is_none()) {
+                let _ = Command::new("kill").args(["-KILL", &pid]).status();
+                left = Some(pid);
+            }
+        }
         let _ = std::fs::remove_dir_all(&self.home);
+        if !std::thread::panicking() {
+            assert_eq!(left, None, "the daemon did not stop on SIGTERM");
+        }
     }
+}
+
+fn err(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).into_owned()
 }
 
 fn out(o: &Output) -> String {
@@ -66,7 +130,7 @@ fn out(o: &Output) -> String {
 
 #[test]
 fn run_reports_exit_codes() {
-    let Some(e) = Env::new("exit") else { return };
+    let e = Env::new("exit");
     let ok = e.run(&[], &["echo", "hi"]);
     assert_eq!(ok.status.code(), Some(0), "{}", out(&ok));
     let s = out(&ok);
@@ -81,7 +145,7 @@ fn run_reports_exit_codes() {
 
 #[test]
 fn arguments_survive_quoting() {
-    let Some(e) = Env::new("quote") else { return };
+    let e = Env::new("quote");
     let tricky = "a b 'q' \"d\" $HOME; echo x";
     let o = e.run(&[], &["sh", "-c", "printf '[%s]' \"$0\"", tricky]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
@@ -90,7 +154,7 @@ fn arguments_survive_quoting() {
 
 #[test]
 fn tail_limits_output_and_keeps_full_log() {
-    let Some(e) = Env::new("tail") else { return };
+    let e = Env::new("tail");
     let o = e.run(&["--tail", "3"], &["seq", "1", "100"]);
     let s = out(&o);
     assert!(s.contains("last 3 of 100 lines"), "{s}");
@@ -103,11 +167,11 @@ fn tail_limits_output_and_keeps_full_log() {
 
 #[test]
 fn submit_then_wait_and_dedupe() {
-    let Some(e) = Env::new("submit") else { return };
+    let e = Env::new("submit");
     let a = e.qrun(&[
         "submit",
         "-g",
-        &e.group,
+        e.group,
         "--",
         "sh",
         "-c",
@@ -120,7 +184,7 @@ fn submit_then_wait_and_dedupe() {
     let b = e.qrun(&[
         "submit",
         "-g",
-        &e.group,
+        e.group,
         "--",
         "sh",
         "-c",
@@ -144,19 +208,20 @@ fn submit_then_wait_and_dedupe() {
 
     // Finished tasks are cleaned out of pueue, and a second wait still answers from the saved result.
     let st = e.qrun(&["status", "--json"]);
-    assert!(!out(&st).contains(&e.group), "{}", out(&st));
+    assert_eq!(out(&st), "[]\n");
+    assert_eq!(e.state()["tasks"], serde_json::json!({}));
     let w2 = e.qrun(&["wait", &id1]);
     assert_eq!(w2.status.code(), Some(4), "{}", out(&w2));
 }
 
 #[test]
 fn caller_environment_reaches_the_job() {
-    let Some(e) = Env::new("env") else { return };
+    let e = Env::new("env");
     let o = Command::new(env!("CARGO_BIN_EXE_qrun"))
         .args([
             "run",
             "-g",
-            &e.group,
+            e.group,
             "--",
             "sh",
             "-c",
@@ -170,20 +235,12 @@ fn caller_environment_reaches_the_job() {
     assert!(out(&o).contains("target=/some/where"), "{}", out(&o));
 }
 
-/// Queue with the given config text. A bad config fails before the daemon is contacted, so this
-/// needs no daemon and queues nothing.
+/// Queue with the given config text. A bad config is found before a daemon is started.
 fn run_with_config(name: &str, config: impl AsRef<[u8]>) -> Output {
-    let home = std::env::temp_dir().join(format!("qrun-test-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&home).unwrap();
-    std::fs::write(home.join("config.toml"), config).unwrap();
-    let o = Command::new(env!("CARGO_BIN_EXE_qrun"))
-        .args(["run", "--", "true"])
-        .env("QRUN_HOME", &home)
-        .env("QRUN_CONFIG", home.join("config.toml"))
-        .env("QRUN_PUEUE", home.join("no-pueue")) // contacting the daemon would change the error
-        .output()
-        .unwrap();
-    let _ = std::fs::remove_dir_all(&home);
+    let e = Env::new(name);
+    std::fs::write(e.home.join("config.toml"), config).unwrap();
+    let o = e.qrun(&["run", "--", "true"]);
+    assert!(!e.home.join("daemon").exists());
     o
 }
 
@@ -231,12 +288,337 @@ fn config_groups_not_a_table_is_one_line() {
 
 #[test]
 fn missing_config_is_not_an_error() {
-    let Some(e) = Env::new("no-config") else {
-        return;
-    };
+    let e = Env::new("no-config");
     std::fs::remove_file(e.home.join("config.toml")).unwrap();
     let o = e.run(&[], &["true"]);
     let err = String::from_utf8_lossy(&o.stderr);
     assert_eq!(o.status.code(), Some(0), "{err}");
     assert!(!err.contains("bad config"), "{err}");
+}
+
+#[test]
+fn daemon_is_hidden_from_help() {
+    let o = Command::new(env!("CARGO_BIN_EXE_qrun"))
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(out(&o).contains("cancel"), "{}", out(&o));
+    assert!(!out(&o).contains("daemon"), "{}", out(&o));
+}
+
+/// Every command that needs the queue starts the daemon and says nothing about it.
+#[test]
+fn every_command_starts_the_daemon() {
+    let e = Env::new("start");
+    let run = ["run", "--", "echo", "hi"];
+    let submit = ["submit", "--", "true"];
+    let cases: [(&[&str], i32, &str, &str); 6] = [
+        (
+            &run,
+            0,
+            "qrun: 1 line\nhi\nqrun: task 0 ok (exit 0), ",
+            "qrun: queued task 0 in group heavy\n",
+        ),
+        (&submit, 0, "0\n", ""),
+        (&["status"], 0, "", ""),
+        (
+            &["wait", "77"],
+            125,
+            "",
+            "qrun: task 77 is gone (cancelled or already removed?)\n",
+        ),
+        (&["log", "77"], 125, "", "qrun: no log for task 77\n"),
+        (&["cancel", "77"], 125, "", "qrun: no task 77\n"),
+    ];
+    for (args, code, stdout, stderr) in cases {
+        assert_eq!(e.daemon_pid(), None, "before {args:?}");
+        let o = e.qrun(args);
+        assert_eq!(o.status.code(), Some(code), "{args:?}: {}", err(&o));
+        assert!(out(&o).starts_with(stdout), "{args:?}: {}", out(&o));
+        assert_eq!(err(&o), stderr, "{args:?}");
+        e.stop_daemon();
+    }
+}
+
+/// A caller waits for the end of its pipe, so a daemon that held the pipe open would hang it. Checks
+/// stdout and stderr, and a third file such as a shell or make passes on.
+#[test]
+fn the_daemon_keeps_no_file_of_the_caller_open() {
+    let e = Env::new("pipe");
+    for redirect in ["", "3>&1 >/dev/null 2>&1"] {
+        let mut c = e.command();
+        let qrun = c.get_program().to_os_string();
+        let envs: Vec<_> = c
+            .get_envs()
+            .filter_map(|(k, v)| Some((k.to_os_string(), v?.to_os_string())))
+            .collect();
+        c = Command::new("sh");
+        c.args(["-c", &format!("\"$0\" status {redirect}")])
+            .arg(qrun)
+            .envs(envs);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(c.output().unwrap()));
+        let o = rx.recv_timeout(Duration::from_secs(15));
+        let o = o.unwrap_or_else(|_| panic!("the pipe stays open with {redirect:?}"));
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        e.stop_daemon();
+    }
+}
+
+#[test]
+fn ten_runs_at_once_start_one_daemon_and_never_overlap() {
+    let e = Env::new("ten");
+    let busy = e.home.join("busy");
+    let runs: Vec<_> = (0..10)
+        .map(|i| {
+            // `mkdir` fails if another job is between its `mkdir` and its `rmdir`.
+            let job = format!("mkdir \"$0\" && sleep 0.1 && rmdir \"$0\" && echo job {i}");
+            e.command()
+                .args(["run", "-g", e.group, "--", "sh", "-c", &job])
+                .arg(&busy)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let outputs: Vec<Output> = runs
+        .into_iter()
+        .map(|r| r.wait_with_output().unwrap())
+        .collect();
+    for (i, o) in outputs.iter().enumerate() {
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(o), err(o));
+        assert!(out(o).contains(&format!("job {i}\n")), "{}", out(o));
+    }
+    let log = std::fs::read_to_string(e.daemon_file("daemon.log")).unwrap();
+    assert_eq!(log.matches("Using unix socket").count(), 1, "{log}");
+    assert!(!log.contains("qrun: "), "a second daemon gave up: {log}");
+    assert!(e.daemon_pid().is_some());
+}
+
+#[test]
+fn the_queue_goes_on_after_the_daemon_was_stopped() {
+    let e = Env::new("term");
+    let running = e.submit("test", "sleep 60");
+    let queued = e.submit("test", "echo second");
+    let other_running = e.submit("other", "sleep 61");
+    let other_queued = e.submit("other", "echo fourth");
+    let tasks = |e: &Env| out(&e.qrun(&["status"])).matches(" running ").count();
+    assert!(within_10s(|| tasks(&e) == 2), "two jobs run");
+    e.stop_daemon();
+
+    let o = e.qrun(&["status"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    for (_, group) in e.state()["groups"].as_object().unwrap() {
+        assert_eq!(group["status"], "Running", "{}", e.state()["groups"]);
+    }
+    for (id, line) in [(queued, "second\n"), (other_queued, "fourth\n")] {
+        let o = e.qrun(&["wait", &id]);
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        assert!(out(&o).contains(line), "{}", out(&o));
+    }
+    for id in [running, other_running] {
+        let o = e.qrun(&["wait", &id]);
+        assert_eq!(o.status.code(), Some(137), "{}{}", out(&o), err(&o));
+    }
+}
+
+/// A job gets the directory and environment of its own caller, not those of the command that started
+/// the daemon.
+#[test]
+fn a_job_sees_nothing_of_the_command_that_started_the_daemon() {
+    let e = Env::new("caller");
+    let o = e
+        .command()
+        .arg("status")
+        .env("QRUN_TEST_STARTER", "1")
+        .current_dir("/usr")
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let script = "echo \"[$QRUN_TEST_STARTER] $(pwd -P)\"";
+    let o = e
+        .command()
+        .args(["run", "--", "sh", "-c", script])
+        .current_dir("/usr/bin")
+        .output()
+        .unwrap();
+    assert!(out(&o).contains("[] /usr/bin\n"), "{}", out(&o));
+}
+
+/// The user's own pueue has a config and an alias for `echo`. Neither may be used, and nothing may
+/// be written to the home directory.
+#[test]
+fn qrun_home_holds_everything() {
+    let e = Env::new("home");
+    let user = e.home.join("user");
+    for dir in ["Library/Application Support/pueue", ".config/pueue"] {
+        let dir = user.join(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("pueue_aliases.yml"), "echo: 'echo ALIASED'\n").unwrap();
+        std::fs::write(dir.join("pueue.yml"), "not a config\n").unwrap();
+    }
+    let files = || {
+        let o = Command::new("find").arg(&user).output().unwrap();
+        out(&o)
+    };
+    let before = files();
+    let o = e
+        .command()
+        .args(["run", "--", "echo", "hello"])
+        .env("HOME", &user)
+        .env_remove("XDG_CONFIG_HOME")
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("qrun: 1 line\nhello\n"), "{}", out(&o));
+    assert_eq!(files(), before);
+    let mut names: Vec<String> = std::fs::read_dir(&e.home)
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["config.toml", "daemon", "lock", "logs", "user"]);
+}
+
+/// Without `QRUN_HOME`, the daemon's files go to `~/.local/state/qrun` and the rest to the cache.
+#[test]
+fn default_directories() {
+    let e = Env::new("dirs");
+    let state = e.home.join(".local/state/qrun");
+    // `Env` finds its daemon through `daemon/`.
+    std::os::unix::fs::symlink(&state, e.home.join("daemon")).unwrap();
+    let o = e
+        .command()
+        .arg("status")
+        .env("HOME", &e.home)
+        .env_remove("QRUN_HOME")
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(mode(&state), 0o700);
+    assert!(state.join("daemon.log").exists());
+    assert!(e.home.join(".cache/qrun/lock").exists());
+    assert!(e.daemon_pid().is_some());
+}
+
+fn mode(path: &Path) -> u32 {
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn a_new_daemon_directory_is_private_and_an_existing_one_is_not_changed() {
+    let e = Env::new("mode");
+    let dir = e.home.join("daemon");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_eq!(mode(&dir), 0o700);
+    e.stop_daemon();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o750)).unwrap();
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_eq!(mode(&dir), 0o750);
+}
+
+/// One line on stderr, nothing on stdout.
+fn assert_one_error_line(o: &Output, code: i32) {
+    assert_eq!(o.status.code(), Some(code), "{}", err(o));
+    assert_eq!(out(o), "");
+    assert_eq!(err(o).lines().count(), 1, "{}", err(o));
+    assert!(err(o).starts_with("qrun: "), "{}", err(o));
+}
+
+#[test]
+fn a_daemon_that_cannot_be_started_is_one_line() {
+    let e = Env::new("nodir");
+    let daemon = e.home.join("daemon");
+    std::fs::write(&daemon, "in the way").unwrap();
+    for args in [&["status"][..], &["run", "--", "true"]] {
+        let o = e.qrun(args);
+        assert_one_error_line(&o, 2);
+        let reason = format!("cannot create {}: ", daemon.display());
+        assert!(err(&o).contains(&reason), "{}", err(&o));
+        let log = format!(", log {}\n", daemon.join("daemon.log").display());
+        assert!(err(&o).ends_with(&log), "{}", err(&o));
+    }
+    // Not even the directory above can be created.
+    let o = e
+        .command()
+        .arg("status")
+        .env("QRUN_HOME", daemon.join("x"))
+        .output()
+        .unwrap();
+    assert_one_error_line(&o, 2);
+    assert!(err(&o).contains("daemon.log"), "{}", err(&o));
+}
+
+/// The daemon starts and ends at once: the reason it logged is the one that is printed.
+#[test]
+fn a_daemon_that_fails_gives_its_reason() {
+    let e = Env::new("fails");
+    std::fs::create_dir_all(e.daemon_file("pueue.yml")).unwrap();
+    let o = e.qrun(&["status"]);
+    assert_one_error_line(&o, 2);
+    assert!(
+        err(&o).contains("cannot write the daemon's config: "),
+        "{}",
+        err(&o)
+    );
+}
+
+#[test]
+fn a_socket_path_that_is_too_long_is_one_line() {
+    let e = Env::new("long");
+    let home = e.home.join("x".repeat(100));
+    let o = e
+        .command()
+        .arg("status")
+        .env("QRUN_HOME", &home)
+        .output()
+        .unwrap();
+    assert_one_error_line(&o, 125);
+    assert!(err(&o).contains("too long"), "{}", err(&o));
+    assert!(!home.exists());
+}
+
+#[test]
+fn a_second_daemon_gives_up() {
+    let e = Env::new("two");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let first = e.daemon_pid();
+    let o = e.qrun(&["daemon"]);
+    assert_eq!(o.status.code(), Some(125));
+    assert_eq!(err(&o), "qrun: another daemon is running\n");
+    assert!(first.is_some());
+    assert_eq!(e.daemon_pid(), first);
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+}
+
+/// After a SIGKILL `pueue.pid` stays behind, and its number can come to belong to any process.
+#[test]
+fn a_leftover_pid_file_does_not_stop_the_daemon() {
+    let e = Env::new("pid");
+    std::fs::create_dir_all(e.home.join("daemon")).unwrap();
+    let own = std::process::id().to_string();
+    std::fs::write(e.daemon_file("pueue.pid"), own).unwrap();
+    let o = e.qrun(&["status"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(e.daemon_pid().is_some());
+}
+
+/// `qrun daemon` works by hand, too, and is ended by SIGTERM.
+#[test]
+fn the_daemon_runs_in_the_foreground() {
+    let e = Env::new("fg");
+    let mut daemon = e
+        .command()
+        .arg("daemon")
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let pid = daemon.id().to_string();
+    assert!(within_10s(|| e.daemon_file("socket").exists()));
+    let o = e.run(&[], &["echo", "hi"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(e.daemon_pid(), Some(pid.clone()));
+    signal(&pid, "-TERM");
+    assert_eq!(daemon.wait().unwrap().code(), Some(0));
 }

@@ -5,6 +5,7 @@
 //! gpu = 1
 //! cpu = 2
 //! ```
+use crate::fmt::one_line;
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -18,12 +19,7 @@ pub struct Config {
 
 /// A config error as one line. TOML's reasons and quoted group names can hold line breaks.
 fn bad_config(reason: &str) -> String {
-    let parts: Vec<&str> = reason
-        .split(['\n', '\r'])
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .collect();
-    format!("qrun: bad config: {}", parts.join(", "))
+    format!("qrun: bad config: {}", one_line(reason))
 }
 
 fn syntax_error(text: &str, e: &toml::de::Error) -> String {
@@ -82,7 +78,7 @@ impl Config {
 }
 
 pub fn home() -> PathBuf {
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+    std::env::home_dir().unwrap_or_default()
 }
 
 pub fn config_path() -> PathBuf {
@@ -92,12 +88,31 @@ pub fn config_path() -> PathBuf {
     }
 }
 
+/// `QRUN_HOME`, if set. Absolute, because the daemon does not run in the caller's directory.
+pub fn qrun_home() -> Option<PathBuf> {
+    let p = PathBuf::from(std::env::var_os("QRUN_HOME").filter(|p| !p.is_empty())?);
+    Some(std::path::absolute(&p).unwrap_or(p))
+}
+
 /// Cache directory (`QRUN_HOME` or `~/.cache/qrun`).
 pub fn cache_dir() -> PathBuf {
-    match std::env::var_os("QRUN_HOME") {
-        Some(p) => PathBuf::from(p),
-        None => home().join(".cache/qrun"),
+    qrun_home().unwrap_or_else(|| home().join(".cache/qrun"))
+}
+
+/// The daemon's own directory (`QRUN_HOME/daemon` or `~/.local/state/qrun`).
+pub fn daemon_dir() -> PathBuf {
+    match qrun_home() {
+        Some(p) => p.join("daemon"),
+        None => home().join(".local/state/qrun"),
     }
+}
+
+pub fn daemon_config() -> PathBuf {
+    daemon_dir().join("pueue.yml")
+}
+
+pub fn daemon_log() -> PathBuf {
+    daemon_dir().join("daemon.log")
 }
 
 pub fn log_dir() -> PathBuf {

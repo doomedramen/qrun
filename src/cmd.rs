@@ -1,5 +1,6 @@
 //! The qrun commands.
 use crate::config::{self, Config};
+use crate::daemon;
 use crate::fmt;
 use crate::pueue::{Client, Error, Result, State, Task};
 use crate::quote;
@@ -216,12 +217,10 @@ pub fn queue(client: &Client, group: &str, dir: Option<&Path>, cmd: &[String]) -
     let line = quote::join(cmd);
     let cfg = Config::load().map_err(Error::fail)?;
 
-    client.status()?; // daemon check before anything else
-    let lock_path = config::cache_dir().join("lock");
-    write_file(&lock_path, "")?;
-    let lock = fs::File::open(&lock_path).map_err(|e| Error::fail(format!("qrun: lock: {e}")))?;
-    lock.lock()
-        .map_err(|e| Error::fail(format!("qrun: lock: {e}")))?;
+    // Held until the task is queued: two processes must not both start a daemon, nor both miss each
+    // other's identical task.
+    let lock = daemon::lock()?;
+    daemon::ensure(client, &lock)?;
 
     client.ensure_group(group, cfg.limit(group))?;
     let tasks = client.status()?;
@@ -283,8 +282,7 @@ pub fn submit(group: &str, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
 }
 
 pub fn wait(id: u64, tail: usize) -> Result<i32> {
-    let client = Client::new();
-    client.status()?;
+    let client = daemon::connect()?;
     let fin = wait_for(&client, id, None)?;
     Ok(report(&fin, tail))
 }
@@ -300,7 +298,7 @@ fn home_short(p: &str) -> String {
 }
 
 pub fn status(json_out: bool) -> Result<i32> {
-    let client = Client::new();
+    let client = daemon::connect()?;
     let now = Utc::now();
     let tasks: Vec<Task> = client
         .status()?
@@ -368,7 +366,7 @@ pub fn status(json_out: bool) -> Result<i32> {
 }
 
 pub fn log(id: u64, print: bool) -> Result<i32> {
-    let client = Client::new();
+    let client = daemon::connect()?;
     let path = match client.task(id)? {
         Some(t) => {
             // A live (or not yet collected) task: snapshot what it has printed so far.
@@ -393,7 +391,7 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
 }
 
 pub fn cancel(id: u64) -> Result<i32> {
-    let client = Client::new();
+    let client = daemon::connect()?;
     let Some(t) = client.task(id)? else {
         return Err(Error::fail(format!("qrun: no task {id}")));
     };

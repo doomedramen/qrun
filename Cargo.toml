@@ -8,5 +8,10 @@ license = "MIT"
 [dependencies]
 chrono = "0.4"
 clap = { version = "4", features = ["derive", "env"] }
+libc = "0.2"
+# The daemon. pueue exports it without a promise of stability, hence the exact versions.
+pueue = "=4.0.5"
+pueue-lib = "=0.32.0"
 serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread"] }
 toml = "0.8"

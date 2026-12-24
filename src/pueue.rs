@@ -1,6 +1,9 @@
-//! Thin wrapper over the `pueue` CLI and its `--json` output.
+//! Thin wrapper over the `pueue` CLI and its `--json` output, pointed at qrun's own daemon.
+use crate::config;
+use crate::fmt::one_line;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
+use std::path::PathBuf;
 use std::process::{Command, Output};
 
 /// A qrun failure with the process exit code to use.
@@ -11,10 +14,15 @@ pub struct Error {
 }
 
 impl Error {
-    pub fn daemon(msg: impl Into<String>) -> Error {
+    /// The daemon cannot be started or reached.
+    pub fn daemon(reason: &str) -> Error {
         Error {
             code: 2,
-            msg: msg.into(),
+            msg: format!(
+                "qrun: the daemon is not available: {}, log {}",
+                one_line(reason),
+                config::daemon_log().display()
+            ),
         }
     }
     pub fn fail(msg: impl Into<String>) -> Error {
@@ -169,11 +177,30 @@ pub fn parse_log_output(log: &Value, id: u64) -> Option<String> {
         .map(String::from)
 }
 
-pub struct Client {
-    bin: String,
+/// Names of the paused groups in the output of `pueue status --json`.
+pub fn parse_paused_groups(status: &Value) -> Vec<String> {
+    status
+        .get("groups")
+        .and_then(|g| g.as_object())
+        .map(|m| {
+            m.iter()
+                .filter(|(_, g)| g.get("status").and_then(Value::as_str) == Some("Paused"))
+                .map(|(name, _)| name.clone())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
-const DAEMON_HINT: &str = "qrun: pueue daemon is not running; fix: brew services start pueue";
+/// Whether the daemon answers.
+pub enum Probe {
+    Answers { paused: Vec<String> },
+    Silent(String),
+}
+
+pub struct Client {
+    bin: String,
+    config: PathBuf,
+}
 
 impl Client {
     pub fn new() -> Client {
@@ -189,13 +216,21 @@ impl Client {
             }
             found
         });
-        Client { bin }
+        Client {
+            bin,
+            config: config::daemon_config(),
+        }
     }
 
     fn exec(&self, args: &[&str]) -> Result<Output> {
-        Command::new(&self.bin).args(args).output().map_err(|e| {
+        let mut cmd = Command::new(&self.bin);
+        cmd.arg("-c").arg(&self.config).args(args);
+        cmd.output().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                Error::daemon("qrun: pueue is not installed; fix: brew install pueue")
+                Error {
+                    code: 2,
+                    msg: "qrun: the program pueue is not installed; fix: brew install pueue".into(),
+                }
             } else {
                 Error::fail(format!("qrun: cannot run pueue: {e}"))
             }
@@ -222,15 +257,31 @@ impl Client {
         }
     }
 
-    /// `pueue status --json`, which doubles as the daemon check.
-    pub fn status(&self) -> Result<Vec<Task>> {
+    /// The answer to `pueue status --json`, or why there is none.
+    fn ask_status(&self) -> Result<std::result::Result<Value, String>> {
         let out = self.exec(&["status", "--json"])?;
         if !out.status.success() {
-            return Err(Error::daemon(DAEMON_HINT));
+            return Ok(Err(String::from_utf8_lossy(&out.stderr).into_owned()));
         }
-        let v: Value = serde_json::from_slice(&out.stdout)
-            .map_err(|e| Error::fail(format!("qrun: unreadable pueue status: {e}")))?;
-        Ok(parse_tasks(&v))
+        serde_json::from_slice(&out.stdout)
+            .map(Ok)
+            .map_err(|e| Error::fail(format!("qrun: unreadable pueue status: {e}")))
+    }
+
+    pub fn probe(&self) -> Result<Probe> {
+        Ok(match self.ask_status()? {
+            Ok(v) => Probe::Answers {
+                paused: parse_paused_groups(&v),
+            },
+            Err(reason) => Probe::Silent(reason),
+        })
+    }
+
+    pub fn status(&self) -> Result<Vec<Task>> {
+        match self.ask_status()? {
+            Ok(v) => Ok(parse_tasks(&v)),
+            Err(reason) => Err(Error::daemon(&reason)),
+        }
     }
 
     pub fn task(&self, id: u64) -> Result<Option<Task>> {
@@ -249,6 +300,11 @@ impl Client {
             self.run(&["parallel", "-g", group, &limit.to_string()])?;
         }
         Ok(())
+    }
+
+    /// Let a paused group start its queued jobs again.
+    pub fn resume(&self, group: &str) -> Result<()> {
+        self.run(&["start", "-g", group]).map(|_| ())
     }
 
     /// Block until the task is done. Returns at once if it is gone.
@@ -319,6 +375,16 @@ mod tests {
         assert_eq!(tasks[0].group, "gpu");
         let secs = (tasks[0].end.unwrap() - tasks[0].start.unwrap()).num_seconds();
         assert_eq!(secs, 2);
+    }
+
+    #[test]
+    fn finds_paused_groups() {
+        let v = json!({"tasks": {}, "groups": {
+            "default": {"status": "Running", "parallel_tasks": 1},
+            "gpu": {"status": "Paused", "parallel_tasks": 1},
+            "heavy": {"status": "Paused", "parallel_tasks": 2}}});
+        assert_eq!(parse_paused_groups(&v), ["gpu", "heavy"]);
+        assert!(parse_paused_groups(&json!({})).is_empty());
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use qrun::{cmd, config};
+use qrun::{cmd, config, daemon};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -58,6 +58,9 @@ enum Command {
     },
     /// Cancel a queued or running task
     Cancel { id: u64 },
+    /// Run the daemon in the foreground until SIGTERM. The other commands start it by themselves
+    #[command(hide = true)]
+    Daemon,
 }
 
 fn main() {
@@ -74,6 +77,7 @@ fn main() {
         Command::Status { json } => cmd::status(json),
         Command::Log { id, print } => cmd::log(id, print),
         Command::Cancel { id } => cmd::cancel(id),
+        Command::Daemon => daemon::run(),
     };
     match result {
         Ok(code) => std::process::exit(code),

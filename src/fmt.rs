@@ -24,6 +24,16 @@ pub fn tail_lines(text: &str, n: usize) -> (String, usize) {
     (lines[start..].join("\n"), total)
 }
 
+/// Put a text of several lines on one line.
+pub fn one_line(text: &str) -> String {
+    let parts: Vec<&str> = text
+        .split(['\n', '\r'])
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+    parts.join(", ")
+}
+
 /// Cut `s` to at most `max` characters, ending with an ellipsis when cut.
 pub fn truncate(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
