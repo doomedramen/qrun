@@ -1,6 +1,6 @@
 ---
 title: Fix small faults an agent meets on the command line
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: cli
