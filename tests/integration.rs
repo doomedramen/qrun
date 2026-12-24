@@ -3682,7 +3682,7 @@ mod launchd {
     /// file, and a file that is locked in the Finder gives the error that a sandbox gives.
     #[test]
     fn a_file_that_is_closed_to_everybody_is_no_sandbox() {
-        let e = Env::new("mode");
+        let e = Env::new("locked");
         let lock = e.home.join("lock");
         std::fs::write(&lock, "").unwrap();
         let plain = |o: &Output, reason: &str| {
