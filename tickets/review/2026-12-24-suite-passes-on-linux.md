@@ -20,23 +20,23 @@ crash. The code for it (`Way::Systemd` and `Way::Detached` in `src/launch.rs`, t
 
 ## Acceptance criteria
 
-- [ ] All tests pass on Linux with a systemd user manager and without one, as a normal user. Faults are
+- [x] All tests pass on Linux with a systemd user manager and without one, as a normal user. Faults are
       fixed in qrun, or in a test where the test assumes macOS; no test is taken out for Linux without a
       reason in the log.
-- [ ] The crash tests (`a_job_is_ended_before_the_next_one_starts_after_a_crash` and those after it) pass
+- [x] The crash tests (`a_job_is_ended_before_the_next_one_starts_after_a_crash` and those after it) pass
       in both cases. If they show that systemd ends more than qrun would, `docs/features/daemon.md`
       ("After a crash") says so.
-- [ ] A test for Linux shows, for each way of launching, what `mod launchd` shows for macOS where it
+- [x] A test for Linux shows, for each way of launching, what `mod launchd` shows for macOS where it
       applies: a job does not get the caller's nice value and limits (with the exception that
       `docs/features/daemon.md` names), and each `QRUN_HOME` has its own daemon.
-- [ ] In a container without systemd, a job submitted by one `docker exec` finishes after that command
+- [x] In a container without systemd, a job submitted by one `docker exec` finishes after that command
       has ended, and a second `docker exec` gets its result.
-- [ ] When the daemon ends, by itself after 10 idle minutes or by a signal, a process that has left the
+- [x] When the daemon ends, by itself after 10 idle minutes or by a signal, a process that has left the
       process group of its job on purpose (`setsid`) stays, as on macOS (systemd's default `KillMode` would
       kill it; `KillMode=process` does not), or `docs/features/daemon.md` says that Linux differs. This is
       only about such processes: what stays in the process group is going to be ended with its job
       (`2026-12-24-end-what-a-finished-job-leaves.md`, which comes after this ticket).
-- [ ] `scripts/overlap-demo.sh` exits 0 on Linux. Its output is in the log.
+- [x] `scripts/overlap-demo.sh` exits 0 on Linux. Its output is in the log.
 - [ ] After the merge, the run of the CI on `main` is green on all jobs. The implementer cannot see that;
       the log names it as the one open point, and a red run is a new `P1` ticket.
 
@@ -70,3 +70,52 @@ crash. The code for it (`Way::Systemd` and `Way::Detached` in `src/launch.rs`, t
 - 2026-12-24: the human allowed OrbStack, so this no longer waits for `2026-12-24-how-agents-run-linux.md`.
   The criterion on `KillMode` now concerns only what has left its job's process group: the human chose
   that the rest is ended with its job.
+- 2026-12-24 (implementer): done on the branch. Tried in the OrbStack machine `qrun-linux` (Ubuntu 24.04, arm64,
+  systemd 255, a normal user), with its user manager and without one (`XDG_RUNTIME_DIR` pointed to nothing).
+  Before any change, `cargo test` there failed as in the CI, plus `a_daemon_that_fails_gives_its_reason`
+  under systemd.
+  - Fault of the tests: all five crash tests took `$$` for the process group of the job. The `sh` of Ubuntu
+    (dash) starts the job's own `sh` as a child, so the group has another number and one more process. They
+    ask `ps` for the group now. The protection itself works: all five then passed without a user
+    manager, where of qrun only the soft limits below had changed.
+  - Fault of qrun, under systemd: the end of the daemon killed what had left its job. `KillMode=process`
+    now. The new test `what_has_left_its_job_outlives_the_daemon` (idle end, SIGTERM, SIGKILL) failed
+    without it (`left: [] right: ["25498"]`) and passes with it.
+  - Fault of qrun, under systemd: a daemon that failed at once was sometimes reported as "systemd does not
+    start it: no reason given". The reason from its log comes first now; 40 of 40 starts gave it.
+  - Fault of qrun, under systemd: one job that ran out of memory ended the daemon and all other jobs. Shown by
+    hand with `MemoryMax=150M` on the unit and `tail /dev/zero` as the job: with systemd's default
+    `OOMPolicy=stop` the job in another group was killed, too, and with `continue`, which qrun sets now, it
+    ended well and the daemon was the same. Not in the suite: it needs a limit on the unit.
+  - Fault of qrun, under systemd: the daemon ran in the home folder, because `--working-directory=/` does
+    nothing in systemd 255. It is given as a property now (`linux::each_home_has_its_own_daemon`).
+  - Fault of qrun, detached: a soft limit of the caller (`ulimit -S -t`) stayed. It is raised to the hard
+    one now, except for open files, stack and core files.
+  - Fault of a test: `a_daemon_whose_directory_was_moved_does_not_end_under_its_job` left a daemon behind on
+    Linux.
+  - Decision: `docs/decisions/2026-12-24-systemd-unit-leaves-processes-alone.md`.
+- 2026-12-24 (implementer): evidence.
+  - `scripts/q run -g heavy -- cargo test` on the Mac: 115 integration tests and the rest pass. The same in
+    `qrun-linux`: 109 pass with a user manager, 109 without. `cargo build`, `cargo clippy --all-targets --
+    -D warnings && cargo fmt --check`: clean on both systems. No daemon and no folder was left.
+  - The crash tests and the new ones five times more in each case: all 10 rounds
+    pass (`cargo test --test integration -- crash panic somebody_else left_ linux:: gives_its_reason`).
+  - Container (`docker run -d ubuntu:24.04 sleep infinity`, no systemd, as root and as a normal user):
+    `docker exec ... qrun submit -- sh -c 'sleep 5; echo job-done; exit 7'` printed `0` and ended; a second
+    `docker exec ... qrun wait 0` printed `job-done` and `task 0 failed (exit 7), waited 0.3s, ran 5.1s`.
+    After `kill -9` of the daemon there, the next job found nothing of the last one, which was reported as
+    killed (exit 137).
+  - `scripts/overlap-demo.sh ~/target/release/qrun` in `qrun-linux`, exit 0:
+
+    ```
+    One run keeps all 10 cores busy. Alone it takes 3.1s.
+    run       start         end           duration
+    direct 1  17:52:08.569  17:52:15.210  6.6s
+    direct 2  17:52:08.569  17:52:15.205  6.6s
+    qrun 1    17:52:18.859  17:52:22.147  3.2s
+    qrun 2    17:52:15.544  17:52:18.787  3.2s
+    direct: the two runs overlapped
+    qrun: the two runs did not overlap
+    ```
+  - Filed: `2026-12-24-linux-second-daemon-beside-a-lost-one.md`.
+  - The one open point: the run of the CI on `main` after the merge. Its box stays empty until then.
