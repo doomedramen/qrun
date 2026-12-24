@@ -55,7 +55,7 @@ milestone, or `unattended <date>` when the loop runs without the pause.
   moment through qrun, with timestamps showing they ran one after the other, beside
   the same two started directly and overlapping.
 - **Planned**: 2026-12-24
-- **Signed off**: not yet
+- **Signed off**: 2026-12-24
 
 ### 2. Hardened
 

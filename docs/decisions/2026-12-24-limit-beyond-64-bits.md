@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-config-sets-group-limit.md |
-| Status | to review |
+| Status | accepted |
 
 ## Decision
 

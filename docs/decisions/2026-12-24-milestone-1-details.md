@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | (spec gap audit) |
-| Status | to review |
+| Status | accepted |
 
 ## Decision
 
