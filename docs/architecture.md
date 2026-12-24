@@ -29,6 +29,7 @@ last `status` call showed.
 | `src/deadlock.rs` | Which job waits for which task, and whether one more wait would close a circle ([inside a job](#inside-a-job)). |
 | `src/holders.rs` | The jobs that hold a place while a command runs inside them ([inside a job](#inside-a-job)). |
 | `src/launch.rs` | Launching the daemon through launchd, systemd or as a detached process. |
+| `src/sandbox.rs` | Whether a sandbox is the reason for a permission error, and the line that says so ([daemon](features/daemon.md), "Errors"). |
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
 | `src/config.rs` | Group limits from the config file, and the paths. |
 | `src/fmt.rs` | Durations, truncation for the status table. |
@@ -191,7 +192,8 @@ stops at the end, also when it fails. No test starts qrun without `QRUN_HOME`, a
 `HOME`: it would reach the queue of whoever runs the tests. What happens without it is unit-tested in
 `src/config.rs`, on paths alone. On macOS it also unloads its launchd job. There
 `cargo test` has to run outside an agent's sandbox, because launchd refuses a sandboxed
-caller. No test uses the machine's pueue or qrun daemon, and none is skipped.
+caller. No test uses the machine's pueue or qrun daemon. None is skipped, but the tests of what a macOS sandbox
+blocks test nothing where `sandbox-exec` cannot start one, as inside another sandbox, and say so.
 
 ### CI
 

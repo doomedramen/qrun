@@ -10,5 +10,6 @@ pub mod out;
 pub mod pueue;
 pub mod quote;
 pub mod results;
+pub mod sandbox;
 pub mod status_last;
 pub mod tail;

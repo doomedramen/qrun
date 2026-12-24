@@ -22,9 +22,9 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     With `QRUN_HOME` set it says nothing. `qrun run -- sudo CMD` waits in the user's own line, if `sudo` asks for no password.
   - `QRUN_HOME` is the way to a queue of one's own: there is one more daemon for each `QRUN_HOME`.
   - Where the user's own folder cannot be written to, as in a sandbox that opens only its own `HOME`, or the
-    folder may not be entered: one line, exit 2. qrun does not turn to another folder by itself. If it may
+    folder may not be entered: one line, exit 2 (see "Errors"). qrun does not turn to another folder by itself. If it may
     not be entered, `QRUN_HOME` alone is not enough: the config file lies there too, so `QRUN_CONFIG` has to name another.
-  - Two more cases are `cannot lock ...`, exit 2, and `QRUN_HOME` avoids both: qrun under `fakeroot`, which goes to `/root`,
+  - Two more cases are `cannot lock ...` or `cannot connect to ...`, exit 2, and `QRUN_HOME` avoids both: qrun under `fakeroot`, which goes to `/root`,
     and a second account whose home folder in the user database is a shared, world-writable one such as `/tmp`, also with a `HOME` of its own.
 - Commands started at the same moment end up with one daemon, never two. The daemon holds a lock for as long as it lives, and a new
   one does nothing before it has that lock
@@ -66,6 +66,9 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   - systemd does not end what the jobs have started when the daemon ends. What ends then is the
     same on every system (see "What a job leaves running" and "After a crash").
   - When the kernel ends a job because memory is short, the daemon and the other jobs go on.
+- Nothing is launched when the system does not permit the command to use the daemon's socket or secret, as in
+  most sandboxes: a daemon may well be running, and another one would not help (see "Errors"). A socket that
+  nobody listens on, or none at all, is a daemon that does not run, and it is started.
 - A start never stops or replaces a daemon that runs, whichever `qrun` binary started it. If
   launchd still runs one that cannot be reached, because its directory was deleted, qrun
   prints its process id and exits 2.
@@ -108,6 +111,9 @@ daemon runs ([finding](../research/2026-12-24-agent-sandboxes.md)). To use qrun 
 user lets the command `qrun` itself run outside the sandbox. The README gives the setting
 for each harness and says what it opens: `qrun run -- ANYTHING` then runs anything with
 the user's full access.
+
+Where that is not done, a command ends at once with a line that says so (see "Errors"). `status` needs only the
+socket, so it works where a sandbox closes just the files.
 
 A sandboxed agent that can reach the daemon's socket can do the same. In Codex with
 network access on, nobody has to allow that. The README says so. The daemon's directory
@@ -225,9 +231,17 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
 - The daemon is alive but its socket is gone, because its directory was deleted and made
   again: as above, and the line names the process to end.
 - The daemon answers with an error: one line with its reason, exit 125.
-- launchd refuses to start the daemon: one line that says so, that a sandbox does this,
-  and that `qrun` has to be allowed to run outside the sandbox, exit 2. It does not tell
-  anyone to start something in a terminal: that does not help while the sandbox is in the
-  way.
+- A sandbox keeps the command from the daemon's socket or from qrun's files, or launchd refuses to start the
+  daemon because of it: one line, exit 2, at once and before anything is queued.
+  `qrun: a sandbox blocks qrun: cannot connect to PATH: Operation not permitted (os error 1); do not run the job
+  without qrun; qrun has to be allowed to run outside the sandbox (ask the user if you cannot do that)`.
+  Where launchd refuses, the line begins with `qrun: the daemon is not available:` and ends with the path of the
+  daemon's log.
+  - It does not tell anyone to start something in a terminal: that does not help while the sandbox is in the way.
+  - Where the reason is the owner or the mode of a file, as in a folder of somebody else, the line has that reason,
+    `cannot lock PATH: Permission denied (os error 13)`, and does not mention a sandbox.
+  - On Linux a sandbox often makes the files read-only, but so do some containers, and qrun cannot always tell. The line
+    then has the reason and `if this command runs in a sandbox, qrun has to be allowed ...`.
+  - ([Decision](../decisions/2026-12-24-how-qrun-tells-a-sandbox.md).)
 - The path of the socket is too long for the system (about 100 characters; it lies in
   `QRUN_HOME`): one line, exit 125.

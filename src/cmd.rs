@@ -677,6 +677,7 @@ fn queue(
     // Held until the task is queued: two processes must not both start a daemon, nor both miss each
     // other's identical task.
     let lock = daemon::lock()?;
+    daemon::check_sandbox(&config::daemon_dir())?;
     // After the lock: with a home folder that may not be entered, it is the queue that cannot be reached.
     let limit = Config::load().map_err(Error::fail)?.limit(group);
     let ensure = || daemon::ensure(client, &lock);

@@ -1,5 +1,6 @@
 //! Launching the daemon through the operating system, so that it takes on neither the priority nor
 //! the sandbox of the command that needs it.
+use crate::sandbox::{self, Blame};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -118,21 +119,27 @@ fn unload(target: &str) -> Result<(), String> {
 
 /// Write a definition to `file` and have launchd load it.
 fn load(domain: &str, file: &Path, definition: &str) -> Result<(), String> {
-    let _ = fs::remove_file(file);
+    let removed = match fs::remove_file(file) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    };
     // launchd refuses a file that others can write to.
-    OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(file)
+    let mut options = OpenOptions::new();
+    options.create_new(true).write(true).mode(0o600);
+    removed
+        .and_then(|()| options.open(file))
         .and_then(|mut f| f.write_all(definition.as_bytes()))
-        .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+        .map_err(|e| {
+            let reason = format!("cannot write {}: {e}", file.display());
+            sandbox::explain(&reason, sandbox::blame(&e, file))
+        })?;
     launchctl(&["bootstrap", domain, &file.to_string_lossy()]).map_err(|e| {
         let _ = fs::remove_file(file);
-        format!(
-            "launchd refuses to start it ({e}), as it does inside an agent's sandbox: \
-             allow qrun to run outside the sandbox"
-        )
+        let blame = match sandbox::sandboxed() {
+            Some(false) => Blame::Other,
+            _ => Blame::Sandbox,
+        };
+        sandbox::explain(&format!("launchd refuses to start the daemon ({e})"), blame)
     })?;
     Ok(())
 }

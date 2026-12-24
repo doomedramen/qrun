@@ -1497,6 +1497,42 @@ fn assert_one_error_line(o: &Output, code: i32) {
     assert!(err(o).starts_with("qrun: "), "{}", err(o));
 }
 
+/// The line for whoever meets a sandbox: it says why, what has to be done, and what not to do.
+fn assert_blames_the_sandbox(o: &Output, reason: &str) {
+    assert_one_error_line(o, 2);
+    for part in [
+        "a sandbox blocks qrun: ",
+        reason,
+        "qrun has to be allowed to run outside the sandbox",
+        "do not run the job without qrun",
+    ] {
+        assert!(err(o).contains(part), "no {part:?}: {}", err(o));
+    }
+}
+
+/// As the folder of somebody else: the reason is its mode, and starting another daemon would not help.
+#[test]
+fn a_socket_in_a_closed_folder_is_no_sandbox() {
+    let e = Env::new("closed-sock");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let pid = e.daemon_pid();
+    let mode = |m| {
+        let mode = PermissionsExt::from_mode(m);
+        std::fs::set_permissions(e.home.join("daemon"), mode).unwrap();
+    };
+    mode(0o000);
+    let start = Instant::now();
+    let outputs = [&["status"][..], &["run", "--", "true"]].map(|args| e.qrun(args));
+    mode(0o700);
+    assert!(start.elapsed() < Duration::from_secs(5), "it waited");
+    for o in outputs {
+        assert_one_error_line(&o, 2);
+        assert!(err(&o).contains("cannot connect to "), "{}", err(&o));
+        assert!(!err(&o).contains("sandbox"), "{}", err(&o));
+    }
+    assert_eq!(e.daemon_pid(), pid);
+}
+
 #[test]
 fn a_daemon_that_cannot_be_started_is_one_line() {
     let e = Env::new("nodir");
@@ -3553,6 +3589,136 @@ mod launchd {
         ["sandbox-exec".into(), "-p".into(), profile]
     }
 
+    /// False if the tests run inside a sandbox themselves: macOS lets nobody start another one there.
+    fn can_sandbox() -> bool {
+        let [program, p, profile] = sandbox("");
+        let mut c = Command::new(program);
+        let o = c.args([&p, &profile, "true"]).output().unwrap();
+        if !o.status.success() {
+            eprintln!("not tested, no sandbox can be started here: {}", err(&o));
+        }
+        o.status.success()
+    }
+
+    /// The daemon runs, and the sandbox keeps the command from its socket.
+    #[test]
+    fn a_blocked_socket_is_no_daemon_that_does_not_run() {
+        if !can_sandbox() {
+            return;
+        }
+        let e = Env::new("nosock");
+        let id = e.submit("test", "echo done");
+        let pid = e.daemon_pid().unwrap();
+        let profile = sandbox("(deny network-outbound (remote unix-socket))");
+        let profile = profile.each_ref().map(String::as_str);
+        let mark = e.home.join("ran");
+        let job = ["run", "-g", "test", "--", "touch", mark.to_str().unwrap()];
+        let submit = [
+            "submit",
+            "-g",
+            "test",
+            "--",
+            "touch",
+            mark.to_str().unwrap(),
+        ];
+        for args in [
+            &["status"][..],
+            &["wait", &id],
+            &["log", &id],
+            &["cancel", &id],
+            &job,
+            &submit,
+        ] {
+            let start = Instant::now();
+            let o = e.qrun_under(&profile, args);
+            assert_blames_the_sandbox(&o, "cannot connect to ");
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "{args:?}: it waited"
+            );
+        }
+        // Nor is another one started once that one has ended and left its socket behind.
+        signal(&pid, "-KILL");
+        assert!(within_10s(|| process(&pid).is_none()), "still running");
+        assert_blames_the_sandbox(&e.qrun_under(&profile, &["status"]), "cannot connect to ");
+        assert_eq!(e.daemon_pid(), None);
+        // Outside the sandbox it is a dead daemon.
+        let o = e.qrun(&["wait", &id]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(!mark.exists(), "a job ran");
+    }
+
+    /// The socket can be reached, but a file or a folder of qrun cannot be written to.
+    #[test]
+    fn files_closed_by_a_sandbox_are_said_before_a_job_is_queued() {
+        if !can_sandbox() {
+            return;
+        }
+        let e = Env::new("nofile");
+        e.job("true");
+        let home = e.home.canonicalize().unwrap();
+        let mark = std::env::temp_dir().join(format!("q-nofile-ran-{}", std::process::id()));
+        let job = ["run", "-g", "test", "--", "touch", mark.to_str().unwrap()];
+        for (closed, reason) in [
+            ("", "cannot lock "),
+            ("lock", "cannot lock "),
+            ("logs", "cannot write to "),
+            ("daemon", "cannot write to "),
+        ] {
+            let path = home.join(closed);
+            let profile = sandbox(&format!(
+                "(deny file-write* (subpath \"{}\"))",
+                path.display()
+            ));
+            let profile = profile.each_ref().map(String::as_str);
+            assert_blames_the_sandbox(&e.qrun_under(&profile, &job), reason);
+            // It needs none of them.
+            let o = e.qrun_under(&profile, &["status"]);
+            assert_eq!(o.status.code(), Some(0), "{closed}: {}", err(&o));
+        }
+        assert!(!mark.exists(), "a job ran");
+    }
+
+    /// Neither an ordinary caller nor one in a sandbox that allows it blames a sandbox for the mode of a
+    /// file, and a file that is locked in the Finder gives the error that a sandbox gives.
+    #[test]
+    fn a_file_that_is_closed_to_everybody_is_no_sandbox() {
+        let e = Env::new("mode");
+        let lock = e.home.join("lock");
+        std::fs::write(&lock, "").unwrap();
+        let plain = |o: &Output, reason: &str| {
+            assert_one_error_line(o, 2);
+            assert!(
+                err(o).contains("cannot lock ") && err(o).contains(reason),
+                "{}",
+                err(o)
+            );
+            assert!(!err(o).contains("sandbox"), "{}", err(o));
+        };
+        std::fs::set_permissions(&lock, PermissionsExt::from_mode(0o400)).unwrap();
+        plain(&e.qrun(&["run", "--", "true"]), "Permission denied");
+        if can_sandbox() {
+            let profile = sandbox("");
+            let profile = profile.each_ref().map(String::as_str);
+            plain(
+                &e.qrun_under(&profile, &["run", "--", "true"]),
+                "Permission denied",
+            );
+        }
+        std::fs::set_permissions(&lock, PermissionsExt::from_mode(0o600)).unwrap();
+        let chflags = |flag| {
+            Command::new("chflags")
+                .arg(flag)
+                .arg(&lock)
+                .status()
+                .unwrap()
+        };
+        assert!(chflags("uchg").success());
+        let o = e.qrun(&["run", "--", "true"]);
+        assert!(chflags("nouchg").success());
+        plain(&o, "Operation not permitted");
+    }
+
     #[test]
     fn a_job_is_outside_the_sandbox_that_started_the_daemon() {
         let e = Env::new("sbox");
@@ -3584,9 +3750,7 @@ mod launchd {
         let profile = profile.each_ref().map(String::as_str);
         let o = e.qrun_under(&profile, &["status"]);
         assert_one_error_line(&o, 2);
-        for part in ["launchd refuses", "allow qrun to run outside the sandbox"] {
-            assert!(err(&o).contains(part), "{}", err(&o));
-        }
+        assert_blames_the_sandbox(&o, "launchd refuses");
         assert_eq!(e.daemon_pid(), None);
         assert!(!e.daemon_file("daemon.lock").exists(), "a daemon ran");
         assert_eq!(e.loaded(), [""; 0]);
@@ -3703,6 +3867,75 @@ mod linux {
             .output()
             .ok()?;
         o.status.success().then(|| out(&o))
+    }
+
+    /// Have the kernel answer socket(2) for a Unix socket, or every connect(2), with `error`, as the
+    /// sandboxes of AI agents do.
+    fn block(c: &mut Command, call: libc::c_long, error: i32) {
+        let op = |code: u32, jf, k| libc::sock_filter {
+            code: code as u16,
+            jt: 0,
+            jf,
+            k,
+        };
+        let load = libc::BPF_LD | libc::BPF_W | libc::BPF_ABS;
+        let equal = libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K;
+        let ret = libc::BPF_RET | libc::BPF_K;
+        let mut filter = if call == libc::SYS_socket {
+            // The first argument is at byte 16.
+            vec![
+                op(load, 0, 0),
+                op(equal, 3, call as u32),
+                op(load, 0, 16),
+                op(equal, 1, libc::AF_UNIX as u32),
+            ]
+        } else {
+            vec![op(load, 0, 0), op(equal, 1, call as u32)]
+        };
+        filter.push(op(ret, 0, libc::SECCOMP_RET_ERRNO | error as u32));
+        filter.push(op(ret, 0, libc::SECCOMP_RET_ALLOW));
+        // SAFETY: only system calls, on memory that the closure owns.
+        unsafe {
+            c.pre_exec(move || {
+                let program = libc::sock_fprog {
+                    len: filter.len() as u16,
+                    filter: filter.as_mut_ptr(),
+                };
+                let mode = libc::SECCOMP_MODE_FILTER as libc::c_ulong;
+                if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
+                    || libc::prctl(libc::PR_SET_SECCOMP, mode, &raw const program) != 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+
+    #[test]
+    fn a_blocked_socket_is_no_daemon_that_does_not_run() {
+        let e = Env::new("nosock");
+        for daemon in ["none", "one"] {
+            let pid = e.daemon_pid();
+            for (call, error) in [
+                (libc::SYS_socket, libc::EPERM),
+                (libc::SYS_connect, libc::EPERM),
+                (libc::SYS_connect, libc::EACCES),
+            ] {
+                // Without a daemon there is no socket file, and only socket(2) shows the sandbox at once.
+                if daemon == "none" && call == libc::SYS_connect {
+                    continue;
+                }
+                let mut c = e.command();
+                c.arg("status");
+                block(&mut c, call, error);
+                let start = Instant::now();
+                assert_blames_the_sandbox(&c.output().unwrap(), "cannot connect to ");
+                assert!(start.elapsed() < Duration::from_secs(5), "it waited");
+                assert_eq!(e.daemon_pid(), pid);
+            }
+            assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        }
     }
 
     fn cgroup(pid: &str) -> String {

@@ -3,8 +3,9 @@ use crate::config::{self, Config};
 use crate::jobs;
 use crate::launch::{self, Daemon, Launched};
 use crate::out;
-use crate::pueue::{Client, Error, Probe, Result};
+use crate::pueue::{forbidden, Client, Error, Probe, Result};
 use crate::results;
+use crate::sandbox::{self, Blame};
 use pueue_lib::Settings;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write};
@@ -78,10 +79,29 @@ pub fn lock() -> Result<Lock> {
         file.lock()?;
         Ok(Lock { _file: file })
     };
-    open().map_err(|e: io::Error| {
-        let path = config::cache_dir().join("lock");
-        Error::daemon(&format!("cannot lock {}: {e}", path.display()))
-    })
+    let lock = open().map_err(|e: io::Error| match forbidden() {
+        // It says more than a folder that is only read-only.
+        Some((Blame::Sandbox, e)) => e,
+        _ => Error::no_access("lock", &config::cache_dir().join("lock"), &e),
+    })?;
+    let logs = config::log_dir();
+    // Whatever else is wrong with it is said when a log is saved.
+    let _ = fs::create_dir(&logs);
+    check_sandbox(&logs)?;
+    Ok(lock)
+}
+
+/// An error if a sandbox keeps this process from writing to `dir`. Asked before a job is queued whose
+/// number or log could not be saved. A folder that is missing is no error.
+pub fn check_sandbox(dir: &Path) -> Result<()> {
+    let Err(code) = sandbox::access(dir) else {
+        return Ok(());
+    };
+    let e = io::Error::from_raw_os_error(code);
+    match sandbox::blame(&e, dir) {
+        Blame::Other => Ok(()),
+        _ => Err(Error::no_access("write to", dir, &e)),
+    }
 }
 
 /// The lock, if nobody holds it.
@@ -125,8 +145,7 @@ pub fn ensure(client: &Client, _lock: &Lock) -> Result<()> {
 /// say, also if it has failed after that, because the next one does not say it again.
 fn start(client: &Client) -> Result<Vec<String>> {
     let dir = config::daemon_dir();
-    create_dir(&dir)
-        .map_err(|e| Error::daemon(&format!("cannot create {}: {e}", dir.display())))?;
+    create_dir(&dir).map_err(|e| Error::no_access("create", &dir, &e))?;
     let log = config::daemon_log();
     let mut log_start = fs::metadata(&log).map_or(0, |m| m.len());
     if log_start > LOG_LIMIT {

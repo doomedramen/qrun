@@ -2,6 +2,7 @@
 use crate::config;
 use crate::fmt::one_line;
 use crate::holders;
+use crate::sandbox::{self, Blame};
 use chrono::{DateTime, Local, Utc};
 use pueue_lib::error::Error as LibError;
 use pueue_lib::message::{
@@ -15,9 +16,9 @@ use pueue_lib::{
 };
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// How long the daemon may take over one answer. It needs milliseconds, so one that takes longer is
@@ -54,6 +55,18 @@ impl Error {
                 one_line(reason),
                 config::daemon_log().display()
             ),
+        }
+    }
+    /// The error for something of the queue that the system keeps from this process.
+    pub fn no_access(action: &str, path: &Path, e: &io::Error) -> Error {
+        let reason = format!("cannot {action} {}: {e}", path.display());
+        match sandbox::blame(e, path) {
+            Blame::Other => Error::daemon(&reason),
+            // Nothing is wrong with the daemon, as far as is known here.
+            blame => Error {
+                code: Error::DAEMON,
+                msg: format!("qrun: {}", one_line(&sandbox::explain(&reason, blame))),
+            },
         }
     }
     pub fn fail(msg: impl Into<String>) -> Error {
@@ -299,6 +312,22 @@ fn connect() -> std::result::Result<BlockingClient, LibError> {
     })
 }
 
+/// What this process is not permitted to use of a daemon, whether one runs or not: its socket or its
+/// secret. Starting one would not help.
+pub fn forbidden() -> Option<(Blame, Error)> {
+    let socket = config::daemon_socket();
+    let secret = config::daemon_dir().join("shared_secret");
+    let connected = UnixStream::connect(&socket).err();
+    let read = || File::open(&secret).err();
+    let denied = |e: &io::Error| e.kind() == ErrorKind::PermissionDenied;
+    let (e, action, path) = match connected.filter(denied) {
+        Some(e) => (e, "connect to", &socket),
+        None => (read().filter(denied)?, "read", &secret),
+    };
+    let error = Error::no_access(action, path, &e);
+    Some((sandbox::blame(&e, path), error))
+}
+
 /// Sort a failed exchange: `Ok` with the reason if the daemon is not there or went away, `Err` if it
 /// is there and something else is wrong.
 fn silence(e: LibError) -> Result<String> {
@@ -361,7 +390,13 @@ impl Client {
         });
         match answer {
             Ok(response) => Ok(Ok(response)),
-            Err(e) => silence(e).map(|reason| Err(self.unreachable().unwrap_or(reason))),
+            Err(e) => {
+                let reason = silence(e)?;
+                match forbidden() {
+                    Some((_, e)) => Err(e),
+                    None => Ok(Err(self.unreachable().unwrap_or(reason))),
+                }
+            }
         }
     }
 

@@ -163,6 +163,9 @@ and its jobs run outside every sandbox. In Codex, `decision = "prompt"` asks you
 Codex with network access on can reach a running daemon with no setting at all, and so can run
 commands outside its sandbox. Any daemon that runs commands, such as Docker's, has the same gap.
 
+A command that a sandbox blocks ends at once with exit 2 and `qrun: a sandbox blocks qrun: ...`. Nothing is
+queued then.
+
 The settings match only a plain call. Agents should write `qrun run -C DIR -- CMD`, not
 `cd DIR && qrun run`, and use no redirections.
 
