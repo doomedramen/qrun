@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-24, track use it as an agent: how do the refusals, the bounded output, `cancel`, a crash and the idle end work together when a job itself calls qrun? [Finding](2026-12-24-jobs-that-call-qrun.md)
 - 2026-12-24, track benchmark isolation: what, beyond not overlapping in one group, can still make a queued benchmark wrong, and which part of it is qrun's? [Finding](2026-12-24-benchmark-isolation.md)
 - 2026-12-24, track CLI release practice: what is the simplest sound way to release qrun, and does each way to install or upgrade work while the daemon runs? [Finding](2026-12-24-release-path.md)
 - 2026-12-24, track agent harness conventions: what happens to a long `run` or `wait` in each harness, and are the README's instructions true there? [Finding](2026-12-24-waiting-in-each-harness.md)

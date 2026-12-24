@@ -1,0 +1,55 @@
+---
+title: Do not let a cancelled job's own jobs go on without a word
+status: open
+milestone: 2. Hardened
+priority: P2
+area: cli
+created: 2026-12-24
+raised-by: agent
+owner: unassigned
+branch:
+rejections: 0
+---
+
+## Problem
+
+`qrun cancel ID` ends a job, but not a job that it queued with `qrun run` in another group and was waiting
+for. That one runs on, or starts later if it was still queued, holds its group, and nothing says so.
+`docs/features/cancel.md` does not mention it.
+
+It can give an agent a wrong result. An agent queues a script, sees a mistake, cancels, edits its code and
+queues the script again. The inner `run` attaches to the inner job of the cancelled one, and reports the
+result from before the edit, exit 0. The "attached" note is in the output of the outer job, where it is
+easily missed or cut.
+
+Steps to see it, with a `QRUN_HOME` of your own. `build.sh`: `v=$(cat version); sleep 6; echo "tested $v"`.
+`suite.sh`: `qrun run -g gpu -- ./build.sh`.
+
+1. `echo old > version; qrun submit -- ./suite.sh`, and after a second `qrun cancel` with the id it printed.
+2. `echo new > version; qrun run -- ./suite.sh` prints `tested old`.
+
+## Acceptance criteria
+
+- [ ] What `cancel` does about such jobs is decided by the procedure in `docs/decisions/README.md` and
+      written in `docs/features/cancel.md`. At the least, `cancel` names each unfinished job that the
+      cancelled one was waiting for, with the command that cancels it.
+- [ ] After step 1 the agent knows from the output of `cancel` alone that `build.sh` still runs, or it no
+      longer does.
+- [ ] A job that the cancelled one handed over with `submit` and did not wait for goes on.
+- [ ] No job that somebody else waits for is ended without being asked for: qrun cannot see a `run` or
+      `wait` at a terminal that has attached to it.
+- [ ] The doc says what happens to such jobs when the outer job is killed in a crash of the daemon.
+- [ ] Tests cover an inner job that runs, one that is queued, and one from `submit`. Those for the first two
+      fail on the commit before the change.
+
+## Notes
+
+- `docs/research/2026-12-24-jobs-that-call-qrun.md`, part 1, has the runs.
+- While a `run` or `wait` goes on inside a job, `waits/JOB-TASK-PID` holds both ids (`src/deadlock.rs`;
+  `docs/architecture.md`, "Inside a job"). It has to be read before the job is killed.
+- Naming the jobs is the smaller step and ends nothing by a guess. The inner job can have waits of its own.
+- `2026-12-24-notes-of-run-and-submit.md` improves the "attached" note, which helps here only if it is seen.
+
+## Log
+
+- 2026-12-24: filed from the research turn on jobs that call qrun.

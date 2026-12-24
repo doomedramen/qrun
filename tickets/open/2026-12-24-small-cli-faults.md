@@ -49,6 +49,12 @@ Found by using every command as an agent would. Each is small; together they are
        resets of a cut line.
     b. Only `ESC` codes are removed, so U+009B (one-character CSI) and `\x0e` (shift out) in a cut
        line still reach the terminal. Rare, and no text is lost.
+11. The line that refuses a job's own group is wrong in two cases (`refusal` in `src/holders.rs`).
+    a. For `wait` it says "run this command without qrun". There is no such way to wait: in a queued
+       script, `id=$(qrun submit -- X); qrun wait $id` is refused, X stays queued and runs later, and an
+       agent that follows the advice for X runs it twice.
+    b. Job A submits X in another group and waits for nobody; X calls `run` in A's group. "Would wait for
+       itself" is not true: A would have ended. The refusal itself is as `docs/features/run.md` says.
 
 ## Acceptance criteria
 
@@ -75,6 +81,9 @@ Found by using every command as an agent would. Each is small; together they are
       the result line, U+009B and `\x0e` in a cut line do not reach the terminal, `docs/features/run.md`
       and `docs/decisions/2026-12-24-how-a-cut-line-looks.md` match (a changed decision by a new
       record), and a test checks it.
+- [ ] A refused `wait` says something that can be done, and that the task is still queued if it is. The line
+      claims "would wait for itself" only where that is so. `docs/features/run.md`, `submit-wait.md` and the
+      README match, and a test checks both lines.
 
 ## Notes
 
@@ -90,3 +99,4 @@ Found by using every command as an agent would. Each is small; together they are
 - 2026-12-24: plan of milestone 2: the answer of `cancel` decided.
 - 2026-12-24: item 9 and its criterion added from the review of `2026-12-24-two-jobs-wait-for-each-other`.
 - 2026-12-24: item 10 and its criterion added from the review of `2026-12-24-cut-line-hides-its-end`.
+- 2026-12-24: item 11 and its criterion added by the research turn on jobs that call qrun (`docs/research/2026-12-24-jobs-that-call-qrun.md`, parts 2 and 3).

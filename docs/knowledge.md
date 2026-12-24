@@ -220,6 +220,20 @@ tests. Today the same is reached by putting everything heavy into one group. It 
 top of pueue's limits, so it goes against "stay a thin layer".
 ([Finding](research/2026-12-24-benchmark-isolation.md), part 1.)
 
+### PROPOSED: refuse a job's own group only when it would really wait for ever
+
+A `run` inside a job is refused in the group of every unfinished job that it was queued from, also where
+that job waits for nobody, or a place in the group is free. The check for jobs that wait for each other can
+tell these cases, and would let them wait as usual. The present rule has to stay for jobs that go through
+another `QRUN_HOME` or an older qrun, which that check does not see.
+([Finding](research/2026-12-24-jobs-that-call-qrun.md), part 3.)
+
+### PROPOSED: a `run` inside a job prints all of the output
+
+Its output goes to the log of the outer job, not to an agent. Printed in full there, the outer header would
+count all lines and its "full log" would be full; what the agent sees stays bounded by the outer `run`. The
+output is then saved twice. Not tried. ([Finding](research/2026-12-24-jobs-that-call-qrun.md), part 4.)
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.
