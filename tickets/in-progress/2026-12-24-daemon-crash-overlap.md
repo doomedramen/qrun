@@ -1,6 +1,6 @@
 ---
 title: Never let two jobs overlap after a daemon crash
-status: review
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
@@ -8,7 +8,7 @@ created: 2026-12-24
 raised-by: agent
 owner: loop-implementer
 branch: 2026-12-24-daemon-crash-overlap
-rejections: 0
+rejections: 1
 blocked-by: 2026-12-24-typed-pueue-client.md, 2026-12-24-daemon-reduced-priority.md
 ---
 
