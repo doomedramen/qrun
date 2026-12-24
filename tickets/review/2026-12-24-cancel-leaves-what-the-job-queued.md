@@ -1,6 +1,6 @@
 ---
 title: Do not let a cancelled job's own jobs go on without a word
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: cli
