@@ -42,6 +42,7 @@ of the loop never replaces this file, and the human may edit it at any time.
   it helps against a fault in the command `qrun`, not against one in the daemon. If the
   job is still queued or running, cancel it first, with the built `qrun cancel ID` and the
   id that `run` printed. Otherwise the rerun attaches to it.
+- Every role: no `sudo` on this Mac, not even to look.
 - Every role: a queued job holds up every other agent on the machine, so keep it under 5
   minutes. To show that a fault is gone, repeat the one test for as many rounds as fit in
   that time, and prefer a test that provokes the fault directly over more rounds.
@@ -52,7 +53,8 @@ of the loop never replaces this file, and the human may edit it at any time.
     Remove each container when you are done with it; the machine stays.
   - Touch no other machine, container, image or volume, and no setting of OrbStack. Remove things by
     name only, never with a `prune`.
-  - Before you start it, look whether it runs. If you started it, create the file
+  - Before you start it, look whether it runs, with `orbctl status`. (`orb list` and most other `orb` commands
+    start it by themselves.) If you started it, create the file
     `.loop/worktrees/orbstack/started-by-the-loop` in the main checkout (it is not committed). While you use OrbStack,
     keep a file named after your ticket in the same folder, and delete it when you are done. If
     `started-by-the-loop` is there and no other file is, delete it and stop OrbStack. If OrbStack was
