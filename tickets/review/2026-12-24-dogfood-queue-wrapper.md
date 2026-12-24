@@ -1,6 +1,6 @@
 ---
 title: Add scripts/q so the loop queues heavy commands through its own qrun
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: tests
