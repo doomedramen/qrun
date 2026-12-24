@@ -1,6 +1,6 @@
 ---
 title: Add a script that shows two jobs overlapping without qrun and not with it
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P2
 area: tests
