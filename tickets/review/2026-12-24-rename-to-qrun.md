@@ -1,6 +1,6 @@
 ---
 title: Rename the tool from agentq to qrun
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: cli
