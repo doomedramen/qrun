@@ -57,7 +57,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 - **Look at**: every command, run with real jobs the way an agent would. Count the
   output.
 - **Looking for**: anything wrong, confusing, or wordier than it needs to be.
-- **Last run**: never
+- **Last run**: 2026-12-24
 
 ### Races and identity
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-24, track use it as an agent: what does an agent get back that is wrong, confusing or too long? [Finding](2026-12-24-use-it-as-an-agent.md)
 - 2026-12-24, track races and identity: can one qrun process get, or end, the job of another? [Finding](2026-12-24-one-id-two-jobs.md)
 - 2026-12-24, track job queues: which faults of the built-in pueue can hang the queue, lose or double a job, or report a wrong result? [Finding](2026-12-24-pueue-faults-that-reach-qrun.md)
 - 2026-12-24, topic: what do agent sandboxes allow, what must a user open for qrun, and what does that expose? [Finding](2026-12-24-agent-sandboxes.md)

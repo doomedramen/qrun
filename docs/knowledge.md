@@ -197,6 +197,19 @@ PROPOSED: when a harness kills `run` and the job ends after that, its result sta
 line in that case: `qrun: task 12, the same command, finished 2m ago; qrun wait 12 prints its
 result`. ([Finding](research/2026-12-24-one-id-two-jobs.md), part 5.)
 
+### Say how long the queue is when a job is queued
+
+PROPOSED: the note of `run` and `submit` says what is ahead: `qrun: queued task 5 in group
+heavy, 3 ahead`. An agent has to choose between `run` and `submit` by how long the wait will be,
+and today it can learn that only from a `status` call.
+([Finding](research/2026-12-24-use-it-as-an-agent.md), part 6.)
+
+### Print the path of the log once
+
+PROPOSED: when output is cut, the path is in the header and again in the result line. The
+header could say only `qrun: last 60 of 4210 lines`.
+([Finding](research/2026-12-24-use-it-as-an-agent.md), "What held".)
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.
