@@ -3673,7 +3673,8 @@ fn cancel_says_that_a_job_had_already_ended() {
     for (script, result) in [
         ("true", "ok (exit 0)"),
         ("exit 3", "failed (exit 3)"),
-        ("kill -TERM $$", "killed (exit 137)"),
+        // The whole job: with some shells as /bin/sh one of them waits for this one.
+        ("kill -KILL 0", "killed (exit 137)"),
     ] {
         let id = e.submit("test", script);
         let ended = within_10s(|| e.task_state(&id).as_deref() == Some("Done"));

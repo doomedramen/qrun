@@ -99,7 +99,8 @@ Behaviour notes:
   the exit code stays right. Write `>&2` instead, which is safe. macOS is not affected.
 - Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as written. The whole command can have
   about 128 KiB on Linux and 1 MB on macOS; a longer one is `not started` when its turn comes.
-- `killed (exit 137)` means a cancel or any signal, also a segfault of the job itself.
+- `killed (exit 137)` means a cancel or any signal, also a segfault of the job itself. On Linux such a segfault
+  can be `failed (exit 139)` instead.
 - Dedupe: same command, directory and group while queued or running means attach to that task.
   A note on stderr says so: `qrun: identical command already queued, attached to task 12, 3 ahead`, or for a
   job that has started

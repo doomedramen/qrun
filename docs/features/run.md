@@ -72,12 +72,16 @@ result line is green on exit 0 and red otherwise, when colour is on.
 `killed (exit 137)` does not say who ended the job. It can be:
 
 - a `cancel`;
-- any signal, also one that the job caused itself, such as a segfault or an abort, or one from the system
-  when memory ran out. Which signal it was is not known: the exit code is 137 for all of them;
+- any signal that ended the first process of the job, also one that the job caused itself, such as a segfault
+  or an abort, or one from the system when memory ran out. Which signal it was is not known: the exit code is
+  137 for all of them;
 - the end of the daemon while the job ran ([daemon](daemon.md)).
 
-If a program that a script started is ended by a signal, and not the script itself, the exit code is the
-script's own, often 128 plus the signal: `failed (exit 139)` after a segfault.
+If a signal ends a program that a shell waits for, and not the shell, the exit code is that of the shell, 128
+plus the signal: `failed (exit 139)` after a segfault, `failed (exit 137)` after a SIGKILL. That holds for a
+program that a script starts. With `dash` as `/bin/sh`, as on Ubuntu, it holds for the command itself too: there the
+shell that runs the line stays, so a segfault of the job is `failed (exit 139)`, where macOS says `killed (exit 137)`.
+A `cancel` ends the shell too, and is `killed` everywhere.
 
 ## Dedupe
 
