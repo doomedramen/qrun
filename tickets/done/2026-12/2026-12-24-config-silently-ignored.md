@@ -1,6 +1,6 @@
 ---
 title: Never ignore a bad config file, and always name the reason
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P3
 area: cli
@@ -55,3 +55,4 @@ empty, and the output is `qrun: bad config: line 2:` with no reason, although
   - By hand, config file with mode 000, `qrun run -- true`: `qrun: bad config: cannot
     read PATH: Permission denied (os error 13)`, exit 125. The automated tests use a
     non-UTF-8 file and a directory instead, because mode 000 does not stop root.
+- 2026-12-24: closed. Review verdict: approve, no follow-ups. Rebased on main; `cargo build`, `cargo clippy --all-targets -- -D warnings && cargo fmt --check` and `agentq run -g heavy -- cargo test` (16 unit, 10 integration) all exit 0.

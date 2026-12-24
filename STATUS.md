@@ -26,7 +26,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 ### 1. Agreed behaviour
 
 - The tool is renamed from agentq to qrun (crate, binary, messages, environment variables, directories); MIT `LICENSE` added.
-- A bad config file is reported as one `qrun:` line, exit 125.
+- A bad config file (unreadable, `groups` not a table, or a syntax error) is reported as one `qrun:` line with a reason, exit 125; only a missing file is ignored.
 
 ## Milestones
 
