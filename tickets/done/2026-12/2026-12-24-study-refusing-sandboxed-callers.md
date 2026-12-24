@@ -1,6 +1,6 @@
 ---
 title: Study whether the daemon can refuse callers that are inside a sandbox
-status: open
+status: done
 milestone: 2. Hardened
 priority: P2
 area: daemon
@@ -23,7 +23,7 @@ decides on the result. This ticket changes nothing in `src/`.
 
 ## Acceptance criteria
 
-- [ ] A finding in `docs/research/`, listed in its `README.md`, answers these, each with what was run or
+- [x] A finding in `docs/research/`, listed in its `README.md`, answers these, each with what was run or
       where it was read:
   - Can the daemon tell, on macOS and on Linux, that the process at the other end of a connection is in a
     sandbox: that of Claude Code, of Codex, of Cursor? How sure is it, and which ordinary callers (a
@@ -34,9 +34,9 @@ decides on the result. This ticket changes nothing in `src/`.
     without changing pueue, and how much code it is.
   - What would a user see who has let `qrun` out of the sandbox on purpose, and what would the config
     say?
-- [ ] What can be tried on this Mac was tried with `sandbox-exec` and a `QRUN_HOME` of its own, with
+- [x] What can be tried on this Mac was tried with `sandbox-exec` and a `QRUN_HOME` of its own, with
       throwaway code that is not merged.
-- [ ] A ticket in `tickets/needs-input/` puts the result to the human in plain words: build it, build a
+- [x] A ticket in `tickets/needs-input/` puts the result to the human in plain words: build it, build a
       part of it, or leave it, with a recommendation and what each costs. Nothing is built before the
       answer.
 
@@ -53,3 +53,8 @@ decides on the result. This ticket changes nothing in `src/`.
 
 - 2026-12-24: filed from the human's answers to the review pack of milestone 1.
 - 2026-12-24 (orchestrator): it changes no code, so a research turn takes it ("Topics" in `docs/research/README.md`); do not claim it.
+- 2026-12-24 (research turn): closed, all criteria met. The finding is
+  `docs/research/2026-12-24-refusing-sandboxed-callers.md`, the question to the human is
+  `tickets/needs-input/2026-12-24-refuse-sandboxed-callers-or-not.md`. Tried with `sandbox-exec` on the Mac and `unshare`
+  on Linux, against a throwaway daemon with the check: no sandboxed caller got a job in, on the Mac or on Linux. On
+  Linux `systemd-run --user` left the sandbox without qrun. Nothing in `src/` was changed.

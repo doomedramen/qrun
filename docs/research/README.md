@@ -91,9 +91,6 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 One-off questions. These are taken before any track, top first. Anyone may add one;
 the researcher deletes a topic when its finding is written.
 
-- Can the daemon refuse callers that are inside a sandbox? This is the ticket
-  `2026-12-24-study-refusing-sandboxed-callers`: its criteria say what to answer and what to ask the human.
-  Close the ticket with the finding.
 - Can a queued job use Documents, Desktop and Downloads on macOS? This is the ticket
   `2026-12-24-macos-protected-folders`: its notes say why it must not be tried on this Mac. Close the ticket
   with the finding.
@@ -104,6 +101,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-24, topic: can the daemon refuse callers that are inside a sandbox, can they get around it, and what does it cost? [Finding](2026-12-24-refusing-sandboxed-callers.md)
 - 2026-12-24, track job queues: where do task-spooler, nq, `sem` and `flock` let two jobs overlap, does qrun do the same, and what do they offer against a long or hung job? [Finding](2026-12-24-what-names-the-queue.md)
 - 2026-12-24, track use it as an agent: how do the refusals, the bounded output, `cancel`, a crash and the idle end work together when a job itself calls qrun? [Finding](2026-12-24-jobs-that-call-qrun.md)
 - 2026-12-24, track benchmark isolation: what, beyond not overlapping in one group, can still make a queued benchmark wrong, and which part of it is qrun's? [Finding](2026-12-24-benchmark-isolation.md)

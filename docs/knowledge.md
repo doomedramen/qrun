@@ -91,8 +91,9 @@ to outlive it has to detach it. Detail in [daemon](features/daemon.md), "What a 
 Chosen 2026-12-24, for milestone 2, as a study only
 ([decision](decisions/2026-12-24-review-pack-recommendations.md), 8). A sandboxed agent that can reach
 the daemon's socket can run commands outside its sandbox, and in Codex with network access on nobody has
-to allow that. The human decides on the result before anything is built.
-([Finding](research/2026-12-24-agent-sandboxes.md).)
+to allow that. Studied: it can, which helps on macOS and hardly on Linux
+([finding](research/2026-12-24-refusing-sandboxed-callers.md)). The human decides on the result before
+anything is built.
 
 ### Two exceptions for Gemini CLI
 
