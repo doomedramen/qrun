@@ -1,13 +1,13 @@
 ---
 title: Give every job an empty input, so that a job that reads it does not hang the queue
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: daemon
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-job-reading-input-hangs
 rejections: 0
 ---
 
