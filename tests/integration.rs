@@ -4128,14 +4128,14 @@ fn a_job_that_was_refused_never_runs() {
     let ran = e.home.join("ran").display().to_string();
     let script = format!("echo x >>'{ran}'; exit 3");
     let blocked = e.block_queue();
+    let mut lines = vec![];
     for command in ["submit", "run"] {
         let mut c = e.command();
         c.args([command, "-g", "test", "--", "sh", "-c", &script]);
         let o = Background::start(c).output_within_10s();
         assert_one_error_line(&o, 125);
         assert_eq!(out(&o), "");
-        let start = "qrun: not queued: Failed to save state";
-        assert!(err(&o).starts_with(start), "{}", err(&o));
+        lines.push(err(&o));
     }
     drop(blocked);
     let status = e.qrun(&["status", "--json"]);
@@ -4147,6 +4147,8 @@ fn a_job_that_was_refused_never_runs() {
     let o = e.run(&[], &["sh", "-c", &script]);
     assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
     assert_eq!(e.lines("ran"), 1);
+    let start = "qrun: not queued: Failed to save state";
+    assert!(lines.iter().all(|l| l.starts_with(start)), "{lines:?}");
 }
 
 /// The daemon refused it, and started it before it could be taken back.

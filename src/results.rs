@@ -3,8 +3,8 @@
 //! jobs (`jobs`), and the next daemon puts them into the queue
 //! ([decision](../docs/decisions/2026-12-24-results-the-queue-file-lacks.md)).
 //!
-//! A note is an empty file, `result.TASK.EXIT.TIME`, because a name needs the least room on a full disk:
-//! pueue's id of the task, the exit code or `killed`, and the end in nanoseconds since 1970.
+//! A note is an empty file, `result.TASK.EXIT.TIME`: pueue's id of the task, the exit code or `killed`,
+//! and the end in nanoseconds since 1970.
 use pueue_lib::TaskResult;
 use std::collections::BTreeMap;
 use std::fmt::Debug;
@@ -22,6 +22,10 @@ use tracing_subscriber::util::{SubscriberInitExt, TryInitError};
 use tracing_subscriber::Layer;
 
 const KILLED: &str = "killed";
+/// A file that is deleted before the notes are written. On a full disk nothing can be created, not even an
+/// empty file, but something can be deleted, and the room is free at once (seen on APFS and HFS+).
+const RESERVE: &str = "reserve";
+const RESERVE_SIZE: usize = 64 * 1024;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ended {
@@ -123,6 +127,9 @@ impl Keeper {
             let saved = fs::metadata(&self.state_file).and_then(|m| m.modified());
             let saved = saved.unwrap_or(SystemTime::UNIX_EPOCH);
             all.retain(|_, e| e.time >= saved);
+            if !all.is_empty() {
+                let _ = fs::remove_file(self.dir.join(RESERVE));
+            }
             for note in all.iter().filter_map(|(task, e)| e.note(*task)) {
                 // Without the note the result is unknown, and is reported so.
                 let _ = File::create(self.dir.join(note));
@@ -146,6 +153,8 @@ pub fn follow_log(dir: &Path, state_file: &Path) -> Result<(), TryInitError> {
         .with_writer(io::stderr)
         // It would report a failed write to the same stderr, and panic when that fails too.
         .log_internal_errors(false);
+    // Without it the notes are lost only if the disk is full.
+    let _ = fs::write(dir.join(RESERVE), vec![1; RESERVE_SIZE]);
     let keeper = Keeper {
         dir: dir.into(),
         state_file: state_file.into(),
@@ -191,12 +200,14 @@ mod tests {
             state_file: state_file.clone(),
             ended: Mutex::default(),
         };
+        fs::write(dir.join(RESERVE), "room").unwrap();
         let minute = Duration::from_secs(60);
         let say = |text: &str| keeper.hear(Level::INFO, text);
         say("Task 0 finished with result: Success");
         saved_at(SystemTime::now() + minute);
         keeper.hear(Level::ERROR, "something else");
         let saved = noted(&dir).unwrap();
+        let kept = dir.join(RESERVE).exists();
 
         saved_at(SystemTime::now() - minute);
         say("Task 1 finished with result: Failed(3)");
@@ -206,8 +217,10 @@ mod tests {
         say("Task 2 finished with result: Killed");
         keeper.hear(Level::ERROR, "cannot save");
         let all = noted(&dir).unwrap();
+        let given_back = !dir.join(RESERVE).exists();
         let _ = fs::remove_dir_all(&dir);
 
+        assert!(kept && given_back);
         assert_eq!(saved, BTreeMap::new());
         assert_eq!(before_the_error, BTreeMap::new());
         let all: Vec<_> = all.into_iter().map(|(task, e)| (task, e.result)).collect();
