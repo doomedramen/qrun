@@ -52,7 +52,7 @@ would happen to anybody who runs the tests from a program that leaves files open
   - Temporary faults in the last line of the script in `shell_command` (`src/jobs.rs`), each reverted,
     one test after each: with `5</dev/null` added FAILED, 6 files in the job and 5 in the shell; with a
     variable added to the environment FAILED; with an argument added to the command line FAILED.
-  - `git diff main -- src` is empty.
+  - `git diff main...HEAD -- src` is empty.
   - `cargo build`: ok. `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: ok.
     `scripts/q run -g heavy -- cargo test`: exit 0, 88 passed in `integration`, 6 in `q`.
   - Open: whether the macOS job of the CI on `main` is green shows only after the merge and the push.
@@ -67,7 +67,7 @@ would happen to anybody who runs the tests from a program that leaves files open
     path that cargo prints when it compiles.
   - Again with the changed test: ok without and with `7</dev/null 8</dev/null`; FAILED with an extra open
     file in the job and with an extra argument, also without a value in the output. Faults reverted,
-    `git diff main -- src` is empty.
+    `git diff main...HEAD -- src` is empty.
   - Other tests: none prints the environment, by a search through `tests/` and the tests in `src/`. Two
     more used `std::env::vars()`, which prints a value that is not UTF-8 when it panics on it. They and
     this test now use `own_variables`, which leaves such a variable out, as qrun does.
