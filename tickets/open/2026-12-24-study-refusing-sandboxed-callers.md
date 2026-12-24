@@ -52,3 +52,4 @@ decides on the result. This ticket changes nothing in `src/`.
 ## Log
 
 - 2026-12-24: filed from the human's answers to the review pack of milestone 1.
+- 2026-12-24 (orchestrator): it changes no code, so a research turn takes it ("Topics" in `docs/research/README.md`); do not claim it.

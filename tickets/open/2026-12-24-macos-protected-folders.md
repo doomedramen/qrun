@@ -39,3 +39,4 @@ every new build. Not run.
 
 - 2026-12-24: filed while building the launch through launchd.
 - 2026-12-24: plan of milestone 2: `P3`, because no "Done when" line needs it; where to try it added.
+- 2026-12-24 (orchestrator): it changes no code, so a research turn takes it ("Topics" in `docs/research/README.md`); do not claim it.

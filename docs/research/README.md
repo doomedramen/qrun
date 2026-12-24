@@ -91,7 +91,12 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 One-off questions. These are taken before any track, top first. Anyone may add one;
 the researcher deletes a topic when its finding is written.
 
-(none)
+- Can the daemon refuse callers that are inside a sandbox? This is the ticket
+  `2026-12-24-study-refusing-sandboxed-callers`: its criteria say what to answer and what to ask the human.
+  Close the ticket with the finding.
+- Can a queued job use Documents, Desktop and Downloads on macOS? This is the ticket
+  `2026-12-24-macos-protected-folders`: its notes say why it must not be tried on this Mac. Close the ticket
+  with the finding.
 
 ## Findings
 
