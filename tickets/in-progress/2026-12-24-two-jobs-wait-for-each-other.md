@@ -1,13 +1,13 @@
 ---
 title: Do not let two jobs wait for each other's group
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: queue
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-two-jobs-wait-for-each-other
 rejections: 0
 ---
 
