@@ -57,6 +57,10 @@ Found by using every command as an agent would. Each is small; together they are
        itself" is not true: A would have ended. The refusal itself is as `docs/features/run.md` says.
 12. A job that the wrapper refuses because it cannot be recorded never runs, yet shows as `failed (exit 125)`,
     with the reason only in its output (documented in `docs/features/log.md`). `not started` would fit better.
+13. A command can be too long for qrun and not for the system, because the shell gets all of it, quoted, as one
+    string. The job is then `not started`, "Argument list too long", but only when its turn comes. On macOS that takes
+    1 MB; on Linux, by the manual, 128 KiB, which a few thousand file names reach (not run there). No doc says so.
+    ([Finding](../../docs/research/2026-12-24-what-names-the-queue.md), part 2.)
 
 ## Acceptance criteria
 
@@ -88,6 +92,8 @@ Found by using every command as an agent would. Each is small; together they are
       README match, and a test checks both lines.
 - [ ] A job that the wrapper refuses because it cannot be recorded is reported as `not started`, not as
       `failed (exit 125)`, `docs/features/log.md` matches, and a test checks it.
+- [ ] `docs/features/run.md` says how long a command can be on macOS and on Linux, the latter tried there, and
+      what happens beyond that.
 
 ## Notes
 
@@ -105,3 +111,4 @@ Found by using every command as an agent would. Each is small; together they are
 - 2026-12-24: item 10 and its criterion added from the review of `2026-12-24-cut-line-hides-its-end`.
 - 2026-12-24: item 11 and its criterion added by the research turn on jobs that call qrun (`docs/research/2026-12-24-jobs-that-call-qrun.md`, parts 2 and 3).
 - 2026-12-24: item 12 and its criterion added from the review of `2026-12-24-job-that-never-started`.
+- 2026-12-24: item 13 and its criterion added by the research turn on job queues (`docs/research/2026-12-24-what-names-the-queue.md`, part 2).

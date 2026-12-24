@@ -237,9 +237,20 @@ output is then saved twice. Not tried. ([Finding](research/2026-12-24-jobs-that-
 ### PROPOSED: a low priority for long jobs
 
 Agents of another project asked for it: a run of three hours sat in front of short tests of urgent work, and
-their orchestrator moved it back by hand with `pueue edit`. A pueue client does not see qrun's queue, so that
-way is gone. `run` and `submit` could take `--low`: such a job starts only when no ordinary job waits.
-pueue has priorities (`Task::priority`, higher first). Not tried.
+their orchestrator used to move such a job back by hand with `pueue edit`. `run` and `submit` could take `--low`:
+such a job starts only when no ordinary job waits. pueue's priorities do that, tried with a pueue client.
+`status`, "N ahead" and dedupe would have to follow the new order, a low job may never get its turn, and
+one that already runs is not interrupted. Until then a pueue client of the same version can still swap two queued
+jobs, if it is given qrun's queue with `-c`; that is not supported.
+([Finding](research/2026-12-24-what-names-the-queue.md), part 3.)
+
+### PROPOSED: tell agents to put a time limit into a command that may hang
+
+A job that hangs holds its group until somebody cancels it, and the time limit of a harness ends only the
+`run`. One line in the instructions: `qrun run -- timeout 600 CMD`, which ends with `failed (exit 124)`. A time
+limit in qrun itself would be a feature; pueue's author declined one for this reason. Costs words only.
+Whether every supported macOS has `timeout` was not checked.
+([Finding](research/2026-12-24-what-names-the-queue.md), part 4.)
 
 ### New features
 
