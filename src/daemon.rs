@@ -84,10 +84,8 @@ pub fn lock() -> Result<Lock> {
         Some((Blame::Sandbox, e)) => e,
         _ => Error::no_access("lock", &config::cache_dir().join("lock"), &e),
     })?;
-    let logs = config::log_dir();
     // Whatever else is wrong with it is said when a log is saved.
-    let _ = fs::create_dir(&logs);
-    check_sandbox(&logs)?;
+    check_sandbox(&config::log_dir())?;
     Ok(lock)
 }
 
