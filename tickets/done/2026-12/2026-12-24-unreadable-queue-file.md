@@ -1,6 +1,6 @@
 ---
 title: Keep a queue file that cannot be read, and say what to do after a crash
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -98,3 +98,7 @@ Two smaller faults of the start after a crash are in the last two criteria.
   - `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo build`: no findings.
     `scripts/q run -g heavy -- cargo test`: 141 and 4 passed, exit 0. After that only this log changed, and
     the branch was rebased onto `main` at 3b4281b, which brought documents and tickets only.
+- 2026-12-24 (merger): approved by review and merged. Changed: a queue file that cannot be read is kept and not
+  overwritten, and qrun says what to do after a crash. After rebasing onto `main`: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0;
+  `scripts/q run -g heavy -- cargo test` (task 261) exits 0, 145 + 4 tests passed.

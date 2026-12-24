@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- A queue file that cannot be read is kept, and qrun says what to do after a crash, with a command that also works in dash.
 - A usage error exits 125, empty names and variables are not taken as names, `status` keeps each task on one line and `cancel` says when a job had already ended.
 - `cancel` names the unfinished jobs that a cancelled job waited for, so that they do not go on without a word.
 - A daemon that cannot save its queue no longer reports a passed job as killed, or a queued job as not queued.
