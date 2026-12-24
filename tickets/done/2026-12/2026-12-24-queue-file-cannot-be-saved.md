@@ -1,6 +1,6 @@
 ---
 title: Report the true result when the daemon cannot save its queue
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -78,3 +78,4 @@ while the daemon runs.
   - Checks, after the rebase onto 2e89e18 (`2026-12-24-notes-of-run-and-submit` landed, one conflict in `queue`):
     `scripts/q run -g heavy -- cargo test` exit 0 (task 207, 47 s; 130 integration tests), `cargo build`,
     `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
+- 2026-12-24: merged, done. The daemon reports the true result when it cannot save its queue; `docs/features/daemon.md` says what happens. After the rebase: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` exit 0 (131 and 4 passed). Review: approve with changes, the changes are follow-ups, added to `2026-12-24-unreadable-queue-file` and `2026-12-24-cancel-while-queue-cannot-be-saved`.

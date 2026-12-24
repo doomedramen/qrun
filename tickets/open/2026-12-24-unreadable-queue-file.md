@@ -38,6 +38,8 @@ Two smaller faults of the start after a crash are in the last two criteria.
       decision record says so for setuid programs, as
       `docs/decisions/2026-12-24-end-jobs-of-a-dead-daemon.md` does for programs of another user.
 - [ ] Each behaviour has a test that fails on the commit before the change.
+- [ ] A job that was running when the daemon was killed is reported as killed (exit 137) also when the
+      first start after that fails after `take_over`, with a test.
 
 ## Notes
 
@@ -46,8 +48,14 @@ Two smaller faults of the start after a crash are in the last two criteria.
 - `take_over` in `src/jobs.rs` reads the same file before pueue does; `run` in `src/daemon.rs` calls it.
 - The daemon tells the command that started it only through `daemon.log` (`last_error` in
   `src/daemon.rs`), and only when it fails.
+- Reproduced in the review of `2026-12-24-queue-file-cannot-be-saved`: `kill -9` the daemon while a job
+  runs, then let the next start fail after `take_over` (a directory in the place of `daemon/pueue.yml`).
+  The start after that reports the job as `result unknown` (125); "After a crash" in
+  `docs/features/daemon.md` says killed (137). Cause: `Left::settle` in `src/jobs.rs` does not write down
+  jobs it knows were killed, and `pueue.pid` is already deleted. Fix: write `Killed` for them.
 
 ## Log
 
 - 2026-12-24: split from `2026-12-24-daemon-upgrade.md` in the plan of milestone 2. The last two
   behaviours came there from the review of `2026-12-24-daemon-crash-overlap`.
+- 2026-12-24: one more criterion from the review of `2026-12-24-queue-file-cannot-be-saved`.

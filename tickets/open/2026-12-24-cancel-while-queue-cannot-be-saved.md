@@ -25,6 +25,8 @@ file still has the task, and the next daemon runs a job that was reported as can
       `cancel` says so in one line, exit 125.
 - [ ] `docs/features/cancel.md` says what happens.
 - [ ] A test that fails on the commit before the change.
+- [ ] A command that dies in `started_though_refused` between `stash` and `remove` leaves no stashed task
+      that the same command, run later, attaches to and waits for without end.
 
 ## Notes
 
@@ -32,7 +34,10 @@ file still has the task, and the next daemon runs a job that was reported as can
   `tests/integration.rs` provoke it.
 - The saved result `cancelled` is there. A daemon or a command that finds a queued task with one could
   remove the task.
+- Read in the code in the review of `2026-12-24-queue-file-cannot-be-saved`, not provoked:
+  `started_though_refused` is in `src/cmd.rs`.
 
 ## Log
 
 - 2026-12-24: filed while working on 2026-12-24-queue-file-cannot-be-saved.md.
+- 2026-12-24: one more criterion from the review of `2026-12-24-queue-file-cannot-be-saved`.
