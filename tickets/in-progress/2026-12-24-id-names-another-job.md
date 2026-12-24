@@ -1,13 +1,13 @@
 ---
 title: Never let wait, log or cancel act on another job that was given the same id
-status: open
+status: in-progress
 milestone: 1. Agreed behaviour
 priority: P1
 area: queue
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-id-names-another-job
 rejections: 0
 blocked-by: 2026-12-24-report-cancelled-queued-task.md, 2026-12-24-saved-result-line.md
 ---
