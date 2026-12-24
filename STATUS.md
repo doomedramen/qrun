@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- `run` and `submit` say how many jobs are ahead, what a job was attached to and which result nobody has read; the header no longer names the log.
 - A test's command no longer waits for the children of other tests.
 - The "do not poll" line of a repeated `status` says what is in the queue.
 - The daemon and the test suite work on Linux, with and without a systemd user manager (CI run on `main` after this merge not yet looked at).

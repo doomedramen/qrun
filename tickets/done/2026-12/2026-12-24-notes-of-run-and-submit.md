@@ -1,6 +1,6 @@
 ---
 title: Tell an agent what is ahead, what it attached to and what it has not read
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: cli
@@ -68,3 +68,7 @@ The behaviour is decided; the wording is in `docs/features/run.md`.
   unread: `a_result_that_nobody_has_read_is_named` (through `submit` and `run`, the cases left out, and `wait`
   with the id that is named); header: `a_long_line_is_cut_and_the_log_keeps_it`,
   `a_report_has_at_most_25000_characters_by_default`. The id alone on stdout is checked by `submit_then_wait_and_dedupe`.
+- 2026-12-24 (merger): closed. `run`, `submit` and `wait` say what is ahead, what a job was attached to and
+  which result nobody has read; the header no longer names the log. Review: approve. On the rebased branch,
+  `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and
+  `scripts/q run -g heavy -- cargo test` (124 integration and 4 `q` tests among them) exit 0.
