@@ -98,3 +98,17 @@ in `docs/research/2026-12-24-built-in-daemon-proof.md`; what has to happen is in
     noted as killed: 40 starts, no overlap, 12 jobs ok and 28 killed.
   - Not run: anything on Linux. Only `src/jobs.rs` was compiled for it, with clippy, against
     stand-ins for the types of `pueue-lib`. The trial above was run before the rebase.
+- 2026-12-24: rejected in review. The reasons, as passed on by the orchestrator:
+  1. Any i32 is accepted as the name of a record, so one named `1` can end in `kill(-1)`. Only
+     the process check stands in between, and `platform::group` silently drops members it
+     cannot read. A job that did `setpgid(0,1)` shared group 1 with launchd, and only the job
+     was seen.
+  2. Refuse `pgid <= 1` and the daemon's own group, in `Record::read` and right before `kill`. A
+     group with a live member that cannot be read is not the job's. Unit-test `0`, `1`, `-1`,
+     `-2147483648`, the daemon's own group, and an unreadable member.
+  3. `boot()` gives "unknown" when it fails, which matches itself after a restart.
+  4. A failed `proc_listpids` reads as "group gone", so the next job starts.
+  5. The comment on `family` is wrong: the coalition stays the same across restarts of one
+     launchd job.
+  6. With `SHELLOPTS=xtrace` exported, the recording lines show up in the job's output.
+  7. Nobody has tried what happens when `jobs/` is deleted under a live daemon.
