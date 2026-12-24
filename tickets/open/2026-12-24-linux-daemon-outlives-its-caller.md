@@ -43,6 +43,10 @@ follow from how systemd works; neither was run.
 - [ ] `docs/features/daemon.md` ("Starting") says what a logout does on Linux, as it does for macOS. The
       README says it for both, and names `loginctl enable-linger` if it is needed. Today it says only that
       the daemon "keeps running in the background".
+- [ ] `docs/features/daemon.md` and the README's Linux part say that qrun needs systemd 243 or newer when it
+      uses systemd. Today only `docs/decisions/2026-12-24-systemd-unit-leaves-processes-alone.md` does.
+- [ ] `.loop/local.md` says how to try qrun on Linux without a user manager: unset both `XDG_RUNTIME_DIR` and
+      `DBUS_SESSION_BUS_ADDRESS`. With only the first pointed to nothing, systemd can still answer.
 
 ## Notes
 
@@ -59,3 +63,4 @@ follow from how systemd works; neither was run.
 - 2026-12-24: plan of milestone 2: joined with `2026-12-24-linux-logout-ends-the-daemon.md`, since both
   need the same Linux set-up and change the same section of the docs. The container case moved to
   `2026-12-24-suite-passes-on-linux.md`.
+- 2026-12-24: the last two criteria added from the review of `2026-12-24-suite-passes-on-linux.md`.

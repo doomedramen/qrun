@@ -1,6 +1,6 @@
 ---
 title: Make the built-in daemon and the test suite work on Linux
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -119,3 +119,12 @@ crash. The code for it (`Way::Systemd` and `Way::Detached` in `src/launch.rs`, t
     ```
   - Filed: `2026-12-24-linux-second-daemon-beside-a-lost-one.md`.
   - The one open point: the run of the CI on `main` after the merge. Its box stays empty until then.
+- 2026-12-24: review: approve with changes; the changes are follow-ups, added to
+  `2026-12-24-linux-daemon-outlives-its-caller.md`.
+- 2026-12-24: correction to "without one (`XDG_RUNTIME_DIR` pointed to nothing)" above: in the reviewer's
+  shell systemd still answered through `DBUS_SESSION_BUS_ADDRESS` with only that. Both have to be unset. The
+  reviewer ran the suite with both unset: 111 integration tests passed.
+- 2026-12-24: merged by the merger; after the rebase onto `main`, `cargo build`, `cargo clippy --all-targets
+  -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and `scripts/q run -g heavy -- cargo test`
+  (120 and 4 passed): all exit 0, on the Mac. The box for the CI run on `main` stays empty until that run
+  has been looked at.

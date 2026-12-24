@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- The daemon and the test suite work on Linux, with and without a systemd user manager (CI run on `main` after this merge not yet looked at).
 - A job that never started is reported as that, not as a job that failed with exit 1.
 - Two tests of the idle daemon no longer fail because of the machine's load.
 - A daemon that has nothing to do ends itself, so that an upgraded qrun takes effect without a restart of the machine.
