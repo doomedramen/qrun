@@ -1,6 +1,6 @@
 ---
 title: Never let two jobs overlap after a daemon crash
-status: in-progress
+status: review
 milestone: 1. Agreed behaviour
 priority: P1
 area: daemon
