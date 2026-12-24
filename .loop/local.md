@@ -25,3 +25,6 @@ of the loop never replaces this file, and the human may edit it at any time.
   a wrong exit code, two heavy jobs overlapping) is a finding about this project. File
   a P1 ticket with the exact command and output, then rerun the command with the
   installed tool (`QRUN_DOGFOOD=0 scripts/q ...`).
+- Every role: a queued job holds up every other agent on the machine, so keep it under 5
+  minutes. To show that a fault is gone, repeat the one test for as many rounds as fit in
+  that time, and prefer a test that provokes the fault directly over more rounds.
