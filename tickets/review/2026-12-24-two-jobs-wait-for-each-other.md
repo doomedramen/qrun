@@ -1,6 +1,6 @@
 ---
 title: Do not let two jobs wait for each other's group
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: queue
