@@ -1,0 +1,60 @@
+---
+title: Queue this project's heavy commands in qrun alone, without agentq
+status: open
+milestone: 2. Hardened
+priority: P1
+area: tests
+created: 2026-12-24
+raised-by: human
+owner: unassigned
+branch:
+rejections: 0
+---
+
+## Problem
+
+The human wants every project on this machine to use qrun in place of agentq and pueue
+now that milestone 1 is signed off. `scripts/q` still runs the built qrun inside agentq's
+queue as long as an `agentq` is on `PATH`.
+
+From the switch on, `agentq` on this machine is a short stand-in that calls the installed
+`qrun`, so that old branches and running agents of other projects end up in the same
+queue. With it, today's `scripts/q` would queue a qrun job that queues a second job in the
+same group of the same daemon: it would wait for itself for ever
+([known fault](2026-12-24-job-that-calls-qrun-hangs.md)).
+
+The first decision foresaw this end state: "the outer queue goes, and the built and the
+installed `qrun` share one daemon"
+([dogfood the queue](../../docs/decisions/2026-12-24-dogfood-the-queue.md)).
+
+## Acceptance criteria
+
+- [ ] `scripts/q run ARGS...` runs `QRUN run ARGS...` directly. It never looks for or
+      starts `agentq`, also when one is on `PATH`.
+- [ ] Which qrun it uses stays as it is: the one built from `main` when it works, else, or
+      with `QRUN_DOGFOOD=0`, the `qrun` on `PATH`. With neither: one line on stderr that
+      does not name agentq, exit 125.
+- [ ] `tests/q.rs` shows both, with a stand-in `agentq` on `PATH` that must not be called.
+      The tests of the nested case are gone.
+- [ ] `.loop/config.toml`: `queue = "qrun"`, and the comments beside `queue` and `prefix`
+      name qrun. The prefix itself stays.
+- [ ] "Dogfooding" in `docs/architecture.md` and the first and third rule in
+      `.loop/local.md` describe one queue: a job is cancelled with the built
+      `qrun cancel ID` and the id that `run` printed.
+- [ ] `.loop/local.md` also says that this one daemon serves every project on the machine:
+      no agent stops it, restarts it or tries things out on it. A trial gets a `QRUN_HOME`
+      of its own.
+- [ ] `rg agentq scripts .loop docs/architecture.md` finds nothing.
+
+## Notes
+
+- This is merged at the moment the other projects switch, not before: until then their
+  jobs are in agentq's queue. The orchestrator says when.
+- Until then, queue this ticket's own test runs with the wrapper of the main checkout, not
+  with the one in the worktree.
+- `2026-12-24-dogfood-the-queue.md` is a decision record and stays as it was written.
+
+## Log
+
+- 2026-12-24: filed by the orchestrator, from the human's request to move all projects to
+  qrun.
