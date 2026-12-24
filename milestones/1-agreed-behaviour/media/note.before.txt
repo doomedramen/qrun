@@ -1,0 +1,13 @@
+$ qrun submit -- echo hi
+0
+[exit 0]
+$ qrun submit -- sleep 3
+1
+[exit 0]
+$ qrun submit -- sleep 3
+qrun: identical command already queued or running, attached to task 1
+1
+[exit 0]
+$ qrun submit -- sleep 4 2>/dev/null
+2
+[exit 0]

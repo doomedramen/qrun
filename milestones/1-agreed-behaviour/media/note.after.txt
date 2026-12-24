@@ -1,0 +1,15 @@
+$ qrun submit -- echo hi
+qrun: queued task 0 in group heavy
+0
+[exit 0]
+$ qrun submit -- sleep 3
+qrun: queued task 1 in group heavy
+1
+[exit 0]
+$ qrun submit -- sleep 3
+qrun: identical command already queued or running, attached to task 1
+1
+[exit 0]
+$ qrun submit -- sleep 4 2>/dev/null
+2
+[exit 0]

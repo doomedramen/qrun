@@ -1,0 +1,16 @@
+$ qrun run -- echo 41 tests passed
+qrun: queued task 0 in group heavy
+qrun: 1 line
+41 tests passed
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/asaved/logs/20261224-152447.310093Z-0.log
+[exit 0]
+$ qrun wait 0
+qrun: saved result of task 0, created 2026-12-24 15:24:47: echo 41 tests passed
+qrun: 1 line
+41 tests passed
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/asaved/logs/20261224-152447.310093Z-0.log
+[exit 0]
+$ qrun log 0
+qrun: saved result of task 0, created 2026-12-24 15:24:47: echo 41 tests passed
+~/asaved/logs/20261224-152447.310093Z-0.log
+[exit 0]

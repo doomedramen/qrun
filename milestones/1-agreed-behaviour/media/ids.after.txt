@@ -1,0 +1,27 @@
+A$ qrun run -- echo result of agent A
+qrun: queued task 0 in group heavy
+qrun: 1 line
+result of agent A
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/aids/logs/20261224-152523.570291Z-0.log
+[exit 0]
+A$ qrun wait 0
+qrun: saved result of task 0, created 2026-12-24 15:25:23: echo result of agent A
+qrun: 1 line
+result of agent A
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/aids/logs/20261224-152523.570291Z-0.log
+[exit 0]
+B$ qrun run -- sh -c 'sleep 6; echo result of agent B'
+qrun: queued task 1 in group heavy
+qrun: 1 line
+result of agent B
+qrun: task 1 ok (exit 0), waited 0.1s, ran 6.3s, log ~/aids/logs/20261224-152524.378520Z-1.log
+[exit 0]
+A$ qrun cancel 0
+qrun: no task 0
+[exit 125]
+B$ qrun run -- sh -c 'sleep 5; echo second result of agent B'
+qrun: queued task 2 in group heavy
+qrun: 1 line
+second result of agent B
+qrun: task 2 ok (exit 0), waited 0.0s, ran 5.1s, log ~/aids/logs/20261224-152531.082302Z-2.log
+[exit 0]

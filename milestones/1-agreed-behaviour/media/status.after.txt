@@ -1,0 +1,11 @@
+$ qrun status
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    0.8s ~/demo                       sleep 7
+   1 heavy    queued      1.0s       - ~/demo                       cargo bench
+[exit 0]
+$ qrun status
+qrun: no change since 2.0s ago; do not poll, a wait returns when its task is done
+[exit 0]
+$ qrun status
+qrun: no change since 4.1s ago; do not poll, a wait returns when its task is done
+[exit 0]

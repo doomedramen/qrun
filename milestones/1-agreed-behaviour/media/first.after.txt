@@ -1,0 +1,14 @@
+$ command -v pueue pueued
+[exit 1]
+$ ls "$QRUN_HOME"
+ls: ~/afirst: No such file or directory
+[exit 1]
+$ ps -o pri= -p $$
+ 31
+[exit 0]
+$ qrun run -- sh -c 'ps -o pri= -p $$'
+qrun: queued task 0 in group heavy
+qrun: 1 line
+ 31
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/afirst/logs/20261224-152702.401873Z-0.log
+[exit 0]

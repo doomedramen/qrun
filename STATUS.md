@@ -46,6 +46,6 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 | Milestone | State | Review pack |
 |---|---|---|
-| 1. Agreed behaviour | in progress | |
+| 1. Agreed behaviour | ready for review | [milestones/1-agreed-behaviour](milestones/1-agreed-behaviour/REPORT.md) |
 | 2. Hardened | not started | |
 | 3. Released | not started | |

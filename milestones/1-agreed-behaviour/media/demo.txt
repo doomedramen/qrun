@@ -1,0 +1,15 @@
+agentq: queued task 320 in group heavy
+agentq: 11 lines
+qrun: queued task 40 in group heavy
+qrun: 8 lines
+One run keeps all 10 cores busy. Alone it takes 3.0s.
+run       start         end           duration
+direct 1  15:26:46.906  15:26:52.804  5.8s
+direct 2  15:26:46.906  15:26:52.809  5.9s
+qrun 1    15:26:53.203  15:26:56.316  3.1s
+qrun 2    15:26:56.593  15:26:59.646  3.0s
+direct: the two runs overlapped
+qrun: the two runs did not overlap
+qrun: task 40 ok (exit 0), waited 0.3s, ran 21s, log ~/.cache/qrun/logs/20261224-152640.175674Z-40.log
+agentq: task 320 ok (exit 0), waited 0.2s, ran 21s, log ~/.cache/agentq/logs/20261224-152639-320.log
+[exit 0]

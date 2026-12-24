@@ -1,0 +1,34 @@
+$ qrun status
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    2.7s ~/demo                       ./job.sh one 10
+   1 heavy    queued      2.0s       - ~/demo                       ./job.sh two 3
+   2 heavy    queued      1.0s       - ~/demo                       ./job.sh three 3
+[exit 0]
+$ pid=$(cat "$QRUN_HOME/daemon/pueue.pid"); kill -9 $pid
+[exit 0]
+1$ qrun run -- ./job.sh one 10
+qrun: queued task 0 in group heavy
+qrun: no output
+qrun: task 0 killed (exit 137), waited 0.3s, ran 2.9s, log ~/bcrash/logs/20261224-152537-0.log
+[exit 137]
+2$ qrun run -- ./job.sh two 3
+qrun: queued task 1 in group heavy
+qrun: 1 line
+two finished
+qrun: task 1 ok (exit 0), waited 2.5s, ran 3.3s, log ~/bcrash/logs/20261224-152538-1.log
+[exit 0]
+3$ qrun run -- ./job.sh three 3
+qrun: queued task 2 in group heavy
+qrun: 1 line
+three finished
+qrun: task 2 ok (exit 0), waited 4.8s, ran 3.3s, log ~/bcrash/logs/20261224-152539-2.log
+[exit 0]
+$ qrun status
+qrun: queue empty
+[exit 0]
+
+(times noted by the jobs themselves, in nanoseconds since 1970; n = how many)
+one first 1798125937602723000 last 1798125947570015000 n       81
+two first 1798125940615493000 last 1798125943572961000 n       25
+three first 1798125943941574000 last 1798125946912712000 n       25
+kill 1798125940142773000

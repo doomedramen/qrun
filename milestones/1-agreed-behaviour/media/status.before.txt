@@ -1,0 +1,15 @@
+$ qrun status
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    0.8s ~/demo                       sleep 7
+   1 heavy    queued      1.0s       - ~/demo                       cargo bench
+[exit 0]
+$ qrun status
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    2.8s ~/demo                       sleep 7
+   1 heavy    queued      3.1s       - ~/demo                       cargo bench
+[exit 0]
+$ qrun status
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    4.8s ~/demo                       sleep 7
+   1 heavy    queued      5.1s       - ~/demo                       cargo bench
+[exit 0]

@@ -1,0 +1,11 @@
+$ command -v pueue pueued
+[exit 1]
+$ ls "$QRUN_HOME"
+ls: ~/pfirst: No such file or directory
+[exit 1]
+$ ps -o pri= -p $$
+ 31
+[exit 0]
+$ qrun run -- sh -c 'ps -o pri= -p $$'
+qrun: pueue daemon is not running; fix: brew services start pueue
+[exit 2]

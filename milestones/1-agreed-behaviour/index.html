@@ -1,0 +1,356 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>qrun, milestone 1: review pack</title><style>
+:root{color-scheme:light dark;--bg:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#5c5c5c;--line:#e0e0e0;--axis:#c2c2c2;--grid:#e7e7e7;--s1:#257de0;--s2:#f47230;--s3:#00b894;--band:#ec464724;--bad:#c32f30;--good:#006c10;--link:#1757ac}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#a6a6a6;--line:#303030;--axis:#474747;--grid:#303030;--s1:#338ced;--s2:#e76624;--s3:#00a888;--band:#eb626338;--bad:#ff8a8a;--good:#53c556;--link:#84b9f3}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:1120px;margin:auto;padding:28px 18px 80px}
+main>p,main>ul,main>ol{max-width:72ch}p,li{overflow-wrap:break-word}
+h1{font-size:1.9rem;line-height:1.15;margin:0 0 .6em}h2{font-size:1.4rem;margin:2.4em 0 .5em;padding-top:.7em;border-top:1px solid var(--line)}h3{font-size:1.1rem;margin:2.4em 0 .3em}
+.k{color:var(--ink2);margin:0 0 .3em;font-size:.9rem}.verdict{font-size:1.15rem}
+a{color:var(--link)}li{margin:.4em 0}ul,ol{padding-left:1.3em}
+code{font:.86em ui-monospace,Menlo,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:.05em .3em;overflow-wrap:anywhere}
+figure{margin:0;min-width:0}figcaption{font-weight:600;font-size:.92rem;margin:0 0 .35em}
+.pair{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin:1em 0}@media(min-width:900px){.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+pre{margin:0;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:6px;overflow-x:auto;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.before figcaption{color:var(--bad)}.after figcaption{color:var(--good)}
+.c{font-weight:700}.x{color:var(--ink2)}
+.tw{overflow-x:auto;margin:1em 0}table{border-collapse:collapse;font-size:.93rem}th,td{text-align:left;vertical-align:top;padding:.45em 1.1em .45em 0;border-bottom:1px solid var(--line)}th{color:var(--ink2);font-weight:600}td{font-variant-numeric:tabular-nums}
+.tl{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 26px 10px 14px}
+.plot{position:relative;padding:4px 0 6px;border-bottom:1px solid var(--axis)}.row{position:relative;margin:6px 0 10px}
+.lab{position:relative;z-index:1;display:table;background:var(--card);padding-right:.4em;font-size:.85rem;font-weight:600;line-height:1.5}.lab em{font-style:normal;font-weight:400;color:var(--ink2)}
+.track{display:block;position:relative;height:14px}.track b{position:absolute;top:0;height:14px;border-radius:4px}
+.s1{background:var(--s1)}.s2{background:var(--s2)}.s3{background:var(--s3)}
+.grid,.both,.mark{position:absolute;top:0;bottom:0}.grid{border-left:1px solid var(--grid)}.both{background:var(--band)}.mark{border-left:2px dashed var(--ink)}
+.axis{position:relative;height:1.5em;font-size:.78rem;color:var(--ink2)}.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}.axis span:first-child{transform:none}
+.key{font-size:.88rem;color:var(--ink2);margin-top:-.3em}.key i{display:inline-block;vertical-align:-2px;height:14px}.km{border-left:2px dashed var(--ink);margin:0 .3em 0 .2em}.kb{width:14px;background:var(--band);border:1px solid var(--axis);margin:0 .2em 0 .8em}.kb:first-child{margin-left:0}
+</style></head><body><main>
+<header><p class="k">qrun, review pack, 24 December 2026</p><h1>Milestone 1: Agreed behaviour</h1></header>
+<p class="verdict"><b>All nine things this milestone had to show were shown</b>, on one Mac. Nothing has been run on Linux yet, and qrun was not tried inside the real sandbox of an AI agent. Your sign-off opens milestone 2, which hardens what is here.</p>
+<h2 id="what-qrun-does-now">What qrun does now</h2>
+<ul><li><b>One program is enough.</b> The first <code>qrun run</code> starts qrun's own background program (the "daemon", which holds the queue and runs the jobs). Nothing else to install, no setup.</li><li><b>Jobs of one group run one after the other</b>, or as many at once as your config file allows. That also holds after a crash of the daemon.</li><li><b>A job number belongs to one job for good.</b> An agent that uses an old number cannot hit somebody else's job.</li><li><b>A cancelled job says so</b>, with exit code 130, to everyone who waited for it.</li><li><b>An agent that keeps asking for the status</b> gets one line that tells it to stop asking.</li><li>The tool was called agentq. It is now <code>qrun</code> everywhere: commands, settings, folders, messages.</li></ul>
+<h2 id="was-everything-shown">Was everything shown?</h2>
+<div class="tw"><table><tr><th>To be shown</th><th>Shown</th><th>What was seen</th></tr><tr><td><a href="#1-the-config-file-sets-a-groups-limit">1. The config file sets the limit</a></td><td>yes</td><td>limit raised from 1 to 2: two jobs run, before only one</td></tr><tr><td><a href="#2-a-cancelled-job-is-reported-as-cancelled">2. A cancelled job is reported</a></td><td>yes</td><td>exit 130 and a result line, before "is gone" and exit 125</td></tr><tr><td><a href="#3-an-old-result-says-which-job-it-is-from">3. Which job a saved result is from</a></td><td>yes</td><td>one extra line names the job</td></tr><tr><td><a href="#4-submit-says-what-it-did">4. <code>submit</code> says what it did</a></td><td>yes</td><td>one extra line, kept apart from the job number</td></tr><tr><td><a href="#5-asking-for-the-status-again-and-again">5. Asking again and again</a></td><td>yes</td><td>one line in place of the table</td></tr><tr><td><a href="#6-the-first-run-with-nothing-else-installed">6. First run without pueue</a></td><td>yes</td><td>works, and the job has the priority of the shell (31)</td></tr><tr><td><a href="#7-the-daemon-is-killed-while-a-job-runs">7. A crash with a job running</a></td><td>yes</td><td>no overlap, no lost job; before, two jobs ran at once for 5.9 s</td></tr><tr><td><a href="#8-an-old-job-number-while-another-agents-job-runs">8. An old number, another agent's job</a></td><td>yes</td><td>the other job is left alone; before, it was killed</td></tr><tr><td><a href="#9-two-benchmarks-started-at-the-same-moment">9. Two benchmarks at once</a></td><td>yes</td><td>5.9 s each directly, 3.1 s and 3.0 s through qrun, 3.0 s alone</td></tr></table></div>
+<p>The full test suite was also run on this version, through qrun's own queue: <code>scripts/q run -g heavy -- cargo test</code>, 130 tests passed (44, 80 and 6), none failed, exit 0. For each of the five changes, the ticket log says that its tests failed before the change; that was not run again for this pack.</p>
+<h2 id="the-evidence">The evidence</h2>
+<p>Every line below was printed by a real run on 24 December 2026, on a 10-core Mac (M2 Pro, macOS 27.2.1). <code>[exit N]</code> is the exit code of the command above it. "After" is qrun at commit <code>321e92f</code>. "Before" is commit <code>e220c07</code>, which has the built-in daemon but none of these changes; for number 6 it is <code>787fe8f</code>, from before the built-in daemon.</p>
+<p>Changed for reading: the test folder and the home folder are written as <code>~</code>, and <code>[...]</code> marks lines that were left out. Where agents work side by side, <code>A$</code> and <code>B$</code> say whose command it is. The output of a command that waits is shown in one piece, so it can stand below a command that was typed later. The recordings are in <code>media/</code>.</p>
+<h3 id="1-the-config-file-sets-a-groups-limit">1. The config file sets a group's limit</h3>
+<p>The group <code>gpu</code> exists with a limit of 1. The file is edited to 2, then two jobs are queued. Before, the edit had no effect on a group that already existed: job 1 waits.</p>
+<div class="pair"><figure class="before"><figcaption>Before</figcaption><pre tabindex="0"><span class="c">$ sed -i '' 's/gpu = 1/gpu = 2/' ~/.config/qrun/config.toml; cat ~/.config/qrun/config.toml</span>
+[groups]
+gpu = 2
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun submit -g gpu -- sleep 5</span>
+0
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun submit -g gpu -- sleep 6</span>
+1
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun status</span>
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 gpu      running     0.1s    1.0s ~/demo                       sleep 5
+   1 gpu      queued      1.0s       - ~/demo                       sleep 6
+<span class="x">[exit 0]</span></pre></figure><figure class="after"><figcaption>After</figcaption><pre tabindex="0"><span class="c">$ sed -i '' 's/gpu = 1/gpu = 2/' ~/.config/qrun/config.toml; cat ~/.config/qrun/config.toml</span>
+[groups]
+gpu = 2
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun submit -g gpu -- sleep 5</span>
+qrun: queued task 1 in group gpu
+1
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun submit -g gpu -- sleep 6</span>
+qrun: queued task 2 in group gpu
+2
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun status</span>
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   1 gpu      running     0.1s    1.0s ~/demo                       sleep 5
+   2 gpu      running     0.1s    1.0s ~/demo                       sleep 6
+<span class="x">[exit 0]</span></pre></figure></div>
+<p>Left out at the top: the file with <code>gpu = 1</code>, and a first job that created the group. Numbers differ by one because numbers were still reused before.</p>
+<h3 id="2-a-cancelled-job-is-reported-as-cancelled">2. A cancelled job is reported as cancelled</h3>
+<p>Agent A waits for a queued job. Agent B cancels it. Before, A was told that the job "is gone", with 125, the code for a fault of qrun itself. Now A gets a normal result line and 130.</p>
+<div class="pair"><figure class="before"><figcaption>Before</figcaption><pre tabindex="0"><span class="c">B$ qrun cancel 1</span>
+qrun: cancelled task 1
+<span class="x">[exit 0]</span>
+<span class="c">A$ qrun run -- echo hello</span>
+qrun: queued task 1 in group heavy
+qrun: task 1 is gone (cancelled or already removed?)
+<span class="x">[exit 125]</span>
+<span class="c">A$ qrun wait 1</span>
+qrun: task 1 is gone (cancelled or already removed?)
+<span class="x">[exit 125]</span></pre></figure><figure class="after"><figcaption>After</figcaption><pre tabindex="0"><span class="c">B$ qrun cancel 1</span>
+qrun: cancelled task 1
+<span class="x">[exit 0]</span>
+<span class="c">A$ qrun run -- echo hello</span>
+qrun: queued task 1 in group heavy
+qrun: no output
+qrun: task 1 cancelled (exit 130), waited 2.0s, ran 0s, no log
+<span class="x">[exit 130]</span>
+<span class="c">A$ qrun wait 1</span>
+qrun: saved result of task 1, created 2026-12-24 15:24:44: echo hello
+qrun: no output
+qrun: task 1 cancelled (exit 130), waited 2.0s, ran 0s, no log
+<span class="x">[exit 130]</span></pre></figure></div>
+<p>Left out at the top: <code>qrun submit -- sleep 6</code>, the job that kept the queue busy.</p>
+<h3 id="3-an-old-result-says-which-job-it-is-from">3. An old result says which job it is from</h3>
+<p><code>wait</code> and <code>log</code> can answer from a saved result, after the job is over. They now first say which job that was.</p>
+<div class="pair"><figure class="before"><figcaption>Before</figcaption><pre tabindex="0"><span class="c">$ qrun wait 0</span>
+qrun: 1 line
+41 tests passed
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/bsaved/logs/20261224-152433-0.log
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun log 0</span>
+~/bsaved/logs/20261224-152433-0.log
+<span class="x">[exit 0]</span></pre></figure><figure class="after"><figcaption>After</figcaption><pre tabindex="0"><span class="c">$ qrun wait 0</span>
+qrun: saved result of task 0, created 2026-12-24 15:24:47: echo 41 tests passed
+qrun: 1 line
+41 tests passed
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/asaved/logs/20261224-152447.310093Z-0.log
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun log 0</span>
+qrun: saved result of task 0, created 2026-12-24 15:24:47: echo 41 tests passed
+~/asaved/logs/20261224-152447.310093Z-0.log
+<span class="x">[exit 0]</span></pre></figure></div>
+<p>Left out at the top: <code>qrun run -- echo 41 tests passed</code>, the job itself.</p>
+<h3 id="4-submit-says-what-it-did">4. <code>submit</code> says what it did</h3>
+<p><code>submit</code> queues a job and returns at once. It now says so in a note. The note goes to the error channel, so a script that reads the output still gets only the number: the last command hides the note, and <code>2</code> is left.</p>
+<div class="pair"><figure class="before"><figcaption>Before</figcaption><pre tabindex="0"><span class="c">$ qrun submit -- echo hi</span>
+0
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun submit -- sleep 3</span>
+1
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun submit -- sleep 3</span>
+qrun: identical command already queued or running, attached to task 1
+1
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun submit -- sleep 4 2&gt;/dev/null</span>
+2
+<span class="x">[exit 0]</span></pre></figure><figure class="after"><figcaption>After</figcaption><pre tabindex="0"><span class="c">$ qrun submit -- echo hi</span>
+qrun: queued task 0 in group heavy
+0
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun submit -- sleep 3</span>
+qrun: queued task 1 in group heavy
+1
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun submit -- sleep 3</span>
+qrun: identical command already queued or running, attached to task 1
+1
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun submit -- sleep 4 2&gt;/dev/null</span>
+2
+<span class="x">[exit 0]</span></pre></figure></div>
+<h3 id="5-asking-for-the-status-again-and-again">5. Asking for the status again and again</h3>
+<p>Three <code>status</code> calls, two seconds apart, with one job running and one waiting. You named this as one of the biggest problems in real use: agents that keep asking in place of waiting. (A person at a terminal always gets the table.)</p>
+<div class="pair"><figure class="before"><figcaption>Before</figcaption><pre tabindex="0"><span class="c">$ qrun status</span>
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    0.8s ~/demo                       sleep 7
+   1 heavy    queued      1.0s       - ~/demo                       cargo bench
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun status</span>
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    2.8s ~/demo                       sleep 7
+   1 heavy    queued      3.1s       - ~/demo                       cargo bench
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun status</span>
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    4.8s ~/demo                       sleep 7
+   1 heavy    queued      5.1s       - ~/demo                       cargo bench
+<span class="x">[exit 0]</span></pre></figure><figure class="after"><figcaption>After</figcaption><pre tabindex="0"><span class="c">$ qrun status</span>
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    0.8s ~/demo                       sleep 7
+   1 heavy    queued      1.0s       - ~/demo                       cargo bench
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun status</span>
+qrun: no change since 2.0s ago; do not poll, a wait returns when its task is done
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun status</span>
+qrun: no change since 4.1s ago; do not poll, a wait returns when its task is done
+<span class="x">[exit 0]</span></pre></figure></div>
+<h3 id="6-the-first-run-with-nothing-else-installed">6. The first run with nothing else installed</h3>
+<p>No <code>pueue</code> can be found (first command, no output, exit 1), and the folder for qrun's files does not exist yet. Before, qrun asked you to install and start pueue. Now it starts its own daemon. The job prints its own priority: 31, the same as the shell it was typed in.</p>
+<div class="pair"><figure class="before"><figcaption>Before</figcaption><pre tabindex="0"><span class="c">$ command -v pueue pueued</span>
+<span class="x">[exit 1]</span>
+<span class="c">$ ls "$QRUN_HOME"</span>
+ls: ~/pfirst: No such file or directory
+<span class="x">[exit 1]</span>
+<span class="c">$ ps -o pri= -p $$</span>
+ 31
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun run -- sh -c 'ps -o pri= -p $$'</span>
+qrun: pueue daemon is not running; fix: brew services start pueue
+<span class="x">[exit 2]</span></pre></figure><figure class="after"><figcaption>After</figcaption><pre tabindex="0"><span class="c">$ command -v pueue pueued</span>
+<span class="x">[exit 1]</span>
+<span class="c">$ ls "$QRUN_HOME"</span>
+ls: ~/afirst: No such file or directory
+<span class="x">[exit 1]</span>
+<span class="c">$ ps -o pri= -p $$</span>
+ 31
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun run -- sh -c 'ps -o pri= -p $$'</span>
+qrun: queued task 0 in group heavy
+qrun: 1 line
+ 31
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/afirst/logs/20261224-152702.401873Z-0.log
+<span class="x">[exit 0]</span></pre></figure></div>
+<p>Why priority matters: a pueue started the usual way on a Mac is slowed down by the system. An <a href="https://github.com/doomedramen/qrun/blob/main/docs/research/2026-12-24-queued-job-priority.md">earlier measurement</a> found priority 20 and 7 to 13 times less processor time on a busy machine. That measurement was not repeated here.</p>
+<h3 id="7-the-daemon-is-killed-while-a-job-runs">7. The daemon is killed while a job runs</h3>
+<p>Job one runs, jobs two and three wait. Then the daemon is killed the hard way (<code>kill -9</code>), as a crash would. Each job notes the time every 0.1 seconds while it is alive, and the bars are drawn from those notes.</p>
+<div class="pair"><figure class="tl"><figcaption>Before: job one ran on beside two and three</figcaption><div class="plot"><i class="both" style="left:27.39%;width:26.89%"></i><i class="both" style="left:57.63%;width:27.01%"></i><i class="grid" style="left:0.00%"></i><i class="grid" style="left:18.18%"></i><i class="grid" style="left:36.36%"></i><i class="grid" style="left:54.55%"></i><i class="grid" style="left:72.73%"></i><i class="grid" style="left:90.91%"></i><div class="row"><span class="lab">Job one <em>15:25:37.603 to 47.570</em></span><span class="track"><b class="s1" title="Job one: 15:25:37.603 to 47.570" style="left:0.00%;width:90.61%"></b></span></div><div class="row"><span class="lab">Job two <em>15:25:40.615 to 43.573</em></span><span class="track"><b class="s2" title="Job two: 15:25:40.615 to 43.573" style="left:27.39%;width:26.89%"></b></span></div><div class="row"><span class="lab">Job three <em>15:25:43.942 to 46.913</em></span><span class="track"><b class="s3" title="Job three: 15:25:43.942 to 46.913" style="left:57.63%;width:27.01%"></b></span></div><i class="mark" style="left:23.09%"></i></div><div class="axis"><span style="left:0.00%">0 s</span><span style="left:18.18%">2 s</span><span style="left:36.36%">4 s</span><span style="left:54.55%">6 s</span><span style="left:72.73%">8 s</span><span style="left:90.91%">10 s</span></div></figure><figure class="tl"><figcaption>After: job one was ended before job two started</figcaption><div class="plot"><i class="grid" style="left:0.00%"></i><i class="grid" style="left:18.18%"></i><i class="grid" style="left:36.36%"></i><i class="grid" style="left:54.55%"></i><i class="grid" style="left:72.73%"></i><i class="grid" style="left:90.91%"></i><div class="row"><span class="lab">Job one <em>15:25:53.354 to 55.971</em></span><span class="track"><b class="s1" title="Job one: 15:25:53.354 to 55.971" style="left:0.00%;width:23.80%"></b></span></div><div class="row"><span class="lab">Job two <em>15:25:56.462 to 59.344</em></span><span class="track"><b class="s2" title="Job two: 15:25:56.462 to 59.344" style="left:28.26%;width:26.21%"></b></span></div><div class="row"><span class="lab">Job three <em>15:25:59.794 to 15:26:02.782</em></span><span class="track"><b class="s3" title="Job three: 15:25:59.794 to 15:26:02.782" style="left:58.55%;width:27.16%"></b></span></div><i class="mark" style="left:24.32%"></i></div><div class="axis"><span style="left:0.00%">0 s</span><span style="left:18.18%">2 s</span><span style="left:36.36%">4 s</span><span style="left:54.55%">6 s</span><span style="left:72.73%">8 s</span><span style="left:90.91%">10 s</span></div></figure></div><p class="key"><i class="km"></i> daemon killed <i class="kb"></i> two jobs at once</p>
+<div class="tw"><table><tr><th></th><th>Before</th><th>After</th></tr><tr><td>Job one, first and last sign of life</td><td>15:25:37.603, 15:25:47.570</td><td>15:25:53.354, 15:25:55.971</td></tr><tr><td>Daemon killed</td><td>15:25:40.143</td><td>15:25:56.029</td></tr><tr><td>Job two</td><td>15:25:40.615 to 43.573</td><td>15:25:56.462 to 59.344</td></tr><tr><td>Job three</td><td>15:25:43.942 to 46.913</td><td>15:25:59.794 to 15:26:02.782</td></tr><tr><td>Two jobs at once</td><td>5.9 s</td><td>never</td></tr><tr><td>Queued jobs lost</td><td>none</td><td>none</td></tr></table></div>
+<p>Before, the first job was reported as "killed, ran 2.9s", although it ran on for 7 more seconds. Now that report is true: the job is ended, and its last sign of life is 0.5 seconds before job two starts. The price: a job that is running when the daemon crashes is always lost, and has to be started again.</p>
+<div class="pair"><figure class="before"><figcaption>Before</figcaption><pre tabindex="0"><span class="c">$ qrun status</span>
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    2.7s ~/demo                       ./job.sh one 10
+   1 heavy    queued      2.0s       - ~/demo                       ./job.sh two 3
+   2 heavy    queued      1.0s       - ~/demo                       ./job.sh three 3
+<span class="x">[exit 0]</span>
+<span class="c">$ pid=$(cat "$QRUN_HOME/daemon/pueue.pid"); kill -9 $pid</span>
+<span class="x">[exit 0]</span>
+<span class="c">1$ qrun run -- ./job.sh one 10</span>
+qrun: queued task 0 in group heavy
+qrun: no output
+qrun: task 0 killed (exit 137), waited 0.3s, ran 2.9s, log ~/bcrash/logs/20261224-152537-0.log
+<span class="x">[exit 137]</span>
+<span class="c">2$ qrun run -- ./job.sh two 3</span>
+qrun: queued task 1 in group heavy
+qrun: 1 line
+two finished
+qrun: task 1 ok (exit 0), waited 2.5s, ran 3.3s, log ~/bcrash/logs/20261224-152538-1.log
+<span class="x">[exit 0]</span>
+<span class="c">3$ qrun run -- ./job.sh three 3</span>
+qrun: queued task 2 in group heavy
+qrun: 1 line
+three finished
+qrun: task 2 ok (exit 0), waited 4.8s, ran 3.3s, log ~/bcrash/logs/20261224-152539-2.log
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun status</span>
+qrun: queue empty
+<span class="x">[exit 0]</span></pre></figure><figure class="after"><figcaption>After</figcaption><pre tabindex="0"><span class="c">$ qrun status</span>
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+   0 heavy    running     0.3s    2.7s ~/demo                       ./job.sh one 10
+   1 heavy    queued      2.0s       - ~/demo                       ./job.sh two 3
+   2 heavy    queued      1.0s       - ~/demo                       ./job.sh three 3
+<span class="x">[exit 0]</span>
+<span class="c">$ pid=$(cat "$QRUN_HOME/daemon/pueue.pid"); kill -9 $pid</span>
+<span class="x">[exit 0]</span>
+<span class="c">1$ qrun run -- ./job.sh one 10</span>
+qrun: queued task 0 in group heavy
+qrun: no output
+qrun: task 0 killed (exit 137), waited 0.3s, ran 2.8s, log ~/acrash/logs/20261224-152553.031778Z-0.log
+<span class="x">[exit 137]</span>
+<span class="c">2$ qrun run -- ./job.sh two 3</span>
+qrun: queued task 1 in group heavy
+qrun: 1 line
+two finished
+qrun: task 1 ok (exit 0), waited 2.4s, ran 3.3s, log ~/acrash/logs/20261224-152553.976652Z-1.log
+<span class="x">[exit 0]</span>
+<span class="c">3$ qrun run -- ./job.sh three 3</span>
+qrun: queued task 2 in group heavy
+qrun: 1 line
+three finished
+qrun: task 2 ok (exit 0), waited 4.8s, ran 3.3s, log ~/acrash/logs/20261224-152554.985809Z-2.log
+<span class="x">[exit 0]</span>
+<span class="c">$ qrun status</span>
+qrun: queue empty
+<span class="x">[exit 0]</span></pre></figure></div>
+<p><code>1$</code>, <code>2$</code> and <code>3$</code> are the three agents that queued the jobs. The script of the jobs is <code>media/crash-job.sh</code>. The kill was sent by process number, to the test's own daemon only.</p>
+<h3 id="8-an-old-job-number-while-another-agents-job-runs">8. An old job number while another agent's job runs</h3>
+<p>Agent A's job is over. Agent B starts one. Then A uses its old number once more, first to read the result, then to cancel. Before, B's job had been given the same number 0: A got <b>B's result</b>, and A's cancel <b>killed B's job</b>. Now A gets its own result, and the cancel finds nothing to cancel.</p>
+<div class="pair"><figure class="before"><figcaption>Before</figcaption><pre tabindex="0"><span class="c">A$ qrun run -- echo result of agent A</span>
+qrun: queued task 0 in group heavy
+qrun: 1 line
+result of agent A
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/bids/logs/20261224-152513-0.log
+<span class="x">[exit 0]</span>
+<span class="c">A$ qrun wait 0</span>
+qrun: 1 line
+result of agent B
+qrun: task 0 ok (exit 0), waited 0.1s, ran 6.3s, log ~/bids/logs/20261224-152514-0.log
+<span class="x">[exit 0]</span>
+<span class="c">B$ qrun run -- sh -c 'sleep 6; echo result of agent B'</span>
+qrun: queued task 0 in group heavy
+qrun: 1 line
+result of agent B
+qrun: task 0 ok (exit 0), waited 0.1s, ran 6.3s, log ~/bids/logs/20261224-152514-0.log
+<span class="x">[exit 0]</span>
+<span class="c">A$ qrun cancel 0</span>
+qrun: cancelled task 0
+<span class="x">[exit 0]</span>
+<span class="c">B$ qrun run -- sh -c 'sleep 5; echo second result of agent B'</span>
+qrun: queued task 0 in group heavy
+qrun: no output
+qrun: task 0 killed (exit 137), waited 0.1s, ran 1.5s, log ~/bids/logs/20261224-152521-0.log
+<span class="x">[exit 137]</span></pre></figure><figure class="after"><figcaption>After</figcaption><pre tabindex="0"><span class="c">A$ qrun run -- echo result of agent A</span>
+qrun: queued task 0 in group heavy
+qrun: 1 line
+result of agent A
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/aids/logs/20261224-152523.570291Z-0.log
+<span class="x">[exit 0]</span>
+<span class="c">A$ qrun wait 0</span>
+qrun: saved result of task 0, created 2026-12-24 15:25:23: echo result of agent A
+qrun: 1 line
+result of agent A
+qrun: task 0 ok (exit 0), waited 0.3s, ran 0.3s, log ~/aids/logs/20261224-152523.570291Z-0.log
+<span class="x">[exit 0]</span>
+<span class="c">B$ qrun run -- sh -c 'sleep 6; echo result of agent B'</span>
+qrun: queued task 1 in group heavy
+qrun: 1 line
+result of agent B
+qrun: task 1 ok (exit 0), waited 0.1s, ran 6.3s, log ~/aids/logs/20261224-152524.378520Z-1.log
+<span class="x">[exit 0]</span>
+<span class="c">A$ qrun cancel 0</span>
+qrun: no task 0
+<span class="x">[exit 125]</span>
+<span class="c">B$ qrun run -- sh -c 'sleep 5; echo second result of agent B'</span>
+qrun: queued task 2 in group heavy
+qrun: 1 line
+second result of agent B
+qrun: task 2 ok (exit 0), waited 0.0s, ran 5.1s, log ~/aids/logs/20261224-152531.082302Z-2.log
+<span class="x">[exit 0]</span></pre></figure></div>
+<h3 id="9-two-benchmarks-started-at-the-same-moment">9. Two benchmarks started at the same moment</h3>
+<p>What qrun is for. One run keeps all 10 cores busy and takes 3.0 seconds alone. Started twice at once directly, both take almost twice as long, so both results are wrong. Through qrun they run one after the other, and each takes its true time.</p>
+<div class="pair"><figure class="tl"><figcaption>Directly: at the same time, both slow</figcaption><div class="plot"><i class="both" style="left:0.00%;width:84.26%"></i><i class="grid" style="left:0.00%"></i><i class="grid" style="left:14.29%"></i><i class="grid" style="left:28.57%"></i><i class="grid" style="left:42.86%"></i><i class="grid" style="left:57.14%"></i><i class="grid" style="left:71.43%"></i><i class="grid" style="left:85.71%"></i><i class="grid" style="left:100.00%"></i><div class="row"><span class="lab">Run 1 <em>5.8 s</em></span><span class="track"><b class="s1" title="Run 1: 5.8 s" style="left:0.00%;width:84.26%"></b></span></div><div class="row"><span class="lab">Run 2 <em>5.9 s</em></span><span class="track"><b class="s2" title="Run 2: 5.9 s" style="left:0.00%;width:84.33%"></b></span></div></div><div class="axis"><span style="left:0.00%">0 s</span><span style="left:14.29%">1 s</span><span style="left:28.57%">2 s</span><span style="left:42.86%">3 s</span><span style="left:57.14%">4 s</span><span style="left:71.43%">5 s</span><span style="left:85.71%">6 s</span><span style="left:100.00%">7 s</span></div></figure><figure class="tl"><figcaption>Through qrun: one after the other</figcaption><div class="plot"><i class="grid" style="left:0.00%"></i><i class="grid" style="left:14.29%"></i><i class="grid" style="left:28.57%"></i><i class="grid" style="left:42.86%"></i><i class="grid" style="left:57.14%"></i><i class="grid" style="left:71.43%"></i><i class="grid" style="left:85.71%"></i><i class="grid" style="left:100.00%"></i><div class="row"><span class="lab">Run 1 <em>3.1 s</em></span><span class="track"><b class="s1" title="Run 1: 3.1 s" style="left:0.00%;width:44.47%"></b></span></div><div class="row"><span class="lab">Run 2 <em>3.0 s</em></span><span class="track"><b class="s2" title="Run 2: 3.0 s" style="left:48.43%;width:43.61%"></b></span></div></div><div class="axis"><span style="left:0.00%">0 s</span><span style="left:14.29%">1 s</span><span style="left:28.57%">2 s</span><span style="left:42.86%">3 s</span><span style="left:57.14%">4 s</span><span style="left:71.43%">5 s</span><span style="left:85.71%">6 s</span><span style="left:100.00%">7 s</span></div></figure></div><p class="key"><i class="kb"></i> both at once. Second chart: 0 s is the start of its own first run.</p>
+<div class="tw"><table><tr><th></th><th>Start</th><th>End</th><th>Duration</th></tr><tr><td>Alone</td><td></td><td></td><td>3.0 s</td></tr><tr><td>Directly, run 1</td><td>15:26:46.906</td><td>15:26:52.804</td><td>5.8 s</td></tr><tr><td>Directly, run 2</td><td>15:26:46.906</td><td>15:26:52.809</td><td>5.9 s</td></tr><tr><td>Through qrun, run 1</td><td>15:26:53.203</td><td>15:26:56.316</td><td>3.1 s</td></tr><tr><td>Through qrun, run 2</td><td>15:26:56.593</td><td>15:26:59.646</td><td>3.0 s</td></tr></table></div>
+<figure class=""><pre tabindex="0"><span class="c">$ scripts/q run -g heavy -- scripts/overlap-demo.sh</span>
+<span class="x">[... 4 lines from the queue ...]</span>
+One run keeps all 10 cores busy. Alone it takes 3.0s.
+run       start         end           duration
+direct 1  15:26:46.906  15:26:52.804  5.8s
+direct 2  15:26:46.906  15:26:52.809  5.9s
+qrun 1    15:26:53.203  15:26:56.316  3.1s
+qrun 2    15:26:56.593  15:26:59.646  3.0s
+direct: the two runs overlapped
+qrun: the two runs did not overlap
+<span class="x">[... 2 lines from the queue ...]</span>
+<span class="x">[exit 0]</span></pre></figure>
+<p>Through qrun, run 2 started 0.3 seconds after run 1 had ended. Both were done 6.4 seconds after the first one started, against 5.9 seconds directly: about as long, but with results that can be used. This is one run of the demo.</p>
+<h2 id="try-it">Try it</h2>
+<p>In a terminal, in the project folder. <code>target/release/qrun</code> is already built there. All four were run for this pack; the numbers of the jobs will differ.</p>
+<ol><li><code>target/release/qrun run -- sh -c 'echo hello; exit 3'; echo "exit $?"</code>  Expect: <code>hello</code>, a line <code>qrun: task 41 failed (exit 3), ...</code>, then <code>exit 3</code>. The job's exit code comes through.</li><li><code>target/release/qrun submit -- sleep 20</code>, then twice <code>target/release/qrun status | cat</code>. Expect: a number, then the table, then <code>qrun: no change since ...; do not poll, ...</code>. If you leave out <code>| cat</code> you count as a person and always get the table.</li><li><code>target/release/qrun wait 42</code>, with the number you got, and once more when it is done. Expect: it returns when the 20 seconds are over, with <code>ok (exit 0)</code>. The second time it answers at once and starts with <code>qrun: saved result of task 42, ...</code>.</li><li><code>scripts/q run -g heavy -- scripts/overlap-demo.sh</code>  Expect: the table of number 9 after about 20 seconds, plus the wait if other jobs are queued. All cores are busy meanwhile. <code>scripts/q</code> is the wrapper this project uses to queue its own heavy work through qrun.</li></ol>
+<h2 id="needs-your-decision">Needs your decision</h2>
+<p><b>The sign-off.</b> Answer "milestone 1 is signed off", or say what is wrong. Milestone 2 does not start before that.</p>
+<p><b>Eight questions.</b> None of them blocks the sign-off. "Yes to all" is a full answer. The recommendations for 1, 2 and 3 are in the project's notes; the others are the view of the agent that made this pack.</p>
+<ol><li><b>Should the "do not poll" line also say how busy the queue is?</b> Another agent may have asked a second earlier, so an agent that asks for the first time can get only "no change". Recommended: yes, <code>qrun: 1 running, 2 queued, no change since 20s ago; ...</code>. (<a href="https://github.com/doomedramen/qrun/blob/main/tickets/needs-input/2026-12-24-first-status-shows-no-queue.md">Waiting ticket</a>)</li><li><b>Should an agent that repeats a command be warned that the running job is older than its last edit?</b> The same command attaches to the job that already runs, so an agent that fixed its code and tests again gets the result from before the fix. Recommended: yes, the note says how long that job has been running and that it does not see later changes.</li><li><b>Should what a job leaves running be ended with it?</b> A server that a job started runs on beside the next job and disturbs a benchmark. Recommended: yes, end it. A job can then no longer leave something running on purpose, unless it detaches it.</li><li><b>Should qrun point to a result that nobody has read?</b> If an agent's <code>run</code> is cut off, the job finishes unseen, and the same command runs it all again. Recommended: yes, one line that names the finished job.</li><li><b>Should the note at queueing say how many jobs are ahead?</b> An agent has to choose between waiting and coming back later. Recommended: yes, <code>..., 3 ahead</code>.</li><li><b>Should the path of the log be printed once, not twice, when output is cut?</b> Recommended: yes, it saves words in every long report.</li><li><b>Should the text that people paste for their agents explain how to let qrun out of the agent's sandbox?</b> Today only the README does. Recommended: yes, with the release milestone.</li><li><b>Should the daemon refuse callers that are inside a sandbox?</b> A sandboxed agent that can reach it can run anything outside its sandbox; in Codex with network access on, nobody has to allow that. Recommended: have it studied first, since nobody has checked whether it can be built.</li></ol>
+<p>Questions 2 to 8 are the ideas marked <code>PROPOSED</code> in <a href="https://github.com/doomedramen/qrun/blob/main/docs/knowledge.md">knowledge</a>.</p>
+<h2 id="not-checked-and-known-limits">Not checked, and known limits</h2>
+<ul><li><b>Linux: nothing has been run.</b> The code for Linux is written, but it was never run there. It is part of milestone 2.</li><li><b>The real sandboxes of AI agents were not tried.</b> What the README says about Claude Code, Codex and Cursor comes from their documentation and source, and from sandbox rules like theirs on this Mac.</li><li><b>One machine, one version of macOS.</b> Each recording here is from one run.</li></ul>
+<p>Seven faults are known and first in line for milestone 2. What you could run into:</p>
+<ul><li>A job that reads from the keyboard or from a pipe never ends, and holds up everything behind it. <code>qrun run -- cat</code> does it. (<a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-job-reading-input-hangs.md">ticket</a>)</li><li>A job that itself calls qrun for the same group waits for itself for ever, and the queue stands still until somebody cancels it. (<a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-job-that-calls-qrun-hangs.md">ticket</a>)</li><li><code>qrun run ... | head -1</code> prints an internal error and exits 101, also when the job passed. (<a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-closed-pipe-exit-code.md">ticket</a>)</li><li>A job that prints one huge line, or a progress bar, floods the agent: only the number of lines is limited, not their length. (<a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-long-lines-unbounded-output.md">ticket</a>)</li><li>With a full disk, a job that passed can be reported as killed, and a job that was "not queued" can run all the same. (<a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-queue-file-cannot-be-saved.md">ticket</a>)</li><li>After an update of qrun, the old daemon goes on until the machine restarts, and what happens then is not settled. A damaged queue file makes the queue look empty without a word. (<a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-daemon-upgrade.md">ticket</a>)</li><li>Linux: a daemon started inside an agent's sandbox probably dies with that sandbox, and takes the jobs of other agents along. Read in the source, not run. (<a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-linux-no-daemon-inside-a-sandbox.md">ticket</a>)</li></ul>
+<h2 id="decisions-made-by-agents">Decisions made by agents</h2>
+<p>Fourteen, all marked "to review". Those a user would notice come first. Say which one you want changed; the others count as accepted when you say so.</p>
+<ul><li>After a crash of the daemon, the job that was running is ended and reported as killed. It is never run a second time. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-end-jobs-of-a-dead-daemon.md">record</a>)</li><li>Job numbers count up and are never given out again, also after a restart or an emptied cache. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-task-numbers-from-a-counter.md">record</a>)</li><li>If the daemon is frozen, a command gives up after about 20 seconds with exit code 2. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-client-time-limit-and-lock.md">record</a>)</li><li>Small gaps in the five changes. For example, lowering a limit never stops a job that is running. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-milestone-1-details.md">record</a>)</li><li>A config file that exists but cannot be read stops <code>run</code> and <code>submit</code>. It is not passed over in silence. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-config-read-error-lines.md">record</a>)</li><li>A mistake in the config file is reported in one line, with the line number and the reason. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-config-syntax-error-line.md">record</a>)</li><li>If the config file is broken when the daemon starts again, waiting jobs go on one at a time. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-limit-before-resume.md">record</a>)</li><li>The names of saved logs carry the time in UTC, not local time. What you read on screen stays local. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-saved-result-names-in-utc.md">record</a>)</li><li>If you delete the folder of a running daemon, qrun does not touch that daemon. It names the process, and you end it by hand. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-launch-details.md">record</a>)</li><li>Two daemons can never work on one queue. A paused group is started again by the next command. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-daemon-lifetime-lock.md">record</a>)</li><li>Jobs that somebody puts into qrun's queue with pueue's own program get numbers above 1000000000. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-ids-of-tasks-qrun-did-not-queue.md">record</a>)</li><li>If the daemon disappears in the middle of a cancel, the result "cancelled" is kept. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-cancelled-result-of-lost-daemon.md">record</a>)</li><li>An absurdly large limit is reported as a mistake in the file, without the name of the group. (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-limit-beyond-64-bits.md">record</a>)</li><li>qrun stays on pueue and gets no scheduler of its own. (Its second half was replaced by your choice of a built-in daemon.) (<a href="https://github.com/doomedramen/qrun/blob/main/docs/decisions/2026-12-24-stay-on-pueue.md">record</a>)</li></ul>
+<h2 id="waiting-on-your-review">Waiting on your review</h2>
+<p>No tickets. Nothing in <code>tickets/review/</code>.</p>
+<h2 id="docs-written-or-changed">Docs written or changed</h2>
+<p>There is no earlier milestone to compare with: all of <code>docs/</code> was written in this one. To read how qrun behaves, start with these.</p>
+<ul><li>What qrun is for: <a href="https://github.com/doomedramen/qrun/blob/main/docs/goals.md">goals</a>, <a href="https://github.com/doomedramen/qrun/blob/main/docs/knowledge.md">knowledge</a>, <a href="https://github.com/doomedramen/qrun/blob/main/docs/architecture.md">architecture</a></li><li>Each command and part: <a href="https://github.com/doomedramen/qrun/blob/main/docs/features/run.md">run</a>, <a href="https://github.com/doomedramen/qrun/blob/main/docs/features/submit-wait.md">submit and wait</a>, <a href="https://github.com/doomedramen/qrun/blob/main/docs/features/status.md">status</a>, <a href="https://github.com/doomedramen/qrun/blob/main/docs/features/log.md">log</a>, <a href="https://github.com/doomedramen/qrun/blob/main/docs/features/cancel.md">cancel</a>, <a href="https://github.com/doomedramen/qrun/blob/main/docs/features/groups.md">groups</a>, <a href="https://github.com/doomedramen/qrun/blob/main/docs/features/daemon.md">daemon</a></li><li>For users: <a href="https://github.com/doomedramen/qrun/blob/main/README.md">README</a></li><li>What was looked into: <a href="https://github.com/doomedramen/qrun/blob/main/docs/research/README.md">research</a>, 8 findings</li></ul>
+<h2 id="tickets-done">Tickets done</h2>
+<p>20, all of this milestone.</p>
+<ul><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-built-in-daemon.md">Run jobs through a built-in, private daemon that starts by itself</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-config-error-empty-reason.md">Give a reason when the TOML parser's error message is empty</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-config-errors-one-line.md">Print config errors as one line with the qrun prefix</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-config-sets-group-limit.md">Make the config file set a group's limit on every queueing command</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-config-silently-ignored.md">Never ignore a bad config file, and always name the reason</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-daemon-crash-overlap.md">Never let two jobs overlap after a daemon crash</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-daemon-reduced-priority.md">Launch the daemon through the operating system, at full priority</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-daemon-stop-test-fails-without-pid.md">Find why the daemon-stop test found no process id after a successful status</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-dogfood-queue-wrapper.md">Add scripts/q so the loop queues heavy commands through its own qrun</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-id-names-another-job.md">Never let wait, log or cancel act on another job that was given the same id</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-integration-tests-need-the-daemon.md">Make the integration tests fail, not skip, when the pueue daemon is down</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-overlap-demo-script.md">Add a script that shows two jobs overlapping without qrun and not with it</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-prove-built-in-daemon.md">Prove that pueue's daemon can run inside our own binary</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-push-refused.md">Push to origin main was refused</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-rename-to-qrun.md">Rename the tool from agentq to qrun</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-report-cancelled-queued-task.md">Report a cancelled queued task as cancelled with exit 130</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-saved-result-line.md">Print which task a saved result belongs to in wait and log</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-status-repeat-check.md">Answer a repeated status check with one "do not poll" line</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-submit-prints-queued-note.md">Make submit print the queued note on stderr</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/done/2026-12/2026-12-24-typed-pueue-client.md">Talk to the daemon directly and drop the pueue program</a></li></ul>
+<h2 id="raised-and-left-for-later">Raised, and left for later</h2>
+<p>Besides the seven faults above and the waiting ticket of question 1: 7 tickets, less urgent. The one on licences is for milestone 3, the others are for milestone 2.</p>
+<ul><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-job-that-never-started.md">Do not report a job that never started as a job that failed with exit 1</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-linux-logout-ends-the-daemon.md">Say what happens to the daemon on Linux when the user logs out</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-macos-protected-folders.md">Check that queued jobs can use Documents, Desktop and Downloads on macOS</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-say-when-a-sandbox-blocks-qrun.md">Say that a sandbox blocks qrun instead of that the daemon is not running</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-ship-dependency-licences.md">Ship the licence notices of the crates compiled into qrun</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-small-cli-faults.md">Fix small faults an agent meets on the command line</a></li><li><a href="https://github.com/doomedramen/qrun/blob/main/tickets/open/2026-12-24-uncollected-tasks-stay-for-ever.md">Clean up finished jobs that nobody waited for</a></li></ul>
+</main></body></html>
