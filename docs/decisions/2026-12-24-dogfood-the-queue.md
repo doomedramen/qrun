@@ -37,6 +37,6 @@ the loop is exactly the use it is built for (several agents, heavy jobs, one mac
 qrun has a daemon of its own ([built-in daemon](2026-12-24-built-in-daemon.md)) that does
 not know about jobs in agentq's queue. Until every project on the machine uses qrun,
 `scripts/q` therefore runs the built qrun inside agentq's queue, so that heavy jobs still
-never overlap. Once `qrun` is installed globally, the built and the installed one share
-one daemon and the outer queue goes. A bug in `main`'s qrun can disturb the loop's own
+never overlap. When `agentq` is no longer installed, the outer queue goes, and the built
+and the installed `qrun` share one daemon. A bug in `main`'s qrun can disturb the loop's own
 checks; `.loop/local.md` says what to do then.

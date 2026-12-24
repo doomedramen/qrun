@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-daemon-reduced-priority.md
+blocked-by: 2026-12-24-daemon-reduced-priority.md, 2026-12-24-typed-pueue-client.md
 ---
 
 ## Problem
@@ -22,14 +22,16 @@ beside the same two started directly and overlapping. Nothing produces it yet.
 
 - [ ] `scripts/overlap-demo.sh` runs a timed CPU job (a few seconds, no dependencies
       beyond a POSIX shell and the built `qrun`) twice at once directly, then twice
-      at once through `qrun run` with a private `QRUN_HOME`. The script stops that
+      at once through `qrun run` with a private `QRUN_HOME` and
+      `QRUN_CONFIG`, so that a limit set by the user does not count. The script stops that
       daemon and removes the directory at the end, also when it fails. The machine's own
       queue is not touched.
 - [ ] It prints, for each of the four runs, start time, end time and duration, then
       one line each for "direct" and "qrun" saying whether the two runs overlapped.
       At most 20 lines in all.
 - [ ] It exits 0 only if the direct runs overlapped and the qrun runs did not.
-- [ ] It works on macOS and Linux with no setup.
+- [ ] It works on macOS with no setup, and uses nothing that Linux lacks. It is run on
+      Linux in milestone 2.
 - [ ] `docs/architecture.md` names the script and what it is for.
 
 ## Notes

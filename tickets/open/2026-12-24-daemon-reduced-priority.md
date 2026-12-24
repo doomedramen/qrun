@@ -25,9 +25,10 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
 
 - [ ] macOS: launchd launches the daemon with `ProcessType` `Interactive`. Nothing is
       written to `~/Library/LaunchAgents`.
-- [ ] macOS: a queued job has the priority of an ordinary shell (`ps -o pri=`), also
-      when the command that started the daemon ran at reduced priority
-      (`taskpolicy -c utility qrun ...`).
+- [ ] macOS: `ps -o pri=` of a queued job shows 31, the value of an ordinary process,
+      also when the command that started the daemon ran at reduced priority
+      (`taskpolicy -c utility qrun ...`). Compare with 31 and not with the test's own
+      shell, which may be throttled itself.
 - [ ] macOS: the daemon is started by a command inside a sandbox (`sandbox-exec`) that
       forbids writing to one directory. A job queued from outside the sandbox can write
       there.
@@ -36,12 +37,13 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
 - [ ] macOS: where there is no graphical login (no `gui/<uid>` domain, as over SSH) the
       `user/<uid>` domain is used. The log says whether this was run for real or only
       unit-tested.
-- [ ] A definition left in launchd by an earlier start, or one that points at an older
-      path of the binary, is replaced and not reused.
+- [ ] A daemon that answers is used as it is, whichever `qrun` binary started it: a start
+      never stops or replaces a running daemon. Only when none is running is a definition
+      left in launchd by an earlier start, or by another path of the binary, replaced.
 - [ ] Linux: a transient systemd user unit when a user manager answers, otherwise the
       detached process. The choice is unit-tested; runs on Linux follow in milestone 2.
 - [ ] Two `QRUN_HOME`s have two daemons and two launchd labels. After `cargo test`,
-      `launchctl list` shows no label of a test.
+      launchd holds no label of a test, in the `gui/<uid>` or the `user/<uid>` domain.
 - [ ] Each behaviour has a test where one is possible. Where none is, the log names the
       command that was run by hand and its result.
 - [ ] The "not yet built" notes are gone from `docs/features/daemon.md` and

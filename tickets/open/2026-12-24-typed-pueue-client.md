@@ -29,8 +29,8 @@ reported as a daemon that is not running.
 - [ ] A job's output is copied from the daemon's log file byte for byte: a job that
       prints bytes that are not UTF-8 has exactly those bytes in its saved log. `log ID`
       on a running job gives what it has printed so far.
-- [ ] `run` and `wait` return within 1 second of the end of the job, and ask the daemon
-      at most four times a second while they wait.
+- [ ] `run` and `wait` return within 1 second of the end of the job. While they wait, the
+      pause between two questions to the daemon is a constant of at least 250 ms.
 - [ ] The daemon is stopped with SIGTERM while one `run` is blocked on a running job and
       another on a queued one. The first reports its job as killed, exit 137. The second
       goes on waiting and reports its job as usual.

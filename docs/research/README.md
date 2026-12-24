@@ -71,10 +71,10 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 ### The pueue boundary
 
 - **Kind**: inside
-- **Look at**: `src/pueue.rs` and every place that parses pueue's output or depends on
-  its flags.
-- **Looking for**: what breaks on another pueue version, and what is assumed but not
-  checked.
+- **Look at**: `src/pueue.rs`, `src/daemon.rs` and the pinned crates `pueue` and
+  `pueue-lib`.
+- **Looking for**: what is assumed about the daemon but not checked, what a newer version
+  of the crates would break or fix, and whether pueue is still maintained.
 - **Last run**: never
 
 ### Docs against code
@@ -91,7 +91,11 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 One-off questions. These are taken before any track, top first. Anyone may add one;
 the researcher deletes a topic when its finding is written.
 
-- (none)
+- **qrun inside agent sandboxes.** What do the sandboxes of Claude Code, Codex and Cursor
+  allow on macOS and on Linux: starting a launchd job or a systemd user unit, and
+  connecting to a Unix socket outside the project? What does a user have to allow for
+  qrun to work there, what does that expose (jobs run outside the sandbox), and does
+  `docs/features/daemon.md` ("How it is launched", "Sandboxed agents") hold up?
 
 ## Findings
 

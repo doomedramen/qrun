@@ -31,11 +31,13 @@ too, or heavy jobs would overlap.
       `git rev-parse --git-common-dir`). The built binary is `target/release/qrun`
       there. It is usable if it exists and its `--version` exits 0. `QRUN_DOGFOOD=0`
       makes it count as not usable.
-- [ ] With `qrun` on `PATH`: it runs the built binary if usable, otherwise that `qrun`.
-      Both talk to the same daemon.
-- [ ] With only `agentq` on `PATH`: it runs the built binary inside agentq's queue if
-      usable (`agentq run -g heavy -- BUILT run ARGS...`), otherwise `agentq run ARGS...`.
-- [ ] With neither: the built binary if usable, otherwise one line on stderr, exit 125.
+- [ ] The qrun it uses is the built binary if usable, otherwise the `qrun` on `PATH` if
+      there is one. Both talk to the same daemon.
+- [ ] With `agentq` on `PATH`, other projects may still use it: that qrun runs inside
+      agentq's queue (`agentq run -g heavy -- QRUN run ARGS...`). With no usable qrun:
+      `agentq run ARGS...`.
+- [ ] Without `agentq`: that qrun directly. With no usable qrun either: one line on
+      stderr, exit 125.
 - [ ] A test covers each case with stand-in binaries in a temporary directory.
 - [ ] `.loop/config.toml`: `prefix = "scripts/q run -g heavy --"`. `queue` stays
       `"agentq"` until the loop's templates know the new name.
@@ -43,6 +45,10 @@ too, or heavy jobs would overlap.
       decision.
 
 ## Notes
+
+Cancelling the outer job in agentq kills only the waiting `qrun run` inside it: the real
+job runs on in qrun's daemon while agentq's slot is free. So a nested job is cancelled
+with `qrun cancel`, and the outer one then ends by itself. `.loop/local.md` says so.
 
 `.loop/local.md` holds the loop's side of this (the merger builds `main` in release mode
 after each merge). The prefix is run from a worktree, so `scripts/q` is found relative

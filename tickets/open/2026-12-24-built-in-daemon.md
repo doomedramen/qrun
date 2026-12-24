@@ -39,12 +39,16 @@ every platform until `2026-12-24-daemon-reduced-priority.md`.
       running: one daemon, ten successes, no two jobs overlap.
 - [ ] With one job running and one queued, the daemon is stopped with SIGTERM. The next
       command starts it again, the queued job runs, and no group is left paused.
-- [ ] The daemon cannot be started because its directory is not writable: one line with
+- [ ] qrun sets mode 0700 when it creates the daemon's directory and does not change an
+      existing one.
+- [ ] The daemon cannot be started because its directory cannot be created: one line with
       the reason and the path of `daemon.log`, exit 2. A socket path that is too long:
       one line, exit 125.
 - [ ] `tests/integration.rs`: every test has its own `QRUN_HOME` and daemon, stopped at
       the end also when the test fails. No test is skipped, and none uses the machine's
-      pueue daemon. After `cargo test` no `qrun daemon` process is left.
+      pueue daemon. After `cargo test` no daemon of a test is
+      left (checked by the process ids in the tests' own directories; a `qrun daemon`
+      that serves the loop may be running on the same machine).
 - [ ] Each behaviour above has a test.
 - [ ] `README.md` no longer tells people or agents to start a pueue service, and neither
       does any message of qrun.

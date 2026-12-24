@@ -25,7 +25,8 @@ Cancels a queued or running task. Prints `qrun: cancelled task ID`, exit 0.
   ```
 
   `waited` is the time from queueing to the cancel. To make this possible, `cancel` on
-  a queued task saves a result file (`result` `cancelled`, `exit` 130, `log` null) and
+  a queued task saves a result file (`result` `cancelled`, `exit` 130, `ran_s` 0, `log` null, the other
+  fields as in [log](log.md)) and
   no log file, so a later `wait ID` gives the same answer.
   For a stashed task with no queue time, `waited` counts from its creation. The
   result line is red when colour is on, like any non-zero result.

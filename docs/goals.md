@@ -60,6 +60,9 @@ Chosen by the human on 2026-12-24.
 - **A test per behaviour.** Every behaviour a feature doc states has a test: a unit
   test where it is pure logic, an integration test against a real daemon, private to
   the test, where it is not. A bug fix lands with a test that failed before the fix.
+  A failure that cannot be provoked on a real daemon (a refused request, a race) is
+  decided in a function of its own that takes the daemon's answer, and that function is
+  unit-tested.
 - The checks in `.loop/config.toml` (build, test, clippy with warnings as errors,
   `cargo fmt --check`) pass.
 

@@ -23,7 +23,8 @@ milestone, or `unattended <date>` when the loop runs without the pause.
 - **Done when**:
   - the tool is called `qrun` everywhere in code, tests and README
     ([decision](docs/decisions/2026-12-24-rename-to-qrun.md));
-  - one binary is enough: with no pueue installed, the first `qrun run` works with no
+  - one binary is enough: with no `pueue` on `PATH` and a fresh `QRUN_HOME`, the first
+    `qrun run` from an ordinary shell (not inside an agent's sandbox) works with no
     setup, and on macOS a queued job has the priority of an ordinary shell
     ([daemon](docs/features/daemon.md));
   - the loop queues its heavy commands through `scripts/q`, which uses the qrun built
@@ -41,7 +42,7 @@ milestone, or `unattended <date>` when the loop runs without the pause.
     ([status](docs/features/status.md));
   - each of the five has a test that failed before the change, and the README matches.
 - **Shown by**: a terminal transcript of each of the five behaviours, before and
-  after, with exit codes; a first `qrun run` with no pueue installed, with the job's
+  after, with exit codes; a first `qrun run` with no `pueue` on `PATH`, with the job's
   priority; and the overlap demo: two benchmark runs started at the same
   moment through qrun, with timestamps showing they ran one after the other, beside
   the same two started directly and overlapping.
