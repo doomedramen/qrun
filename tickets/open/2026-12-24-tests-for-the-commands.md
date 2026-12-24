@@ -39,6 +39,9 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
       once, and the same command attaches to it and gets its result.
 - [ ] The whole suite still takes less than 5 minutes in the queue (`.loop/local.md`). The log gives the
       time.
+- [ ] `>> /dev/stderr`, described in `docs/features/log.md`, has a test. In the table of
+      `docs/decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md`, the `tee` row reads `oops`, 3888 NUL
+      bytes, `oops`, `last`.
 
 ## Notes
 
@@ -51,3 +54,4 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
 
 - 2026-12-24: filed in the plan of milestone 2. It comes after the tickets that change these docs.
 - 2026-12-24: waits for the two tickets on the notes that the human chose; case 5 is answered.
+- 2026-12-24: criterion on `>> /dev/stderr` added from the review of `2026-12-24-linux-dev-stderr-empties-log`.

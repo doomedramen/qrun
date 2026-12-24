@@ -1,6 +1,6 @@
 ---
 title: On Linux, keep the output of a job that writes to /dev/stderr
-status: in-progress
+status: done
 milestone: 2. Hardened
 priority: P2
 area: logs
@@ -58,3 +58,8 @@ that writes to its log by path: 1000 lines were gone.
   `scripts/q run -g heavy -- cargo test`: exit 0, 122 and 4 passed (macOS, task 196); the same on Linux:
   exit 0, 116 and 4 passed (task 197). `cargo build`, `cargo clippy --all-targets -- -D warnings` and
   `cargo fmt --check` pass. An earlier macOS run (task 193) was killed after 1.3 s when the app stopped.
+- 2026-12-24 (merger): closed. The docs and the README say that a job on Linux can empty its own log, and a
+  test holds both systems to it; no code under `src/` changed. Review: approve with changes, the changes filed
+  as follow-ups. On the rebased branch, `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check`, `cargo run -- status` and `scripts/q run -g heavy -- cargo test` (125 integration and
+  4 `q` tests among them) exit 0.

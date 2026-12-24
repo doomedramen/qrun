@@ -65,6 +65,10 @@ Found by using every command as an agent would. Each is small; together they are
     `full log PATH` and does not point to `2026-12-24-details-of-the-notes.md`, which replaced it. And
     `docs/features/run.md` says that a job cancelled before it ran "has no result", but qrun saves a `cancelled`
     result for it: "never ran" would be exact.
+15. On Linux, after a job that emptied its own log (`> /dev/stderr`), `run` prints about 500 raw NUL bytes to the
+    agent (496 of the 755 bytes of the report) and never says that output was lost. Cut runs of NUL bytes and say
+    it in one line. The record `docs/decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md` does not weigh
+    that append mode would avoid the NUL bytes, too.
 
 ## Acceptance criteria
 
@@ -99,6 +103,10 @@ Found by using every command as an agent would. Each is small; together they are
 - [ ] `docs/features/run.md` says how long a command can be on macOS and on Linux, the latter tried there, and
       what happens beyond that.
 - [ ] Point 3 of the decision on the limit points to the decision that replaced it, and `docs/features/run.md` says "never ran" where it said "has no result".
+- [ ] On Linux, `run` prints no run of NUL bytes from a log that a job emptied, and says in one line that output was
+      lost; `docs/features/run.md` says so, and a test checks it. The record
+      `docs/decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md` says whether the job's log is opened in
+      append mode, which would avoid the NUL bytes too, and why.
 
 ## Notes
 
@@ -118,3 +126,4 @@ Found by using every command as an agent would. Each is small; together they are
 - 2026-12-24: item 12 and its criterion added from the review of `2026-12-24-job-that-never-started`.
 - 2026-12-24: item 13 and its criterion added by the research turn on job queues (`docs/research/2026-12-24-what-names-the-queue.md`, part 2).
 - 2026-12-24: item 14 and its criterion added from the review of `2026-12-24-notes-of-run-and-submit`.
+- 2026-12-24: item 15 and its criterion added from the review of `2026-12-24-linux-dev-stderr-empties-log`.
