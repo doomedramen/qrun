@@ -1,6 +1,6 @@
 ---
 title: Bound the size of the printed output, not only its number of lines
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: cli
