@@ -134,6 +134,8 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
 
 - No command stops, signals or replaces a daemon that lives, whatever its version and whether
   or not it holds jobs. The jobs may be those of other agents.
+- A daemon whose directory was moved or deleted does not end by itself, because it can no longer
+  be asked what it holds. It finishes its jobs and stays until it is ended by hand.
 - What the daemon does (how a job is started, for example) is as in the older version until
   the new one runs.
 - If the running daemon holds another version of pueue that this qrun cannot talk to: one line

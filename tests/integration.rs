@@ -2676,6 +2676,39 @@ fn an_unfinished_task_keeps_the_daemon_alive() {
     });
 }
 
+/// `daemon/` was moved away under a daemon with a running job, and a command has started a second
+/// daemon at the path. The first must not take the empty queue of the second for its own.
+#[test]
+fn a_daemon_whose_directory_was_moved_does_not_end_under_its_job() {
+    let e = Env::new("moved");
+    e.idle_limit(500);
+    // By hand, because launchd would not start a second one beside its own.
+    let mut c = e.command();
+    c.arg("daemon");
+    let first = Background::start(c);
+    let first_pid = first.0.as_ref().unwrap().id().to_string();
+    assert!(within_10s(|| e.daemon_pid().is_some()));
+    let (began, done) = (e.home.join("began"), e.home.join("done"));
+    let (b, d) = (began.display(), done.display());
+    e.submit("test", &format!("echo >'{b}'; sleep 4; echo >'{d}'"));
+    assert_eq!(e.daemon_pid(), Some(first_pid.clone()));
+    // Not the state `Running`, which comes before the job is recorded in the directory.
+    assert!(within_10s(|| began.exists()), "the job does not run");
+    std::fs::rename(e.home.join("daemon"), e.home.join("away")).unwrap();
+    let o = e.qrun(&["status"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let second_pid = e.daemon_pid();
+    assert!(second_pid.is_some() && second_pid != Some(first_pid.clone()));
+    assert!(!done.exists(), "the job ended before the second daemon ran");
+
+    let ended = || process(&first_pid).is_none();
+    assert!(within_10s(|| done.exists() || ended()), "no end of the job");
+    assert!(done.exists(), "the job was killed");
+    assert!(!ended(), "the first daemon ended");
+    signal(&first_pid, "-TERM");
+    first.output();
+}
+
 /// Wait until the daemon ends itself, while no command runs: nobody else takes the lock of the
 /// commands then. True if the lock was seen taken, false if the daemon was gone before that.
 fn sees_the_lock_taken(e: &Env, lock: &std::fs::File) -> bool {

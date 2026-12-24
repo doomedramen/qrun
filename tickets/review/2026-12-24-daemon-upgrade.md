@@ -97,3 +97,23 @@ that definition has two faults (`launchd()` in `src/launch.rs`), see the last tw
 - 2026-12-24: checks on the finished branch: `cargo build`, `cargo clippy --all-targets -- -D warnings`
   and `cargo fmt --check` clean; `cargo test` through the queue: exit 0, 46 unit, 90 integration and
   6 `scripts/q` tests passed, 36 s in all.
+- 2026-12-24: back from review. Reason to address: criterion 2 fails, because a daemon can end itself
+  while its own job runs. `idle()` asks whichever daemon answers at the socket path. When the
+  daemon's directory is moved or deleted during a job and a second daemon starts there, the first
+  takes the second's empty queue for its own and kills its job.
+  - Rebased onto `main` at `cb26be3` (conflicts only in imports and in one table of `docs/architecture.md`).
+  - Fix: `idle()` in `src/daemon.rs` counts only if `daemon.lock` at the path is still the file that
+    this daemon holds (device and inode). It looks after the answer, because a second daemon makes its
+    lock file before its socket. Both looks use it, also the last one under the commands' lock.
+  - Consequence, now in `docs/features/daemon.md`: such a daemon stays until it is ended by hand.
+  - New test `a_daemon_whose_directory_was_moved_does_not_end_under_its_job`: a daemon started by hand,
+    a job of 4 s, `daemon/` moved, `qrun status`. Without the check it fails with `the job was killed`;
+    with it, 10 of 10 rounds pass. An early form of the test failed when it moved the directory before
+    the job had recorded itself there; it now waits for a sign from the job.
+  - Two older tests of this ticket failed once each in repeated rounds:
+    `an_idle_daemon_ends_itself_and_keeps_the_results` (`daemon_pid()` was `None`) and
+    `a_daemon_that_ends_itself_keeps_the_commands_out` (`seen only 1 times`). What is known of the
+    causes is in `2026-12-24-two-unsteady-tests-of-the-idle-daemon.md`. Not changed here.
+  - Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean;
+    `cargo test` through the queue: exit 0, 47 unit, 103 integration and 6 `scripts/q` tests passed.
+    Not run on Linux.

@@ -6,7 +6,7 @@ use crate::pueue::{Client, Error, Probe, Result};
 use pueue_lib::Settings;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Child;
@@ -286,15 +286,28 @@ fn raise_open_files_limit() {
     }
 }
 
-/// Whether the daemon answers and holds only finished tasks. Those are in the queue file, and the
-/// next daemon still has them.
-fn idle(client: &Client) -> bool {
-    let tasks = client.status();
-    tasks.is_ok_and(|tasks| tasks.iter().all(|t| t.state.is_done()))
+/// Which file this is, whatever its path.
+fn identity(file: io::Result<fs::Metadata>) -> Option<(u64, u64)> {
+    file.ok().map(|m| (m.dev(), m.ino()))
 }
 
-/// See to it that this daemon ends, as on SIGTERM, once it has been idle for `IDLE_LIMIT`.
-fn end_when_idle() {
+/// Whether this daemon, which holds the lifetime lock `own`, answers and has only finished tasks.
+/// Those are in the queue file, and the next daemon still has them.
+fn idle(client: &Client, own: (u64, u64)) -> bool {
+    let tasks = client.status();
+    tasks.is_ok_and(|tasks| tasks.iter().all(|t| t.state.is_done()))
+        // When the directory was moved or deleted, another daemon may have answered at its path.
+        // Asked after the answer, because that daemon has made its lock file before its socket.
+        && identity(fs::metadata(file("daemon.lock"))) == Some(own)
+}
+
+/// See to it that this daemon ends, as on SIGTERM, once it has been idle for `IDLE_LIMIT`. `lock` is
+/// its lifetime lock.
+fn end_when_idle(lock: &File) {
+    // Without it nobody can tell whose answer it is. Then the daemon stays.
+    let Some(own) = identity(lock.metadata()) else {
+        return;
+    };
     // The tests put a shorter limit in this file, in milliseconds.
     let limit = fs::read_to_string(file("idle-ms")).ok();
     let limit = limit.and_then(|ms| ms.trim().parse().ok());
@@ -309,7 +322,7 @@ fn end_when_idle() {
         loop {
             std::thread::sleep(pause);
             let now = newest();
-            if now != seen || !idle(&client) {
+            if now != seen || !idle(&client, own) {
                 (seen, since) = (now, Instant::now());
                 continue;
             }
@@ -319,7 +332,7 @@ fn end_when_idle() {
             // Whoever queues a job holds this lock. So none can come between the last look and the
             // end of this process, which gives the lock back.
             let Some(_lock) = try_lock() else { continue };
-            if newest() == seen && idle(&client) {
+            if newest() == seen && idle(&client, own) {
                 // SAFETY: neither call has preconditions.
                 unsafe { libc::kill(libc::getpid(), libc::SIGTERM) };
                 // Commands wait for the lock without a limit, so the end must not hang.
@@ -340,7 +353,7 @@ pub fn run() -> Result<i32> {
         Error::fail(format!("qrun: {what}: {e}"))
     };
     create_dir(&dir).map_err(|e| failed("cannot create the directory", e.to_string()))?;
-    let _lock = lifetime_lock()?;
+    let lock = lifetime_lock()?;
     #[cfg(target_os = "macos")]
     raise_open_files_limit();
     // Left by a daemon that was killed. pueue refuses to start if any process has this id by now.
@@ -348,7 +361,7 @@ pub fn run() -> Result<i32> {
     // Before pueue starts, because pueue takes these jobs for dead and starts the next ones.
     let jobs = jobs::take_over(&dir).map_err(|e| Error::fail(format!("qrun: {e}")))?;
     jobs::keep_tidy(jobs.clone());
-    end_when_idle();
+    end_when_idle(&lock);
 
     let config = config::daemon_config();
     settings(&jobs)
