@@ -1,13 +1,13 @@
 ---
 title: Tell an agent what is ahead, what it attached to and what it has not read
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: cli
 created: 2026-12-24
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-notes-of-run-and-submit
 rejections: 0
 blocked-by: 2026-12-24-long-lines-unbounded-output.md
 ---
