@@ -102,3 +102,6 @@ come from `2026-12-24-small-cli-faults.md` and keep their numbers from there.
   - Filed: `2026-12-24-overwritten-line-loses-its-reset.md`.
   - Linux (`qrun-linux`, Ubuntu): `scripts/q run -g heavy -- orb -m qrun-linux ... cargo test`: 67 unit, 141
     integration and 4 `q` tests passed, 0 failed, with the NUL bytes of a job that empties its log.
+  - macOS, after the rebase onto `main` (`ec12561`): `cargo build`, `cargo clippy --all-targets -- -D warnings` and
+    `cargo fmt --check` clean; `scripts/q run -g heavy -- cargo test`: 75 + 148 + 4 passed, 0 failed.
+    The Linux run was before the rebase.
