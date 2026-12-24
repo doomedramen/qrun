@@ -23,8 +23,8 @@ Not yet built: until the tickets named in the decision land, qrun uses an instal
 - macOS: by launchd, with `ProcessType` `Interactive`. A daemon launched without that
   is throttled, and so is every job in it: 7 to 13 times less CPU than a shell under
   load ([finding](../research/2026-12-24-queued-job-priority.md)). If launchd refuses,
-  which is what happens inside some agent sandboxes, qrun does not fall back to a plain
-  process: it prints one line that says to run `qrun status` once in a terminal, exit 2.
+  as it does to a caller inside a sandbox, qrun does not fall back to a plain process: it
+  prints one line and exits 2 (see "Errors").
 - Linux: as a transient systemd user unit when a systemd user manager answers.
   Otherwise, as in most containers, as a detached background process.
 
@@ -37,10 +37,17 @@ Not yet built: until the tickets named in the decision land, qrun uses an instal
 ## Sandboxed agents
 
 The daemon runs outside the sandbox of the agent that calls qrun, and so do its jobs.
-That keeps one agent's sandbox from trapping another agent's job. It also means that an
-agent which is allowed to reach qrun can run commands outside its own sandbox. The
-README says so where it explains how to allow qrun in a sandbox. Only the user who owns
-the daemon can reach it: its directory has mode 0700.
+That keeps one agent's sandbox from trapping another agent's job.
+
+By default the sandboxes of Claude Code and Codex keep qrun from its daemon, also when the
+daemon runs ([finding](../research/2026-12-24-agent-sandboxes.md)). To use qrun there, the
+user lets the command `qrun` itself run outside the sandbox. The README gives the setting
+for each harness and says what it opens: `qrun run -- ANYTHING` then runs anything with
+the user's full access.
+
+A sandboxed agent that can reach the daemon's socket can do the same. In Codex with
+network access on, nobody has to allow that. The README says so. The daemon's directory
+has mode 0700, which keeps out other users, but not an agent that runs as the same user.
 
 ## When the daemon goes away
 
@@ -66,5 +73,9 @@ Not yet built: see the ticket named in the
 
 - The daemon cannot be started or reached: one line with the reason and the path of the
   daemon's log, exit 2.
+- launchd refuses to start the daemon: one line that says so, that a sandbox does this,
+  and that `qrun` has to be allowed to run outside the sandbox, exit 2. It does not tell
+  anyone to start something in a terminal: that does not help while the sandbox is in the
+  way.
 - The path of the socket is too long for the system (about 100 characters; it lies in
   `QRUN_HOME`): one line, exit 125.

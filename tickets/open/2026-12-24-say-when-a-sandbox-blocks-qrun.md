@@ -16,9 +16,9 @@ blocked-by: 2026-12-24-daemon-reduced-priority.md, 2026-12-24-typed-pueue-client
 
 Inside the sandbox of an AI agent, connecting to the daemon's socket fails with `EPERM`,
 also when the daemon runs. qrun takes that for a daemon that is not running. Today it says
-to start pueue. With `docs/features/daemon.md` ("How it is launched") built as written, it
-would try launchd, be refused, and say to run `qrun status` once in a terminal. Neither
-helps: the person does it and gets the same line again. `docs/features/daemon.md`
+to start pueue, which does not help. Once `2026-12-24-daemon-reduced-priority.md` is
+built, it tries launchd, is refused, and only then names the sandbox; and where qrun's own
+folder is not writable it stops even earlier, with "cannot write .../lock". `docs/features/daemon.md`
 ("Errors") asks for one line with the reason.
 
 Steps to see it (the commit before this ticket, macOS, a daemon running): run
@@ -35,8 +35,6 @@ and Codex are in the finding.
 - [ ] A permission error on the lock file or the log directory gives the same line in place
       of "cannot write .../lock", when the socket is reachable but qrun's files are not
       writable.
-- [ ] No socket file and launchd refuses: the line does not promise that running
-      `qrun status` in a terminal is enough by itself.
 - [ ] A dead daemon (`ECONNREFUSED`, or no socket file) outside a sandbox still starts one.
 - [ ] On macOS a test runs qrun under `sandbox-exec` with a daemon running and checks
       the line and the exit code. The choice by error code is unit-tested.

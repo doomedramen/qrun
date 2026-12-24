@@ -32,8 +32,9 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
 - [ ] macOS: the daemon is started by a command inside a sandbox (`sandbox-exec`) that
       forbids writing to one directory. A job queued from outside the sandbox can write
       there.
-- [ ] macOS: when launchd refuses, one line says to run `qrun status` once in a
-      terminal, exit 2, and no plain process is started.
+- [ ] macOS: when launchd refuses, as it does to a caller inside a sandbox, one line says
+      so and that `qrun` has to be allowed to run outside the sandbox, exit 2, and no plain
+      process is started (`docs/features/daemon.md`, "Errors").
 - [ ] macOS: where there is no graphical login (no `gui/<uid>` domain, as over SSH) the
       `user/<uid>` domain is used. The log says whether this was run for real or only
       unit-tested.
@@ -48,7 +49,9 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
       command that was run by hand and its result.
 - [ ] The "not yet built" notes are gone from `docs/features/daemon.md` and
       `docs/architecture.md`. `README.md` has a short paragraph on sandboxes
-      (`docs/features/daemon.md`, "Sandboxed agents").
+      (`docs/features/daemon.md`, "Sandboxed agents"): the setting for Claude Code, Codex
+      and Cursor, what it opens, and that Codex with network access on can reach the
+      daemon with no setting.
 
 ## Notes
 
@@ -79,3 +82,5 @@ ticket `2026-12-24-built-in-daemon.md` starts it as a plain detached process.
   - For the README paragraph: the setting for each harness, what it exposes, and that Codex
     with network access on can reach the daemon with no setting are in the finding ("What
     a user has to allow", "What it means for qrun").
+- 2026-12-24: the criterion on a refusal by launchd corrected after that research. It said
+  to run `qrun status` once in a terminal, which does not help inside a sandbox.
