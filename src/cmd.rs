@@ -6,9 +6,9 @@ use crate::pueue::{Client, Error, Result, State, Task};
 use crate::quote;
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::fs::{self, File};
-use std::io::{self, IsTerminal, Read, Write};
+use std::io::{self, ErrorKind, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -16,6 +16,8 @@ const LOG_KEEP_DAYS: u64 = 7;
 /// The pause between two questions to the daemon while a task is waited for. The daemon itself looks
 /// for finished jobs every 300 ms.
 const POLL: Duration = Duration::from_millis(250);
+/// The result of a task that was cancelled before it ran: its word and its exit code.
+const CANCELLED: (&str, i32) = ("cancelled", 130);
 const _: () = assert!(POLL.as_millis() >= 250, "waiting must stay cheap");
 
 /// A finished task, read from pueue or from the metadata file left behind.
@@ -26,7 +28,8 @@ pub struct Finished {
     pub exit: i32,
     pub waited: f64,
     pub ran: f64,
-    pub log: PathBuf,
+    /// `None` for a task that never ran.
+    pub log: Option<PathBuf>,
 }
 
 fn secs_between(a: Option<DateTime<Utc>>, b: Option<DateTime<Utc>>) -> f64 {
@@ -44,13 +47,25 @@ fn stem(created_at: &str, id: u64) -> String {
     format!("{stamp}-{id}")
 }
 
-/// Copy what a task has printed so far, byte for byte, to where its log is saved. Returns the path.
-/// The caller holds the lock: a task that is collected meanwhile would leave half a log.
-fn save_output(client: &Client, t: &Task) -> Result<PathBuf> {
+/// Where the log of a task is saved. Its result has the same name with the extension `json`.
+fn log_file(created_at: &str, id: u64) -> PathBuf {
+    config::log_dir()
+        .join(stem(created_at, id))
+        .with_extension("log")
+}
+
+/// `log_file`, in a directory that exists.
+fn new_log_file(t: &Task) -> Result<PathBuf> {
     let dir = config::log_dir();
     fs::create_dir_all(&dir)
         .map_err(|e| Error::fail(format!("qrun: cannot create {}: {e}", dir.display())))?;
-    let path = dir.join(stem(&t.created_at, t.id)).with_extension("log");
+    Ok(log_file(&t.created_at, t.id))
+}
+
+/// Copy what a task has printed so far, byte for byte, to where its log is saved. Returns the path.
+/// The caller holds the lock: a task that is collected meanwhile would leave half a log.
+fn save_output(client: &Client, t: &Task) -> Result<PathBuf> {
+    let path = new_log_file(t)?;
     let output = client.output(t.id)?;
     let copy = || {
         let mut to = File::create(&path)?;
@@ -82,6 +97,47 @@ pub fn prune_logs() {
     }
 }
 
+/// Save the result of a task to `path`. A file that could not be written whole is not left behind.
+fn save_result(path: &Path, t: &Task, fin: &Finished) -> Result<()> {
+    let meta = json!({
+        "id": fin.id, "group": t.group, "command": t.command, "dir": t.path,
+        "created_at": t.created_at, "result": fin.word, "exit": fin.exit,
+        "waited_s": fin.waited, "ran_s": fin.ran, "log": fin.log,
+    });
+    fs::write(path, meta.to_string()).map_err(|e| {
+        let _ = fs::remove_file(path);
+        Error::fail(format!("qrun: cannot write {}: {e}", path.display()))
+    })
+}
+
+/// Save the result of a task that is cancelled before it ran. Returns the path. The caller holds the
+/// lock.
+fn save_cancelled(t: &Task) -> Result<PathBuf> {
+    let log = new_log_file(t)?;
+    // `qrun log` on a queued task leaves an empty one.
+    match fs::remove_file(&log) {
+        Err(e) if e.kind() != ErrorKind::NotFound => {
+            let msg = format!("qrun: cannot delete {}: {e}", log.display());
+            return Err(Error::fail(msg));
+        }
+        _ => {}
+    }
+    let created = DateTime::parse_from_rfc3339(&t.created_at).ok();
+    let since = t.enqueued.or(created.map(|d| d.with_timezone(&Utc)));
+    let path = log.with_extension("json");
+    let (word, exit) = CANCELLED;
+    let fin = Finished {
+        id: t.id,
+        word: word.to_string(),
+        exit,
+        waited: secs_between(since, Some(Utc::now())),
+        ran: 0.0,
+        log: None,
+    };
+    save_result(&path, t, &fin)?;
+    Ok(path)
+}
+
 /// Save the log and metadata of a done task, then remove it from the daemon. The caller holds the
 /// lock.
 fn finalize(client: &Client, t: &Task) -> Result<Finished> {
@@ -96,15 +152,9 @@ fn finalize(client: &Client, t: &Task) -> Result<Finished> {
         exit: outcome.exit_code(),
         waited: secs_between(t.enqueued, t.start),
         ran: secs_between(t.start, t.end),
-        log,
+        log: Some(log),
     };
-    let meta = json!({
-        "id": fin.id, "group": t.group, "command": t.command, "dir": t.path,
-        "created_at": t.created_at, "result": fin.word, "exit": fin.exit,
-        "waited_s": fin.waited, "ran_s": fin.ran, "log": fin.log,
-    });
-    fs::write(&path, meta.to_string())
-        .map_err(|e| Error::fail(format!("qrun: cannot write {}: {e}", path.display())))?;
+    save_result(&path, t, &fin)?;
     match client.remove(t.id) {
         Err(e) if e.code == Error::DAEMON => return Err(e),
         // The result is saved. A task that stays behind in the daemon must not hide it.
@@ -122,35 +172,38 @@ fn read_meta(path: &Path) -> Option<Finished> {
         exit: v.get("exit")?.as_i64()? as i32,
         waited: v.get("waited_s")?.as_f64()?,
         ran: v.get("ran_s")?.as_f64()?,
-        log: PathBuf::from(v.get("log")?.as_str()?),
+        log: match v.get("log")? {
+            Value::Null => None,
+            log => Some(PathBuf::from(log.as_str()?)),
+        },
     })
 }
 
-/// Newest saved log file of a task id (`*-ID.log`), if any.
-fn newest_log_for(id: u64) -> Option<PathBuf> {
-    let suffix = format!("-{id}.log");
-    let mut names: Vec<PathBuf> = fs::read_dir(config::log_dir())
+/// Where the log of the newest saved task with this id is, or would be: a task that was cancelled
+/// before it ran has only a result.
+fn newest_log_file(id: u64) -> Option<PathBuf> {
+    let names = [format!("-{id}.log"), format!("-{id}.json")];
+    fs::read_dir(config::log_dir())
         .ok()?
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.ends_with(&suffix))
+                .is_some_and(|n| names.iter().any(|end| n.ends_with(end)))
         })
-        .collect();
-    names.sort();
-    names.pop()
+        .map(|p| p.with_extension("log"))
+        .max()
 }
 
 fn saved_result(id: u64, created: Option<&str>) -> Result<Finished> {
-    let path = match created {
-        Some(c) => {
-            Some(config::log_dir().join(stem(c, id)).with_extension("log")).filter(|p| p.exists())
-        }
-        None => newest_log_for(id),
+    let log = match created {
+        Some(c) => Some(log_file(c, id)),
+        None => newest_log_file(id),
     };
-    path.and_then(|p| read_meta(&p.with_extension("json")))
+    log.and_then(|p| read_meta(&p.with_extension("json")))
+        // The result of a task that ran is of no use once its log is gone.
+        .filter(|fin| fin.log.as_ref().is_none_or(|p| p.exists()))
         .ok_or_else(|| {
             Error::fail(format!(
                 "qrun: task {id} is gone (cancelled or already removed?)"
@@ -213,17 +266,21 @@ fn color() -> bool {
 
 /// Print header, tail of the log and the final line. Returns the exit code.
 fn report(fin: &Finished, tail: usize) -> i32 {
-    let text = fs::read(&fin.log)
+    let text = fin
+        .log
+        .as_ref()
+        .and_then(|p| fs::read(p).ok())
         .map(|b| String::from_utf8_lossy(&b).into_owned())
         .unwrap_or_default();
+    let (ran, log) = match &fin.log {
+        Some(p) => (fmt::duration(fin.ran), format!("log {}", p.display())),
+        None => ("0s".to_string(), "no log".to_string()),
+    };
     let (shown, total) = fmt::tail_lines(&text, tail);
     if total == 0 {
         println!("qrun: no output");
     } else if total > tail {
-        println!(
-            "qrun: last {tail} of {total} lines, full log {}",
-            fin.log.display()
-        );
+        println!("qrun: last {tail} of {total} lines, full {log}");
     } else {
         println!("qrun: {total} line{}", if total == 1 { "" } else { "s" });
     }
@@ -231,13 +288,11 @@ fn report(fin: &Finished, tail: usize) -> i32 {
         println!("{shown}");
     }
     let line = format!(
-        "qrun: task {} {} (exit {}), waited {}, ran {}, log {}",
+        "qrun: task {} {} (exit {}), waited {}, ran {ran}, {log}",
         fin.id,
         fin.word,
         fin.exit,
-        fmt::duration(fin.waited),
-        fmt::duration(fin.ran),
-        fin.log.display()
+        fmt::duration(fin.waited)
     );
     if color() {
         let c = if fin.exit == 0 { "32" } else { "31" };
@@ -420,9 +475,9 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
     let path = ask_alone(&client, || match client.task(id)? {
         // A live (or not yet collected) task: snapshot what it has printed so far.
         Some(t) => save_output(&client, &t),
-        None => {
-            newest_log_for(id).ok_or_else(|| Error::fail(format!("qrun: no log for task {id}")))
-        }
+        None => newest_log_file(id)
+            .filter(|p| p.exists())
+            .ok_or_else(|| Error::fail(format!("qrun: no log for task {id}"))),
     })?;
     if print {
         let text = fs::read(&path)
@@ -438,29 +493,59 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
     Ok(0)
 }
 
+/// What `stop` has done so far. It outlives a try that was cut off.
+#[derive(Default)]
+struct Stopping {
+    /// The creation time of the task, once it has been seen.
+    created: Option<String>,
+    /// The saved result of a task that is about to be removed.
+    saved: Option<PathBuf>,
+}
+
+/// Remove a task that has not started, after its result has been saved, or kill one that runs. The
+/// caller holds the lock, so nobody else collects the task meanwhile, but it can start or end at
+/// any time.
+fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
+    let mut refused: Option<(State, Error)> = None;
+    loop {
+        let t = match (client.task(id)?, &so_far.created) {
+            (Some(t), None) => t,
+            (Some(t), Some(c)) if t.created_at == *c => t,
+            (None, None) => return Err(Error::fail(format!("qrun: no task {id}"))),
+            // Removed. The daemon may have gone away before it said so.
+            _ => return Ok(()),
+        };
+        so_far.created = Some(t.created_at.clone());
+        if let Some(path) = so_far.saved.take() {
+            // The task is still there, so what this file says is not true.
+            let _ = fs::remove_file(path);
+        }
+        match refused {
+            Some((state, e)) if state == t.state => return Err(e),
+            _ => {}
+        }
+        let done = match t.state {
+            State::Done(_) => return Ok(()),
+            State::Running | State::Paused => client.kill(id),
+            State::Queued | State::Stashed => {
+                so_far.saved = Some(save_cancelled(&t)?);
+                client.remove(id)
+            }
+        };
+        match done {
+            // The task may have started or ended since it was looked at.
+            Err(e) if e.code != Error::DAEMON => refused = Some((t.state, e)),
+            r => return r,
+        }
+    }
+}
+
 pub fn cancel(id: u64) -> Result<i32> {
     let client = Client::new();
-    let asked = Cell::new(false);
-    // The creation time of a task that has to be collected, or `None` if nothing is left of it.
-    let created = ask(&client, || {
-        let Some(t) = client.task(id)? else {
-            // The daemon did as it was asked, and went away before it said so.
-            if asked.get() {
-                return Ok(None);
-            }
-            return Err(Error::fail(format!("qrun: no task {id}")));
-        };
-        asked.set(true);
-        match t.state {
-            State::Queued | State::Stashed => return client.remove(id).map(|()| None),
-            State::Running | State::Paused => client.kill(id)?,
-            State::Done(_) => {}
-        }
-        Ok(Some(t.created_at))
-    })?;
-    if created.is_some() {
-        wait_for(&client, id, created)?;
-    }
+    let so_far = RefCell::new(Stopping::default());
+    ask_alone(&client, || stop(&client, id, &mut so_far.borrow_mut()))?;
+    // Collects a task that was running. For one that was queued this finds the saved result.
+    wait_for(&client, id, so_far.into_inner().created)?;
     println!("qrun: cancelled task {id}");
     Ok(0)
 }

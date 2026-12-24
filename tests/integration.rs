@@ -1,11 +1,16 @@
 //! Runs the built binary. Every test has a `QRUN_HOME` of its own, and with it a daemon of its own,
 //! which is stopped at the end, also when the test fails.
+use pueue_lib::message::AddRequest;
+use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
+use pueue_lib::{BlockingClient, Request, Response};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 struct Env {
@@ -129,6 +134,108 @@ impl Env {
     fn state(&self) -> Value {
         let text = std::fs::read_to_string(self.daemon_file("state.json")).unwrap();
         serde_json::from_str(&text).unwrap()
+    }
+}
+
+/// What only the tests of `cancel` need.
+impl Env {
+    /// `qrun run -g test -- sh -c SCRIPT` beside the test. Returns once its task is queued, with the
+    /// id of the task. The daemon has to run, and SCRIPT must not hold a single quote.
+    fn run_beside(&self, script: &str) -> (Background, String) {
+        let mut c = self.command();
+        c.args(["run", "-g", "test", "--", "sh", "-c", script]);
+        let run = Background::start(c);
+        let mut id = None;
+        let queued = within_10s(|| {
+            let state = self.state();
+            let mut tasks = state["tasks"].as_object().unwrap().iter();
+            id = tasks
+                .find(|(_, t)| t["original_command"].as_str().unwrap().contains(script))
+                .map(|(id, _)| id.clone());
+            id.is_some()
+        });
+        assert!(queued, "no task for {script}");
+        (run, id.unwrap())
+    }
+
+    fn wait_beside(&self, id: &str) -> Background {
+        let mut c = self.command();
+        c.args(["wait", id]);
+        Background::start(c)
+    }
+
+    /// The word for the state of a task that the daemon holds.
+    fn task_state(&self, id: &str) -> Option<String> {
+        let state = self.state();
+        let status = state["tasks"].get(id)?["status"].as_object()?;
+        status.keys().next().cloned()
+    }
+
+    /// The saved results of an id, oldest first.
+    fn results(&self, id: &str) -> Vec<Value> {
+        let Ok(dir) = std::fs::read_dir(self.home.join("logs")) else {
+            return vec![];
+        };
+        let mut paths: Vec<_> = dir.map(|f| f.unwrap().path()).collect();
+        paths.retain(|p| p.to_str().unwrap().ends_with(&format!("-{id}.json")));
+        paths.sort();
+        let read = |p| serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+        paths.iter().map(read).collect()
+    }
+
+    /// Ask the daemon for something that qrun never asks for.
+    fn ask_daemon(&self, request: Request) {
+        let secret = std::fs::read(self.daemon_file("shared_secret")).unwrap();
+        let stream = UnixStream::connect(self.daemon_file("socket")).unwrap();
+        let mut stream: GenericBlockingStream = Box::new(stream);
+        send_bytes(&secret, &mut stream).unwrap();
+        let version = receive_bytes(&mut stream).unwrap();
+        let mut client = BlockingClient {
+            stream,
+            daemon_version: String::from_utf8(version).unwrap(),
+        };
+        client.send_request(request).unwrap();
+        let answer = client.receive_response().unwrap();
+        assert!(!matches!(answer, Response::Failure(_)), "{answer:?}");
+    }
+
+    /// From now on, do `hook` when the first request of this kind is on its way to the daemon, before
+    /// the daemon gets it. True in the returned value says that it was done.
+    fn before_request(
+        &self,
+        kind: &'static str,
+        hook: impl FnOnce() + Send + 'static,
+    ) -> Arc<Mutex<bool>> {
+        let (socket, real) = (self.daemon_file("socket"), self.daemon_file("real"));
+        std::fs::rename(&socket, &real).unwrap();
+        let listener = UnixListener::bind(&socket).unwrap();
+        let called = Arc::new(Mutex::new(false));
+        let hook = Arc::new(Mutex::new(Some(hook)));
+        let result = called.clone();
+        // Secret, version, request, answer. Fails when one side is gone, which is no matter.
+        let relay = move |client: UnixStream| -> Result<(), pueue_lib::Error> {
+            let mut client: GenericBlockingStream = Box::new(client);
+            let secret = receive_bytes(&mut client)?;
+            let mut daemon: GenericBlockingStream = Box::new(UnixStream::connect(&real)?);
+            send_bytes(&secret, &mut daemon)?;
+            send_bytes(&receive_bytes(&mut daemon)?, &mut client)?;
+            let request = receive_bytes(&mut client)?;
+            if request.windows(kind.len()).any(|w| w == kind.as_bytes()) {
+                if let Some(hook) = hook.lock().unwrap().take() {
+                    hook();
+                    *called.lock().unwrap() = true;
+                }
+            }
+            send_bytes(&request, &mut daemon)?;
+            send_bytes(&receive_bytes(&mut daemon)?, &mut client)
+        };
+        std::thread::spawn(move || {
+            for client in listener.incoming() {
+                let relay = relay.clone();
+                std::thread::spawn(move || relay(client.unwrap()));
+            }
+        });
+        result
     }
 }
 
@@ -1054,4 +1161,205 @@ mod launchd {
             assert!(e.daemon_file("launchd.plist").exists());
         }
     }
+}
+
+/// The file names of saved results hold whole seconds, and pueue gives the id of a removed task to the
+/// next one.
+fn next_second() {
+    std::thread::sleep(Duration::from_millis(1100));
+}
+
+#[test]
+fn a_cancelled_queued_task_is_reported_as_cancelled() {
+    let e = Env::new("cancel");
+    e.submit("test", "sleep 60");
+    let (run, id) = e.run_beside("echo hi");
+    let wait = e.wait_beside(&id);
+    // Leaves an empty log, which must not survive the cancel.
+    assert_eq!(e.qrun(&["log", &id]).status.code(), Some(0));
+    next_second();
+
+    let o = e.qrun(&["cancel", &id]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(out(&o), format!("qrun: cancelled task {id}\n"));
+    assert_eq!(e.task_state(&id), None);
+
+    let run = run.output();
+    assert_eq!(run.status.code(), Some(130), "{}{}", out(&run), err(&run));
+    let s = out(&run);
+    let start = format!("qrun: no output\nqrun: task {id} cancelled (exit 130), waited ");
+    let waited = s.strip_prefix(&start).expect(&s);
+    let waited = waited.strip_suffix("s, ran 0s, no log\n").expect(&s);
+    assert!(waited.parse::<f64>().unwrap() >= 1.0, "{s}");
+    // The one that was blocked and one that comes later.
+    for o in [wait.output(), e.qrun(&["wait", &id])] {
+        assert_eq!(o.status.code(), Some(130), "{}", err(&o));
+        assert_eq!(out(&o), s);
+    }
+
+    let result = &e.results(&id)[0];
+    assert_eq!(result["result"], "cancelled");
+    assert_eq!(result["exit"], 130);
+    assert_eq!(result["ran_s"], 0.0);
+    assert_eq!(result["log"], Value::Null);
+    assert_eq!(result["group"], "test");
+    let o = e.qrun(&["log", &id]);
+    assert_one_error_line(&o, 125);
+    assert_eq!(err(&o), format!("qrun: no log for task {id}\n"));
+}
+
+/// Stashed by somebody else's pueue: it has no queue time.
+#[test]
+fn a_stashed_task_can_be_cancelled() {
+    let e = Env::new("stash");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    e.ask_daemon(Request::Add(AddRequest {
+        command: "true".into(),
+        path: e.home.clone(),
+        group: "default".into(),
+        stashed: true,
+        ..AddRequest::default()
+    }));
+    next_second();
+    let o = e.qrun(&["cancel", "0"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(e.qrun(&["wait", "0"]).status.code(), Some(130));
+    let result = &e.results("0")[0];
+    assert!(result["waited_s"].as_f64().unwrap() >= 1.0, "{result}");
+}
+
+#[test]
+fn a_reused_id_gives_neither_an_older_log_nor_an_older_cancel() {
+    let e = Env::new("reuse");
+    e.submit("test", "sleep 60");
+    let old = e.submit("other", "echo old");
+    assert_eq!(e.qrun(&["wait", &old]).status.code(), Some(0));
+    next_second();
+
+    let id = e.submit("test", "echo new");
+    assert_eq!(id, old);
+    assert_eq!(e.qrun(&["cancel", &id]).status.code(), Some(0));
+    assert_eq!(e.results(&id).len(), 2);
+    for args in [&["log", &id][..], &["log", "--print", &id]] {
+        let o = e.qrun(args);
+        assert_one_error_line(&o, 125);
+        assert_eq!(err(&o), format!("qrun: no log for task {id}\n"));
+    }
+    next_second();
+
+    // Not cancelled by qrun: it just disappears.
+    let (run, newest) = e.run_beside("echo newest");
+    assert_eq!(newest, id);
+    std::thread::sleep(Duration::from_millis(500));
+    e.ask_daemon(Request::Remove(vec![id.parse().unwrap()]));
+    let o = run.output();
+    assert_eq!(o.status.code(), Some(125), "{}", out(&o));
+    assert_eq!(out(&o), "");
+    let gone = format!("qrun: task {id} is gone (cancelled or already removed?)\n");
+    assert!(err(&o).ends_with(&gone), "{}", err(&o));
+}
+
+#[test]
+fn a_cancel_that_cannot_be_saved_leaves_the_task_queued() {
+    let e = Env::new("nosave");
+    e.submit("test", "sleep 60");
+    let id = e.submit("test", "echo hi");
+    std::fs::write(e.home.join("logs"), "not a directory").unwrap();
+    let o = e.qrun(&["cancel", &id]);
+    assert_one_error_line(&o, 125);
+    assert_eq!(e.task_state(&id).as_deref(), Some("Queued"));
+}
+
+/// pueue does not remove a task that another one depends on.
+#[test]
+fn a_cancel_that_the_daemon_refuses_leaves_no_result() {
+    let e = Env::new("refuse");
+    e.submit("test", "sleep 60");
+    let id = e.submit("test", "echo hi");
+    e.ask_daemon(Request::Add(AddRequest {
+        command: "true".into(),
+        path: e.home.clone(),
+        group: "test".into(),
+        dependencies: vec![id.parse().unwrap()],
+        ..AddRequest::default()
+    }));
+    let o = e.qrun(&["cancel", &id]);
+    assert_one_error_line(&o, 125);
+    assert_eq!(e.task_state(&id).as_deref(), Some("Queued"));
+    assert!(e.results(&id).is_empty());
+
+    let dependent = (id.parse::<u64>().unwrap() + 1).to_string();
+    for id in [dependent, id] {
+        let o = e.qrun(&["cancel", &id]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(130));
+    }
+}
+
+#[test]
+fn a_task_that_starts_while_it_is_cancelled_is_killed() {
+    let e = Env::new("starts");
+    e.submit(
+        "test",
+        &format!(
+            "until [ -e '{}/go' ]; do sleep 0.05; done",
+            e.home.display()
+        ),
+    );
+    let started = e.home.join("started");
+    let (run, id) = e.run_beside(&format!("echo $$ > {}; exec sleep 60", started.display()));
+    let (go, up) = (e.home.join("go"), started.clone());
+    let called = e.before_request("Remove", move || {
+        std::fs::write(go, "").unwrap();
+        within_10s(|| std::fs::read_to_string(&up).is_ok_and(|s| s.ends_with('\n')));
+    });
+
+    let o = e.qrun(&["cancel", &id]);
+    assert!(*called.lock().unwrap());
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(out(&o), format!("qrun: cancelled task {id}\n"));
+    let pid = std::fs::read_to_string(&started).unwrap();
+    assert_eq!(process(pid.trim()), None, "still running");
+    let run = run.output();
+    assert_eq!(run.status.code(), Some(137), "{}{}", out(&run), err(&run));
+    assert!(out(&run).contains(" killed (exit 137), "), "{}", out(&run));
+    let results = e.results(&id);
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["result"], "killed");
+}
+
+#[test]
+fn cancel_and_waiters_may_collect_a_running_task_together() {
+    let e = Env::new("both");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let (run, id) = e.run_beside("sleep 60");
+    assert!(within_10s(
+        || e.task_state(&id).as_deref() == Some("Running")
+    ));
+    let waits: Vec<_> = (0..3).map(|_| e.wait_beside(&id)).collect();
+    std::thread::sleep(Duration::from_millis(500));
+    let o = e.qrun(&["cancel", &id]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    for w in waits.into_iter().chain([run]) {
+        let o = w.output();
+        assert_eq!(o.status.code(), Some(137), "{}{}", out(&o), err(&o));
+    }
+
+    // The task ends by itself just before the daemon is told to kill it.
+    let go = e.home.join("go");
+    let script = format!("until [ -e {} ]; do sleep 0.05; done; exit 3", go.display());
+    let (run, id) = e.run_beside(&script);
+    assert!(within_10s(
+        || e.task_state(&id).as_deref() == Some("Running")
+    ));
+    let state = e.daemon_file("state.json");
+    let called = e.before_request("Kill", move || {
+        std::fs::write(go, "").unwrap();
+        within_10s(|| std::fs::read_to_string(&state).is_ok_and(|s| !s.contains("\"Running\":{")));
+    });
+    let o = e.qrun(&["cancel", &id]);
+    assert!(*called.lock().unwrap());
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let o = run.output();
+    assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
 }
