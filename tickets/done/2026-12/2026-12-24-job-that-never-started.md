@@ -1,6 +1,6 @@
 ---
 title: Do not report a job that never started as a job that failed with exit 1
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: cli
@@ -67,3 +67,7 @@ doc mentions the word `error`.
   - By hand, the commands of this ticket: `bad directory .../f: Not a directory (os error 20)`, exit 125;
     `task 1 cannot start in .../d: No such file or directory` and `task 1 not started (exit 125)` from `run` and
     from a later `wait`; `hi`, exit 0, with `PATH=/nonexistent`.
+- 2026-12-24: review: approve. Merged by the merger; after the rebase onto `main`, `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and
+  `scripts/q run -g heavy -- cargo test` (119 and 4 passed): all exit 0. One follow-up, added to
+  `2026-12-24-small-cli-faults.md`.

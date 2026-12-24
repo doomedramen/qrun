@@ -55,6 +55,8 @@ Found by using every command as an agent would. Each is small; together they are
        agent that follows the advice for X runs it twice.
     b. Job A submits X in another group and waits for nobody; X calls `run` in A's group. "Would wait for
        itself" is not true: A would have ended. The refusal itself is as `docs/features/run.md` says.
+12. A job that the wrapper refuses because it cannot be recorded never runs, yet shows as `failed (exit 125)`,
+    with the reason only in its output (documented in `docs/features/log.md`). `not started` would fit better.
 
 ## Acceptance criteria
 
@@ -84,6 +86,8 @@ Found by using every command as an agent would. Each is small; together they are
 - [ ] A refused `wait` says something that can be done, and that the task is still queued if it is. The line
       claims "would wait for itself" only where that is so. `docs/features/run.md`, `submit-wait.md` and the
       README match, and a test checks both lines.
+- [ ] A job that the wrapper refuses because it cannot be recorded is reported as `not started`, not as
+      `failed (exit 125)`, `docs/features/log.md` matches, and a test checks it.
 
 ## Notes
 
@@ -100,3 +104,4 @@ Found by using every command as an agent would. Each is small; together they are
 - 2026-12-24: item 9 and its criterion added from the review of `2026-12-24-two-jobs-wait-for-each-other`.
 - 2026-12-24: item 10 and its criterion added from the review of `2026-12-24-cut-line-hides-its-end`.
 - 2026-12-24: item 11 and its criterion added by the research turn on jobs that call qrun (`docs/research/2026-12-24-jobs-that-call-qrun.md`, parts 2 and 3).
+- 2026-12-24: item 12 and its criterion added from the review of `2026-12-24-job-that-never-started`.
