@@ -250,7 +250,8 @@ jobs, if it is given qrun's queue with `-c`; that is not supported.
 A job that hangs holds its group until somebody cancels it, and the time limit of a harness ends only the
 `run`. One line in the instructions: `qrun run -- timeout 600 CMD`, which ends with `failed (exit 124)`. A time
 limit in qrun itself would be a feature; pueue's author declined one for this reason. Costs words only.
-Whether every supported macOS has `timeout` was not checked.
+Whether every supported macOS has `timeout` was not checked. It must be the whole command: below a shell, what it
+started outlives a `cancel` ([finding](research/2026-12-24-cancelled-job-goes-on.md)).
 ([Finding](research/2026-12-24-what-names-the-queue.md), part 4.)
 
 ### PROPOSED: sign the release binaries with a Developer ID

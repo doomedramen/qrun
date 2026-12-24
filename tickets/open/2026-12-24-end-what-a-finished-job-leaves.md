@@ -50,6 +50,8 @@ The behaviour is decided: `docs/features/daemon.md`, "What a job leaves running"
 
 ## Notes
 
+- `2026-12-24-cancelled-job-goes-on.md` asks which processes belong to a job that is cancelled or killed, and
+  changes the same code. Do not work on both at once.
 - `docs/decisions/2026-12-24-how-a-finished-job-is-cleaned-up.md`, and
   `docs/decisions/2026-12-24-end-jobs-of-a-dead-daemon.md` for the records of process groups.
 - pueue notes the end of a job and starts the next one in the same step
