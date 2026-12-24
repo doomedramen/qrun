@@ -1,6 +1,6 @@
 ---
 title: Add scripts/q so the loop queues heavy commands through its own qrun
-status: review
+status: done
 milestone: 1. Agreed behaviour
 priority: P1
 area: tests
@@ -67,3 +67,4 @@ to the root of the worktree.
     and `scripts/q run -g heavy -- sh -c 'echo hello; exit 3'` exited 3, each with a task line
     from both queues. `QRUN_DOGFOOD=0 scripts/q run -g heavy -- sh -c 'exit 3'` exited 3 from
     agentq alone. That daemon was stopped and its launchd job unloaded.
+- 2026-12-24: merged. The loop's heavy commands go through `scripts/q`. Review verdict: approve with changes; the two follow-ups are criteria added to 2026-12-24-overlap-demo-script.md. After rebase on `main`: `cargo build` ok; `scripts/q run -g heavy -- cargo test` exit 0, 62 and 6 passed, `qrun: task 0 ok (exit 0), waited 0.3s, ran 25s`; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0.

@@ -33,6 +33,8 @@ beside the same two started directly and overlapping. Nothing produces it yet.
 - [ ] It works on macOS with no setup, and uses nothing that Linux lacks. It is run on
       Linux in milestone 2.
 - [ ] `docs/architecture.md` names the script and what it is for.
+- [ ] `scripts/q` passes on all that the inner qrun prints: for a job of 200 lines, `qrun: queued task N` and `qrun: last 60 of 200 lines` are in the output, and with `--tail 100` so are 100 lines of the job. Today the outer agentq cuts them off. `docs/architecture.md` ("Dogfooding") says that the full log is the one named in the `qrun: task` line; agentq's log holds only what qrun printed.
+- [ ] `.loop/local.md` and `docs/architecture.md` say where the id for `qrun cancel` comes from while a nested job runs: the built `qrun status`, or the file that `agentq log ID` names. The id that agentq prints is a different number: `qrun cancel` with it answers `no task N`, or hits another job if the numbers happen to match.
 
 ## Notes
 
@@ -45,3 +47,4 @@ review pack, not a test in `cargo test`.
 ## Log
 
 - 2026-12-24: filed.
+- 2026-12-24: two criteria added (what `scripts/q` passes on, and the id for `qrun cancel`), from the review of `2026-12-24-dogfood-queue-wrapper`.

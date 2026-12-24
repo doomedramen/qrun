@@ -36,6 +36,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - `wait` and `log` say which task a saved result belongs to; saved results have unique names that do not depend on the time zone.
 - The daemon-stop test no longer fails now and then: it waits for the stopped daemon to end.
 - The config file sets a group's limit on every command that queues a job.
+- The loop queues its heavy commands through `scripts/q`, which uses the `qrun` built from `main` (dogfooding).
 
 ## Milestones
 
