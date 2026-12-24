@@ -21,14 +21,17 @@ four lines about `stdio.rs` and "Broken pipe" on stderr, and exit 101, also for 
 
 ## Acceptance criteria
 
+The behaviour is decided: `docs/architecture.md`, "Exit codes".
+
 - [ ] `run` and `wait` whose stdout is closed early print nothing about it and exit with the job's
       code, 0 and non-zero.
-- [ ] The same when stderr is closed: the note "queued task" must not end a `run`.
-- [ ] `status`, `log` and `log --print` say nothing either when their reader goes away. Their exit
-      code in that case is chosen and written in `docs/features/log.md`.
-- [ ] Another failure to write (a full disk) is still reported by `log --print`.
+- [ ] The same when stderr is closed: the note "queued task" ends neither a `run` nor a `submit`. Today
+      `submit` then queues the job, prints no id and exits 101 (seen).
+- [ ] `submit`, `status`, `log` and `log --print` say nothing either when their reader goes away, and
+      exit 0.
+- [ ] Another failure to write (a full disk) is one line on stderr. `run` and `wait` still exit with the
+      job's code, the other commands with 125.
 - [ ] Each behaviour has a test that fails on the commit before the change.
-- [ ] The same holds for stderr: `submit` whose stderr nobody reads any more queues the job, but exits 101 without printing the id (seen). `run` writes its note in the same way.
 
 ## Notes
 
@@ -39,3 +42,4 @@ four lines about `stdio.rs` and "Broken pipe" on stderr, and exit 101, also for 
 
 - 2026-12-24: filed from the research turn on using qrun as an agent.
 - 2026-12-24: criteria added from the review of `2026-12-24-submit-prints-queued-note`.
+- 2026-12-24: plan of milestone 2: the open exit codes decided, two criteria on stderr joined.

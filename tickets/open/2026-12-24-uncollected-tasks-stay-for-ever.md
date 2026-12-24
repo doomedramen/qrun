@@ -9,7 +9,6 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-id-names-another-job.md
 ---
 
 ## Problem
@@ -24,8 +23,8 @@ of `$QRUN_HOME/daemon/task_logs/*` back three weeks, `qrun run -- true`: the fil
 
 ## Acceptance criteria
 
-- [ ] The output and the environment of a finished job that nobody collected are gone some time
-      after it ended. The time is written in `docs/features/log.md`, and is at least 7 days.
+- [ ] The output and the environment of a finished job that nobody collected are gone from the daemon at
+      the first pruning more than 7 days after it ended (`docs/features/log.md`, "Pruning").
 - [ ] Until then `wait ID` and `log ID` give its result as today.
 - [ ] A queued or running job is never touched, however old it is.
 - [ ] The README agrees.
@@ -35,8 +34,11 @@ of `$QRUN_HOME/daemon/task_logs/*` back three weeks, `qrun run -- true`: the fil
 
 - `docs/research/2026-12-24-docs-against-code.md`, part 2, and edge case 14 of
   `docs/research/2026-12-24-spec-research.md`.
+- Removing a task needs the lock file, as collecting does. A test can give a task an old end in
+  `state.json` while no daemon runs.
 - `prune_logs` in `src/cmd.rs` runs each time a task is collected.
 
 ## Log
 
 - 2026-12-24: filed from the research turn on docs against code.
+- 2026-12-24: plan of milestone 2: the time decided.

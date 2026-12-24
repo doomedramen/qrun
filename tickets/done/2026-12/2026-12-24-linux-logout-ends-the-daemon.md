@@ -1,6 +1,6 @@
 ---
 title: Say what happens to the daemon on Linux when the user logs out
-status: open
+status: done
 milestone: 2. Hardened
 priority: P2
 area: daemon
@@ -9,7 +9,6 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-daemon-reduced-priority.md
 ---
 
 ## Problem
@@ -33,3 +32,5 @@ how systemd works and was not run.
 
 - 2026-12-24: filed while building the launch through systemd.
 - 2026-12-24: criterion on the README and macOS added by the research turn on docs against code.
+- 2026-12-24: closed in the plan of milestone 2 without work of its own: all criteria are now in
+  `2026-12-24-linux-daemon-outlives-its-caller.md`.

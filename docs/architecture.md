@@ -89,6 +89,15 @@ removed, so qrun uses those only in its requests to the daemon
 `run` and `wait` also remember the creation time of the task they have seen, and never report
 a saved result with another one.
 
+## Two versions at once
+
+An installed qrun and a newer one can use the same daemon at the same time, and either may have
+started it ([daemon](features/daemon.md), "After an upgrade"). So the things they share keep
+their meaning from one version to the next: the lock file, `last-id`, `daemon.lock`, the form of a
+task's label, the names and fields of the saved files, and the launchd label. A new field or file
+must be one that an older qrun can ignore. A new pueue version must read the queue file of the one
+before it.
+
 ## Where data lives
 
 | Path | Holds |
@@ -109,6 +118,9 @@ default group.
 - `125`: an error of qrun itself.
 - `130`: the task was cancelled while queued (see [cancel](features/cancel.md)).
 - `2`: the daemon cannot be started or reached. One line with the reason is printed.
+- A reader that goes away (`| head`) changes nothing: no message, and the exit code is the one
+  the command would have had. Any other failure to write is one line on stderr; `run` and
+  `wait` then still exit with the job's code, the other commands with 125.
 - Every message of qrun starts with `qrun:`. The bare answers do not: the id of `submit`, the
   table and JSON of `status`, the path of `log`. Errors and the notes of `run` and
   `submit` go to stderr. What a command was asked for goes to stdout: the report of

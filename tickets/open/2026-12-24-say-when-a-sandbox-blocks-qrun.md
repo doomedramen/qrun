@@ -9,16 +9,14 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-daemon-reduced-priority.md, 2026-12-24-typed-pueue-client.md
 ---
 
 ## Problem
 
 Inside the sandbox of an AI agent, connecting to the daemon's socket fails with `EPERM`,
-also when the daemon runs. qrun takes that for a daemon that is not running. Today it says
-to start pueue, which does not help. Once `2026-12-24-daemon-reduced-priority.md` is
-built, it tries launchd, is refused, and only then names the sandbox; and where qrun's own
-folder is not writable it stops even earlier, with "cannot write .../lock". `docs/features/daemon.md`
+also when the daemon runs. qrun takes that for a daemon that is not running. It waits 10
+seconds for an answer or, with no daemon running, tries launchd and is refused, and only then says
+something. Where qrun's own folder is not writable it stops even earlier, with "cannot lock .../lock". `docs/features/daemon.md`
 ("Errors") asks for one line with the reason.
 
 Steps to see it (the commit before this ticket, macOS, a daemon running): run
@@ -33,16 +31,12 @@ and Codex are in the finding.
       prints one line that says a sandbox blocks it and that `qrun` has to be allowed to
       run outside the sandbox, exit 2.
 - [ ] A permission error on the lock file or the log directory gives the same line in place
-      of "cannot write .../lock", when the socket is reachable but qrun's files are not
+      of "cannot lock .../lock", when the socket is reachable but qrun's files are not
       writable.
 - [ ] A dead daemon (`ECONNREFUSED`, or no socket file) outside a sandbox still starts one.
 - [ ] On macOS a test runs qrun under `sandbox-exec` with a daemon running and checks
       the line and the exit code. The choice by error code is unit-tested.
 - [ ] `docs/features/daemon.md` ("How it is launched", "Errors") says the above.
-- [ ] macOS: when launchd refuses a new definition (`bootstrap`), the loaded definition from an
-      earlier start is still usable: `launchd()` in `src/launch.rs` keeps or restores it, or
-      kickstarts it, instead of deleting `launchd.plist` and booting it out first. A test
-      covers it.
 
 ## Notes
 
@@ -59,3 +53,5 @@ and Codex are in the finding.
   under `sandbox-exec` (network allowed, no `job-creation`) exited 2, and the original path could
   then no longer start the daemon from that sandbox. No job is lost; one unsandboxed command
   should repair it.
+- 2026-12-24: plan of milestone 2: wording of the problem brought up to date with the code; the criterion on
+  launchd's definition moved to `2026-12-24-daemon-upgrade.md`.

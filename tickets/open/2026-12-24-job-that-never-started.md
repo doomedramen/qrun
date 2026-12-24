@@ -30,11 +30,10 @@ doc mentions the word `error`.
 
 - [ ] `-C` with a file, or with a directory that cannot be entered: one line that starts with
       `qrun: bad directory`, exit 125, and nothing is queued.
-- [ ] When a job cannot be started once its turn has come, `run` and `wait` say in qrun's words that
-      it was not started and why, and do not exit with 1. Exit 125, unless you decide otherwise and
-      record it.
+- [ ] When a job cannot be started once its turn has come, `run` and `wait` print one line with the reason
+      and the result line with `not started (exit 125)`, and exit 125 (`docs/features/run.md`, "Errors").
 - [ ] A later `wait` gives the same answer from the saved result.
-- [ ] `docs/features/run.md` and `docs/features/log.md` say it, and list the result words.
+- [ ] `docs/features/log.md` lists every result word and what it means, and `run.md` links to it.
 - [ ] Each behaviour has a test that fails on the commit before the change.
 
 ## Notes
@@ -46,3 +45,4 @@ doc mentions the word `error`.
 ## Log
 
 - 2026-12-24: filed from the research turn on docs against code.
+- 2026-12-24: plan of milestone 2: word and exit code decided.

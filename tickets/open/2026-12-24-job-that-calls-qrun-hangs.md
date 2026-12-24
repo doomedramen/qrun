@@ -24,28 +24,31 @@ queues a script or make target which already does so stops the queue for the who
 
 ## Acceptance criteria
 
-- [ ] The command above ends by itself, and a job queued behind it runs. The inner command
-      does not queue anything.
-- [ ] The inner `run` prints one line that says that this job already holds a place in the
-      group and that the command can be run without qrun, exit 125. (If you decide on another
-      answer, such as running the inner command directly, record the decision.)
-- [ ] The same holds for a `wait`, inside a job, on a task that is still queued in a group
-      the job holds, and through two levels: a job in `heavy` queues one in `gpu`, and that one
-      queues in `heavy`.
-- [ ] A job may still use `run` for a group that neither it nor a job that waits for it
-      holds, and any group of another `QRUN_HOME` (the integration tests do this under the
-      loop's own queue). `submit` without a wait, `status` and `log` work inside a job as before.
-- [ ] `docs/features/run.md`, `docs/features/submit-wait.md` and the README's block for agents
-      say it.
+The behaviour is decided: `docs/features/run.md`, "Inside a job".
+
+- [ ] The command above ends by itself, and a job queued behind it runs. The inner `run` queues
+      nothing, prints the one line of the doc and exits 125.
+- [ ] The same through two levels: a job in `heavy` queues one in `gpu`, and that one runs a `run` in
+      `heavy`.
+- [ ] `wait`, inside a job, on a task that is queued in a held group, or on a task that holds one (its
+      own id, for example), answers in the same way.
+- [ ] Once the holding job has ended, a job that it left queued or running may use `run` in that group.
+- [ ] A `run` in a group that is not held, any group of another `QRUN_HOME`, and `submit`, `status` and
+      `log` inside a job work as before. The integration tests themselves run inside a job of the
+      loop's queue.
+- [ ] `docs/features/submit-wait.md` points to that section, and the README's block for agents says that
+      a script which is queued must not call `qrun run` itself.
 - [ ] Each behaviour has a test that fails on the commit before the change.
 
 ## Notes
 
 - `docs/research/2026-12-24-use-it-as-an-agent.md`, part 1.
 - qrun sets the environment of a job (`Client::add` in `src/pueue.rs`), so it can add a variable
-  that names the daemon's directory and the groups held. `PUEUE_WORKER_ID` is no proof: a job
+  that names the daemon's directory and the id and group of each holding task. Ids are never given twice,
+  so "has that task ended?" has a sure answer. It works with an older daemon too. `PUEUE_WORKER_ID` is no proof: a job
   in another pueue has it too.
 
 ## Log
 
 - 2026-12-24: filed from the research turn on using qrun as an agent.
+- 2026-12-24: plan of milestone 2: the answer decided (refuse, as long as the holder is unfinished).

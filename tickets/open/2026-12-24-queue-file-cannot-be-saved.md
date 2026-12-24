@@ -9,7 +9,6 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-typed-pueue-client.md, 2026-12-24-daemon-crash-overlap.md
 ---
 
 ## Problem
@@ -36,12 +35,17 @@ while the daemon runs.
 - [ ] When `run` or `submit` says that the job was not queued, the job does not run.
 - [ ] Once the file can be written again, the next command works with no repair by hand, and
       jobs that were queued are still there.
+- [ ] When the log or the result of a finished job cannot be saved, `run` and `wait` say so in one line,
+      exit 125, and the task stays in the daemon: a `wait` after the disk has room again gives the job's
+      own result. (`finalize` in `src/cmd.rs` seems to do this; no test shows it.)
 - [ ] `docs/features/daemon.md` says what happens when the queue cannot be saved.
 - [ ] Each behaviour has a test that fails on the commit before the change.
 
 ## Notes
 
 - `docs/research/2026-12-24-pueue-faults-that-reach-qrun.md`, part 2.
+- The shell lines that start a job are `shell_command` in `src/jobs.rs`. They end in `exec`, so today
+  nothing of qrun is left to see the exit code.
 - Ideas, none tried: the job's shell writes the exit code to a file of qrun's own, which
   also helps after a crash; after a refused add, look for the task and remove it.
 - That the daemon kills the other running jobs is in pueue (`ok_or_shutdown!`). They really
@@ -50,3 +54,4 @@ while the daemon runs.
 ## Log
 
 - 2026-12-24: filed from the research turn on job queues.
+- 2026-12-24: plan of milestone 2: criterion on the saved log added (edge case 11 of the spec research, the same full disk).

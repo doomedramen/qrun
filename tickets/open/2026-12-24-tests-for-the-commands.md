@@ -1,0 +1,50 @@
+---
+title: Name a test for every statement about the commands
+status: open
+milestone: 2. Hardened
+priority: P2
+area: tests
+created: 2026-12-24
+raised-by: agent
+owner: unassigned
+branch:
+rejections: 0
+blocked-by: 2026-12-24-closed-pipe-exit-code.md, 2026-12-24-long-lines-unbounded-output.md, 2026-12-24-job-that-calls-qrun-hangs.md, 2026-12-24-job-that-never-started.md, 2026-12-24-small-cli-faults.md, 2026-12-24-uncollected-tasks-stay-for-ever.md
+---
+
+## Problem
+
+The milestone asks that every statement of behaviour in `docs/features/` is covered by a named test, and
+that the cases of the research audit cannot produce anything on the "Must never happen" list. There are
+about 75 integration tests, but nobody has compared them with the docs one by one. "Works when" names
+some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missing in `status.md` and
+`groups.md`.
+
+## Acceptance criteria
+
+- [ ] `run.md`, `submit-wait.md`, `status.md`, `log.md`, `cancel.md` and `groups.md` in `docs/features/`
+      each end with "Works when" in the form that `docs/README.md` ("Writing a doc") describes. Every
+      statement was looked at, and the test named for it fails if the statement is made false.
+- [ ] Statements without a test get one. The log lists the tests that were added.
+- [ ] A statement that turns out to be untrue is repaired in the code if that is small. Otherwise it is a
+      new ticket, `P1` if it is on the "Must never happen" list.
+- [ ] A test in `tests/` fails when a "Works when" section names a test that does not exist, or when a
+      feature doc has no such section. `daemon.md` is left out of the second check until
+      `2026-12-24-tests-for-the-daemon.md` adds its section.
+- [ ] The log has a table of the 14 edge cases in `docs/research/2026-12-24-spec-research.md`: for each the
+      test that shows it is gone, or why it cannot happen any more. Case 5 (dedupe ignores the
+      environment) is a waiting question for the human and is named as such.
+- [ ] A test ends `run` with a signal while its job is queued, and another while it runs. The job runs
+      once, and the same command attaches to it and gets its result.
+- [ ] The whole suite still takes less than 5 minutes in the queue (`.loop/local.md`). The log gives the
+      time.
+
+## Notes
+
+- `docs/goals.md`, "Quality bar", says when a unit test is enough.
+- One test may cover several statements. Do not write one per sentence where an existing test already
+  fails for it.
+
+## Log
+
+- 2026-12-24: filed in the plan of milestone 2. It comes after the tickets that change these docs.

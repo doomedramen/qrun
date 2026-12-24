@@ -9,7 +9,6 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-typed-pueue-client.md
 ---
 
 ## Problem
@@ -28,17 +27,19 @@ asks a question hangs in the same way. No doc says what a job's input is.
       ends by itself.
 - [ ] The command shown by `status` and saved in the result file is the one the user gave,
       dedupe works as before, and a job's exit code is unchanged.
-- [ ] `docs/features/run.md` and `README.md` say that a job has an empty input and that
+- [ ] `README.md` says it as `docs/features/run.md` ("Behaviour") does: a job has an empty input, and
       what is piped into `qrun run` does not reach it.
 - [ ] Each behaviour has a test that fails on the commit before the change.
 
 ## Notes
 
 - `docs/research/2026-12-24-pueue-faults-that-reach-qrun.md`, part 1. It names a fix that
-  was tried: the setting `daemon.shell_command` as
-  `[sh, -c, 'exec </dev/null; {{ pueue_command_string }}']`. It would go in `settings` in
-  `src/daemon.rs`.
+  was tried: `exec </dev/null` in the shell lines that pueue runs before the job. Those lines are now in
+  `shell_command` in `src/jobs.rs`, which ends in `exec sh -c "$1"`.
+- A daemon that already runs goes on giving jobs a pipe until it is replaced
+  (`docs/features/daemon.md`, "After an upgrade").
 
 ## Log
 
 - 2026-12-24: filed from the research turn on job queues.
+- 2026-12-24: plan of milestone 2: the place of the fix put right: the job's shell lines moved to `src/jobs.rs` since this was filed.

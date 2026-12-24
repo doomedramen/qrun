@@ -37,6 +37,9 @@ The values a ticket's `area` field may take. Add an area here before using it.
 - One fact lives in one place. Link to it from elsewhere; do not copy it.
 - A feature doc is complete when an implementer could build the feature from it and a
   reviewer could check the result against it.
+- A feature doc ends with "Works when": for each section of the doc, the names of the tests that
+  show what it states. A statement that no test can show (a logout, for example) is listed there
+  as not tested, with the reason and where it was shown by hand.
 - Mark anything not yet decided as `OPEN:` with a link to its `needs-input` ticket.
   Mark anything inferred from existing code and not yet confirmed by the human as
   `INFERRED:`.

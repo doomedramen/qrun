@@ -44,8 +44,8 @@ Found by using every command as an agent would. Each is small; together they are
 - [ ] `docs/features/run.md`, `groups.md` and `status.md` match, and the README where it speaks of
       these.
 - [ ] An empty `QRUN_CONFIG` counts as not set.
-- [ ] `cancel` does not say "cancelled" about a job that ended by itself. What it says, and its exit
-      code, are chosen and written in `docs/features/cancel.md`.
+- [ ] `cancel` on a job that ended by itself prints what `docs/features/cancel.md` ("Behaviour") says,
+      exit 0.
 - [ ] The facts in item 8 are in `docs/features/run.md` and `log.md`, and `submit --help` explains its
       options as `run --help` does.
 - [ ] Items 1 to 3, 6 and 7 have tests that fail on the commit before the change.
@@ -63,3 +63,4 @@ Found by using every command as an agent would. Each is small; together they are
 - 2026-12-24: filed from the research turn on using qrun as an agent.
 - 2026-12-24: items 6 to 8 and their criteria added by the research turn on docs against code.
 - 2026-12-24: criteria added from the review of `2026-12-24-submit-prints-queued-note`.
+- 2026-12-24: plan of milestone 2: the answer of `cancel` decided.

@@ -10,7 +10,8 @@ Cancels a queued or running task. Prints `qrun: cancelled task ID`, exit 0.
   `cancelled` is saved (see below).
 - A running or paused task is killed, then collected: its log and result
   file are saved as for any finished task.
-- A task that is done but not collected is collected.
+- A task that is done but not collected is collected. It was not cancelled, so the line is
+  `qrun: task ID had already ended, ok (exit 0)`, with its own result, exit 0.
 - No such task, or one that was already collected: `qrun: no task ID`, exit 125. An id never
   comes to mean another task, so no other job is cancelled in its place.
 

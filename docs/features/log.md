@@ -60,7 +60,9 @@ the line and `wait` answers `task ID is gone`, exit 125.
 ## Pruning
 
 Both are deleted once they are 7 days old. Pruning runs each time a task is
-collected.
+collected. It also removes from the daemon, with its output and its environment, every
+finished task that nobody collected and that ended more than 7 days ago. Until then `wait` and
+`log` answer for it as usual. A queued or running task is never touched, however old.
 
 ## Works when
 

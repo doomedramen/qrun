@@ -9,7 +9,8 @@ job's exit code. This is the main command.
 
 1. The job runs in the caller's directory, or `-C DIR`, with the caller's environment
    (`CARGO_TARGET_DIR` and the like pass through). A variable whose name or value is not
-   UTF-8 is left out, without a message: the daemon cannot take it.
+   UTF-8 is left out, without a message: the daemon cannot take it. The job's input is
+   empty: what is piped into `qrun run` does not reach it.
 2. Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as
    written.
 3. To stderr: `qrun: queued task ID in group GROUP`.
@@ -32,6 +33,12 @@ Result line:
 qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500.482913Z-12.log
 ```
 
+At most 500 characters of a line are printed. A longer one ends in ` [N more characters]`, and the
+header then names the full log also when no line was left out:
+`qrun: K lines, long lines cut, full log PATH`. Of a line that was overwritten with `\r`, as a
+progress bar does, only the last text written over it is printed; a line that ends in `\r\n` is whole.
+The saved log keeps every byte.
+
 `waited` is time in the queue; `ran` is the job's run time. The result word
 is `ok` for exit 0 and otherwise names what happened (failed, killed and so on). The
 result line is green on exit 0 and red otherwise, when colour is on.
@@ -41,6 +48,22 @@ result line is green on exit 0 and red otherwise, when colour is on.
 The same command line, directory and group as a task that is queued or running means
 attach to that task and do not queue a copy. To stderr:
 `qrun: identical command already queued or running, attached to task ID`.
+
+## Inside a job
+
+A job that queues a command in its own group and waits for it would wait for itself. So inside a
+job, a `run` in a group that is held prints one line and exits 125, and nothing is queued:
+
+```
+qrun: task 12 already holds a place in group heavy and would wait for itself; run this command without qrun
+```
+
+- A group is held by the job itself, and by every unfinished job that this one was queued from,
+  directly or through others. Once such a job has ended it holds nothing.
+- `wait` inside a job answers the same for a task that is queued in a held group, and for a task
+  that holds one.
+- `submit`, `status` and `log` work as usual, and so do other groups and every group of another
+  `QRUN_HOME`.
 
 ## Options
 
@@ -52,7 +75,10 @@ attach to that task and do not queue a copy. To stderr:
 ## Errors
 
 - The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)).
-- Bad directory, bad config, an error answer from the daemon: one line, exit 125.
+- Bad directory (missing, not a directory, or one that may not be entered), bad config, an error
+  answer from the daemon: one line, exit 125.
+- The job cannot be started when its turn comes, for example because its directory was deleted:
+  the result line says `not started (exit 125)`, and a line before it gives the reason.
 - If `run` itself is killed (for example by a harness timeout), the task stays queued
   or running. Running the same command again re-attaches; `qrun cancel ID` removes
   it.

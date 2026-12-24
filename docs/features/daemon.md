@@ -20,8 +20,9 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
 - `qrun daemon`, which `--help` does not list, is the daemon itself, in the foreground.
   If another one is running it gives up after 5 seconds: one line with the process id of
   that one, exit 125.
-- It keeps running until it is stopped, the user logs out of macOS, or the machine shuts
-  down. It is not a login item: after that the next command starts it.
+- It ends by itself once it has held no unfinished task for 10 minutes. Until then it runs
+  until it is stopped, the user logs out of macOS, or the machine shuts down. It is not a login
+  item: the next command starts it again ("After an upgrade" says why it ends).
 - It is stopped with SIGTERM. Its process id is in `pueue.pid` in its directory.
 
 ## How it is launched
@@ -103,6 +104,22 @@ Queued jobs are kept, as above.
   says what to do.
 
 ([Decision](../decisions/2026-12-24-end-jobs-of-a-dead-daemon.md).)
+
+## After an upgrade
+
+The user has nothing to do. A daemon that an older qrun started finishes the jobs it holds,
+also new ones that newer commands give it, and ends by itself when it is idle. The next command
+starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-idle.md).)
+
+- No command stops, signals or replaces a daemon that lives, whatever its version and whether
+  or not it holds jobs. The jobs may be those of other agents.
+- What the daemon does (how a job is started, for example) is as in the older version until
+  the new one runs.
+- If the running daemon holds another version of pueue that this qrun cannot talk to: one line
+  that says so, and that it ends 10 minutes after its last job, exit 2. Its queue is not touched.
+- A queue file that the daemon cannot read, because it is damaged or in another format, is kept
+  under another name. The daemon starts with an empty queue, and the command that started it
+  prints one line on stderr that names the kept file.
 
 ## Errors
 

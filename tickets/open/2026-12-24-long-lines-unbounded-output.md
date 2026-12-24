@@ -22,22 +22,26 @@ output is the second priority. Steps to see it:
 
 ## Acceptance criteria
 
-- [ ] What `run` and `wait` print has an upper limit in size for a given `--tail`, stated in
-      `docs/features/run.md`, whatever the job prints.
-- [ ] A line that is cut says so, in a few characters, and the header then names the full log, as
-      it does when lines are left out.
-- [ ] Of a line that was overwritten with `\r`, only what a terminal would still show is printed.
-      A line that ends in `\r\n` is printed whole.
+The behaviour is decided: `docs/features/run.md`, "Output".
+
+- [ ] `run` and `wait` print at most 500 characters of a line, then ` [N more characters]`, and the
+      header names the full log. A character is never cut in two.
+- [ ] Of a line that was overwritten with `\r`, only the last text written is printed. A line that ends
+      in `\r\n` is printed whole.
 - [ ] Ordinary output (60 lines of up to 200 characters) is printed exactly as before.
 - [ ] The saved log and `log --print` still hold the exact bytes.
+- [ ] `run`, `wait` and `log --print` do not hold the whole log in memory. The test of the 500
+      characters covers a line that is longer than the buffer.
 - [ ] Each behaviour has a test that fails on the commit before the change.
 
 ## Notes
 
 - `docs/research/2026-12-24-use-it-as-an-agent.md`, part 2.
 - `report` in `src/cmd.rs`, `tail_lines` in `src/fmt.rs`. Cut at a character, not inside one.
-- The limit is not in the docs yet. Choose it with the decision procedure and record it.
+- `report` reads the whole file, turns it into text and copies its lines: edge case 9 of
+  `docs/research/2026-12-24-spec-research.md`.
 
 ## Log
 
 - 2026-12-24: filed from the research turn on using qrun as an agent.
+- 2026-12-24: plan of milestone 2: the limit decided; memory added, because it is the same function.
