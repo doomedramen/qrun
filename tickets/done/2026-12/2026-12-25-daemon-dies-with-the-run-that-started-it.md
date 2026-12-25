@@ -1,6 +1,6 @@
 ---
 title: On Linux without systemd, keep the daemon out of the process tree of the run that starts it
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -113,3 +113,7 @@ Queue a second job in another group with `qrun submit`, collect all descendants 
   clippy on Linux too.
 - 2026-12-25: the runs above were before the rebase onto a `main` with other code changes (9cd738d). On the rebased code, through the queue: `cargo test`
   on macOS, 162 and 4 passed (task 443), and on Linux without a user manager, 158 and 4 passed (task 446).
+- 2026-12-25, merger. Reviewed and approved, no follow-ups. A detached daemon is now started through `qrun detach-daemon`, so it is
+  out of the process tree of the command that started it. Rebased onto `main` (43982f3): `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0;
+  `scripts/q run -g heavy -- cargo test` exit 0, 167 and 4 passed (task 454), on macOS. Linux was not run again here. Closed.
