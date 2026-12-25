@@ -1,6 +1,6 @@
 ---
 title: End what a finished job leaves running, before the next job starts
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: daemon
