@@ -8,7 +8,8 @@
 //!
 //! A number can be given to another process at any time, so each process is known by its number and its
 //! start, and is looked at again right before a signal. A whole process group gets one only while the
-//! process that leads it, and so keeps its number, is still the one that was found.
+//! process that leads it, and so keeps its number, is still the one that was found, and only if the group is in
+//! the session of the job. What was stopped is ended, also if a look fails or the time is up.
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::time::{Duration, Instant};
@@ -40,7 +41,8 @@ pub struct Process {
 #[derive(Clone, Copy, Debug)]
 struct Member {
     process: Process,
-    /// The process that it was found by, or `None` for one of the job's own group.
+    /// The process that it was found by, or `None` for one of the job's own group, and for one of a stopped group
+    /// whose leader is gone.
     by: Option<Process>,
     /// The system does not let us send it a signal.
     refused: bool,
@@ -66,6 +68,26 @@ fn own_pid() -> i32 {
 fn session(pid: i32) -> Option<i32> {
     // SAFETY: no pointers.
     Some(unsafe { libc::getsid(pid) }).filter(|s| *s >= 0)
+}
+
+/// The session of a process group, by one of these processes of it that is still in it. A group lies in one
+/// session, and macOS does not tell that of a process that has ended.
+fn session_of(group: &[Process]) -> Option<i32> {
+    group.iter().find_map(|p| {
+        let session = session(p.pid);
+        again(p).filter(|now| now.group == p.group)?;
+        session
+    })
+}
+
+/// Whether the group that this process leads is in this session. The leader can have ended.
+fn leads_in(leader: &Process, of_job: i32) -> bool {
+    let mut found = session_of(&[*leader]);
+    for _ in 0..10 {
+        // In a group whose processes start the next one and end, all of them can be gone when they are asked.
+        found = found.or_else(|| session_of(&platform::group(leader.group)));
+    }
+    found == Some(of_job)
 }
 
 /// The process as it is now, if the number still belongs to it.
@@ -94,33 +116,39 @@ pub fn signal(p: &Process, signal: i32) -> bool {
 
 /// Send a signal to the whole process group that this process leads, also to those in it that no list has shown:
 /// one that starts the next and ends, over and over, can be gone each time it is looked at. Not to the
-/// group of the job, whose first process ends last, and not to our own.
-fn signal_group(leader: &Process, job: i32, signal: i32) {
+/// group of the job, whose first process ends last, and not to our own. Returns whether it was sent.
+fn signal_group(leader: &Process, job: i32, signal: i32) -> bool {
     let group = leader.pid;
     // SAFETY: no preconditions.
     let own = unsafe { libc::getpgrp() };
     if group <= 1 || group == job || group == own {
-        return;
+        return false;
     }
     #[cfg(test)]
     if REFUSES.get() == group {
-        return;
+        return false;
     }
     // Also if it has ended: it keeps the number until its parent has read the exit code.
-    if again(leader).is_some_and(|now| now.group == group) {
-        // SAFETY: no pointers, and the number is that of one process group.
-        unsafe { libc::kill(-group, signal) };
-    }
+    let same = again(leader).is_some_and(|now| now.group == group);
+    // SAFETY: no pointers, and the number is that of one process group.
+    same && unsafe { libc::kill(-group, signal) } == 0
 }
 
 /// The processes in `all` that belong to the job with the process group `job`, each one after the one it was
-/// found by, which is `None` for those of the job's own group. `inside` says whether a process is in the
-/// session of the job.
+/// found by, which is `None` for those of the job's own group. `halted` are the leaders of the groups that were
+/// stopped as a whole: what is in these belongs to it also if the leader has been collected since. `inside` says
+/// whether a process is in the session of the job.
 fn members(
     all: &[Process],
-    job: i32,
+    job: Option<i32>,
+    halted: &[Process],
     inside: impl Fn(&Process) -> bool,
 ) -> Vec<(Process, Option<Process>)> {
+    // The number of a group is given to a new process only once nothing is left in the group.
+    let again = |l: &Process| all.iter().any(|p| p.pid == l.pid && p.start != l.start);
+    let halted: BTreeSet<i32> = (halted.iter().filter(|l| !again(l)))
+        .map(|l| l.group)
+        .collect();
     let mut found: BTreeMap<i32, Process> = BTreeMap::new();
     let mut members = vec![];
     loop {
@@ -129,8 +157,8 @@ fn members(
             let leader = || found.get(&p.group).filter(|l| l.pid == l.group);
             let by = match found.get(&p.parent).or_else(leader) {
                 _ if found.contains_key(&p.pid) => continue,
-                _ if p.group == job => None,
-                None => continue,
+                _ if Some(p.group) == job => None,
+                None if !halted.contains(&p.group) => continue,
                 by => by.copied(),
             };
             if p.pid > 1 && inside(p) {
@@ -155,13 +183,17 @@ fn confirmed(p: &Process, by: Option<&Process>) -> bool {
 }
 
 /// Stop every process of the job, so that none of them can start another one, and return them, each one
-/// after the one that it was found by.
+/// after the one that it was found by. Whatever gets a signal here is among them, unless the list of the processes
+/// cannot be read any more until the deadline.
 fn stop(
     job: i32,
     is_job: &dyn Fn(&[Process]) -> bool,
     deadline: Instant,
 ) -> io::Result<Vec<Member>> {
     let mut stopped: Vec<Member> = vec![];
+    // The leaders of the groups that got the signal as a whole.
+    let mut halted: Vec<Process> = vec![];
+    let mut of_job = None;
     loop {
         // Before the list is made: one that still ran then may have started another one unseen.
         let runs = |m: &Member| {
@@ -169,23 +201,41 @@ fn stop(
             now.is_some_and(|now| now.state == State::Runs)
         };
         let calm = !stopped.iter().any(runs);
+        let late = Instant::now() > deadline;
         let all = match all() {
             Err(e) if stopped.is_empty() => return Err(e),
             // What has been stopped must not stay so.
-            Err(_) => return Ok(stopped),
+            Err(_) if late => return Ok(stopped),
+            Err(_) => {
+                std::thread::sleep(POLL);
+                continue;
+            }
             Ok(all) => all,
         };
         #[cfg(test)]
         std::thread::sleep(SLOW.get());
         let group = all.iter().filter(|p| p.group == job).copied();
         let group: Vec<Process> = group.filter(|p| p.state != State::Ended).collect();
-        let Some(first) = group.first().filter(|_| is_job(&group)) else {
+        let there = !group.is_empty() && is_job(&group);
+        // Without the job, there is still what was stopped with its group and has not been seen.
+        if !there && halted.is_empty() {
             return Ok(stopped);
+        }
+        of_job = of_job.or_else(|| session_of(&group));
+        let Some(of_job) = of_job else {
+            // All of these are gone, but they may have started others.
+            if late {
+                return Ok(stopped);
+            }
+            std::thread::sleep(POLL);
+            continue;
         };
-        let of_job = session(first.pid);
-        let inside =
-            |p: &Process| p.state == State::Ended || of_job.is_some() && session(p.pid) == of_job;
-        let members = members(&all, job, inside);
+        let inside = |p: &Process| match session(p.pid) {
+            Some(session) => session == of_job,
+            // macOS does not tell. It gets no signal, and its group only after `leads_in`.
+            None => p.state == State::Ended,
+        };
+        let members = members(&all, there.then_some(job), &halted, inside);
         let mut new = false;
         let mut groups = BTreeSet::new();
         for (p, by) in &members {
@@ -207,13 +257,19 @@ fn stop(
             new = true;
             groups.insert(p.group);
         }
-        for (p, by) in &members {
-            if p.pid == p.group && groups.contains(&p.group) && confirmed(p, by.as_ref()) {
-                signal_group(p, job, libc::SIGSTOP);
-            }
-        }
-        if calm && !new || Instant::now() > deadline {
+        if calm && !new || late {
             return Ok(stopped);
+        }
+        // Only if another look follows, which finds all that this stops.
+        for (p, by) in &members {
+            let leads = p.pid == p.group && groups.contains(&p.group);
+            if leads
+                && confirmed(p, by.as_ref())
+                && leads_in(p, of_job)
+                && signal_group(p, job, libc::SIGSTOP)
+            {
+                halted.push(*p);
+            }
         }
         if !new {
             std::thread::sleep(POLL);
@@ -221,9 +277,19 @@ fn stop(
     }
 }
 
+/// Whether another try finds this one again, by the same way as this one did.
+fn findable(m: &Member, rest: &[Member], job: i32) -> bool {
+    let Some(by) = m.by else {
+        return m.process.group == job;
+    };
+    let found = rest.iter().find(|m| m.process.pid == by.pid);
+    again(&by).is_some() && found.is_none_or(|m| findable(m, rest, job))
+}
+
 /// Kill the stopped processes, each one once those that were found by it are gone, so that these can be found
 /// again as long as they live. Returns one that cannot be ended. If it is outside the job's own group and
-/// `hold` is set, those that it was found by stay, stopped.
+/// `hold` is set, those that it was found by stay, stopped. `rest` also has those that have ended: others may
+/// have been found by them, and they are there only until their parent goes on or ends.
 fn kill(rest: &[Member], job: i32, hold: bool, deadline: Instant) -> Option<Process> {
     let living = || -> Vec<&Member> { rest.iter().filter(|m| lives(&m.process)).collect() };
     let end = |m: &Member| {
@@ -238,9 +304,14 @@ fn kill(rest: &[Member], job: i32, hold: bool, deadline: Instant) -> Option<Proc
         let by = |m: &&Member| {
             [m.by.map(|by| by.pid), Some(m.process.group)].map(|n| (n, m.process.pid))
         };
-        let needed: BTreeSet<i32> = (left.iter().flat_map(by))
+        let mut needed: BTreeSet<i32> = (left.iter().flat_map(by))
             .filter_map(|(by, pid)| by.filter(|by| *by != pid))
             .collect();
+        for m in rest.iter().rev() {
+            if let Some(by) = m.by.filter(|_| needed.contains(&m.process.pid)) {
+                needed.insert(by.pid);
+            }
+        }
         let mut last = left.iter().filter(|m| !needed.contains(&m.process.pid));
         if left.is_empty() {
             return None;
@@ -256,6 +327,9 @@ fn kill(rest: &[Member], job: i32, hold: bool, deadline: Instant) -> Option<Proc
             continue;
         }
         if let Some(m) = last.find(|m| hold && m.process.group != job && lives(&m.process)) {
+            for lost in left.iter().filter(|m| !findable(m, rest, job)) {
+                end(lost);
+            }
             return Some(m.process);
         }
         break;
@@ -290,16 +364,16 @@ pub fn end_rest(
         let mut rest = stop(job, &is_job, deadline)?;
         rest.retain(|m| {
             let p = &m.process;
-            p.pid != job && p.pid != own_pid() && lives(p)
+            p.pid != job && p.pid != own_pid()
         });
-        if rest.is_empty() {
+        let Some(one) = rest.iter().map(|m| m.process).find(lives) else {
             return Ok(None);
-        }
+        };
         if let Some(p) = kill(&rest, job, hold, deadline) {
             return Ok(Some(p));
         }
         if Instant::now() > deadline {
-            return Ok(Some(rest[0].process));
+            return Ok(Some(one));
         }
         // Once more, for what came to be while they were stopped.
     }
@@ -389,10 +463,19 @@ mod platform {
     }
 
     pub fn all() -> io::Result<Vec<Process>> {
-        let mut name = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL];
+        list(&mut [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL])
+    }
+
+    /// The processes of a group, or none if they cannot be read.
+    pub fn group(group: i32) -> Vec<Process> {
+        let name = &mut [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PGRP, group];
+        list(name).unwrap_or_default()
+    }
+
+    fn list(name: &mut [i32]) -> io::Result<Vec<Process>> {
         let mut infos: Vec<Info> = vec![[0; 162]; 2048];
         loop {
-            match ask(&mut name, &mut infos) {
+            match ask(name, &mut infos) {
                 Ok(n) => return Ok(infos[..n].iter().map(process).collect()),
                 Err(e) if e.raw_os_error() == Some(libc::ENOMEM) => {
                     infos = vec![[0; 162]; infos.len() * 2];
@@ -425,6 +508,11 @@ mod platform {
             all.extend(pid.and_then(look));
         }
         Ok(all)
+    }
+
+    /// Not needed here: the leader of a group tells its session also after it has ended.
+    pub fn group(_: i32) -> Vec<Process> {
+        vec![]
     }
 
     /// `None` if there is no such process.
@@ -489,7 +577,7 @@ mod tests {
     }
 
     fn pids(all: &[Process], outside: &[i32]) -> Vec<i32> {
-        let found = members(all, 100, |p| !outside.contains(&p.pid));
+        let found = members(all, Some(100), &[], |p| !outside.contains(&p.pid));
         found.iter().map(|(p, _)| p.pid).collect()
     }
 
@@ -526,6 +614,62 @@ mod tests {
             process(131, 1, 130),   // the leader of its group is gone
         ];
         assert_eq!(pids(&all, &[110, 111]), [100]);
+    }
+
+    #[test]
+    fn what_is_left_of_a_stopped_group_is_found_without_its_leader() {
+        let all = [
+            process(100, 50, 100),
+            process(131, 1, 130), // the leader has been collected
+            process(132, 131, 132),
+            process(141, 1, 140), // this one too, and its number was given out again
+            process(140, 1, 140),
+        ];
+        let leaders = [process(130, 100, 130), process(140, 100, 140)];
+        let mut again = all;
+        again[4].start = 2;
+        // Also when the job itself has ended.
+        for job in [Some(100), None] {
+            let found = members(&again, job, &leaders, |_| true);
+            let found: Vec<i32> = found.iter().map(|(p, _)| p.pid).collect();
+            let first = job.into_iter().collect::<Vec<i32>>();
+            assert_eq!(found, [first, vec![131, 132]].concat());
+        }
+    }
+
+    /// A process that is not waited for, once it has ended. It leaves another one in its process group.
+    fn ended_leader(c: &mut Command) -> (Child, Process) {
+        let child = c.args(["-c", "sleep 60 & exit 0"]).spawn().unwrap();
+        let limit = Instant::now() + Duration::from_secs(10);
+        loop {
+            match look(child.id() as i32) {
+                Some(p) if p.state == State::Ended => return (child, p),
+                _ => assert!(Instant::now() < limit, "it has not ended"),
+            }
+            std::thread::sleep(POLL);
+        }
+    }
+
+    #[test]
+    fn the_session_of_a_group_is_known_also_if_its_leader_has_ended() {
+        let here = session(own_pid()).unwrap();
+        let mut detached = Command::new("sh");
+        // SAFETY: only a call to the system.
+        unsafe {
+            detached.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            })
+        };
+        let of = [Command::new("sh").process_group(0), &mut detached].map(|c| {
+            let (mut child, leader) = ended_leader(c);
+            let found = (leads_in(&leader, here), leads_in(&leader, leader.pid));
+            // SAFETY: the leader has not been waited for, so the number is that of its group.
+            unsafe { libc::kill(-leader.group, libc::SIGKILL) };
+            child.wait().unwrap();
+            found
+        });
+        assert_eq!(of, [(true, false), (false, true)]);
     }
 
     fn sleep() -> Child {

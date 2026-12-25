@@ -34,7 +34,13 @@ first one with its process group.
 
 Where a process of the job leads a process group, the whole group gets both signals as well. That reaches
 a process that starts the next one and ends, over and over, which can be gone at every look. The job's own
-group is left out, because its first process ends last, and so is the group of the `cancel` itself.
+group is left out, because its first process ends last, and so is the group of the `cancel` itself. So is a group
+in another session: its leader can be a child of the job that has ended and was never collected (`setsid CMD &`, where
+CMD ends and leaves something). A group lies in one session. Linux tells it for a leader that has ended; macOS
+does not, so there it is asked of the live processes of the group.
+
+**What is stopped is ended.** After a signal to a group there is always another look, which finds what the signal has
+stopped, also if the leader has been collected meanwhile or the job has ended by itself.
 
 **Who does it**:
 
@@ -52,7 +58,9 @@ long as the leader has not been collected by its parent, no other group can have
 **What cannot be ended**, a program of another user for example: `cancel` and a daemon that stops go on
 without it, the latter with a line in its log. After a crash no job starts, as for the job itself, and the line
 that is printed names the process. For that, those that it was found through are not killed but stay stopped, so
-the next command finds it again, and so on until it is gone. Then the rest of the job is ended.
+the next command finds it again, and so on until it is gone. Then the rest of the job is ended. If one of those has
+ended itself, what has started it stays too, because it would be collected otherwise. What the next command
+could not find again is killed.
 
 ## Why
 
@@ -101,7 +109,10 @@ the next command finds it again, and so on until it is gone. Then the rest of th
   leader was collected, and its number was given out again to a process that leads a group.
 - If the leader of a group ends in the moment between the look and the signal, those in its group whose parent has
   ended too can no longer be confirmed. They get no signal and go on. The safe side was taken here: nothing shows any
-  more that the number still means the job's group.
+  more that the number still means the job's group. Once the group has got its SIGSTOP this is different: they are
+  ended, unless a new process has the number.
+- If the list of the processes cannot be read any more after the first SIGSTOP, it is tried again until the time is up.
+  Then what was found so far is ended. What only the signal to a group has reached would stay stopped.
 - On Linux, a parent in `vfork` waits for its child in a way that no signal interrupts (state D). It is not waited
   for: it takes the SIGSTOP before it can start anything. A process whose first thread has ended is
   shown as a zombie while its other threads run; it counts as ended only when they are gone too.

@@ -146,7 +146,8 @@ Not found is a process that has left the job's groups and whose parent has ended
 a daemon. ([Decision](../decisions/2026-12-24-which-processes-belong-to-a-job.md).)
 
 Shown by `a_job_is_ended_with_what_has_a_process_group_of_its_own`,
-`a_job_whose_processes_start_the_next_one_and_end_is_ended` and
+`a_job_whose_processes_start_the_next_one_and_end_is_ended`,
+`the_leader_of_a_session_or_group_can_have_ended_before_the_job_is_ended` and
 `what_is_not_part_of_a_job_is_not_ended_with_it`, each for `cancel` and for a daemon that ends by SIGTERM and by
 SIGKILL.
 
@@ -281,7 +282,8 @@ Queued jobs are kept, as above.
   group N, and `/proc/PID/cmdline` says what each one runs. For a process that the job has started in
   another group, the line names that process: `ps -p N`, then `kill -s KILL N`. Until it is gone, every command that
   needs the queue prints the line, and what the process was found through stays stopped.
-  (`a_process_that_cannot_be_ended_is_named_in_every_try`)
+  (`a_process_that_cannot_be_ended_is_named_in_every_try`,
+  `a_process_that_cannot_be_ended_is_found_by_a_leader_that_has_ended`)
 - A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that
   runs a program as another user (`sudo`) is a case for that line.
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the

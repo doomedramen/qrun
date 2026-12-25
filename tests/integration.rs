@@ -1808,6 +1808,13 @@ impl Env {
     }
 }
 
+/// Starts a command with a session of its own.
+const SETSID: &str = if cfg!(target_os = "macos") {
+    "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'"
+} else {
+    "setsid"
+};
+
 const ENDS: [&str; 3] = ["cancel", "-TERM", "-KILL"];
 
 /// It goes on starting processes while it is ended, and there is a group in the group.
@@ -1874,11 +1881,7 @@ fn a_job_whose_processes_start_the_next_one_and_end_is_ended() {
 /// another `QRUN_HOME` that it has started: on Linux without systemd that is a child of its `qrun`.
 #[test]
 fn what_is_not_part_of_a_job_is_not_ended_with_it() {
-    let session = if cfg!(target_os = "macos") {
-        "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'"
-    } else {
-        "setsid"
-    };
+    let session = SETSID;
     std::thread::scope(|s| {
         for how in ENDS {
             s.spawn(move || {
@@ -1927,6 +1930,57 @@ fn what_is_not_part_of_a_job_is_not_ended_with_it() {
                     assert!(!queued.processes().is_empty());
                     assert!(!beside.processes().is_empty());
                 }
+            });
+        }
+    });
+}
+
+/// The process that leads the detached session has ended, and so has one that leads a group in the session of the
+/// job. The job never asks for their exit codes, so both can still be seen. What the first one has started goes on,
+/// and is not left stopped; what the second one has started is ended.
+#[test]
+fn the_leader_of_a_session_or_group_can_have_ended_before_the_job_is_ended() {
+    std::thread::scope(|s| {
+        for how in ENDS {
+            s.spawn(move || {
+                let e = Env::new(&format!("led{how}"));
+                let [detached, group] = ["detached", "group"].map(|name| {
+                    let marks = e.home.join(format!("{name}.marks"));
+                    // The leader ends once the job has become a program that waits for nobody.
+                    let script = format!(
+                        "{}; c() {{ echo x >>'{}'; sleep 0.001; [ $SECONDS -lt 40 ] && c & }}; c; sleep 1",
+                        e.note_own_group(name),
+                        marks.display()
+                    );
+                    std::fs::write(e.home.join(format!("{name}.sh")), script).unwrap();
+                    marks
+                });
+                let home = e.home.display();
+                let id = e.submit_bash(
+                    "test",
+                    &format!(
+                        "({SETSID} bash '{home}/detached.sh') >/dev/null 2>&1 &
+                         set -m; bash '{home}/group.sh' >/dev/null 2>&1 & set +m
+                         exec sleep 60"
+                    ),
+                );
+                let [session, led] = ["detached", "group"].map(|name| e.job_group(name));
+                let ended = |pid: &str| {
+                    let o = Command::new("ps").args(["-o", "stat=", "-p", pid]).output();
+                    out(&o.unwrap()).trim().starts_with('Z')
+                };
+                assert!(within_10s(|| ended(&session.0) && ended(&led.0)), "{how}");
+                let count = |marks| std::fs::read(marks).unwrap_or_default().len();
+
+                e.end_job(&id, how);
+                e.assert_wait(&id, 137, KILLED);
+                assert_eq!(led.processes(), [""; 0], "{how}");
+                let before = (count(&detached), count(&group));
+                assert!(
+                    within_10s(|| count(&detached) > before.0 + 20),
+                    "{how}: it does not go on"
+                );
+                assert_eq!(count(&group), before.1, "{how}: it goes on");
             });
         }
     });

@@ -805,23 +805,41 @@ mod tests {
     /// Each try is what one command does after a crash.
     #[test]
     fn a_process_that_cannot_be_ended_is_named_in_every_try() {
+        // The process that starts it is not the first one of the job, and in another group.
+        let script = "set -m; (set -m; sleep 60 & echo $! >'NOTE'; wait; true) & wait; true";
+        assert_named_in_every_try("live", script, false);
+    }
+
+    /// It is found by a process whose parent is gone, and that one by the leader of its group, which has ended. If
+    /// what has started the leader were ended, both would be lost, and the first one would stay stopped for ever.
+    #[test]
+    fn a_process_that_cannot_be_ended_is_found_by_a_leader_that_has_ended() {
+        let script = "start() { set -m; sleep 60 & echo $! >'NOTE'; wait; true; }
+                      lead() { set +m; start & sleep 0.5; }
+                      set -m; (set -m; lead & exec sleep 60) & wait; true";
+        assert_named_in_every_try("ended", script, true);
+    }
+
+    /// `script` notes the process that cannot be ended. Its parent is in a group whose leader has
+    /// ended or lives.
+    fn assert_named_in_every_try(name: &str, script: &str, leader_ended: bool) {
         use std::os::unix::process::CommandExt;
-        let dir = Dir::new("qrun-refuses");
+        let dir = Dir::new(&format!("qrun-refuses-{name}"));
         fs::create_dir_all(&dir.0).unwrap();
         let note = dir.0.join("pid");
-        // The process that starts it is not the first one of the job, and in another group.
-        let script = format!(
-            "set -m; (set -m; sleep 60 & echo $! >'{}'; wait; true) & wait; true",
-            note.display()
-        );
+        let script = script.replace("NOTE", &note.display().to_string());
         let mut job = Command::new("bash");
         let mut job = job.args(["-c", &script]).process_group(0).spawn().unwrap();
         let limit = Instant::now() + Duration::from_secs(10);
         let read = || fs::read_to_string(&note).ok()?.trim().parse::<i32>().ok();
-        let pid = loop {
-            match read() {
-                Some(pid) => break pid,
-                None => assert!(Instant::now() < limit, "not started"),
+        let (pid, by) = loop {
+            let found = read().and_then(|pid| Some((pid, tree::look(tree::look(pid)?.parent)?)));
+            let state = |p: &tree::Process| tree::look(p.group).map(|l| l.state);
+            match found {
+                Some((pid, by)) if (state(&by) == Some(tree::State::Ended)) == leader_ended => {
+                    break (pid, by)
+                }
+                _ => assert!(Instant::now() < limit, "not started"),
             }
             std::thread::sleep(POLL);
         };
@@ -849,6 +867,9 @@ mod tests {
             assert!(lives);
         }
         assert_eq!(last, (Ok(true), false));
+        // It was stopped, and then ended.
+        let after = tree::look(by.pid).filter(|now| now.start == by.start);
+        assert!(after.is_none_or(|now| now.state == tree::State::Ended));
     }
 
     #[test]
