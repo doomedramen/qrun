@@ -3943,6 +3943,15 @@ fn a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice() {
     }
 }
 
+/// The line of a command that finds a daemon whose directory is gone. It names the process and the way out.
+fn assert_names_the_lost_daemon(o: &Output, pid: &str) {
+    assert_one_error_line(o, 2);
+    let said = format!(
+        ": process {pid} still runs as the daemon, but its directory was deleted or moved (kill {pid} ends it"
+    );
+    assert!(err(o).contains(&said), "{}", err(o));
+}
+
 /// What only the tests of pruning need.
 impl Env {
     /// Move every time of these tasks into the past, by this many hours. Stops the daemon for that,
@@ -5081,7 +5090,7 @@ mod launchd {
     }
 
     /// The daemon still runs, but its directory is gone, so nobody can reach it. It is left alone,
-    /// and the message names its process.
+    /// and the message names its process and the way out.
     #[test]
     fn a_running_daemon_is_never_stopped() {
         let e = Env::new("lost");
@@ -5089,9 +5098,14 @@ mod launchd {
         let pid = e.daemon_pid().unwrap();
         std::fs::remove_dir_all(e.home.join("daemon")).unwrap();
         let o = e.qrun(&["status"]);
-        assert_one_error_line(&o, 2);
-        assert!(err(&o).contains(&format!("process {pid}")), "{}", err(&o));
+        assert_names_the_lost_daemon(&o, &pid);
         assert!(process(&pid).is_some());
+
+        // What the line says to do.
+        signal(&pid, "-TERM");
+        let o = e.qrun(&["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(e.daemon_pid().is_some());
     }
 
     #[test]
@@ -5255,6 +5269,53 @@ mod linux {
         let start = "qrun: the daemon runs inside this sandbox, and is killed with its jobs when";
         assert!(said[0].starts_with(start), "{text}");
         assert!(e.daemon_pid().is_some());
+    }
+
+    /// As with `docker run IMAGE qrun ...`: the kernel ends everything in there with process 1.
+    #[test]
+    fn a_submit_that_would_take_the_daemon_with_it_is_refused() {
+        let unshare = ["unshare", "--user", "--map-root-user", "--pid", "--fork"];
+        let mut c = Command::new(unshare[0]);
+        c.args(&unshare[1..]).arg("true");
+        if !c.output().is_ok_and(|o| o.status.success()) {
+            eprintln!("not tested: this user may not make a PID namespace");
+            return;
+        }
+        let e = Env::new("process-1");
+        let mut first = vec!["env", "-u", "XDG_RUNTIME_DIR"];
+        first.extend(["-u", "DBUS_SESSION_BUS_ADDRESS"]);
+        first.extend(unshare);
+        let submit = ["submit", "-g", "test", "--", "echo", "hi"];
+
+        let o = e.qrun_under(&first, &submit);
+        assert_one_error_line(&o, 2);
+        assert!(err(&o).contains("use qrun run, which"), "{}", err(&o));
+        assert_eq!(e.daemon_pid(), None);
+
+        let run = ["run", "-g", "test", "--", "sh", "-c", "echo hi; exit 3"];
+        let o = e.qrun_under(&first, &run);
+        assert_eq!(o.status.code(), Some(3), "{}", err(&o));
+        assert!(out(&o).contains("hi\n"), "{}", out(&o));
+        assert_eq!(err(&o).lines().count(), 1, "{}", err(&o));
+
+        // A shell is process 1. `$0` is qrun.
+        let script = r#"id=$("$0" submit -g test -- sh -c 'exit 4') && "$0" wait "$id"; exit $?"#;
+        let mut shell = first.clone();
+        shell.extend(["sh", "-c", script]);
+        let o = e.qrun_under(&shell, &[]);
+        assert_eq!(o.status.code(), Some(4), "{}", err(&o));
+        assert_eq!(err(&o).lines().count(), 1, "{}", err(&o));
+
+        // A daemon outside goes on, and is used.
+        let o = detaching(&e, &["status"]).output().unwrap();
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let pid = e.daemon_pid().expect("a running daemon");
+        let o = e.qrun_under(&first, &submit);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let o = e.qrun(&["wait", out(&o).trim()]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(out(&o).contains("hi\n"), "{}", out(&o));
+        assert_eq!(e.daemon_pid(), Some(pid));
     }
 
     #[test]
@@ -5520,9 +5581,7 @@ mod linux {
                         std::fs::remove_dir_all(&dir).unwrap();
                     }
                     let o = status(&e, with_manager).output().unwrap();
-                    assert_one_error_line(&o, 2);
-                    let named = format!("from process {}: ", lost.0);
-                    assert!(err(&o).contains(&named), "{}", err(&o));
+                    assert_names_the_lost_daemon(&o, &lost.0);
                     assert!(lost.lives(), "it was stopped");
                     assert_eq!(e.daemon_pid(), None);
 

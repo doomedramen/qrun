@@ -21,13 +21,13 @@ pub fn daemon(dir: &Path) -> Option<u32> {
     })
 }
 
-/// Every version of qrun starts it with the path of its own program and `daemon`. The name has to begin with `qrun`:
-/// other programs have a `daemon` too, and one of them would stop all work.
+/// Every version of qrun starts it with the path of its own program and `daemon`. The name has to be `qrun`, or
+/// begin with `qrun-` as `qrun-previous` does: other programs have a `daemon` too, and one of them would stop all work.
 fn is_daemon(command_line: &[u8]) -> bool {
     let mut args = command_line.split(|b| *b == 0);
     let program = args.next().unwrap_or_default();
     let name = program.rsplit(|b| *b == b'/').next().unwrap_or_default();
-    name.starts_with(b"qrun") && args.eq([&b"daemon"[..], b""])
+    (name == b"qrun" || name.starts_with(b"qrun-")) && args.eq([&b"daemon"[..], b""])
 }
 
 /// Whether a daemon was started for `dir`, a canonical path. A container can have another folder at the same path,
@@ -73,6 +73,7 @@ mod tests {
             b"qrun\0",
             b"daemon\0",
             b"/opt/qrun/other\0daemon\0",
+            b"/opt/qrunner\0daemon\0",
             b"qrun\0detach-daemon\0",
             b"qrun\0run\0--\0daemon\0",
             b"qrun\0daemon\0x\0",

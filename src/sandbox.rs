@@ -103,14 +103,21 @@ pub fn sandboxed() -> Option<bool> {
 pub enum Fate {
     /// It is killed when this command ends.
     Killed,
+    /// So it is, but only because this command is process 1 of an ordinary container. A command that waits for
+    /// its job loses nothing by that.
+    KilledWithProcess1,
     /// It is killed when the sandbox ends. That can be a shell around this command, or a whole session.
     Unsure,
     /// Nothing says that it is killed. An ordinary container has process ids of its own too, but it goes on.
     LivesOn,
 }
 
-pub fn fate() -> Fate {
-    decide_fate(std::process::id(), death_signal(), ancestors())
+/// `waits` says that this command goes on until its job has ended, or leaves none.
+pub fn fate(waits: bool) -> Fate {
+    match decide_fate(std::process::id(), death_signal(), ancestors()) {
+        Fate::KilledWithProcess1 if waits => Fate::LivesOn,
+        fate => fate,
+    }
 }
 
 /// The kernel kills every process of a PID namespace with the first one. `above` has the command lines of
@@ -123,6 +130,8 @@ fn decide_fate(pid: u32, death_signal: i32, above: impl Iterator<Item = Vec<u8>>
     // as the first process, and nothing named `bwrap` is to be seen. No container was found to set the signal.
     if death_signal == libc::SIGKILL && (pid == 1 || parent) {
         Fate::Killed
+    } else if pid == 1 {
+        Fate::KilledWithProcess1
     } else if parent || above.any(|deadly| deadly) {
         Fate::Unsure
     } else {
@@ -287,15 +296,16 @@ mod tests {
         ] {
             assert_eq!(under(0, &[first]), Fate::LivesOn, "{first:?}");
         }
-        // `docker run IMAGE qrun run -- CMD`, and a parent that has qrun end with it.
-        assert_eq!(decide_fate(1, 0, std::iter::empty()), Fate::LivesOn);
+        // A parent that has qrun end with it.
         assert_eq!(under(libc::SIGKILL, &[]), Fate::LivesOn);
     }
 
     #[test]
-    fn a_command_that_is_the_first_process_and_ends_with_its_parent_takes_all_with_it() {
-        let fate = decide_fate(1, libc::SIGKILL, std::iter::empty());
-        assert_eq!(fate, Fate::Killed);
+    fn a_command_that_is_the_first_process_takes_all_with_it() {
+        let fate = |death_signal| decide_fate(1, death_signal, std::iter::empty());
+        assert_eq!(fate(libc::SIGKILL), Fate::Killed);
+        // `docker run IMAGE qrun submit -- CMD`.
+        assert_eq!(fate(0), Fate::KilledWithProcess1);
     }
 
     #[cfg(target_os = "linux")]

@@ -132,10 +132,15 @@ pub fn ready(client: &Client) -> Result<()> {
 }
 
 /// `ready` for a caller that holds the lock.
-pub fn ensure(client: &Client, _lock: &Lock) -> Result<()> {
+pub fn ensure(client: &Client, lock: &Lock) -> Result<()> {
+    ensure_for_job(client, lock, true)
+}
+
+/// `ensure` for a command that queues a job, and either `waits` for its end or leaves it behind.
+pub fn ensure_for_job(client: &Client, _lock: &Lock, waits: bool) -> Result<()> {
     let paused = match client.probe()? {
         Probe::Answers { paused } => paused,
-        Probe::Silent(_) => start(client)?,
+        Probe::Silent(_) => start(client, waits)?,
     };
     // pueue pauses a group that held unfinished jobs when its daemon stopped. qrun never pauses
     // one, so every paused group is such a leftover, whoever started the daemon.
@@ -155,12 +160,12 @@ pub fn ensure(client: &Client, _lock: &Lock) -> Result<()> {
 
 /// Start the daemon, wait until it answers, and return its paused groups. Prints what the daemon had to
 /// say, also if it has failed after that, because the next one does not say it again.
-fn start(client: &Client) -> Result<Vec<String>> {
+fn start(client: &Client, waits: bool) -> Result<Vec<String>> {
     let dir = config::daemon_dir();
     create_dir(&dir).map_err(|e| Error::no_access("create", &dir, &e))?;
     let log = config::daemon_log();
     let log_start = fs::metadata(&log).map_or(0, |m| m.len());
-    let paused = launch_and_wait(client, &log, log_start);
+    let paused = launch_and_wait(client, waits, &log, log_start);
     if let Some(note) = last_line(&log, log_start, NOTE) {
         // If it cannot be written, the command still does what it was asked for.
         let _ = out::stderr(format!("qrun: {note}\n"));
@@ -169,13 +174,17 @@ fn start(client: &Client) -> Result<Vec<String>> {
 }
 
 /// `start` once the daemon's directory is there. What this daemon logs begins at byte `log_start`.
-fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<String>> {
+fn launch_and_wait(
+    client: &Client,
+    waits: bool,
+    log: &Path,
+    log_start: u64,
+) -> Result<Vec<String>> {
     let definition =
         definition().map_err(|e| Error::daemon(&format!("cannot find this program: {e}")))?;
     let mut launched = false;
     let mut starting = None;
-    let mut from = String::new();
-    let deadline = Instant::now() + START_LIMIT;
+    let mut deadline = Instant::now() + START_LIMIT;
     let mut slow = POLL;
     loop {
         // Asked before the probe: when the daemon has ended because another one was faster, that one
@@ -186,7 +195,7 @@ fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<St
         }
         let silent = match client.probe()? {
             Probe::Answers { paused } => {
-                if starting.is_some() && sandbox::fate() == Fate::Unsure {
+                if starting.is_some() && sandbox::fate(waits) == Fate::Unsure {
                     let _ = out::stderr(sandbox::ends_with_the_sandbox());
                 }
                 return Ok(paused);
@@ -196,30 +205,39 @@ fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<St
         if let Some(reason) = ended {
             return Err(Error::daemon(&reason));
         }
-        if Instant::now() > deadline {
-            let secs = START_LIMIT.as_secs();
-            if from.is_empty() && alive() {
-                from = holder().map_or(from, |pid| format!(" from process {pid}"));
+        // Something that accepts connections but does not answer is a daemon in trouble: wait for
+        // it to answer or to end, never start a second one beside it.
+        if !silent.listens && !launched && !alive() {
+            // systemd can report the start as failed when the daemon has already ended by itself.
+            let failed = |e| Error::daemon(&last_error(log, log_start).unwrap_or(e));
+            match launch::launch(&definition, waits).map_err(failed)? {
+                Launched::Started(s) => {
+                    (launched, starting) = (true, s);
+                    // The one before it may have taken most of the time to end.
+                    deadline = Instant::now() + START_LIMIT;
+                }
+                // It holds no lock at the path of its directory.
+                Launched::Running(pid) if Instant::now() > deadline => {
+                    return Err(Error::daemon(&format!(
+                        "process {pid} still runs as the daemon, but its directory was deleted or moved \
+                         (kill {pid} ends it and its jobs, and the next command starts a new one)"
+                    )));
+                }
+                Launched::Running(_) => {}
             }
+        } else if Instant::now() > deadline {
+            let secs = START_LIMIT.as_secs();
+            let holder = alive().then(holder).flatten();
+            let from = holder.map_or(String::new(), |pid| format!(" from process {pid}"));
             return Err(Error::daemon(&format!(
                 "no answer in {secs}s{from}: {}",
                 silent.reason
             )));
         }
-        // Something that accepts connections but does not answer is a daemon in trouble: wait for
-        // it to answer or to end, never start a second one beside it.
         if silent.listens {
             std::thread::sleep(slow);
             slow = (slow * 2).min(SLOW_POLL);
             continue;
-        }
-        if !launched && !alive() {
-            // systemd can report the start as failed when the daemon has already ended by itself.
-            let failed = |e| Error::daemon(&last_error(log, log_start).unwrap_or(e));
-            match launch::launch(&definition).map_err(failed)? {
-                Launched::Started(s) => (launched, starting) = (true, s),
-                Launched::Running(pid) => from = format!(" from process {pid}"),
-            }
         }
         std::thread::sleep(POLL);
     }

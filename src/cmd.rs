@@ -833,7 +833,7 @@ fn queue(
     // Nobody can tell then whether the task has run.
     let (asked, lost) = (Cell::new(false), Cell::new(false));
     let ensure = || {
-        daemon::ensure(client, &lock).map_err(|e| match asked.get() {
+        daemon::ensure_for_job(client, &lock, waits).map_err(|e| match asked.get() {
             true => may_have_run(&format!(
                 "it was given to the daemon, which cannot be asked about it now: {}",
                 reason(&e)

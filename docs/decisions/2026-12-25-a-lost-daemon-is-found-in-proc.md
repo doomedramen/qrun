@@ -14,7 +14,7 @@ for the same directory. If there is one, it starts none, waits for its end, and 
 A process is that daemon if all of this holds:
 
 - It belongs to the same user.
-- Its command line is a program whose name begins with `qrun`, and the one argument `daemon`.
+- Its command line is a program with the name `qrun` or one that begins with `qrun-`, and the one argument `daemon`.
 - Its `QRUN_HOME`, or without one its `HOME`, leads to the directory of this command. Nothing else is taken from its
   environment.
 - At that path it sees the same folder as this command (`/proc/PID/root`, device and inode).
@@ -43,10 +43,10 @@ A process is that daemon if all of this holds:
 ## Consequences
 
 - After the directory of a running daemon was deleted or moved, qrun does not work until that process is ended by hand. The message
-  names it.
+  names it, says that its directory is gone, and gives the `kill` that ends it.
 - Not found, so that a second daemon starts: a daemon that the command cannot see (another container or sandbox with process ids of
   its own) or whose `/proc` entry it may not read (a sandbox with a user namespace of its own, a daemon with more
-  privileges), and a program renamed to something without `qrun` at the start.
+  privileges), and a program renamed to something other than `qrun` or `qrun-...`.
 - Two containers that share the folder and see each other's processes count as one place: there it is the lost daemon.
 - `qrun daemon` by hand does not look. Only the tests do that.
 - The command line and the two variables must keep their meaning in later versions.

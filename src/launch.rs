@@ -34,35 +34,47 @@ enum Way {
     Launchd,
     Systemd,
     Detached,
-    /// A detached daemon would be killed with the command that starts it.
-    Nowhere,
+    /// A detached daemon would be killed with the command that starts it. The line for the user.
+    Nowhere(String),
 }
 
 fn way(
     macos: bool,
     user_manager_answers: impl FnOnce() -> bool,
-    sandbox_kills: impl FnOnce() -> bool,
+    killed: impl FnOnce() -> Option<String>,
 ) -> Way {
     if macos {
         Way::Launchd
     } else if user_manager_answers() {
         Way::Systemd
-    } else if sandbox_kills() {
-        Way::Nowhere
+    } else if let Some(reason) = killed() {
+        Way::Nowhere(reason)
     } else {
         Way::Detached
     }
 }
 
+/// Only `submit` leaves a job behind.
+const PROCESS_1: &str =
+    "qrun submit is process 1 of a container or sandbox here, so a daemon started now would be killed when \
+     this command ends, and the job with it; use qrun run, which waits for the job";
+
 /// Launch the daemon, unless the system still runs it. The caller sees to it that this happens once
-/// at a time.
-pub fn launch(daemon: &Daemon) -> Result<Launched, String> {
+/// at a time. `waits` is that of `sandbox::fate`.
+pub fn launch(daemon: &Daemon, waits: bool) -> Result<Launched, String> {
     let macos = cfg!(target_os = "macos");
     // launchd knows its process itself.
     if let Some(pid) = (!macos).then(|| lost::daemon(&daemon.dir)).flatten() {
         return Ok(Launched::Running(pid));
     }
-    let killed = || sandbox::fate() == Fate::Killed;
+    let killed = || match sandbox::fate(waits) {
+        Fate::Killed => Some(sandbox::explain(
+            "a daemon started here would be killed when this command ends, and its jobs with it",
+            Blame::Sandbox,
+        )),
+        Fate::KilledWithProcess1 => Some(PROCESS_1.to_string()),
+        Fate::Unsure | Fate::LivesOn => None,
+    };
     match way(macos, user_manager_answers, killed) {
         Way::Launchd => launchd(daemon),
         Way::Systemd => output(Command::new("systemd-run").args(systemd_args(daemon)))
@@ -71,10 +83,7 @@ pub fn launch(daemon: &Daemon) -> Result<Launched, String> {
         Way::Detached => detached(daemon)
             .map(|starting| Launched::Started(Some(starting)))
             .map_err(|e| format!("cannot start it: {e}")),
-        Way::Nowhere => Err(sandbox::explain(
-            "a daemon started here would be killed when this command ends, and its jobs with it",
-            Blame::Sandbox,
-        )),
+        Way::Nowhere(reason) => Err(reason),
     }
 }
 
@@ -486,14 +495,16 @@ mod tests {
     #[test]
     fn macos_always_uses_launchd_and_linux_systemd_if_it_answers() {
         let no = || panic!("asked for nothing");
-        assert_eq!(way(true, no, no), Way::Launchd);
-        assert_eq!(way(false, || true, no), Way::Systemd);
-        assert_eq!(way(false, || false, || false), Way::Detached);
+        let not_that = || panic!("asked for nothing");
+        assert_eq!(way(true, no, not_that), Way::Launchd);
+        assert_eq!(way(false, || true, not_that), Way::Systemd);
+        assert_eq!(way(false, || false, || None), Way::Detached);
     }
 
     #[test]
     fn no_daemon_is_started_where_the_sandbox_would_kill_it() {
-        assert_eq!(way(false, || false, || true), Way::Nowhere);
+        let killed = || Some("why".to_string());
+        assert_eq!(way(false, || false, killed), Way::Nowhere("why".into()));
     }
 
     #[test]

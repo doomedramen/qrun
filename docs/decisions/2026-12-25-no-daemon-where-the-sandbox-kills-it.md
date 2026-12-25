@@ -19,6 +19,10 @@ the one command that it runs has ended. Where qrun would start a detached daemon
   one line on stderr: the daemon ends with the sandbox, and what to do if that is too early.
 - **Neither**: the daemon is started, as before.
 
+One more case is certain, in any container: `submit` is process 1 (added with the ticket
+2026-12-25-submit-as-the-first-process-of-a-container.md). It starts no daemon: one line, exit 2, that says to use `qrun run`.
+Every other command starts one there.
+
 A daemon that runs is used in every case. Where none runs and none is started:
 
 - `wait` and `log` answer for a job that was collected from its saved files. This holds whatever the reason is that no
@@ -35,6 +39,9 @@ A daemon that runs is used in every case. Where none runs and none is started:
   shell left behind, which also has `bwrap` as its parent, is not taken for the command.
 - `run` is refused too, though its own job would end in time: other agents may queue into the same daemon, and it
   would take their jobs with it.
+- The kernel kills everything in a PID namespace with its process 1, so for `submit` as process 1 the loss is certain. `run` as
+  process 1 of an ordinary container is not refused: the container was made for this one command, and its job has ended when
+  `run` does. For the same reason the line names `run`, and not a sandbox.
 - The result of a collected job needs no daemon. A `cancelled` one may be untrue, if the daemon went away before
   the task was removed ([decision](2026-12-24-cancelled-result-of-lost-daemon.md)).
 - Only the daemon knows what is queued. An empty table could be wrong, and an agent would start its job beside the
@@ -60,6 +67,12 @@ A daemon that runs is used in every case. Where none runs and none is started:
 - Neither refused nor warned, so `submit` says "queued" and the job is lost: Codex with a `/proc` of its own when qrun is
   not the whole command (`cd DIR; qrun submit`, `2>&1`, a pipe, `timeout` before it), bubblewrap with its options in a
   file (`--args`), and sandboxes made without bubblewrap. They need a writable qrun folder to get that far.
+- The same loss, and not recognised either: a `submit` below an init program that ends with it (`docker run --init IMAGE qrun
+  submit`), which looks like any command below an init program. And a daemon that already runs in another sandbox or
+  container and is used from here (tried with `unshare --pid`: `submit` prints an id, and the job is reported as killed once that
+  sandbox has ended). From a sandbox beside it, the system does not tell such a daemon from one outside, and a container that
+  goes on for months is an ordinary place for a daemon.
+- `qrun daemon` as process 1 is only documented as wrong. qrun never starts it so.
 - A systemd user manager does not help in any of these cases, also on a host that has one: it does not answer a process in
   another PID namespace (tried with systemd 255: `systemctl --user show` fails there). So qrun would start a
   detached daemon.

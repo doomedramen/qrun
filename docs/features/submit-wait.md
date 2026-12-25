@@ -15,6 +15,8 @@ queues and returns at once, `wait` blocks until the task is done.
   "attached" note, and the one on a result that nobody has read. (Human, 2026-12-24.) `N ahead` helps an
   agent to choose between waiting and coming back later.
 - Exit 0.
+- As process 1 of a container it queues nothing, unless a daemon outside can be reached: one line, exit 2. The daemon and the
+  job would be killed when `submit` ends ([daemon](daemon.md), "How it is launched").
 
 ## wait
 
@@ -45,7 +47,7 @@ polling.
 The tests are in `tests/integration.rs`. What both share with `run` (the queueing, the notes, the report) is under
 "Works when" in [run](run.md).
 
-"submit": `submit_then_wait_and_dedupe`, `submit_writes_its_note_before_the_id`,
+"submit": `submit_then_wait_and_dedupe`, `a_submit_that_would_take_the_daemon_with_it_is_refused`, `submit_writes_its_note_before_the_id`,
 `the_queued_note_says_how_many_are_ahead`, `the_attached_note_says_whether_the_job_has_started`,
 `a_result_that_nobody_has_read_is_named`, `a_bad_directory_is_one_line_and_queues_nothing`. That an id never comes to
 mean another task: `every_task_has_an_id_and_saved_files_of_its_own`,
