@@ -1,6 +1,6 @@
 ---
 title: Name a test for every statement about the commands
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: tests
@@ -124,3 +124,4 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
   (task 529). `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: clean.
   A trial by hand of the macOS finding was refused by a safety check, because its script ended with an `rm -rf` of the
   trial's folder. It was not run; a temporary test in the suite showed the same.
+- 2026-12-25, merger: merged. Every statement of behaviour in the six docs of the commands has a named test or says why not; `cancel` on macOS says `cancelled` also when the system ends the stopped job first. Review at 4431ebc: approve with changes, nothing blocking. After rebase on `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` exit 0; `scripts/q run -g heavy -- cargo test` exit 0 (task 542).

@@ -6,7 +6,7 @@ priority: P1
 area: queue
 created: 2026-12-25
 raised-by: agent
-owner:
+owner: unassigned
 branch:
 rejections: 0
 blocked-by:
@@ -26,7 +26,7 @@ is stopped. The daemon runs in the session of launchd, which is why such a paren
   job, although other processes of this one may still be about to be ended, in most cases for a few milliseconds. That
   would be an overlap, which is on the "Must never happen" list. By reading, not seen.
 - A first process that catches SIGHUP goes on until the kill. If it ends with a code of its own, `cancel` says
-  `had already ended, failed (exit 3)`. By reading, not tried.
+  `had already ended, failed (exit 3)`. Tried: it is so (the review of `2026-12-24-tests-for-the-commands`).
 
 Seen, and repaired with `2026-12-24-tests-for-the-commands`: `cancel` said `had already ended, killed (exit 137)` of a
 job that it had ended itself.
@@ -42,6 +42,9 @@ the first process is gone, 2 of 2 times. With the `sleep` first it stays, 2 of 2
       its own that is still there when the first process ends.
 - [ ] What `cancel` says of a job that catches SIGHUP and ends with a code of its own is decided and tested.
 - [ ] The same is looked at for a daemon that stops, and for the one after a crash.
+- [ ] A test covers the `!own_code` guard in `cancel()`: a copy of `a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled`
+  whose job starts with `trap 'exit 3' HUP`. Without the guard all tests on `cancel` pass, yet `cancel` says `cancelled task 0`
+  of a job that `wait` reports as `failed (exit 3)`.
 
 ## Notes
 
@@ -52,3 +55,4 @@ the first process is gone, 2 of 2 times. With the `sleep` first it stays, 2 of 2
 ## Log
 
 - 2026-12-25: found by a test of `2026-12-24-tests-for-the-commands` that failed once in about 110 rounds.
+- 2026-12-25: from the review of `2026-12-24-tests-for-the-commands`: a criterion on the `!own_code` guard added; the job that catches SIGHUP is tried, not only read.
