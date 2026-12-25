@@ -1,14 +1,14 @@
 ---
 title: End all of a cancelled job, also what `timeout` or cargo-nextest started
-status: needs-input
+status: open
 milestone: 2. Hardened
 priority: P1
 area: daemon
 created: 2026-12-24
 raised-by: agent
-owner: loop-implementer
+owner: unassigned
 branch: 2026-12-24-cancelled-job-goes-on
-rejections: 3
+rejections: 0
 ---
 
 ## Problem
@@ -75,7 +75,10 @@ but `main` leaves such a process alone.
    describes. `end-what-a-finished-job-leaves` then needs its own way to find what belongs
    to a job.
 
+**Answer** (the human, 2026-12-25): option 1, one more round.
+
 ## Log
 
 - 2026-12-24: filed from the research turn on races and identity.
 - 2026-12-24 (orchestrator): area `daemon` instead of `queue`: it changes `src/jobs.rs`, as the other tickets of that area do.
+- 2026-12-25 (orchestrator): reopened: the human chose one more round, with the one-line fix, a test and the comment. The work so far is on the branch of the same name.
