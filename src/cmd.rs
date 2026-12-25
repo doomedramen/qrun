@@ -15,6 +15,7 @@ use crate::tail::{self, Tail, PIECE};
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, IsTerminal, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -25,6 +26,9 @@ const KEEP: Duration = Duration::from_secs(7 * 86400);
 /// The pause between two questions to the daemon while a task is waited for. The daemon itself looks
 /// for finished jobs every 300 ms.
 const POLL: Duration = Duration::from_millis(250);
+/// How long a refused task is kept from starting. Its removal comes after two requests, and the client
+/// gives up on each after 5 seconds.
+const STASHED: Duration = Duration::from_secs(10);
 /// How many characters of a command are shown.
 const COMMAND_WIDTH: usize = 60;
 /// The result of a task that was cancelled before it ran: its word and its exit code.
@@ -384,6 +388,11 @@ fn saved_line(fin: &Finished) -> String {
     )
 }
 
+/// What an error says, for a line that begins with something else.
+fn reason(e: &Error) -> &str {
+    e.msg.trim_start_matches("qrun: ")
+}
+
 /// Do `step` on a daemon that `ensure` has seen running, and again if that daemon went away in the
 /// meantime. The error of `ensure` is final. `step` may be cut off anywhere, so it has to be one that
 /// can be repeated.
@@ -555,8 +564,9 @@ fn started_though_refused(client: &Client, own: impl Fn(&Task) -> bool) -> Resul
     let Some(t) = find()? else {
         return Ok(false);
     };
-    // A stashed task never starts, so between the next look and the removal nothing can happen to it.
-    match client.stash(&t) {
+    // A stashed task does not start, so between the next look and the removal nothing can happen to it. If
+    // this process dies before that, the daemon queues it again: an identical command would attach to it.
+    match client.stash(&t, STASHED) {
         Err(e) if e.code == Error::DAEMON => return Err(e),
         // Refused for one that has started.
         _ => {}
@@ -750,8 +760,7 @@ fn queue(
         match client.add(group, &dir_s, &line, &label, holders) {
             Err(e) if e.code != Error::DAEMON => {
                 if !started_though_refused(client, own)? {
-                    let reason = e.msg.trim_start_matches("qrun: ");
-                    return Err(Error::fail(format!("qrun: not queued: {reason}")));
+                    return Err(Error::fail(format!("qrun: not queued: {}", reason(&e))));
                 }
             }
             added => added?,
@@ -965,12 +974,34 @@ struct Stopping {
 fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
     let mut refused: Option<(State, Error)> = None;
     loop {
+        // Asked before the look at the task, so that little time is left for it to start before its removal.
+        let saves = match client.save() {
+            Err(e) if e.code == Error::DAEMON => return Err(e),
+            saves => saves,
+        };
         let t = match (client.task(id)?, so_far.created) {
             (Some(t), None) => t,
             (Some(t), Some(c)) if t.created_at == c => t,
             (None, None) => return Err(Error::fail(format!("qrun: no task {id}"))),
-            // Removed. The daemon may have gone away before it said so.
-            _ => return Ok(()),
+            // Removed, but the daemon did not say so: it went away, or could not save that. Then the next
+            // daemon has the task again.
+            _ => {
+                let Some(path) = &so_far.saved else {
+                    return Ok(());
+                };
+                return client.save().map_err(|e| match e.code {
+                    Error::DAEMON => e,
+                    _ => {
+                        // A waiter must not say either that it is cancelled.
+                        let _ = fs::remove_file(path);
+                        Error::fail(format!(
+                            "qrun: task {id} is cancelled, but the daemon could not save that: {}; if it \
+                             ends before it can, the task is queued again and runs (qrun status shows it)",
+                            reason(&e)
+                        ))
+                    }
+                });
+            }
         };
         so_far.created = Some(t.created_at);
         if let Some(path) = so_far.saved.take() {
@@ -990,6 +1021,13 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
                 killed
             }
             State::Queued | State::Stashed => {
+                saves.map_err(|e| {
+                    Error::fail(format!(
+                        "qrun: task {id} is not cancelled, it is still {}: {}",
+                        t.state.word(),
+                        reason(&e)
+                    ))
+                })?;
                 so_far.saved = Some(save_cancelled(&t)?);
                 client.remove(&t)
             }
@@ -1002,15 +1040,19 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
     }
 }
 
-/// Says that a job which the cancelled one waited for goes on. It is not ended with it, because
-/// somebody else may wait for it too, and a wait outside a job cannot be seen.
-fn left_line(t: &Task) -> String {
-    format!(
-        "qrun: task {id}, which it waited for, is still {} (qrun cancel {id} ends it): {}\n",
-        t.state.word(),
-        short_command(&t.command),
-        id = t.id
-    )
+/// Says that the jobs which the cancelled one waited for go on. They are not ended with it, because
+/// somebody else may wait for them too, and a wait outside a job cannot be seen.
+fn left_lines(tasks: &[Task], waited_for: &BTreeSet<u64>) -> String {
+    let left = |t: &&Task| waited_for.contains(&t.id) && !t.state.is_done();
+    let line = |t: &Task| {
+        format!(
+            "qrun: task {id}, which it waited for, is still {} (qrun cancel {id} ends it): {}\n",
+            t.state.word(),
+            short_command(&t.command),
+            id = t.id
+        )
+    };
+    tasks.iter().filter(left).map(line).collect()
 }
 
 pub fn cancel(id: u64) -> Result<i32> {
@@ -1025,7 +1067,24 @@ pub fn cancel(id: u64) -> Result<i32> {
     drop(lock);
     let mut so_far = so_far.into_inner();
     // Collects a task that was running. For one that was queued this finds the saved result.
-    let fin = wait_for(&client, id, &mut so_far.created)?;
+    let fin = match wait_for(&client, id, &mut so_far.created) {
+        // Its log cannot be saved, for example. What else is known is said all the same.
+        Err(e) if e.code != Error::DAEMON => {
+            let Ok(tasks) = ask(&client, || client.status()) else {
+                return Err(e);
+            };
+            let ended = tasks.iter().any(|t| t.id == id && t.state.is_done());
+            let _ = out::stdout(left_lines(&tasks, &waited_for));
+            return Err(match ended {
+                true => Error::fail(format!(
+                    "qrun: task {id} has ended, but cannot be collected: {}",
+                    reason(&e)
+                )),
+                false => e,
+            });
+        }
+        fin => fin?,
+    };
     // A job can end by itself just before it is killed. Then it has an exit code of its own.
     let own_code = matches!(fin.word.as_str(), "ok" | "failed");
     let cancelled = fin.word == CANCELLED.0 || so_far.killed && !own_code;
@@ -1038,9 +1097,20 @@ pub fn cancel(id: u64) -> Result<i32> {
         )
     })?;
     if !waited_for.is_empty() {
-        let mut tasks = ask(&client, || client.status())?;
-        tasks.retain(|t| waited_for.contains(&t.id) && !t.state.is_done());
-        out::stdout(tasks.iter().map(left_line).collect::<String>())?;
+        match ask(&client, || client.status()) {
+            Ok(tasks) => {
+                out::stdout(left_lines(&tasks, &waited_for))?;
+            }
+            // The task is cancelled all the same.
+            Err(e) => {
+                let ids: Vec<String> = waited_for.iter().map(u64::to_string).collect();
+                out::error(&Error::fail(format!(
+                    "qrun: task {}, which task {id} waited for, may go on: {}",
+                    ids.join(" and task "),
+                    reason(&e)
+                )));
+            }
+        }
     }
     Ok(0)
 }

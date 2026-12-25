@@ -33,6 +33,11 @@ qrun: task 21, which it waited for, is still running (qrun cancel 21 ends it): .
   outside a job. As long as such a job is unfinished, the same command attaches to it, and gets the result
   for the files as they were when it started.
 - What such a job itself waits for is named when it is cancelled in turn.
+- They are named too when the cancelled job has ended but its log or result cannot be saved: on stdout,
+  before the line on stderr and exit 125 (see "Details").
+- If the daemon is lost for good after `qrun: cancelled task 20`, nobody can tell their state. A note on stderr
+  names them, and the exit code stays 0:
+  `qrun: task 21, which task 20 waited for, may go on: the daemon is not available: ...`
 - A job handed over with `submit` goes on and is not named, unless the cancelled job had a `wait` for it.
 - Not known, and so not named: a job in another `QRUN_HOME`, and one that was waited for by an older qrun
   or by a command without the environment of its job.
@@ -72,6 +77,17 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
   125. If the daemon goes away for good before it
   is known whether the task was removed, the file stays: exit 2
   ([decision](../decisions/2026-12-24-cancelled-result-of-lost-daemon.md)).
+- `cancelled` is printed for a queued task only once the daemon has saved its queue without it. Otherwise the
+  next daemon would run it. When the queue cannot be saved
+  ([decision](../decisions/2026-12-25-cancel-has-the-queue-saved-first.md)):
+  - `cancel` finds that out before it does anything. The task stays queued, one line, exit 125:
+    `qrun: task 12 is not cancelled, it is still queued: Failed to save state...`
+  - If it can be saved then, but no longer a moment later when the task is removed, one line, exit 125:
+    `qrun: task 12 is cancelled, but the daemon could not save that: REASON; if it ends before it can, the task
+    is queued again and runs (qrun status shows it)`. The result `cancelled` is deleted, so a `run` or `wait`
+    gets `task 12 is gone`, exit 125, unless it has read the result in that moment.
+- If the log or the result of a task that has ended cannot be saved: one line, `qrun: task 12 has ended, but
+  cannot be collected: cannot write ...`, exit 125. `qrun wait 12` prints the result once there is room.
 - An empty log that `log` left for the queued task is deleted.
 - If the task starts running between `cancel` reading it and removing it, `cancel`
   kills it and collects it as a running task. It never prints "cancelled" for a task
@@ -90,6 +106,8 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 `a_task_that_disappears_is_not_reported_as_cancelled`,
 `wait_log_and_cancel_leave_a_later_job_alone`,
 `a_cancel_that_cannot_be_saved_leaves_the_task_queued`,
+`a_cancel_that_the_queue_cannot_save_leaves_the_task_queued`,
+`a_cancel_that_was_not_saved_says_that_the_job_may_run`,
 `a_cancel_that_the_daemon_refuses_leaves_no_result`,
 `a_task_that_starts_while_it_is_cancelled_is_killed`,
 `cancel_and_waiters_may_collect_a_running_task_together`,
@@ -98,4 +116,6 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 "Jobs that the cancelled one waited for": `cancel_names_a_running_job_that_the_cancelled_one_waited_for`,
 `cancel_names_a_queued_job_that_the_cancelled_one_waited_for`,
 `cancel_does_not_name_a_job_that_the_cancelled_one_did_not_wait_for`,
+`a_cancel_that_cannot_save_the_log_names_the_jobs_left`,
+`a_cancel_that_loses_the_daemon_at_its_end_has_still_cancelled`,
 `a_crash_ends_a_job_but_not_the_queued_one_that_it_waited_for`. What is not known is not tested.

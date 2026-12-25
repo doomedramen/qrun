@@ -528,16 +528,23 @@ impl Client {
         self.ask_about(t, "kill", KillRequest { tasks, signal })
     }
 
-    /// Keep a task from starting. Nothing happens to one that has started. The daemon does not save this.
-    pub fn stash(&self, t: &Task) -> Result<()> {
+    /// Keep a task from starting for this long. Nothing happens to one that has started. The daemon does not
+    /// save this.
+    pub fn stash(&self, t: &Task, time: Duration) -> Result<()> {
         let tasks = TaskSelection::TaskIds(vec![t.pueue_id]);
-        let enqueue_at = None;
+        let enqueue_at = Some(Local::now() + time);
         self.ask_about(t, "stash", StashRequest { tasks, enqueue_at })
     }
 
     /// Remove a task that is not running, and with it the daemon's file with its output.
     pub fn remove(&self, t: &Task) -> Result<()> {
         self.ask_about(t, "remove", Request::Remove(vec![t.pueue_id]))
+    }
+
+    /// Have the daemon save its queue. pueue has no request for that, but it saves after every removal, also
+    /// one of no task. An error says why it cannot.
+    pub fn save(&self) -> Result<()> {
+        self.remove_all(&[])
     }
 
     /// `remove` for several tasks in one request. The daemon leaves out those that it cannot remove.

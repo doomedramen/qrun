@@ -164,7 +164,11 @@ The daemon saves its queue at every change. If it cannot, because the disk is fu
 
 - **`run` and `submit` queue nothing**: one line that begins with `qrun: not queued:` or `qrun: cannot
   write`, exit 125. The job never runs, also not later. If it had started before it could be taken back,
-  it counts as queued like any other.
+  it counts as queued like any other. If the command dies while it takes the job back, it has reported nothing,
+  and the job may be left in the queue. It then starts after at most 10 seconds more than its turn, so the same
+  command can attach to it.
+- **`cancel` of a queued job does not cancel it**: one line, exit 125, and the job stays queued
+  ([cancel](cancel.md), "Details").
 - **When a job starts or ends at that moment, the daemon ends**, and with it every other running job. That
   is what pueue does. Until the queue can be saved again, every command that needs the daemon ends with
   one line, exit 2.
@@ -180,6 +184,8 @@ The daemon saves its queue at every change. If it cannot, because the disk is fu
 
 ([Decision](../decisions/2026-12-24-results-the-queue-file-lacks.md).) Shown by
 `a_job_that_was_refused_never_runs`, `a_job_that_started_although_it_was_refused_counts_as_queued`,
+`a_command_that_dies_while_it_takes_a_job_back_leaves_none_that_never_starts`,
+`a_cancel_that_the_queue_cannot_save_leaves_the_task_queued`,
 `a_job_that_ended_while_the_queue_could_not_be_saved_keeps_its_result`,
 `a_result_that_could_not_even_be_noted_is_unknown`,
 `a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon`,
