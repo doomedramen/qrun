@@ -53,6 +53,10 @@ only the README says what to do. The human chose on 2026-12-24 that the block ex
 - [ ] The block covers exit code 2 (the daemon cannot be reached) and a `run` that the harness ended (143, 130 or
       137, which are also qrun's `cancelled` and `killed`), for example so: without a result line the exit code is not
       the job's. After 2 or 125 read the message; otherwise the job goes on, and `qrun wait ID` has its result.
+- [ ] The block says that stopping a `run` or `wait` does not stop the job, that `qrun cancel ID` does, and that the id is
+      in the first line of the output. Who stops another agent looks at `qrun status` once and cancels the jobs that
+      agent left. Claude Code answers a stop with "Successfully stopped task" and the command, so its agent takes the job
+      for ended (`docs/research/2026-12-25-a-job-nobody-waits-for.md`).
 - [ ] The block says that the output of a waiting `run` or `wait` shows nothing new until the job has ended, so that there
       is nothing to look at in it. Agents poll the output file of a background command
       (`docs/research/2026-12-25-when-a-harness-stops-a-wait.md`, part 5).
@@ -86,3 +90,4 @@ Where the block can get shorter: `docs/research/2026-12-24-instructions-block-ag
 - 2026-12-24: four criteria added from the research turn on docs against code: the example, attaching, exit code 2, `log`.
 - 2026-12-25: exit codes of a stopped `run`, and the output file of a wait, added from the research turn on agent harness
   conventions.
+- 2026-12-25: one criterion added, that a stop does not cancel, from the research topic on jobs that nobody waits for.

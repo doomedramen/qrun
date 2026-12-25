@@ -91,13 +91,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 One-off questions. These are taken before any track, top first. Anyone may add one;
 the researcher deletes a topic when its finding is written.
 
-- What should happen to a job when the `run` or `wait` that waited for it was killed and nobody waits for it any
-  more? Seen by the human on 2026-12-25: an agent stopped its call and took the job for ended, but it held the
-  group for 33 minutes, with five jobs behind it, until someone killed its processes. By design the job stays
-  (`docs/features/run.md`), so that a harness timeout loses no work. Compare: `run` says on SIGTERM or SIGINT that the
-  job goes on and how to cancel it; `status` marks a job that nobody waits for; such a job ends after a time. For
-  each: what an agent really gets to see, what it costs, and which work it could lose. Build on
-  [this finding](2026-12-25-when-a-harness-stops-a-wait.md).
+None now.
 
 ## Findings
 
@@ -105,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-25, topic: what should happen to a job when its `run` or `wait` was stopped and nobody waits for it any more? [Finding](2026-12-25-a-job-nobody-waits-for.md)
 - 2026-12-25, track CLI release practice: do the builds we plan to release behave as the one that CI tests? [Finding](2026-12-25-released-build-against-the-tested-one.md)
 - 2026-12-25, track agent harness conventions: what does a harness send when it ends, interrupts or moves a `run` or `wait`, and does the job survive it? [Finding](2026-12-25-when-a-harness-stops-a-wait.md)
 - 2026-12-25, track the pueue boundary: which reliances of qrun on the inside of pueue would break without a test that fails? [Finding](2026-12-25-what-breaks-if-pueue-changes.md)

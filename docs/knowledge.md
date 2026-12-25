@@ -269,6 +269,31 @@ unread when its pipe was closed before the first byte. It would not help where t
 background commands of Claude Code. Not tried.
 ([Finding](research/2026-12-25-when-a-harness-stops-a-wait.md), part 6.)
 
+### PROPOSED: a `run` or `wait` that is stopped says that its job goes on
+
+An agent stopped its call, took the job for ended, and the job held its group for 33 minutes. On TERM, INT and HUP
+`run` and `wait` would print one line on stderr and then end by that signal as today:
+`qrun: stopped waiting; task 12 goes on: qrun wait 12 prints its result, qrun cancel 12 ends it`. It costs nothing
+until a stop and can lose no work. It reaches a person who presses Ctrl-C and, by its source, the agent in Gemini
+CLI. In Claude Code it lands in a file that the agent has no reason to open; there only the instructions help, and that
+sentence is in the ticket `2026-12-24-instructions-true-in-each-harness.md`. Recommended, as the smallest change to the
+program. Tried with a script, not built. ([Finding](research/2026-12-25-a-job-nobody-waits-for.md).)
+
+### PROPOSED: `status` marks a job whose wait was stopped, and shows the end of its directory
+
+For a person, or a coordinator that has just stopped an agent and looks once: which job was left, and whose is it? A
+job that was only submitted gets no mark, and the mark does not count as a change for the "do not poll" line. The
+directory would be cut at its start, not at its end: agents in worktrees differ in the last part, which the table
+leaves out today. Agents are not told to look. Recommended after the one above; the second half can be had alone.
+([Finding](research/2026-12-25-a-job-nobody-waits-for.md), "Option 3 in detail".)
+
+### PROPOSED, advised against: end a job some time after its wait was stopped
+
+It is the only one of these that frees the group by itself. But a time limit of a harness looks the same to qrun as an
+agent that gave up, so it would kill long jobs that somebody still wants, against "no lost job" and the promise in
+[run](features/run.md). A `timeout` that the caller puts into the command does it without a guess (see "tell agents to put
+a time limit" above). ([Finding](research/2026-12-25-a-job-nobody-waits-for.md), "Why not end the job".)
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.
