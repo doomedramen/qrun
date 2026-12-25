@@ -1,13 +1,13 @@
 ---
 title: Keep the last task id when the disk is full
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: queue
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-full-disk-empties-last-id
 rejections: 0
 ---
 
