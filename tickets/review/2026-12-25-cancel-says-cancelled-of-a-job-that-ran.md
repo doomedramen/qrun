@@ -1,6 +1,6 @@
 ---
 title: Do not say "cancelled" for a queued job that starts and ends just before its removal
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: queue
