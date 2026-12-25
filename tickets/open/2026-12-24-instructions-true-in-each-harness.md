@@ -50,8 +50,12 @@ only the README says what to do. The human chose on 2026-12-24 that the block ex
 - [ ] The block says that a command attaches only to one from the same directory and in the same group. The block
       and the README's note on dedupe say that the environment is not compared, and that a variable that
       matters belongs in the command: `qrun run -- MODE=new CMD`.
-- [ ] The block covers exit code 2 (the daemon cannot be reached), for example by saying that without a result line
-      the exit code is qrun's own.
+- [ ] The block covers exit code 2 (the daemon cannot be reached) and a `run` that the harness ended (143, 130 or
+      137, which are also qrun's `cancelled` and `killed`), for example so: without a result line the exit code is not
+      the job's. After 2 or 125 read the message; otherwise the job goes on, and `qrun wait ID` has its result.
+- [ ] The block says that the output of a waiting `run` or `wait` shows nothing new until the job has ended, so that there
+      is nothing to look at in it. Agents poll the output file of a background command
+      (`docs/research/2026-12-25-when-a-harness-stops-a-wait.md`, part 5).
 - [ ] The README says that `qrun log ID` of an unfinished job gives a copy of the output so far, which does not grow.
 - [ ] The block is no longer than it is now, or the log says why it has to be.
 
@@ -69,6 +73,10 @@ A wording to start from, for the bullets on `run` and on one wait per task:
 
 Check the times again before the release: these harnesses change every few weeks.
 
+When a harness stops a wait, and what it sends: `docs/research/2026-12-25-when-a-harness-stops-a-wait.md`. New there:
+Claude Code also stops waits of an idle session when memory is critically short; a command that it moves
+to the background, or a turn that is interrupted in Codex, leaves the wait running.
+
 Where the block can get shorter: `docs/research/2026-12-24-instructions-block-against-the-program.md`, part 4.
 
 ## Log
@@ -76,3 +84,5 @@ Where the block can get shorter: `docs/research/2026-12-24-instructions-block-ag
 - 2026-12-24: filed from the research turn on agent harness conventions.
 - 2026-12-24: the sandbox added, from the human's answers to the review pack of milestone 1.
 - 2026-12-24: four criteria added from the research turn on docs against code: the example, attaching, exit code 2, `log`.
+- 2026-12-25: exit codes of a stopped `run`, and the output file of a wait, added from the research turn on agent harness
+  conventions.

@@ -261,6 +261,14 @@ build, so the user is probably asked again after each upgrade. A Developer ID si
 needs a paid Apple developer account, and does not help who builds qrun with cargo. Not tried.
 ([Finding](research/2026-12-24-macos-protected-folders.md).)
 
+### PROPOSED: a result that could not be printed counts as unread
+
+When a harness dies and its `run` lives on, `run` collects the result and prints it to nobody. The same command
+again then runs a second time, without the line that names the finished task. `run` could mark the saved result as
+unread when its pipe was closed before the first byte. It would not help where the output goes to a file, as in the
+background commands of Claude Code. Not tried.
+([Finding](research/2026-12-25-when-a-harness-stops-a-wait.md), part 6.)
+
 ### New features
 
 Not wanted before hardening and release (2026-12-24). None named yet.
