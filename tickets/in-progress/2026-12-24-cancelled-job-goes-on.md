@@ -1,6 +1,6 @@
 ---
 title: End all of a cancelled job, also what `timeout` or cargo-nextest started
-status: review
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -8,7 +8,7 @@ created: 2026-12-24
 raised-by: agent
 owner: loop-implementer
 branch: 2026-12-24-cancelled-job-goes-on
-rejections: 0
+rejections: 1
 ---
 
 ## Problem
@@ -82,3 +82,4 @@ but `main` leaves such a process alone.
 - 2026-12-24: filed from the research turn on races and identity.
 - 2026-12-24 (orchestrator): area `daemon` instead of `queue`: it changes `src/jobs.rs`, as the other tickets of that area do.
 - 2026-12-25 (orchestrator): reopened: the human chose one more round, with the one-line fix, a test and the comment. The work so far is on the branch of the same name.
+- 2026-12-25 (orchestrator): fourth review: reject, for one reason. `end_rest` in `src/cmd.rs` checks its deadline of 500 ms before it uses the job it has already found. If that `Status` answer takes longer, `cancel` leaves the job's other process groups alone, prints `cancelled task ID`, and their work goes on beside the next job (criterion 2; 4 of 4 with that answer delayed by 0.7 s). Everything else held.
