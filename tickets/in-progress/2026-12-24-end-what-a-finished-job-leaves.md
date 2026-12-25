@@ -1,13 +1,13 @@
 ---
 title: End what a finished job leaves running, before the next job starts
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: daemon
 created: 2026-12-24
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-end-what-a-finished-job-leaves
 rejections: 0
 blocked-by: 2026-12-24-suite-passes-on-linux.md, 2026-12-24-cancelled-job-goes-on.md
 ---
