@@ -1,6 +1,6 @@
 ---
 title: Keep the tests of scripts/q from failing with "Text file busy" on Linux
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: tests
@@ -48,3 +48,7 @@ somebody has open for writing.
   - Checks on the Mac: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
     `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` exit 0 (task 393; 155 integration
     tests and 4 of `tests/q.rs` passed).
+- 2026-12-25: closed by the merger. Review: approved. Change: in `tests/q.rs` a shell writes every file that a test
+  starts. Evidence on the branch rebased onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check` and `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` exit 0 (task 404;
+  157 integration tests and 4 of `tests/q.rs` passed).

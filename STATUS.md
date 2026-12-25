@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- The tests of `scripts/q` no longer fail now and then on Linux with "Text file busy".
 - `last-id` keeps its number when it cannot be written, as on a full disk, and a job that could not be recorded says why.
 - Each integration test has a `QRUN_HOME` of its own, so that two tests no longer share a daemon and a queue.
 - A command no longer deletes or empties the log of a daemon that is alive, and a long wait for a daemon that does not answer adds little to it.
