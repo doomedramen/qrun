@@ -100,17 +100,32 @@ finished task that nobody collected and that ended more than 7 days ago. Until t
 
 ## Works when
 
-`tests/integration.rs`: `wait_and_log_say_which_task_a_saved_result_belongs_to`,
-`every_task_has_an_id_and_saved_files_of_its_own`,
-`the_newest_of_several_saved_results_with_one_id_counts`,
-`wait_log_and_cancel_leave_a_later_job_alone`,
-`a_waiter_does_not_report_the_result_of_another_task`,
-`saved_results_do_not_depend_on_the_time_zone`, `output_is_saved_byte_for_byte`,
-`only_linux_lets_a_job_empty_its_own_log`,
-`log_of_a_queued_job_is_empty`, `a_log_that_is_read_does_not_change`,
-`a_log_is_never_held_in_memory`,
+The tests are in `tests/integration.rs`, or in the file named before them.
+
+"Behaviour": `output_is_saved_byte_for_byte`, `a_saved_result_needs_no_daemon`, `log_of_a_queued_job_is_empty`,
+`a_log_that_is_read_does_not_change`, `a_log_is_never_held_in_memory`, `every_command_starts_the_daemon` (no log),
+`a_cancelled_queued_task_is_reported_as_cancelled`, `a_job_that_never_started_is_not_reported_as_failed`,
+`a_job_does_not_run_when_the_records_were_deleted`.
+
+"A job that empties its own log": `only_linux_lets_a_job_empty_its_own_log`,
+`only_linux_lets_a_message_take_the_place_of_other_output`. What Linux does without qrun is not tested: it was run by
+hand for the [decision](../decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md).
+
+"Saved files": `a_result_says_how_long_the_job_has_waited_and_run` (the name and every field),
+`every_task_has_an_id_and_saved_files_of_its_own`, `a_job_that_never_started_is_not_reported_as_failed` (`reason`),
+`a_cancelled_queued_task_is_reported_as_cancelled`, `saved_results_do_not_depend_on_the_time_zone`,
+`a_waiter_does_not_report_the_result_of_another_task`. In `src/cmd.rs`:
+`names_of_saved_results_ignore_the_time_zone_and_sort_by_creation`.
+
+"Result words": `cancel_says_that_a_job_had_already_ended`, `a_cancelled_queued_task_is_reported_as_cancelled`,
+`a_job_that_never_started_is_not_reported_as_failed`, `a_job_does_not_run_when_the_records_were_deleted`,
+`a_result_that_could_not_even_be_noted_is_unknown`. In `src/pueue.rs`: `every_result_has_a_word_and_an_exit_code`.
+
+"Which task": `wait_and_log_say_which_task_a_saved_result_belongs_to`,
+`wait_log_and_cancel_leave_a_later_job_alone`, `the_newest_of_several_saved_results_with_one_id_counts`,
+`a_result_whose_log_was_deleted_is_gone`.
+
+"Pruning": `saved_files_are_deleted_after_a_week`,
 `a_finished_task_that_nobody_collected_is_removed_after_a_week`,
-`pruning_leaves_queued_and_running_tasks_alone_however_old`,
-`a_job_that_never_started_is_not_reported_as_failed`,
-`a_job_does_not_run_when_the_records_were_deleted`. `src/cmd.rs`:
-`only_a_task_that_ended_more_than_a_week_ago_is_old`. `src/pueue.rs`: `every_result_has_a_word_and_an_exit_code`.
+`pruning_leaves_queued_and_running_tasks_alone_however_old`. In `src/cmd.rs`:
+`only_a_task_that_ended_more_than_a_week_ago_is_old`.

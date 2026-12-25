@@ -29,7 +29,7 @@ On Ubuntu 24.04, with `seq 1000`, then `oops` written in the way named, then `ec
 |---|---|
 | `>&2` | all 1002 lines |
 | `> /dev/stderr` or `> /dev/stdout`, in `dash` and in `bash` | `oops`, 3888 NUL bytes, `last` |
-| `\| tee /dev/stderr` | `oops` twice, 3888 NUL bytes, `last` |
+| `\| tee /dev/stderr` | `oops`, 3888 NUL bytes, `oops`, `last` |
 | `>> /dev/stderr` | the 1000 numbers and `last`; `oops` was overwritten |
 
 ## Alternatives considered
