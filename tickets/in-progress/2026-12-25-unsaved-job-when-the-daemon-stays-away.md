@@ -1,13 +1,13 @@
 ---
 title: Say what may have happened to a job when the queue stays unsavable and the daemon does not come back
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: queue
 created: 2026-12-25
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-25-unsaved-job-when-the-daemon-stays-away
 rejections: 0
 blocked-by: 2026-12-25-refused-removal-is-taken-for-gone.md
 ---
