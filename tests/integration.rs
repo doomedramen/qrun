@@ -5494,6 +5494,64 @@ fn a_task_that_starts_while_it_is_cancelled_is_killed() {
     assert_eq!(results[0]["result"], "killed");
 }
 
+/// Once only a child of the job ignores it, and once the job's first process does too.
+#[test]
+fn a_job_that_ignores_sigterm_is_ended_before_the_next_one_starts() {
+    for first_too in [false, true] {
+        let e = Env::new(if first_too { "deaf2" } else { "deaf1" });
+        let deaf = "trap '' TERM";
+        let ready = e.home.join("ready");
+        let child = format!("({deaf}; touch {}; sleep 60; true); true", ready.display());
+        let outside = if first_too { deaf } else { "true" };
+        let id = e.submit(
+            "test",
+            &format!("{}; {outside}; {child}", e.note_group("a")),
+        );
+        let group = e.job_group("a");
+        assert!(within_10s(|| ready.exists()), "the child has not started");
+        let next = e.submit("test", &e.check_alone("a"));
+
+        let mut c = e.command();
+        c.args(["cancel", &id]);
+        let o = Background::start(c).output_within_10s();
+        assert_eq!(
+            out(&o),
+            format!("qrun: cancelled task {id}\n"),
+            "{}",
+            err(&o)
+        );
+        e.assert_wait(&next, 0, "\nalone\n");
+        assert_eq!(group.processes(), [""; 0]);
+        e.assert_wait(&id, 137, KILLED);
+    }
+}
+
+/// Paused by somebody else's pueue.
+#[test]
+fn a_paused_task_can_be_cancelled() {
+    let e = Env::new("paused");
+    let id = e.submit("test", "echo hi; sleep 60");
+    let so_far = || out(&e.qrun(&["log", "--print", &id]));
+    assert!(within_10s(|| so_far() == "hi\n"), "{}", so_far());
+    let tasks = TaskSelection::TaskIds(vec![0]);
+    e.ask_daemon(PauseRequest { tasks, wait: false }.into());
+    e.wait_for_state(&id, "Paused");
+    let o = e.qrun(&["cancel", &id]);
+    assert_eq!(
+        out(&o),
+        format!("qrun: cancelled task {id}\n"),
+        "{}",
+        err(&o)
+    );
+    let o = e.qrun(&["wait", &id]);
+    assert_eq!(o.status.code(), Some(137), "{}", err(&o));
+    assert!(
+        out(&o).contains("\nhi\nqrun: task 0 killed "),
+        "{}",
+        out(&o)
+    );
+}
+
 #[test]
 fn cancel_says_that_a_job_had_already_ended() {
     let e = Env::new("ended");
@@ -6521,6 +6579,33 @@ fn a_cancel_that_loses_the_daemon_at_its_end_has_still_cancelled() {
     );
     assert!(err(&o).starts_with(&start), "{}", err(&o));
     assert_eq!(err(&o).lines().count(), 1, "{}", err(&o));
+}
+
+/// Nobody knows then whether the task was removed. No other daemon starts, because something still listens in
+/// the place of this one.
+#[test]
+fn a_cancel_that_loses_the_daemon_before_the_removal_keeps_the_result() {
+    let e = Env::new("lost");
+    e.submit("test", "sleep 60");
+    let id = e.submit("test", "echo hi");
+    let pid = e.daemon_pid().unwrap();
+    let called = e.before_request("Remove", move || {
+        signal(&pid, "-KILL");
+        within_10s(|| process(&pid).is_none());
+    });
+    let mut c = e.command();
+    c.args(["cancel", &id]);
+    let mut cancel = Background::start(c);
+    let mut ended = || {
+        let child = cancel.0.as_mut().unwrap();
+        within_10s(|| matches!(child.try_wait(), Ok(Some(_))))
+    };
+    let ended = (0..3).any(|_| ended());
+    let _ = std::fs::remove_file(e.daemon_file("socket"));
+    assert!(ended, "cancel still runs");
+    assert!(*called.lock().unwrap());
+    assert_one_error_line(&cancel.output(), 2);
+    assert_eq!(e.results(&id)[0]["result"], "cancelled");
 }
 
 /// The daemon refused it, and started it before it could be taken back.
