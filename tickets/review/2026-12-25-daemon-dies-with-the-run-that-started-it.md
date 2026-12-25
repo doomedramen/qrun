@@ -111,3 +111,5 @@ Queue a second job in another group with `qrun submit`, collect all descendants 
   (`no_daemon_is_started_in_a_sandbox_that_would_kill_it`, `a_session_in_a_sandbox_starts_a_daemon_and_says_that_it_ends_with_it`) are
   among them, unchanged. `cargo build` and `cargo clippy --all-targets -- -D warnings && cargo fmt --check` pass on macOS, and
   clippy on Linux too.
+- 2026-12-25: the runs above were before the rebase onto a `main` with other code changes (9cd738d). On the rebased code, through the queue: `cargo test`
+  on macOS, 162 and 4 passed (task 443), and on Linux without a user manager, 158 and 4 passed (task 446).
