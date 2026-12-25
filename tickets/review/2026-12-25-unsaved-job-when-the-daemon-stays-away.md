@@ -1,6 +1,6 @@
 ---
 title: Say what may have happened to a job when the queue stays unsavable and the daemon does not come back
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: queue
