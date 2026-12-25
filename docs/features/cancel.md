@@ -126,29 +126,23 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 
 ## Works when
 
-`tests/integration.rs`: `a_cancelled_queued_task_is_reported_as_cancelled`,
-`a_stashed_task_can_be_cancelled`,
-`a_task_that_disappears_is_not_reported_as_cancelled`,
-`wait_log_and_cancel_leave_a_later_job_alone`,
-`a_cancel_that_cannot_be_saved_leaves_the_task_queued`,
-`a_cancel_that_the_queue_cannot_save_leaves_the_task_queued`,
-`a_cancel_that_was_not_saved_says_that_the_job_may_run`,
-`a_cancel_that_the_daemon_refuses_leaves_no_result`,
-`a_task_that_starts_while_it_is_cancelled_is_killed`,
-`a_job_that_is_about_to_be_removed_does_not_start`,
-`a_cancel_leaves_a_job_that_has_run_its_result`,
-`a_removal_that_comes_too_late_is_not_called_a_cancel`,
-`a_cancel_that_dies_leaves_the_job_in_its_place`,
-`cancel_and_waiters_may_collect_a_running_task_together`,
-`cancel_says_that_a_job_had_already_ended`,
+The tests are in `tests/integration.rs`, or in the file named before them.
+
+"Behaviour": `a_cancelled_queued_task_is_reported_as_cancelled`, `a_stashed_task_can_be_cancelled`,
+`a_paused_task_can_be_cancelled`,
+`cancel_and_waiters_may_collect_a_running_task_together`, `cancel_says_that_a_job_had_already_ended`,
+`every_command_starts_the_daemon` (no such task), `wait_log_and_cancel_leave_a_later_job_alone`.
+
+"Behaviour", the processes of the job: `a_job_that_ignores_sigterm_is_ended_before_the_next_one_starts`,
 `a_job_is_ended_with_what_has_a_process_group_of_its_own`,
 `a_job_whose_processes_start_the_next_one_and_end_is_ended`,
 `the_leader_of_a_session_or_group_can_have_ended_before_the_job_is_ended`,
-`what_is_not_part_of_a_job_is_not_ended_with_it`,
-`a_job_can_cancel_itself_from_a_process_group_of_its_own`,
-`a_job_that_was_left_stopped_can_be_cancelled`,
-`a_slow_answer_does_not_keep_cancel_from_ending_all_of_a_job`,
-`a_job_that_records_itself_late_is_ended_as_a_whole`.
+`what_is_not_part_of_a_job_is_not_ended_with_it`, `a_job_can_cancel_itself_from_a_process_group_of_its_own`,
+`a_job_that_was_left_stopped_can_be_cancelled`, `a_slow_answer_does_not_keep_cancel_from_ending_all_of_a_job`,
+`a_job_that_records_itself_late_is_ended_as_a_whole`,
+`if_the_record_of_a_job_cannot_be_read_only_its_process_group_is_ended`,
+`a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled` (macOS). Not tested: a program that runs as another
+user, because the tests have no other user, and a daemon or a `cancel` of an older qrun, which the tests do not have.
 
 "Jobs that the cancelled one waited for": `cancel_names_a_running_job_that_the_cancelled_one_waited_for`,
 `cancel_names_a_queued_job_that_the_cancelled_one_waited_for`,
@@ -156,3 +150,19 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 `a_cancel_that_cannot_save_the_log_names_the_jobs_left`,
 `a_cancel_that_loses_the_daemon_at_its_end_has_still_cancelled`,
 `a_crash_ends_a_job_but_not_the_queued_one_that_it_waited_for`. What is not known is not tested.
+
+"A run or wait blocked on the cancelled task": `cancel_and_waiters_may_collect_a_running_task_together`,
+`a_cancelled_queued_task_is_reported_as_cancelled`, `a_stashed_task_can_be_cancelled`. The colour is that of every
+result: `the_result_line_has_a_colour_on_a_terminal`.
+
+"Details": `a_cancel_that_cannot_be_saved_leaves_the_task_queued`,
+`a_cancel_that_the_daemon_refuses_leaves_no_result`,
+`a_cancel_that_loses_the_daemon_before_the_removal_keeps_the_result`,
+`a_cancel_that_the_queue_cannot_save_leaves_the_task_queued`,
+`a_cancel_that_was_not_saved_says_that_the_job_may_run`,
+`a_cancel_that_cannot_save_the_log_names_the_jobs_left`,
+`a_task_that_starts_while_it_is_cancelled_is_killed`, `a_job_that_is_about_to_be_removed_does_not_start`,
+`a_cancel_leaves_a_job_that_has_run_its_result`, `a_removal_that_comes_too_late_is_not_called_a_cancel`,
+`a_cancel_that_dies_leaves_the_job_in_its_place`, `cancel_and_waiters_may_collect_a_running_task_together`,
+`a_cancelled_queued_task_is_reported_as_cancelled` (no log),
+`a_task_that_disappears_is_not_reported_as_cancelled`.

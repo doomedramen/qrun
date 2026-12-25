@@ -2548,6 +2548,23 @@ fn a_job_that_records_itself_late_is_ended_as_a_whole() {
     e.assert_wait(&id, 137, KILLED);
 }
 
+/// What has a process group of its own is found only with the record.
+#[test]
+fn if_the_record_of_a_job_cannot_be_read_only_its_process_group_is_ended() {
+    let e = Env::new("badrec");
+    let work = in_own_group(&format!("{}; sleep 60; true", e.note_own_group("b")));
+    let id = e.submit_bash("test", &format!("{}; {work}", e.note_group("a")));
+    let [first, other] = ["a", "b"].map(|name| e.job_group(name));
+    let dirs = std::fs::read_dir(e.daemon_file("jobs")).unwrap();
+    let mut records = dirs.map(|d| d.unwrap().path().join(&first.0));
+    let record = records.find(|r| r.exists()).expect("a record");
+    std::fs::write(record, "nonsense").unwrap();
+    e.end_job(&id, "cancel");
+    assert_eq!(first.processes(), [""; 0]);
+    assert_ne!(other.processes(), [""; 0]);
+    e.assert_wait(&id, 137, KILLED);
+}
+
 /// Nobody waits, and by the time of the next command the first process of the job has ended.
 #[test]
 fn the_next_command_ends_what_a_crash_left() {
@@ -5494,32 +5511,28 @@ fn a_task_that_starts_while_it_is_cancelled_is_killed() {
     assert_eq!(results[0]["result"], "killed");
 }
 
-/// Once only a child of the job ignores it, and once the job's first process does too.
+/// Once a child of the job ignores it, and once the job's first process and all that it starts.
 #[test]
 fn a_job_that_ignores_sigterm_is_ended_before_the_next_one_starts() {
-    for first_too in [false, true] {
-        let e = Env::new(if first_too { "deaf2" } else { "deaf1" });
-        let deaf = "trap '' TERM";
+    for child in [true, false] {
+        let e = Env::new(if child { "deaf1" } else { "deaf2" });
         let ready = e.home.join("ready");
-        let child = format!("({deaf}; touch {}; sleep 60; true); true", ready.display());
-        let outside = if first_too { deaf } else { "true" };
-        let id = e.submit(
-            "test",
-            &format!("{}; {outside}; {child}", e.note_group("a")),
-        );
+        let deaf = format!("trap '' TERM; touch {}; sleep 60; true", ready.display());
+        let deaf = if child {
+            format!("({deaf}); true")
+        } else {
+            deaf
+        };
+        let id = e.submit("test", &format!("{}; {deaf}", e.note_group("a")));
         let group = e.job_group("a");
-        assert!(within_10s(|| ready.exists()), "the child has not started");
+        assert!(within_10s(|| ready.exists()), "it has not started");
         let next = e.submit("test", &e.check_alone("a"));
 
         let mut c = e.command();
         c.args(["cancel", &id]);
         let o = Background::start(c).output_within_10s();
-        assert_eq!(
-            out(&o),
-            format!("qrun: cancelled task {id}\n"),
-            "{}",
-            err(&o)
-        );
+        let line = format!("qrun: cancelled task {id}\n");
+        assert_eq!(out(&o), line, "{}", err(&o));
         e.assert_wait(&next, 0, "\nalone\n");
         assert_eq!(group.processes(), [""; 0]);
         e.assert_wait(&id, 137, KILLED);
@@ -5550,6 +5563,36 @@ fn a_paused_task_can_be_cancelled() {
         "{}",
         out(&o)
     );
+}
+
+/// `cancel` stops the job before it ends what the job has started. When a process of a stopped group ends that
+/// launchd has inherited, macOS ends the job with SIGHUP. Here the daemon sees that before it is asked for the kill.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled() {
+    let e = Env::new("hangup");
+    let script = format!("{}; (sleep 60 &); sleep 61; true", e.note_group("a"));
+    let id = e.submit("test", &script);
+    let group = e.job_group("a");
+    assert!(within_10s(|| group.both_sleep()), "the job does not run");
+    let state = e.daemon_file("state.json");
+    let ended = Arc::new(Mutex::new(false));
+    let seen = ended.clone();
+    let called = e.before_request("Kill", move || {
+        let done = || std::fs::read_to_string(&state).is_ok_and(|s| s.contains("\"Done\""));
+        *seen.lock().unwrap() = within_10s(done);
+    });
+    let o = e.qrun(&["cancel", &id]);
+    assert!(*called.lock().unwrap());
+    assert!(*ended.lock().unwrap(), "macOS leaves the job alone");
+    assert_eq!(
+        out(&o),
+        format!("qrun: cancelled task {id}\n"),
+        "{}",
+        err(&o)
+    );
+    assert_eq!(group.processes(), [""; 0]);
+    e.assert_wait(&id, 137, KILLED);
 }
 
 #[test]
@@ -6586,7 +6629,10 @@ fn a_cancel_that_loses_the_daemon_at_its_end_has_still_cancelled() {
 #[test]
 fn a_cancel_that_loses_the_daemon_before_the_removal_keeps_the_result() {
     let e = Env::new("lost");
-    e.submit("test", "sleep 60");
+    // The daemon that dies does not end it.
+    let first = format!("{}; sleep 60", e.note_group("a"));
+    e.submit("test", &first);
+    let _left = e.job_group("a");
     let id = e.submit("test", "echo hi");
     let pid = e.daemon_pid().unwrap();
     let called = e.before_request("Remove", move || {
