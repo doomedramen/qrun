@@ -44,18 +44,18 @@ the group, and forgets the code. pueue logs `Child 0 failed with io::Error`. Wha
 
 ## Acceptance criteria
 
-- [ ] `submit` as process 1 that would start a daemon of its own does not print an id with exit 0 for a job that
+- [x] `submit` as process 1 that would start a daemon of its own does not print an id with exit 0 for a job that
       cannot survive it. It refuses or warns, in the way the decision record chose for bubblewrap.
-- [ ] `run` as process 1 works as before: the job has ended when `run` does.
-- [ ] A shell, an init program or a harness as process 1, with qrun under it, gets no new message.
-- [ ] A daemon outside the namespace that can be reached is used as before.
-- [ ] The case of a daemon in another sandbox is tried once on Linux, within the rule of `.loop/local.md`. Then it
+- [x] `run` as process 1 works as before: the job has ended when `run` does.
+- [x] A shell, an init program or a harness as process 1, with qrun under it, gets no new message.
+- [x] A daemon outside the namespace that can be reached is used as before.
+- [x] The case of a daemon in another sandbox is tried once on Linux, within the rule of `.loop/local.md`. Then it
       is fixed if that is simple, or listed in `docs/features/daemon.md` as not recognised.
-- [ ] The refusal beside a lost daemon says in one line that its directory is gone and what to do, on both systems, and doing it works. It never names a process that has ended.
-- [ ] A program that is not qrun but whose name begins with `qrun` is not taken for a lost daemon.
-- [ ] With `qrun daemon` as process 1, a job that leaves something running has its own result, or `docs/features/daemon.md`
+- [x] The refusal beside a lost daemon says in one line that its directory is gone and what to do, on both systems, and doing it works. It never names a process that has ended.
+- [x] A program that is not qrun but whose name begins with `qrun` is not taken for a lost daemon.
+- [x] With `qrun daemon` as process 1, a job that leaves something running has its own result, or `docs/features/daemon.md`
       says that `qrun daemon` is not to be process 1.
-- [ ] `docs/features/daemon.md` and the decision record say what holds. A test on Linux fails on the commit before
+- [x] `docs/features/daemon.md` and the decision record say what holds. A test on Linux fails on the commit before
       the change.
 
 ## Log
@@ -63,4 +63,23 @@ the group, and forgets the code. pueue logs `Child 0 failed with io::Error`. Wha
 - 2026-12-25: filed from the review of `2026-12-24-linux-daemon-outlives-its-caller`.
 - 2026-12-25: took in the follow-ups of `2026-12-24-linux-second-daemon-beside-a-lost-one`, small and in the same files.
 - 2026-12-25 (orchestrator): took in `2026-12-25-result-lost-when-the-daemon-is-process-1`, small and about the same case, process 1 of a container.
+- 2026-12-25 (implementer): done.
+  - `submit` as process 1 that finds no daemon starts none: one line, exit 2, which says to use `qrun run`
+    (`Fate::KilledWithProcess1` in `src/sandbox.rs`). Other commands start one as before. A `submit` with the kernel's death
+    signal still gets the line about the sandbox.
+  - A lost daemon: the line says that its directory is gone and gives `kill PID`. It is printed only right after the process was
+    seen again, so no old number is kept (`launch_and_wait`; by reading, no test makes that race). A daemon that starts after the
+    lost one has ended gets 10 seconds of its own. The name has to be `qrun` or `qrun-...`
+    (`only_the_daemon_itself_is_taken_for_one`).
+  - Only documented: `qrun daemon` as process 1, `docker run --init IMAGE qrun submit`, a daemon in another sandbox.
+  - Tried in `ubuntu:24.04` containers: `docker run IMAGE qrun submit -- sleep 5` gave an id and exit 0 before, now the line and
+    exit 2, also through `bash -c`. `submit; wait` in a shell and `run` give the job's own result. With `--init`, `submit` gives an
+    id and exit 0. `qrun daemon` as process 1 gives `result unknown (exit 125)` for a job that leaves a `sleep`, with `--init`
+    `failed (exit 3)`.
+  - Tried in the Linux machine: a daemon below `unshare --user --map-root-user --pid --fork --mount-proc`, and a `submit` from
+    outside: id, exit 0, no warning. Once that namespace had ended, `wait` said `killed (exit 137)`.
+  - With `src/` of `main` on Linux, `cargo test --test integration -- a_submit_that_would whose_directory_is_gone`: both fail. With the
+    change both pass, so the first one is not skipped there.
+  - `scripts/q run -g heavy -- cargo test`: macOS exit 0 (213 in `tests/integration.rs`), Linux exit 0 (211).
+    `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
 - 2026-12-25 (orchestrator): review: reject, for one false statement in the docs. `docs/features/daemon.md` says that a `submit` through `sh -c` with this one command is refused too. Where `sh` is dash (Debian, Ubuntu) the shell stays process 1: an id, exit 0, and the job is lost, as before. The code holds. Also to put right: the line about a lost daemon says "deleted or moved" where only the files in the directory are gone.
