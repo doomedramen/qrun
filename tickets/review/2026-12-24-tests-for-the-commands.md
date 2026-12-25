@@ -22,31 +22,31 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
 
 ## Acceptance criteria
 
-- [ ] `run.md`, `submit-wait.md`, `status.md`, `log.md`, `cancel.md` and `groups.md` in `docs/features/`
+- [x] `run.md`, `submit-wait.md`, `status.md`, `log.md`, `cancel.md` and `groups.md` in `docs/features/`
       each end with "Works when" in the form that `docs/README.md` ("Writing a doc") describes. Every
       statement was looked at, and the test named for it fails if the statement is made false.
-- [ ] Statements without a test get one. The log lists the tests that were added.
-- [ ] A statement that turns out to be untrue is repaired in the code if that is small. Otherwise it is a
+- [x] Statements without a test get one. The log lists the tests that were added.
+- [x] A statement that turns out to be untrue is repaired in the code if that is small. Otherwise it is a
       new ticket, `P1` if it is on the "Must never happen" list.
-- [ ] A test in `tests/` fails when a "Works when" section names a test that does not exist, or when a
+- [x] A test in `tests/` fails when a "Works when" section names a test that does not exist, or when a
       feature doc has no such section. `daemon.md` is left out of the second check until
       `2026-12-24-tests-for-the-daemon.md` adds its section.
-- [ ] The log has a table of the 14 edge cases in `docs/research/2026-12-24-spec-research.md`: for each the
+- [x] The log has a table of the 14 edge cases in `docs/research/2026-12-24-spec-research.md`: for each the
       test that shows it is gone, or why it cannot happen any more. Case 5 (dedupe ignores the
       environment) stays so: the human chose a clearer note instead
       (`docs/decisions/2026-12-24-review-pack-recommendations.md`, 2).
-- [ ] A test ends `run` with a signal while its job is queued, and another while it runs. The job runs
+- [x] A test ends `run` with a signal while its job is queued, and another while it runs. The job runs
       once, and the same command attaches to it and gets its result.
-- [ ] The whole suite still takes less than 5 minutes in the queue (`.loop/local.md`). The log gives the
+- [x] The whole suite still takes less than 5 minutes in the queue (`.loop/local.md`). The log gives the
       time.
-- [ ] `>> /dev/stderr`, described in `docs/features/log.md`, has a test. In the table of
+- [x] `>> /dev/stderr`, described in `docs/features/log.md`, has a test. In the table of
       `docs/decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md`, the `tee` row reads `oops`, 3888 NUL
       bytes, `oops`, `last`.
-- [ ] A test cancels a job with a child that ignores SIGTERM (`trap '' TERM`), and the next job of the group sees that
+- [x] A test cancels a job with a child that ignores SIGTERM (`trap '' TERM`), and the next job of the group sees that
       nothing of it is left. It fails when pueue's `kill` sends SIGTERM.
-- [ ] `docs/features/groups.md` says in which order the jobs of a group start: as they were queued. A test shows it also
+- [x] `docs/features/groups.md` says in which order the jobs of a group start: as they were queued. A test shows it also
       when a task with a lower id in pueue was collected before the last one was queued.
-- [ ] `run_and_wait_return_within_a_second_of_the_end` fails with a daemon that looks for ended jobs only every
+- [x] `run_and_wait_return_within_a_second_of_the_end` fails with a daemon that looks for ended jobs only every
       1500 ms. Now it passes, because its job always ends at the same point between two looks.
 
 ## Notes
@@ -118,3 +118,9 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
   | 12 | Every failure is "daemon is not running"; an unreadable config is empty | `an_error_answer_from_the_daemon_is_one_line`, `config_that_cannot_be_read_is_one_line` |
   | 13 | A limit of 2^32 is no limit | `a_limit_has_32_bits` in `src/config.rs` |
   | 14 | The lock blocks for ever; what nobody collects stays | `a_frozen_daemon_does_not_block_for_ever`; `a_finished_task_that_nobody_collected_is_removed_after_a_week` |
+
+  Checks, on the final state. macOS: `scripts/q run -g heavy -- cargo test` exit 0, 100 unit, 2 docs, 209 integration and
+  4 `q` tests, **1m24s** in the queue (task 530). Linux: the same in `qrun-linux`, exit 0, 100, 2, 206 and 4, 1m09s
+  (task 529). `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: clean.
+  A trial by hand of the macOS finding was refused by a safety check, because its script ended with an `rm -rf` of the
+  trial's folder. It was not run; a temporary test in the suite showed the same.
