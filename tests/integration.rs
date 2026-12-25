@@ -4603,6 +4603,8 @@ fn a_cancel_that_the_daemon_refuses_leaves_no_result() {
     assert_eq!(id, "2");
     assert_eq!(o.status.code(), Some(125));
     assert_eq!(err(&o), "qrun: the daemon refused to remove task 2\n");
+    // It is not held any longer either.
+    assert_eq!(e.told_state(&id).as_deref(), Some("queued"));
     assert_eq!(e.task_state(&id).as_deref(), Some("Queued"));
     assert!(e.results(&id).is_empty());
 
@@ -4626,7 +4628,7 @@ fn a_task_that_starts_while_it_is_cancelled_is_killed() {
     let started = e.home.join("started");
     let (run, id) = e.run_beside(&format!("echo $$ > {}; exec sleep 60", started.display()));
     let (go, up) = (e.home.join("go"), started.clone());
-    let called = e.before_request("Remove", move || {
+    let called = e.before_request("Stash", move || {
         std::fs::write(go, "").unwrap();
         within_10s(|| std::fs::read_to_string(&up).is_ok_and(|s| s.ends_with('\n')));
     });
@@ -5419,6 +5421,158 @@ fn a_cancel_that_was_not_saved_says_that_the_job_may_run() {
     std::fs::remove_dir(partial).unwrap();
     std::fs::remove_file(e.daemon_file("socket")).unwrap();
     e.assert_wait(&id, 5, " failed (exit 5), ");
+    assert_eq!(e.lines("ran"), 1);
+}
+
+/// What only the tests of a queued job that is cancelled as its turn comes need.
+impl Env {
+    /// A job that runs until the file `go` is there, and one behind it that leaves a line in `ran` and ends
+    /// with 5. Returns their ids.
+    fn next_in_turn(&self) -> (String, String) {
+        let first = self.submit("test", &self.until("go"));
+        self.wait_for_state(&first, "Running");
+        let ran = self.home.join("ran");
+        let script = format!("echo x >>'{}'; echo text; exit 5", ran.display());
+        (first, self.submit("test", &script))
+    }
+
+    /// The word for the state of a task in the answer of the daemon. It does not save every change.
+    fn told_state(&self, id: &str) -> Option<String> {
+        let o = self.qrun(&["status", "--json"]);
+        let tasks: Vec<Value> = serde_json::from_slice(&o.stdout).unwrap();
+        let task = tasks.iter().find(|t| t["id"].as_u64() == id.parse().ok())?;
+        Some(task["state"].as_str().unwrap().to_string())
+    }
+
+    fn assert_had_ended(&self, cancel: &Output, id: &str) {
+        let line = format!("qrun: task {id} had already ended, failed (exit 5)\n");
+        assert_eq!(out(cancel), line, "{}", err(cancel));
+        assert_eq!(cancel.status.code(), Some(0));
+        self.assert_wait(id, 5, "\ntext\n");
+        assert_eq!(self.lines("ran"), 1);
+        let results = self.results(id);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0]["result"], "failed");
+    }
+}
+
+/// Its turn comes just before the daemon is told to remove it.
+#[test]
+fn a_job_that_is_about_to_be_removed_does_not_start() {
+    let e = Env::new("turn");
+    let (_, id) = e.next_in_turn();
+    let (go, state) = (e.home.join("go"), e.daemon_file("state.json"));
+    let called = e.before_request("Remove", move || {
+        std::fs::write(go, "").unwrap();
+        let done = || std::fs::read_to_string(&state).is_ok_and(|s| s.contains("\"Done\""));
+        assert!(within_10s(done), "the first job goes on");
+        // The daemon starts the next one within 300 ms, and this one would end at once.
+        std::thread::sleep(Duration::from_millis(800));
+    });
+    let o = e.qrun(&["cancel", &id]);
+    assert!(*called.lock().unwrap());
+    assert_eq!(e.lines("ran"), 0, "{}", out(&o));
+    assert_eq!(out(&o), format!("qrun: cancelled task {id}\n"));
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(e.results(&id)[0]["result"], "cancelled");
+}
+
+/// It starts and ends after `cancel` has seen it in the queue, before it is held or as soon as it is not held
+/// any more.
+#[test]
+fn a_cancel_leaves_a_job_that_has_run_its_result() {
+    for (name, kinds) in [("ran", &["Stash"][..]), ("ran2", &["Stash", "Status"])] {
+        let e = Arc::new(Env::new(name));
+        let (_, id) = e.next_in_turn();
+        let (hook_env, of_hook) = (e.clone(), id.clone());
+        let called = e.before_last_request(kinds, move || {
+            // As the end of the 10 seconds would do. Of no effect on a job that is not held.
+            let tasks = TaskSelection::Group("test".into());
+            let enqueue_at = None;
+            hook_env.ask_daemon(EnqueueRequest { tasks, enqueue_at }.into());
+            hook_env.make("go");
+            hook_env.wait_for_state(&of_hook, "Done");
+        });
+        let o = e.qrun(&["cancel", &id]);
+        assert!(*called.lock().unwrap(), "{name}");
+        e.assert_had_ended(&o, &id);
+    }
+}
+
+/// `cancel` is stopped when the removal is on its way, for so long that the job runs before it. pueue removes
+/// the job all the same, and nobody can tell what became of it.
+#[test]
+fn a_removal_that_comes_too_late_is_not_called_a_cancel() {
+    let e = Env::new("toolate");
+    let (_, id) = e.next_in_turn();
+    let (to_hook, pid) = std::sync::mpsc::channel::<String>();
+    let (go, state) = (e.home.join("go"), e.daemon_file("state.json"));
+    let called = e.before_request("Remove", move || {
+        signal(&pid.recv().unwrap(), "-STOP");
+        std::fs::write(go, "").unwrap();
+        let ran = || std::fs::read_to_string(&state).is_ok_and(|s| s.contains("\"Failed\""));
+        // It is held for 10 seconds.
+        let _ = within_10s(ran) || within_10s(ran);
+    });
+    let mut c = e.command();
+    c.args(["cancel", &id]);
+    let mut cancel = Background::start(c);
+    let pid = cancel.0.as_ref().unwrap().id().to_string();
+    to_hook.send(pid.clone()).unwrap();
+    let removed = || within_10s(|| *called.lock().unwrap() && e.task_state(&id).is_none());
+    let removed = removed() || removed();
+    signal(&pid, "-CONT");
+    assert!(removed, "the daemon still has it");
+    let mut ended = || {
+        let child = cancel.0.as_mut().unwrap();
+        within_10s(|| matches!(child.try_wait(), Ok(Some(_))))
+    };
+    assert!(ended() || ended(), "it still runs");
+    let o = cancel.output();
+    assert_eq!(e.lines("ran"), 1);
+    assert_one_error_line(&o, 125);
+    let start = format!("qrun: task {id} may have run, or may run later ");
+    assert!(err(&o).starts_with(&start), "{}", err(&o));
+    // Nobody else is told that it was cancelled either.
+    assert!(e.results(&id).is_empty());
+    assert_one_error_line(&e.qrun(&["wait", &id]), 125);
+}
+
+/// It dies when the job is held. The job gets its place back by itself.
+#[test]
+fn a_cancel_that_dies_leaves_the_job_in_its_place() {
+    let e = Env::new("dies2");
+    let (first, id) = e.next_in_turn();
+    let next = e.submit(
+        "test",
+        &format!("cp '{0}/ran' '{0}/before'", e.home.display()),
+    );
+    let (to_hook, pid) = std::sync::mpsc::channel::<String>();
+    let called = e.before_request("Remove", move || {
+        signal(&pid.recv().unwrap(), "-KILL");
+        // The request does not get to the daemon.
+        loop {
+            std::thread::park();
+        }
+    });
+    let mut c = e.command();
+    c.args(["cancel", &id]);
+    let cancel = Background::start(c);
+    to_hook
+        .send(cancel.0.as_ref().unwrap().id().to_string())
+        .unwrap();
+    let o = cancel.output_within_10s();
+    assert_eq!(o.status.code(), None, "{}{}", out(&o), err(&o));
+    assert!(!*called.lock().unwrap());
+    assert_eq!(e.told_state(&id).as_deref(), Some("stashed"));
+    let queued = || within_10s(|| e.told_state(&id).as_deref() == Some("queued"));
+    assert!(queued() || queued(), "it never starts");
+    e.make("go");
+    e.assert_wait(&first, 0, " ok (exit 0), ");
+    // It had left its line before the job behind it started.
+    e.assert_wait(&next, 0, " ok (exit 0), ");
+    e.assert_wait(&id, 5, "\ntext\n");
+    assert_eq!(e.lines("before"), 1);
     assert_eq!(e.lines("ran"), 1);
 }
 

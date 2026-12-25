@@ -23,8 +23,8 @@ use std::time::{Duration, SystemTime};
 
 /// How long saved files stay, and in the daemon a finished task that nobody has collected.
 const KEEP: Duration = Duration::from_secs(7 * 86400);
-/// How long a refused task is kept from starting, so that it can be removed meanwhile. Nothing relies on
-/// this being long enough: see `take_back`.
+/// How long a task is kept from starting, so that it can be removed meanwhile. Nothing relies on this being
+/// long enough: see `take_back`.
 const STASHED: Duration = Duration::from_secs(10);
 /// The pause between two questions to the daemon while a task is waited for. The daemon itself looks
 /// for finished jobs every 300 ms.
@@ -574,6 +574,27 @@ fn accepted(answer: Result<()>) -> Result<bool> {
     }
 }
 
+/// Whether a task that was held until then cannot have started yet.
+fn still_held(until: Option<DateTime<Utc>>) -> bool {
+    until.is_some_and(|until| Utc::now() < until)
+}
+
+/// Keep a task that was not started when it was looked at from starting, and look at it again with `find`.
+/// `None` if it is not held: it has started all the same, or the time is over already.
+fn hold(
+    client: &Client,
+    t: &Task,
+    find: impl Fn() -> Result<Option<Task>>,
+) -> Result<Option<Task>> {
+    // Refused for one that has started, which the next look shows.
+    accepted(client.stash(t, STASHED))?;
+    let held = find()?.filter(|t| still_held(t.held_until));
+    if held.is_none() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(held)
+}
+
 /// Whether the task with this mark may be in the queue file, where the next daemon finds it.
 fn in_queue_file(mark: &str) -> bool {
     match fs::read(config::daemon_dir().join("state.json")) {
@@ -596,7 +617,6 @@ fn take_back(
     task: &mut Unsaved,
 ) -> Result<()> {
     let find = || Ok(client.status()?.into_iter().find(&own));
-    let still_held = |until: &DateTime<Utc>| Utc::now() < *until;
     let mut seen = std::mem::replace(&mut task.cut_off, true);
     let mut removed = true;
     let never = loop {
@@ -609,11 +629,7 @@ fn take_back(
                 if !removed {
                     break false;
                 }
-                // Refused for one that has started, which the next look shows.
-                accepted(client.stash(&t, STASHED))?;
-                let held = find()?.filter(|t| t.held_until.as_ref().is_some_and(still_held));
-                let Some(t) = held else {
-                    std::thread::sleep(Duration::from_millis(20));
+                let Some(t) = hold(client, &t, find)? else {
                     continue;
                 };
                 task.held_until = t.held_until;
@@ -625,7 +641,7 @@ fn take_back(
             Some(_) => break false,
             // Another change may have had it saved, and its removal may not be.
             None => {
-                break task.held_until.as_ref().is_some_and(still_held)
+                break still_held(task.held_until)
                     && (!in_queue_file(mark) || accepted(client.save())?);
             }
         }
@@ -1045,11 +1061,15 @@ struct Stopping {
     saved: Option<PathBuf>,
     /// Whether the daemon was told to kill the task, and did not refuse.
     killed: bool,
+    /// The queued task, once the daemon was asked to hold it.
+    stashed: Option<Task>,
+    /// The task had not started when it was last seen, and could not start before this time.
+    held_until: Option<DateTime<Utc>>,
 }
 
 /// Remove a task that has not started, after its result has been saved, or kill one that runs. The
 /// caller holds the lock, so nobody else collects the task meanwhile, but it can start or end at
-/// any time.
+/// any time. So it is held before it is removed, as in `take_back`.
 fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
     let mut refused: Option<(State, Error)> = None;
     loop {
@@ -1068,17 +1088,27 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
                 let Some(path) = &so_far.saved else {
                     return Ok(());
                 };
-                return client.save().map_err(|e| match e.code {
-                    Error::DAEMON => e,
-                    _ => {
-                        // A waiter must not say either that it is cancelled.
-                        let _ = fs::remove_file(path);
-                        Error::fail(format!(
-                            "qrun: task {id} is cancelled, but the daemon could not save that: {}; if it \
-                             ends before it can, the task is queued again and runs (qrun status shows it)",
-                            reason(&e)
-                        ))
-                    }
+                let never_ran = still_held(so_far.held_until);
+                let saves = match client.save() {
+                    Err(e) if e.code == Error::DAEMON => return Err(e),
+                    saves => saves,
+                };
+                if !never_ran || saves.is_err() {
+                    // A waiter must not say either that it is cancelled.
+                    let _ = fs::remove_file(path);
+                }
+                if !never_ran {
+                    return Err(Error::fail(format!(
+                        "qrun: task {id} may have run, or may run later (then qrun status shows it): it is \
+                         gone, and its removal took too long to be certain"
+                    )));
+                }
+                return saves.map_err(|e| {
+                    Error::fail(format!(
+                        "qrun: task {id} is cancelled, but the daemon could not save that: {}; if it \
+                         ends before it can, the task is queued again and runs (qrun status shows it)",
+                        reason(&e)
+                    ))
                 });
             }
         };
@@ -1101,14 +1131,33 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
             }
             State::Queued | State::Stashed => {
                 saves.map_err(|e| {
+                    // One that is held here is given back.
+                    let state = so_far.stashed.as_ref().map_or(&t.state, |t| &t.state);
                     Error::fail(format!(
                         "qrun: task {id} is not cancelled, it is still {}: {}",
-                        t.state.word(),
+                        state.word(),
                         reason(&e)
                     ))
                 })?;
                 so_far.saved = Some(save_cancelled(&t)?);
-                client.remove(&t)
+                if t.state == State::Queued {
+                    so_far.stashed = Some(t.clone());
+                }
+                let same = |now: &Task| now.created_at == t.created_at;
+                let find = || Ok(client.task(id)?.filter(same));
+                let Some(held) = hold(client, &t, find)? else {
+                    continue;
+                };
+                so_far.held_until = held.held_until;
+                match client.remove(&held) {
+                    // It may have started and ended before that. The next look says what is known.
+                    Ok(()) if !still_held(held.held_until) => continue,
+                    Err(e) if e.code != Error::DAEMON => {
+                        refused = Some((held.state, e));
+                        continue;
+                    }
+                    r => return r,
+                }
             }
         };
         match done {
@@ -1141,7 +1190,14 @@ pub fn cancel(id: u64) -> Result<i32> {
     // Under the same lock as the end of the job, so that it cannot begin another wait in between.
     let waited_for = deadlock::waited_for(id, &lock);
     let ensure = || daemon::ensure(&client, &lock);
-    retry(ensure, || stop(&client, id, &mut so_far.borrow_mut()))?;
+    let stopped = retry(ensure, || stop(&client, id, &mut so_far.borrow_mut()));
+    if let (Err(e), Some(t)) = (&stopped, &so_far.borrow().stashed) {
+        // Not cancelled, so it goes on waiting for its turn. Without this it would do so a little later.
+        if e.code != Error::DAEMON && client.enqueue(t).is_ok() {
+            let _ = client.save();
+        }
+    }
+    stopped?;
     // Collecting takes it again.
     drop(lock);
     let mut so_far = so_far.into_inner();

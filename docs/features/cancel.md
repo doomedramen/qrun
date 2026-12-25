@@ -92,6 +92,18 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 - If the task starts running between `cancel` reading it and removing it, `cancel`
   kills it and collects it as a running task. It never prints "cancelled" for a task
   that is still running.
+- `cancelled` for a queued task means that it has not run and will not. The daemon would also remove a job that
+  has started and ended meanwhile, with its output. So `cancel` first holds the task for 10 seconds, in which it
+  cannot start, and looks at it again ([decision](../decisions/2026-12-25-cancel-holds-a-queued-job-first.md)):
+  - A job that has ended by then keeps its result and its log: `qrun: task 12 had already ended, ...`.
+  - If the removal is refused, the task is back in the queue at once, in its place. Its time in the queue counts
+    from then.
+  - If `cancel` is killed or stopped just then, the task is back in its place after those 10 seconds. Until then,
+    `status` calls it `stashed`, and a job behind it may start first.
+  - If the task is gone and the 10 seconds are over, for example because `cancel` was stopped for that long, one
+    line, exit 125: `qrun: task 12 may have run, or may run later (then qrun status shows it): it is gone, and its
+    removal took too long to be certain`. The result `cancelled` is deleted, and a `run` or `wait` gets `task 12 is
+    gone`, exit 125, unless it has read the result in that moment.
 - Every `run` and `wait` blocked on the task gets the same answer, also those attached
   by dedupe. When `cancel` and a waiter both try to collect a killed task, both
   succeed: the second reads the saved result.
@@ -110,6 +122,10 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 `a_cancel_that_was_not_saved_says_that_the_job_may_run`,
 `a_cancel_that_the_daemon_refuses_leaves_no_result`,
 `a_task_that_starts_while_it_is_cancelled_is_killed`,
+`a_job_that_is_about_to_be_removed_does_not_start`,
+`a_cancel_leaves_a_job_that_has_run_its_result`,
+`a_removal_that_comes_too_late_is_not_called_a_cancel`,
+`a_cancel_that_dies_leaves_the_job_in_its_place`,
 `cancel_and_waiters_may_collect_a_running_task_together`,
 `cancel_says_that_a_job_had_already_ended`.
 

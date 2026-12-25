@@ -6,8 +6,8 @@ use crate::sandbox::{self, Blame};
 use chrono::{DateTime, Local, Utc};
 use pueue_lib::error::Error as LibError;
 use pueue_lib::message::{
-    AddRequest, GroupRequest, KillRequest, ParallelRequest, StartRequest, StashRequest,
-    TaskSelection,
+    AddRequest, EnqueueRequest, GroupRequest, KillRequest, ParallelRequest, StartRequest,
+    StashRequest, TaskSelection,
 };
 use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
 use pueue_lib::secret::read_shared_secret;
@@ -544,6 +544,14 @@ impl Client {
         let tasks = TaskSelection::TaskIds(vec![t.pueue_id]);
         let enqueue_at = Some(Local::now() + time);
         self.ask_about(t, "stash", StashRequest { tasks, enqueue_at })
+    }
+
+    /// Let a stashed task wait for its turn again. Its time in the queue counts from now. The daemon does not
+    /// save this.
+    pub fn enqueue(&self, t: &Task) -> Result<()> {
+        let tasks = TaskSelection::TaskIds(vec![t.pueue_id]);
+        let enqueue_at = None;
+        self.ask_about(t, "queue", EnqueueRequest { tasks, enqueue_at })
     }
 
     /// Remove a task that is not running, and with it the daemon's file with its output.
