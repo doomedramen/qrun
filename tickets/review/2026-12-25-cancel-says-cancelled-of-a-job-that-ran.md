@@ -69,3 +69,6 @@ let o = e.qrun(&["cancel", &id]);
     there with `qrun: cancelled task 1` and one line in `ran`.
   - Full suite on commit daa029d, both exit 0 with no failure: `scripts/q run -g heavy -- cargo test` on the Mac (task
     458: 86 unit, 171 integration, 4 of `scripts/q`), and `cargo test` in the machine `qrun-linux` (task 457: 84, 165, 4).
+  - Rebased onto d961e41 and run again on e9d8edf, both exit 0 with no failure: the Mac (task 463: 87, 171, 4) and
+    `qrun-linux` (task 462: 85, 167, 4). `cargo build`, `cargo clippy --all-targets -- -D warnings` and
+    `cargo fmt --check` pass.
