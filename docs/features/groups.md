@@ -19,6 +19,8 @@ cpu = 2
   as not set; `-g ''` is an error, exit 125 ([run](run.md), "Errors").
 - A group not in the file has a limit of 1.
 - A missing group is created, with its limit, on first use.
+- The jobs of a group start in the order in which they were queued. (One that `cancel` was taking back when it died can
+  fall behind: [cancel](cancel.md), "Details".)
 - The config wins. Each time a command queues a task, qrun makes the pueue group's
   limit equal to the limit above (the file's value, or 1), also when the group already
   exists. An edit to the file takes effect on the next `run` or `submit`.
@@ -49,3 +51,25 @@ cpu = 2
   `qrun: bad config: cannot read PATH: REASON`, exit 125. `REASON` is the system's.
 - A bad config of any kind is found before anything is queued.
 - A missing config file is not an error: every group has limit 1. An empty `QRUN_CONFIG` counts as not set.
+
+## Works when
+
+The tests are in `tests/integration.rs`, or in the file named before them.
+
+"Config", in `src/config.rs`: `parses_groups`, `default_places_and_those_of_qrun_home`,
+`another_home_is_the_same_queue`, `an_empty_qrun_config_counts_as_not_set`.
+
+The group and its limit: `a_group_without_a_name_is_never_used`, `a_group_that_is_not_in_the_config_gets_limit_1`,
+`the_config_sets_the_limit_of_an_existing_group` (also lowered, on a dedupe attach, and that nothing is printed),
+`the_queued_note_says_how_many_are_ahead`, `every_command_sets_the_limit_before_queued_jobs_go_on` (also a new group
+with a limit of 2), `a_limit_is_set_before_a_paused_group_goes_on`,
+`a_limit_that_cannot_be_set_is_one_line_and_queues_nothing`,
+`ten_runs_at_once_start_one_daemon_and_never_overlap`.
+
+The order: `jobs_start_in_the_order_in_which_they_were_queued`.
+
+A bad config: `config_bad_limit_is_one_line`, `config_syntax_error_is_one_line`,
+`config_groups_not_a_table_is_one_line`, `config_that_cannot_be_read_is_one_line`,
+`a_bad_config_stops_only_the_commands_that_queue`, `missing_config_is_not_an_error`. In `src/config.rs`:
+`rejects_bad_limit`, `a_limit_has_32_bits`, `errors_are_one_line`, `syntax_error_always_has_a_reason`,
+`rejects_groups_that_is_not_a_table`, `only_a_missing_file_is_no_config`.
