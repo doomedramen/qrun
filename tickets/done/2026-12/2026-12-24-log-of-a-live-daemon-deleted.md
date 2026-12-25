@@ -1,6 +1,6 @@
 ---
 title: Never delete the log of a daemon that is alive
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: queue
@@ -90,3 +90,4 @@ status` (20 s, exit 2); the log is gone. `kill -CONT` it afterwards.
 - 2026-12-25 (implementer): `cargo test` through the queue after the rebase onto 9177e85: macOS 81 + 154 + 4 passed, 0 failed
   (task 347); Linux with a systemd user manager 78 + 146 + 4 passed, 0 failed (task 348). `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
   `cargo build` pass.
+- 2026-12-25 (merger): closed. No command deletes or empties the log of a living daemon; a new daemon starts a large one afresh. On the rebased branch `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0, and `scripts/q run -g heavy -- cargo test` exit 0 (task 359). Review: approved.

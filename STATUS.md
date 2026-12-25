@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- A command no longer deletes or empties the log of a daemon that is alive, and a long wait for a daemon that does not answer adds little to it.
 - A colour that a printed line had begun no longer stays on after an overwritten line whose lost part had codes.
 - In a sandbox that keeps qrun from its socket or files, a command says so in one line, with the advice to run `qrun` outside it, instead of that the daemon does not run.
 - A refusal says only what qrun knows and what can be done, a cut line leaves no colour on, NUL bytes of an emptied log are replaced by one line that says output was lost, and `wait` says when a task's queue file could not be read.
