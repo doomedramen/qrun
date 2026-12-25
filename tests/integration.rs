@@ -5319,17 +5319,15 @@ fn a_cancel_that_cannot_save_the_log_names_the_jobs_left() {
     e.assert_wait(&outer, 137, KILLED);
 }
 
-/// The daemon dies after the cancelled job was collected, and no other one can start.
+/// The daemon dies after the cancelled job was collected. No other one starts, because something still
+/// listens in its place.
 #[test]
 fn a_cancel_that_loses_the_daemon_at_its_end_has_still_cancelled() {
     let e = Env::new("left6");
     let outer = e.submit("test", &format!("{QRUN} run -g gpu -- sleep 60; sleep 60"));
     e.wait_for_state("1", "Running");
     let pid = e.daemon_pid().unwrap();
-    let partial = e.daemon_file("state.json.partial");
-    let path = partial.clone();
     let called = e.before_last_request(&["Kill", "Remove", "Status"], move || {
-        std::fs::create_dir(path).unwrap();
         signal(&pid, "-KILL");
         within_10s(|| process(&pid).is_none());
     });
@@ -5341,7 +5339,6 @@ fn a_cancel_that_loses_the_daemon_at_its_end_has_still_cancelled() {
         within_10s(|| matches!(child.try_wait(), Ok(Some(_))))
     };
     let ended = (0..3).any(|_| ended(&mut cancel));
-    std::fs::remove_dir(partial).unwrap();
     let _ = std::fs::remove_file(e.daemon_file("socket"));
     assert!(ended, "cancel still runs");
     let o = cancel.output();
@@ -5353,30 +5350,4 @@ fn a_cancel_that_loses_the_daemon_at_its_end_has_still_cancelled() {
     );
     assert!(err(&o).starts_with(&start), "{}", err(&o));
     assert_eq!(err(&o).lines().count(), 1, "{}", err(&o));
-}
-
-#[test]
-fn zz_trial_starts_and_ends() {
-    let e = Env::new("zz");
-    let first = e.submit("test", &e.until("go"));
-    e.wait_for_state(&first, "Running");
-    let id = e.submit(
-        "test",
-        &format!("echo x >>'{}'; exit 5", e.home.join("ran").display()),
-    );
-    let (go, ran) = (e.home.join("go"), e.home.join("ran"));
-    let _c = e.before_request("Remove", move || {
-        std::fs::write(go, "").unwrap();
-        within_10s(|| ran.exists());
-        std::thread::sleep(Duration::from_millis(800));
-    });
-    let o = e.qrun(&["cancel", &id]);
-    panic!(
-        "TRIAL {:?} {}{} runs {} {:?}",
-        o.status.code(),
-        out(&o),
-        err(&o),
-        e.lines("ran"),
-        e.results(&id)
-    );
 }
