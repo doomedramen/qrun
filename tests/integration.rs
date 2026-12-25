@@ -4075,6 +4075,39 @@ mod linux {
         }
     }
 
+    /// Under a process that looks like bubblewrap with two `options`, and without a user manager.
+    fn under_bwrap(e: &Env, options: [&str; 2], args: &[&str]) -> Output {
+        let bash = r#"exec -a bwrap bash -c 'shift 2; "$@"; exit $?' "$@""#;
+        let mut program = vec!["env", "-u", "XDG_RUNTIME_DIR"];
+        program.extend(["-u", "DBUS_SESSION_BUS_ADDRESS", "bash", "-c", bash, "bash"]);
+        program.extend(options);
+        program.push("--");
+        e.qrun_under(&program, args)
+    }
+
+    /// bubblewrap itself is not on every machine. With it, this was tried by hand.
+    #[test]
+    fn no_daemon_is_started_in_a_sandbox_that_would_kill_it() {
+        let e = Env::new("bwrap");
+        let deadly = ["--die-with-parent", "--unshare-pid"];
+        for args in [
+            &["status"][..],
+            &["submit", "--", "true"],
+            &["run", "--", "true"],
+        ] {
+            let o = under_bwrap(&e, deadly, args);
+            assert_blames_the_sandbox(&o, "would be killed when this command ends");
+            assert_eq!(e.daemon_pid(), None);
+        }
+        // This one waits for what is left in it.
+        let o = under_bwrap(&e, ["--new-session", "--unshare-pid"], &["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let pid = e.daemon_pid().expect("a running daemon");
+        let o = under_bwrap(&e, deadly, &["run", "-g", "test", "--", "echo", "hi"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert_eq!(e.daemon_pid(), Some(pid));
+    }
+
     /// Linux lets nobody open somebody else's file in such a folder in a way that could create it, not even
     /// root, and access(2) does not say so. Only root can make this case, so elsewhere nothing is tested.
     #[test]

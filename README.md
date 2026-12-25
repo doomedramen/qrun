@@ -28,6 +28,20 @@ at once, which kills the running jobs; queued jobs are kept and go on with the n
 cannot be started or does not answer, qrun prints one line with the reason and the path of the daemon's log, and exits
 with code 2.
 
+On macOS, a job that reads in Documents, Desktop, Downloads or iCloud Drive, or on a removable or network
+volume, needs a permission for `qrun` itself; that of your terminal does not count. If macOS asks about
+`qrun`, the job waits for your answer. If a job fails with `Operation not permitted`, allow `qrun` in
+System Settings, Privacy & Security, under Files & Folders, or under Full Disk Access if it is not listed
+there. Every job of qrun can then read there. macOS may ask again after an upgrade. A project in another
+folder needs none of this.
+
+A logout ends the daemon and kills the running jobs, on macOS and on Linux with systemd. On Linux that is about 10
+seconds after your last session has closed, so also when you run `qrun submit` over SSH and disconnect. To let
+jobs go on after a logout there, run `loginctl enable-linger` once.
+
+On Linux the daemon is started by your systemd user manager if there is one, which needs systemd 243 or newer.
+Without one, as in most containers, it is an ordinary background process.
+
 ### Upgrade
 
 Install the new version as above, nothing else, also while jobs run. A daemon that the old version

@@ -40,7 +40,16 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
 - It ends by itself once it has held no unfinished task for 10 minutes. Until then it runs
   until it is stopped, the user logs out of macOS, or the machine shuts down. It is not a login
   item: the next command starts it again ("After an upgrade" says why it ends).
+- On Linux with systemd a logout ends it too: about 10 seconds after the user's last session has closed, also one
+  over SSH, systemd ends the user manager and with it the daemon. A running job is killed (exit 137), queued ones go
+  on with the next command. After `loginctl enable-linger` the daemon and its jobs go on after the logout. A
+  detached daemon in a container without systemd goes on in any case.
 - It is stopped with SIGTERM. Its process id is in `pueue.pid` in its directory.
+- On macOS the system asks the user before a program reads in Documents, Desktop, Downloads or iCloud
+  Drive, or on a removable or network volume. For a job, `qrun` counts as that program, not the terminal
+  or the app that the command came from. So a job can fail there, or wait for the user's answer and hold
+  up its group, although the same command works in the shell.
+  ([Finding](../research/2026-12-24-macos-protected-folders.md).)
 
 ## How it is launched
 
@@ -63,6 +72,16 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   Otherwise, as in most containers, as a detached background process, which goes on after the
   `docker exec` that started it has ended.
   ([Decision](../decisions/2026-12-24-systemd-unit-leaves-processes-alone.md).)
+  - Where qrun uses systemd, it needs systemd 243 or newer.
+  - No detached daemon is started in a sandbox that would kill it, and its jobs, when the command ends: one line, exit 2
+    (see "Errors"). A daemon that already runs outside is used. The Linux sandboxes of Claude Code and Codex are
+    of this kind.
+    - qrun knows such a sandbox by one of two signs: a process above it is `bwrap` with the options
+      `--die-with-parent` and `--unshare-pid` (or `--unshare-all`), or qrun is process 1 itself and the kernel kills it
+      when its parent ends.
+    - An ordinary container, a CI job, WSL or a login over SSH has neither. When qrun cannot tell, it starts
+      the daemon.
+    - ([Decision](../decisions/2026-12-25-no-daemon-where-the-sandbox-kills-it.md).)
   - systemd does not end what the jobs have started when the daemon ends. What ends then is the
     same on every system (see "What a job leaves running" and "After a crash").
   - When the kernel ends a job because memory is short, the daemon and the other jobs go on.
@@ -241,8 +260,8 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   daemon because of it: one line, exit 2, at once and before anything is queued.
   `qrun: a sandbox blocks qrun: cannot connect to PATH: Operation not permitted (os error 1); do not run the job
   without qrun; qrun has to be allowed to run outside the sandbox (ask the user if you cannot do that)`.
-  Where launchd refuses, the line begins with `qrun: the daemon is not available:` and ends with the path of the
-  daemon's log.
+  Where launchd refuses, or where on Linux the sandbox would kill the daemon with the command, the line begins with
+  `qrun: the daemon is not available:` and ends with the path of the daemon's log.
   - `wait` says it before it waits, if the job is still in the queue. The result of one that was collected
     before is printed as ever.
   - It does not tell anyone to start something in a terminal: that does not help while the sandbox is in the way.

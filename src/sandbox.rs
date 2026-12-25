@@ -1,5 +1,6 @@
 //! Whether a sandbox is the reason why this process may not use a file or the socket of qrun.
 use std::ffi::CString;
+use std::fs;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
@@ -96,6 +97,59 @@ pub fn sandboxed() -> Option<bool> {
     None
 }
 
+/// Whether the sandbox around this process kills what this command leaves behind, detached or not. True only
+/// where that is certain: an ordinary container has process ids of its own too, but it goes on.
+pub fn kills_what_is_left() -> bool {
+    kills(std::process::id(), death_signal(), ancestors())
+}
+
+/// The kernel kills every process of a PID namespace with the first one. `above` has the command lines of
+/// the processes above this one.
+fn kills(pid: u32, death_signal: i32, mut above: impl Iterator<Item = Vec<u8>>) -> bool {
+    // Codex has bubblewrap run the command itself as the first process, so nothing named `bwrap` is to be
+    // seen. No container was found to set this signal.
+    (pid == 1 && death_signal == libc::SIGKILL) || above.any(|c| is_deadly_bubblewrap(&c))
+}
+
+/// Whether this is a bubblewrap that has a PID namespace made and ends it with the command. Without
+/// `--die-with-parent` it waits for everything in there.
+fn is_deadly_bubblewrap(command_line: &[u8]) -> bool {
+    let mut args = command_line.split(|b| *b == 0);
+    let program = args.next().unwrap_or_default();
+    // What follows `--` is the command that it runs.
+    let options: Vec<_> = args.take_while(|a| a != b"--").collect();
+    let has = |option: &str| options.contains(&option.as_bytes());
+    program.rsplit(|b| *b == b'/').next() == Some(b"bwrap".as_slice())
+        && has("--die-with-parent")
+        && (has("--unshare-pid") || has("--unshare-all"))
+}
+
+/// The command lines of the processes above this one, as far as `/proc` shows them.
+fn ancestors() -> impl Iterator<Item = Vec<u8>> {
+    let parent = |pid: &str| {
+        let status = fs::read(format!("/proc/{pid}/status")).ok()?;
+        let status = String::from_utf8_lossy(&status);
+        let parent = status.lines().find_map(|l| l.strip_prefix("PPid:"))?.trim();
+        (parent != "0").then(|| parent.to_string())
+    };
+    std::iter::successors(parent("self"), move |pid| parent(pid))
+        .map_while(|pid| fs::read(format!("/proc/{pid}/cmdline")).ok())
+}
+
+/// The signal that this process gets when its parent ends. 0 is none.
+#[cfg(target_os = "linux")]
+fn death_signal() -> i32 {
+    let mut signal: libc::c_int = 0;
+    // SAFETY: the call writes one int, to a valid address. If it fails, it writes nothing.
+    unsafe { libc::prctl(libc::PR_GET_PDEATHSIG, &raw mut signal) };
+    signal
+}
+
+#[cfg(not(target_os = "linux"))]
+fn death_signal() -> i32 {
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +190,85 @@ mod tests {
             assert_eq!(decide(code, None, Some(code)), Blame::Other);
         }
         assert_eq!(decide(EROFS, None, Some(EROFS)), Blame::Unclear);
+    }
+
+    fn command_line(args: &[&str]) -> Vec<u8> {
+        args.iter()
+            .flat_map(|a| [a.as_bytes(), b"\0"].concat())
+            .collect()
+    }
+
+    #[test]
+    fn a_bubblewrap_that_ends_with_the_command_kills_what_is_left() {
+        let kill = |args: &[&str]| {
+            let above = [
+                command_line(&["bash", "-c", "qrun submit -- x"]),
+                command_line(args),
+            ];
+            kills(3, libc::SIGKILL, above.into_iter())
+        };
+        let (new, die) = ("--unshare-pid", "--die-with-parent");
+        // As Claude Code calls it, and Codex where it cannot mount `/proc`.
+        assert!(kill(&[
+            "bwrap",
+            "--new-session",
+            die,
+            "--ro-bind",
+            "/",
+            "/",
+            new,
+            "--",
+            "bash"
+        ]));
+        assert!(kill(&[
+            "/usr/bin/bwrap",
+            "--as-pid-1",
+            die,
+            "--unshare-user",
+            new,
+            "--",
+            "x"
+        ]));
+        assert!(kill(&["bwrap", "--unshare-all", die, "x"]));
+        // It waits for what is left, or makes no PID namespace.
+        assert!(!kill(&["bwrap", new, "--", "bash"]));
+        assert!(!kill(&["bwrap", die, "--", "bash"]));
+        // Options of something else, or read from a file.
+        assert!(!kill(&["bwrap", new, "--", "x", die]));
+        assert!(!kill(&["my-bwrap", new, die, "--", "x"]));
+        assert!(!kill(&["bwrap", "--args", "9", "--", "x"]));
+    }
+
+    #[test]
+    fn an_ordinary_container_kills_nothing() {
+        // The first processes of Docker with and without `--init`, of a CI job, of a service and of WSL.
+        for first in [
+            &["bash"][..],
+            &["/sbin/docker-init", "--", "sleep", "infinity"],
+            &["tail", "-f", "/dev/null"],
+            &["sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups"],
+            &["/init"],
+            &["/sbin/init"],
+            &[],
+        ] {
+            assert!(!kills(7, 0, [command_line(first)].into_iter()), "{first:?}");
+        }
+        // `docker run IMAGE qrun run -- CMD`, and a parent that has qrun end with it.
+        assert!(!kills(1, 0, std::iter::empty()));
+        assert!(!kills(7, libc::SIGKILL, std::iter::empty()));
+    }
+
+    #[test]
+    fn a_command_that_is_the_first_process_and_ends_with_its_parent_takes_all_with_it() {
+        assert!(kills(1, libc::SIGKILL, std::iter::empty()));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_shows_the_processes_above() {
+        let above: Vec<_> = ancestors().collect();
+        let parent = format!("/proc/{}/cmdline", std::os::unix::process::parent_id());
+        assert_eq!(above.first(), Some(&fs::read(parent).unwrap()));
     }
 
     /// As for a folder of somebody else: what is missing there is judged by the folder.

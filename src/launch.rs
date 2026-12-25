@@ -33,13 +33,21 @@ enum Way {
     Launchd,
     Systemd,
     Detached,
+    /// A detached daemon would be killed with the command that starts it.
+    Nowhere,
 }
 
-fn way(macos: bool, user_manager_answers: impl FnOnce() -> bool) -> Way {
+fn way(
+    macos: bool,
+    user_manager_answers: impl FnOnce() -> bool,
+    sandbox_kills: impl FnOnce() -> bool,
+) -> Way {
     if macos {
         Way::Launchd
     } else if user_manager_answers() {
         Way::Systemd
+    } else if sandbox_kills() {
+        Way::Nowhere
     } else {
         Way::Detached
     }
@@ -48,7 +56,8 @@ fn way(macos: bool, user_manager_answers: impl FnOnce() -> bool) -> Way {
 /// Launch the daemon, unless the system still runs it. The caller sees to it that this happens once
 /// at a time.
 pub fn launch(daemon: &Daemon) -> Result<Launched, String> {
-    match way(cfg!(target_os = "macos"), user_manager_answers) {
+    let macos = cfg!(target_os = "macos");
+    match way(macos, user_manager_answers, sandbox::kills_what_is_left) {
         Way::Launchd => launchd(daemon),
         Way::Systemd => output(Command::new("systemd-run").args(systemd_args(daemon)))
             .map(|_| Launched::Started(None))
@@ -56,6 +65,10 @@ pub fn launch(daemon: &Daemon) -> Result<Launched, String> {
         Way::Detached => detached(daemon)
             .map(|child| Launched::Started(Some(child)))
             .map_err(|e| format!("cannot start it: {e}")),
+        Way::Nowhere => Err(sandbox::explain(
+            "a daemon started here would be killed when this command ends, and its jobs with it",
+            Blame::Sandbox,
+        )),
     }
 }
 
@@ -375,9 +388,16 @@ mod tests {
 
     #[test]
     fn macos_always_uses_launchd_and_linux_systemd_if_it_answers() {
-        assert_eq!(way(true, || panic!("asked systemd")), Way::Launchd);
-        assert_eq!(way(false, || true), Way::Systemd);
-        assert_eq!(way(false, || false), Way::Detached);
+        let no = || panic!("asked for nothing");
+        assert_eq!(way(true, no, no), Way::Launchd);
+        // systemd starts it outside the sandbox.
+        assert_eq!(way(false, || true, no), Way::Systemd);
+        assert_eq!(way(false, || false, || false), Way::Detached);
+    }
+
+    #[test]
+    fn no_daemon_is_started_where_the_sandbox_would_kill_it() {
+        assert_eq!(way(false, || false, || true), Way::Nowhere);
     }
 
     #[test]
