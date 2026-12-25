@@ -38,10 +38,10 @@ let o = e.qrun(&["cancel", &id]);
 
 ## Acceptance criteria
 
-- [ ] `cancel` never prints `cancelled`, and never saves that result, for a queued task that has run.
-- [ ] A `cancel` that dies at any point leaves no task that never starts.
-- [ ] A test that fails on the commit before the change.
-- [ ] `docs/features/cancel.md` still matches.
+- [x] `cancel` never prints `cancelled`, and never saves that result, for a queued task that has run.
+- [x] A `cancel` that dies at any point leaves no task that never starts.
+- [x] A test that fails on the commit before the change.
+- [x] `docs/features/cancel.md` still matches.
 
 ## Notes
 
@@ -54,3 +54,18 @@ let o = e.qrun(&["cancel", &id]);
 ## Log
 
 - 2026-12-25: filed while working on 2026-12-24-cancel-while-queue-cannot-be-saved.md.
+- 2026-12-25 (implementer): `stop` in `src/cmd.rs` now holds a queued task for 10 seconds, looks at it again and then
+  removes it, with the same code as `take_back` (`hold`, `still_held`). `cancelled` is said only if the hold was not
+  over when the task was gone; otherwise `qrun: task ID may have run, or may run later ...`, exit 125, and no saved
+  result. A refused `cancel` puts the task back at once (`Client::enqueue`).
+  [Decision](../../docs/decisions/2026-12-25-cancel-holds-a-queued-job-first.md), `docs/features/cancel.md`.
+  - Not solved, because pueue has no removal that depends on the state of a task: a `cancel` that is killed or stopped
+    while it holds the task keeps it from starting for up to 10 seconds. It is then back in its place, but a job behind
+    it may start first in that time. And a removal that reaches the daemon after the hold is over still deletes the
+    result of a job that has run; `cancel` says then that it may have run.
+  - The four new tests and the changed `a_task_that_starts_while_it_is_cancelled_is_killed`, with others about `cancel`
+    and `take_back`, in one queued job (task 453): `cargo test --test integration -- cancel removal ...` passes 37 of
+    37 with the change. With `src/` of the commit before it those 5 fail and 32 pass. The case of the ticket fails
+    there with `qrun: cancelled task 1` and one line in `ran`.
+  - Full suite on commit daa029d, both exit 0 with no failure: `scripts/q run -g heavy -- cargo test` on the Mac (task
+    458: 86 unit, 171 integration, 4 of `scripts/q`), and `cargo test` in the machine `qrun-linux` (task 457: 84, 165, 4).
