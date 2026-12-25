@@ -43,17 +43,17 @@ Queue a second job in another group with `qrun submit`, collect all descendants 
 
 ## Acceptance criteria
 
-- [ ] First, shown on Linux without a user manager (`.loop/local.md` says how): the parent of the daemon while the
+- [x] First, shown on Linux without a user manager (`.loop/local.md` says how): the parent of the daemon while the
       first `run` waits, and what the steps above do to both jobs. The log has the commands and their output.
-- [ ] A detached daemon is no descendant of the command that started it, from the moment that command goes on.
+- [x] A detached daemon is no descendant of the command that started it, from the moment that command goes on.
       The same holds for a daemon that a blocked `run` or `wait` starts again.
-- [ ] A daemon that ends at once is still noticed as fast, and reported in the same words, as today:
+- [x] A daemon that ends at once is still noticed as fast, and reported in the same words, as today:
       `src/daemon.rs` learns it from the `Child` that `detached` returns.
-- [ ] No zombie process is left behind while the `run` waits.
-- [ ] The check for a sandbox that would kill the daemon, from the ticket in `blocked-by`, still works.
-- [ ] A test on Linux ends the first `run` and all its descendants. The daemon and a second job go on. It fails on
+- [x] No zombie process is left behind while the `run` waits.
+- [x] The check for a sandbox that would kill the daemon, from the ticket in `blocked-by`, still works.
+- [x] A test on Linux ends the first `run` and all its descendants. The daemon and a second job go on. It fails on
       the commit before the change.
-- [ ] `docs/features/daemon.md`, "How it is launched", says it and names the test.
+- [x] `docs/features/daemon.md`, "How it is launched", says it and names the test.
 
 ## Notes
 
@@ -105,3 +105,9 @@ Queue a second job in another group with `qrun submit`, collect all descendants 
   Nothing takes the zombie for alive: `alive` in `src/daemon.rs` asks the lock, `pueue.pid` is removed before pueue looks at it,
   and `src/jobs.rs` leaves out processes in state `Z`. With `qrun wait`
   itself as process 1, the daemon that it had started was collected after `kill -9`. One from an earlier `submit` stayed a zombie, as before.
+- 2026-12-25: **Checks.** `scripts/q run -g heavy -- cargo test` on macOS: 157 and 4 passed, 0 failed (task 430). On Linux, each through
+  the queue: `cargo test` with a user manager, 153 and 4 passed (task 435), and under
+  `env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS`, 153 and 4 passed (task 439). The tests of the sandbox check
+  (`no_daemon_is_started_in_a_sandbox_that_would_kill_it`, `a_session_in_a_sandbox_starts_a_daemon_and_says_that_it_ends_with_it`) are
+  among them, unchanged. `cargo build` and `cargo clippy --all-targets -- -D warnings && cargo fmt --check` pass on macOS, and
+  clippy on Linux too.
