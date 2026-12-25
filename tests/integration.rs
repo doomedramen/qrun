@@ -5852,6 +5852,145 @@ fn a_refused_job_that_is_lost_with_the_daemon_may_have_run() {
     assert_eq!(e.lines("ran"), 0);
 }
 
+const MAY_HAVE_RUN: &str = "qrun: the job may have run, or may run later ";
+
+/// The daemon ends because it cannot save that another job has ended, and no other one can start.
+#[test]
+fn a_refused_job_may_have_run_if_no_daemon_can_be_started() {
+    let e = Env::new("away");
+    let first = e.submit("test", &e.until("go"));
+    e.wait_for_state(&first, "Running");
+    let blocked = e.block_queue();
+    let (pid, go, socket) = (
+        e.daemon_pid().unwrap(),
+        e.home.join("go"),
+        e.daemon_file("socket"),
+    );
+    let asked = e.before_request("Stash", move || {
+        std::fs::write(go, "").unwrap();
+        assert!(within_10s(|| process(&pid).is_none()), "it goes on");
+        // Something else listens there as long as this file is there.
+        let _ = std::fs::remove_file(socket);
+    });
+    let o = e.qrun(&["submit", "-g", "test", "--", "true"]);
+    assert!(*asked.lock().unwrap(), "it was not taken back");
+    assert_one_error_line(&o, 125);
+    assert!(err(&o).starts_with(MAY_HAVE_RUN), "{}", err(&o));
+    let reason = "the daemon is not available: ";
+    assert!(err(&o).contains(reason), "{}", err(&o));
+    drop(blocked);
+    e.assert_wait(&first, 0, " ok (exit 0), ");
+}
+
+/// The daemon dies before it answers the request to queue the job, so it may have started it. The next one
+/// refuses the job.
+#[test]
+fn a_job_that_was_lost_with_the_daemon_is_not_called_not_queued() {
+    let e = Env::new("lost");
+    let first = e.submit("test", "true");
+    e.wait_for_state(&first, "Done");
+    let (arrived, at_request) = std::sync::mpsc::channel();
+    let (go_on, may_go_on) = std::sync::mpsc::channel::<()>();
+    e.before_request("Add", move || {
+        let _ = arrived.send(());
+        let _ = may_go_on.recv();
+    });
+    let ran = e.home.join("ran");
+    let script = format!("echo x >>'{}'", ran.display());
+    let mut c = e.command();
+    c.args(["submit", "-g", "test", "--", "sh", "-c", &script]);
+    let submit = Background::start(c);
+    let asked = at_request.recv_timeout(Duration::from_secs(10));
+    assert!(asked.is_ok(), "it is not queued");
+    // It must not start the next daemon itself, which has to refuse the job.
+    let pid = submit.0.as_ref().unwrap().id().to_string();
+    signal(&pid, "-STOP");
+    e.crash();
+    std::fs::remove_file(e.daemon_file("socket")).unwrap();
+    let mut c = e.command();
+    c.arg("daemon");
+    let daemon = Background::start(c);
+    assert!(within_10s(|| e.daemon_file("socket").exists()));
+    assert!(within_10s(|| e.daemon_pid().is_some()));
+    // With a free place the job would start before it can be taken back.
+    e.ask_daemon(Request::Add(AddRequest {
+        command: e.until("go"),
+        path: e.home.clone(),
+        group: "test".into(),
+        label: Some("7 qrun-1-1".into()),
+        ..AddRequest::default()
+    }));
+    e.wait_for_state("7", "Running");
+    let blocked = e.block_queue();
+    drop(go_on);
+    signal(&pid, "-CONT");
+    let o = submit.output_within_10s();
+    drop(blocked);
+    e.make("go");
+    e.wait_for_state("7", "Done");
+    e.stop_daemon();
+    daemon.output();
+    assert_one_error_line(&o, 125);
+    assert!(err(&o).starts_with(MAY_HAVE_RUN), "{}", err(&o));
+    assert!(err(&o).contains("Failed to save state"), "{}", err(&o));
+    // It was taken back all the same.
+    assert_eq!(e.lines("ran"), 0);
+}
+
+#[test]
+fn a_job_whose_group_cannot_be_saved_is_not_queued() {
+    let e = Env::new("nogroup");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let _blocked = e.block_queue();
+    for command in ["submit", "run"] {
+        let group = format!("for-{command}");
+        let o = e.qrun(&[command, "-g", &group, "--", "true"]);
+        assert_one_error_line(&o, 125);
+        let start = "qrun: not queued: Failed to save state";
+        assert!(err(&o).starts_with(start), "{}", err(&o));
+    }
+}
+
+/// A command that died while it took its job back has left one that is only in the memory of the daemon.
+#[test]
+fn only_a_job_that_is_saved_is_attached_to() {
+    let e = Env::new("memory");
+    let first = e.submit("test", &e.until("go"));
+    e.wait_for_state(&first, "Running");
+    let home = e.home.canonicalize().unwrap();
+    std::fs::write(home.join("job"), "echo x >>ran; exit 4\n").unwrap();
+    let dir = home.to_str().unwrap();
+    let call = |command| e.qrun(&[command, "-g", "test", "--dir", dir, "--", "sh", "job"]);
+    let blocked = e.block_queue();
+    let mut client = e.connect();
+    let add = AddRequest {
+        command: "sh job".into(),
+        path: home.clone(),
+        group: "test".into(),
+        label: Some("7 qrun-1-1".into()),
+        ..AddRequest::default()
+    };
+    client.send_request(Request::Add(add)).unwrap();
+    let answer = client.receive_response().unwrap();
+    assert!(matches!(answer, Response::Failure(_)), "{answer:?}");
+    for command in ["submit", "run"] {
+        let o = call(command);
+        assert_one_error_line(&o, 125);
+        assert!(err(&o).starts_with(MAY_HAVE_RUN), "{}", err(&o));
+        assert!(err(&o).contains("Failed to save state"), "{}", err(&o));
+    }
+    // It is saved now, and is still there when that is not possible any more.
+    drop(blocked);
+    assert_eq!(out(&call("submit")), "7\n");
+    let blocked = e.block_queue();
+    let o = call("submit");
+    assert_eq!(out(&o), "7\n", "{}", err(&o));
+    drop(blocked);
+    e.make("go");
+    e.assert_wait("7", 4, " failed (exit 4), ");
+    assert_eq!(e.lines("ran"), 1);
+}
+
 #[test]
 fn a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon() {
     for extension in ["part", "json"] {

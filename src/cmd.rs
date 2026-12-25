@@ -14,7 +14,7 @@ use crate::status_last::{self, Shown};
 use crate::tail::{self, Tail, PIECE};
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, IsTerminal, Read, Seek, Write};
@@ -595,17 +595,48 @@ fn hold(
     Ok(held)
 }
 
-/// Whether the task with this mark may be in the queue file, where the next daemon finds it.
-fn in_queue_file(mark: &str) -> bool {
+/// Whether the task with this mark is in the queue file, where the next daemon finds it. `None` if the file
+/// cannot be read.
+fn in_queue_file(mark: &str) -> Option<bool> {
     match fs::read(config::daemon_dir().join("state.json")) {
-        Ok(text) => text.windows(mark.len()).any(|w| w == mark.as_bytes()),
-        Err(e) => e.kind() != ErrorKind::NotFound,
+        Ok(text) => Some(text.windows(mark.len()).any(|w| w == mark.as_bytes())),
+        Err(e) => (e.kind() == ErrorKind::NotFound).then_some(false),
     }
 }
 
+/// See to it that the next daemon has a task that this one has. The error says why it cannot be saved.
+fn keep(client: &Client, t: &Task) -> Result<()> {
+    // Another label may be a word that is in the file anyway.
+    let label = t.label.as_deref().filter(|l| pueue::number(l).is_some());
+    match label.and_then(in_queue_file) {
+        Some(true) => Ok(()),
+        _ => client.save(),
+    }
+}
+
+/// The error for a job that has not run and will not.
+fn not_queued(why: &str) -> Error {
+    Error::fail(format!("qrun: not queued: {why}"))
+}
+
+/// The error for a job of which that is not certain.
+fn may_have_run(why: &str) -> Error {
+    Error::fail(format!(
+        "qrun: the job may have run, or may run later (then qrun status shows it): {why}"
+    ))
+}
+
+/// What became of a task that was to be taken back.
+enum Fate {
+    /// It has started all the same, so it is queued like any other.
+    Queued,
+    /// It has not run and will not.
+    Never,
+    Unknown,
+}
+
 /// See to it that a task that the daemon could not save never runs. pueue puts a task into its queue before
-/// it saves that. `Ok` if the task has started all the same: then it is queued like any other. The error
-/// says `not queued` only if it is certain that the task has not run and will not.
+/// it saves that.
 ///
 /// pueue removes a task that has ended as well, and does not say so. So the task is stashed first, and what
 /// counts is the time: as long as it is held, it has not started. If this process dies, the daemon queues
@@ -615,19 +646,19 @@ fn take_back(
     own: impl Fn(&Task) -> bool,
     mark: &str,
     task: &mut Unsaved,
-) -> Result<()> {
+) -> Result<Fate> {
     let find = || Ok(client.status()?.into_iter().find(&own));
     let mut seen = std::mem::replace(&mut task.cut_off, true);
     let mut removed = true;
-    let never = loop {
+    loop {
         match find()? {
             // Refused for another reason, before it was in the queue.
-            None if !seen => break true,
+            None if !seen => return Ok(Fate::Never),
             Some(t) if matches!(t.state, State::Queued | State::Stashed) => {
                 seen = true;
                 // Refused although it has not started. It may start later.
                 if !removed {
-                    break false;
+                    return Ok(Fate::Unknown);
                 }
                 let Some(t) = hold(client, &t, find)? else {
                     continue;
@@ -637,24 +668,16 @@ fn take_back(
                 removed = accepted(client.remove(&t))?;
             }
             // If its start is not in the queue file, the daemon is about to end, and forgets the task.
-            Some(_) if in_queue_file(mark) => return Ok(()),
-            Some(_) => break false,
+            Some(_) if in_queue_file(mark) == Some(true) => return Ok(Fate::Queued),
+            Some(_) => return Ok(Fate::Unknown),
             // Another change may have had it saved, and its removal may not be.
             None => {
-                break still_held(task.held_until)
-                    && (!in_queue_file(mark) || accepted(client.save())?);
+                let never = still_held(task.held_until)
+                    && (in_queue_file(mark) == Some(false) || accepted(client.save())?);
+                return Ok(if never { Fate::Never } else { Fate::Unknown });
             }
         }
-    };
-    let why = reason(&task.refused);
-    Err(Error::fail(if never {
-        format!("qrun: not queued: {why}")
-    } else {
-        format!(
-            "qrun: the job may have run, or may run later (then qrun status shows it): the daemon refused \
-             it, and it could not be taken back for certain: {why}"
-        )
-    }))
+    }
 }
 
 /// The newest finished task with the command, directory and group of `t` that is still in the daemon, so
@@ -802,7 +825,31 @@ fn queue(
     daemon::check_sandbox(&config::daemon_dir())?;
     // After the lock: with a home folder that may not be entered, it is the queue that cannot be reached.
     let limit = Config::load().map_err(Error::fail)?.limit(group);
-    let ensure = || daemon::ensure(client, &lock);
+    // Whether a daemon was asked to queue our own task, and whether one that was asked has gone away with it.
+    // Nobody can tell then whether the task has run.
+    let (asked, lost) = (Cell::new(false), Cell::new(false));
+    let ensure = || {
+        daemon::ensure(client, &lock).map_err(|e| match asked.get() {
+            true => may_have_run(&format!(
+                "it was given to the daemon, which cannot be asked about it now: {}",
+                reason(&e)
+            )),
+            false => e,
+        })
+    };
+    // For an error that ends this command before the task is queued again.
+    let if_lost = |e: Error| match lost.get() {
+        true if e.code != Error::DAEMON => may_have_run(&format!(
+            "the daemon that was asked for it no longer has it, and it could not be queued \
+             again: {}",
+            reason(&e)
+        )),
+        _ => e,
+    };
+    let refused = |e: Error| match lost.get() || e.code == Error::DAEMON {
+        true => if_lost(e),
+        false => not_queued(reason(&e)),
+    };
     // Tells our own task from an identical one.
     let now = Utc::now().timestamp_nanos_opt().unwrap_or_default();
     let mark = format!("{}{}-{now}", pueue::MARK, std::process::id());
@@ -820,40 +867,63 @@ fn queue(
             wait: None,
         })
     };
+    let undo = |task: &mut Unsaved| match take_back(client, own, &mark, task)? {
+        Fate::Queued => ours(),
+        Fate::Never => Err(refused(Error::fail(reason(&task.refused)))),
+        Fate::Unknown => Err(may_have_run(&format!(
+            "the daemon refused it, and it could not be taken back for certain: {}",
+            reason(&task.refused)
+        ))),
+    };
     let unsaved = RefCell::new(None);
     let mut queued = retry(ensure, || {
         if let Some(task) = &mut *unsaved.borrow_mut() {
-            take_back(client, own, &mark, task)?;
-            return ours();
+            return undo(task);
         }
         let mut now = client.snapshot()?;
-        client.set_limit(group, limit)?;
-        now.groups.insert(group.to_string(), limit as usize);
         let tasks = &now.tasks;
+        // Our own is there if the daemon queued it and went away before it said so.
+        let ours_there = tasks.iter().find(|t| own(t));
+        if asked.get() && ours_there.is_none() {
+            lost.set(true);
+        }
+        client.set_limit(group, limit).map_err(refused)?;
+        now.groups.insert(group.to_string(), limit as usize);
         let identical = |t: &Task| {
             !t.state.is_done() && t.group == group && t.path == dir_s && t.command == line
         };
-        // Our own is there if the daemon queued it and went away before it said so.
-        let found = tasks.iter().find(|t| own(t));
-        let found = found.or_else(|| tasks.iter().find(|t| identical(t)));
+        let found = ours_there.or_else(|| tasks.iter().find(|t| identical(t)));
+        // Without this, a task that was not saved is lost with the daemon.
+        let kept = match (found, found.map_or(Ok(()), |t| keep(client, t))) {
+            // Left behind by a command that died while it took the task back.
+            (Some(t), Err(e)) if !own(t) && e.code != Error::DAEMON => {
+                return Err(may_have_run(&format!(
+                    "the same command is already {}, but the daemon could not save that: {}",
+                    t.state.word(),
+                    reason(&e)
+                )));
+            }
+            (Some(t), Err(e)) if !own(t) => return Err(e),
+            (_, kept) => kept,
+        };
         if waits && !found.is_some_and(own) {
-            check_in_job(&holders, Some(group), found, &now, &lock)?;
-        }
-        // Our own is lost with the daemon if it was not saved.
-        let kept = |t: &&Task| !own(t) || in_queue_file(&mark);
-        if let Some(t) = found.filter(kept) {
-            return Ok(Queued {
-                id: t.id,
-                created_at: t.created_at,
-                note: note(t, !own(t), &now),
-                wait: None,
-            });
+            check_in_job(&holders, Some(group), found, &now, &lock).map_err(if_lost)?;
         }
         let saved = match found {
-            Some(_) => client.save(),
+            Some(t) if kept.is_ok() => {
+                return Ok(Queued {
+                    id: t.id,
+                    created_at: t.created_at,
+                    note: note(t, !own(t), &now),
+                    wait: None,
+                });
+            }
+            Some(_) => kept,
             None => {
-                let label = pueue::label(next_id(tasks)?, &mark);
+                let id = next_id(tasks).map_err(if_lost)?;
+                let label = pueue::label(id, &mark);
                 let holders = holders.for_task(&label, tasks);
+                asked.set(true);
                 client.add(group, &dir_s, &line, &label, holders)
             }
         };
@@ -864,11 +934,10 @@ fn queue(
                     cut_off: false,
                     held_until: None,
                 };
-                take_back(client, own, &mark, unsaved.borrow_mut().insert(task))?;
+                undo(unsaved.borrow_mut().insert(task))
             }
-            saved => saved?,
+            saved => saved.and_then(|()| ours()),
         }
-        ours()
     })?;
     queued.wait = job.and_then(|job| Wait::begin(job, queued.id, &lock));
     Ok(queued)
