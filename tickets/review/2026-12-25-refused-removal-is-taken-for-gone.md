@@ -1,6 +1,6 @@
 ---
 title: Do not say "not queued" of a job that started while its removal was refused
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: queue
