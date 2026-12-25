@@ -1,6 +1,6 @@
 ---
 title: On macOS a stopped job can end before the rest of it has
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: queue
