@@ -83,3 +83,20 @@ the group, and forgets the code. pueue logs `Child 0 failed with io::Error`. Wha
   - `scripts/q run -g heavy -- cargo test`: macOS exit 0 (213 in `tests/integration.rs`), Linux exit 0 (211).
     `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
 - 2026-12-25 (orchestrator): review: reject, for one false statement in the docs. `docs/features/daemon.md` says that a `submit` through `sh -c` with this one command is refused too. Where `sh` is dash (Debian, Ubuntu) the shell stays process 1: an id, exit 0, and the job is lost, as before. The code holds. Also to put right: the line about a lost daemon says "deleted or moved" where only the files in the directory are gone.
+- 2026-12-25 (implementer): both points of the review.
+  - Point 1: `docs/features/daemon.md` and the decision record say that the refusal holds through a shell only where the shell
+    replaces itself with the command. `sh -c` on Debian and Ubuntu is listed under "Not recognised". `submit-wait.md`, the README and
+    the comments in `src/` do not say it wrong.
+  - Tried with `docker run --rm IMAGE`, `ubuntu:24.04` and `debian:stable-slim` alike: `sh -c 'qrun submit -- ...'` gives an id and
+    exit 0, and the job never ends; `bash -c` with the same and `sh -c 'exec qrun submit -- ...'` give the line and exit 2.
+    On `ubuntu:24.04`, `sh -c 'qrun run -- ...'` gives the result of the job.
+  - Point 2: the line is now `process 123 still runs as the daemon, but cannot be reached: its files may be gone, or it is slow to
+    start (try again; if that does not help, kill 123 ends it and its jobs, and the next command starts a new one)`. `kill` first
+    is the wrong advice for a daemon that is only slow, so the line begins with trying again, which does no harm beside a lost one.
+  - Tried on macOS with `rm -rf daemon/*`: two commands gave that line and exit 2, and after the `kill` the next one worked.
+    `a_daemon_whose_directory_is_gone_gets_no_second_one` (Linux) has that case too now. A slow daemon was not tried.
+  - `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass. `scripts/q run -g heavy -- cargo test`,
+    rebased onto a494378: Linux exit 0 (214 in `tests/integration.rs`). macOS exit 101, 215 passed and
+    `the_next_job_starts_once_nothing_is_left_of_the_one_before_it` failed. Before that rebase macOS gave exit 101 once
+    (`a_job_can_leave_something_running_on_purpose`) and exit 0 once (213). Both tests also fail now and then with the code of `main`:
+    filed as `2026-12-25-two-tests-fail-now-and-then-on-macos`.
