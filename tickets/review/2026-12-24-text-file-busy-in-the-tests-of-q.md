@@ -1,6 +1,6 @@
 ---
 title: Keep the tests of scripts/q from failing with "Text file busy" on Linux
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: tests
