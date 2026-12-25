@@ -289,14 +289,19 @@ impl Env {
             send_bytes(&receive_bytes(&mut daemon)?, &mut client)?;
             let request = receive_bytes(&mut client)?;
             let has = |part: &[u8]| request.windows(part.len()).any(|w| w == part);
-            let (kinds, hook) = &mut *hook.lock().unwrap();
-            // A removal of no task (an empty list in CBOR) only has the queue saved.
-            if kinds.first().is_some_and(|kind| has(kind.as_bytes())) && !has(b"Remove\x80") {
-                kinds.remove(0);
-                if let Some(hook) = hook.take_if(|_| kinds.is_empty()) {
-                    hook();
-                    *called.lock().unwrap() = true;
+            let next = || {
+                let (kinds, hook) = &mut *hook.lock().unwrap();
+                // A removal of no task (an empty list in CBOR) only has the queue saved.
+                if has(b"Remove\x80") || !has(kinds.first()?.as_bytes()) {
+                    return None;
                 }
+                kinds.remove(0);
+                hook.take_if(|_| kinds.is_empty())
+            };
+            // Not under the lock: it may ask the daemon something itself.
+            if let Some(hook) = next() {
+                hook();
+                *called.lock().unwrap() = true;
             }
             send_bytes(&request, &mut daemon)?;
             send_bytes(&receive_bytes(&mut daemon)?, &mut client)
