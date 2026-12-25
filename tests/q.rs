@@ -1,7 +1,6 @@
 //! Runs `scripts/q` in a git repository of its own, with stand-ins for `qrun`, and for an `agentq`
 //! that it must never call.
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output};
 
 /// Prints its name and arguments and exits with 3.
@@ -29,10 +28,10 @@ impl Repo {
         repo.git(&args);
         repo.git(&["-C", "main", "worktree", "add", "-q", "../tree"]);
         for checkout in ["main", "tree"] {
-            let scripts = repo.dir.join(checkout).join("scripts");
-            std::fs::create_dir_all(&scripts).unwrap();
-            let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/q");
-            std::fs::copy(script, scripts.join("q")).unwrap();
+            std::fs::create_dir_all(repo.dir.join(checkout).join("scripts")).unwrap();
+            let script = concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/q");
+            let copy = repo.path(&format!("{checkout}/scripts/q"));
+            repo.sh("cp \"$1\" \"$2\"", &[script, &copy]);
         }
         let body = format!("echo \"$@\" >>'{}'; exit 4", repo.path("called"));
         repo.stand_in("bin/agentq", "agentq", &body);
@@ -54,6 +53,15 @@ impl Repo {
         assert!(o.status.success(), "git {args:?}: {o:?}");
     }
 
+    /// Every file that a test starts is written by a shell. If this process wrote it, a child that
+    /// another test starts at that moment would hold it open for writing until its own `exec`, and
+    /// Linux does not run such a file ("Text file busy").
+    fn sh(&self, script: &str, args: &[&str]) {
+        let mut c = self.command("sh");
+        let o = c.args(["-c", script, "sh"]).args(args).output().unwrap();
+        assert!(o.status.success(), "{script}: {o:?}");
+    }
+
     fn path(&self, name: &str) -> String {
         self.dir.join(name).to_string_lossy().into_owned()
     }
@@ -61,8 +69,9 @@ impl Repo {
     fn stand_in(&self, path: &str, name: &str, body: &str) {
         let file = self.dir.join(path);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, format!("#!/bin/sh\nNAME={name}\n{body}\n")).unwrap();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let text = format!("#!/bin/sh\nNAME={name}\n{body}\n");
+        let script = "printf %s \"$2\" >\"$1\" && chmod 755 \"$1\"";
+        self.sh(script, &[&self.path(path), &text]);
     }
 
     fn built(&self) {
