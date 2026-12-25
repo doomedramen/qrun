@@ -35,6 +35,13 @@ Three small points about the refusal beside a lost daemon, from the review of `2
 - By reading: if the lost daemon ends during the wait and the new one is slow, the line still names the old process, because `from` is not cleared on `Launched::Started`.
 - `is_daemon` in `src/lost.rs` accepts any program whose name begins with `qrun`. A foreign `qrunner daemon` with the same `HOME` would block all work. `qrun` or `qrun-*` is enough.
 
+And the other way round: if `qrun daemon` itself is process 1 of a container, the result of a job that leaves something
+running is lost. `docker run ... qrun daemon`, then in it `qrun run -- sh -c 'sleep 200 & echo done; exit 3'` prints
+`result unknown (exit 125)` in place of `failed (exit 3)`. Process 1 becomes the parent of what the job has left;
+`ProcessGroupChild::try_wait` in the crate `process-wrap` reads the exit code of the first process, sees more children in
+the group, and forgets the code. pueue logs `Child 0 failed with io::Error`. What was left is ended all the same
+(`is_lost` in `src/results.rs`). qrun itself never starts a daemon so. Seen with `ubuntu:24.04`.
+
 ## Acceptance criteria
 
 - [ ] `submit` as process 1 that would start a daemon of its own does not print an id with exit 0 for a job that
@@ -46,6 +53,8 @@ Three small points about the refusal beside a lost daemon, from the review of `2
       is fixed if that is simple, or listed in `docs/features/daemon.md` as not recognised.
 - [ ] The refusal beside a lost daemon says in one line that its directory is gone and what to do, on both systems, and doing it works. It never names a process that has ended.
 - [ ] A program that is not qrun but whose name begins with `qrun` is not taken for a lost daemon.
+- [ ] With `qrun daemon` as process 1, a job that leaves something running has its own result, or `docs/features/daemon.md`
+      says that `qrun daemon` is not to be process 1.
 - [ ] `docs/features/daemon.md` and the decision record say what holds. A test on Linux fails on the commit before
       the change.
 
@@ -53,3 +62,4 @@ Three small points about the refusal beside a lost daemon, from the review of `2
 
 - 2026-12-25: filed from the review of `2026-12-24-linux-daemon-outlives-its-caller`.
 - 2026-12-25: took in the follow-ups of `2026-12-24-linux-second-daemon-beside-a-lost-one`, small and in the same files.
+- 2026-12-25 (orchestrator): took in `2026-12-25-result-lost-when-the-daemon-is-process-1`, small and about the same case, process 1 of a container.
