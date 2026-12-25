@@ -1,6 +1,6 @@
 ---
 title: On macOS a stopped job can end before the rest of it has
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: queue
@@ -86,3 +86,7 @@ the first process is gone, 2 of 2 times. With the `sleep` first it stays, 2 of 2
     in the tests only.
   - Final state, rebased onto `main` at 90d3796: `scripts/q run -g heavy -- cargo test` on the Mac exit 0, 216 integration tests (task 565);
     the same in `qrun-linux` exit 0, 213 (task 566). `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: clean.
+- 2026-12-25 (merger): merged. `cancel`, a stopping daemon and the one after a crash end a job from the outside in, so that macOS
+  does not let it go on. Review at 9ef17af: approve with changes, nothing blocking; follow-ups in
+  `2026-12-25-group-with-a-process-of-another-user`. After the rebase onto `main`: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` exit 0; `scripts/q run -g heavy -- cargo test` exit 0 (task 579).
