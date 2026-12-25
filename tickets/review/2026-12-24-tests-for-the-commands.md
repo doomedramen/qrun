@@ -67,3 +67,48 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
   and `QRUN_CONFIG`; name them in "Works when".
 - 2026-12-25: three criteria added from the research turn on the pueue boundary
   (`docs/research/2026-12-25-what-breaks-if-pueue-changes.md`), which also says how to change pueue for a trial.
+- 2026-12-25, implementer. Every statement of the six docs was compared with the tests, mostly by reading. "Works when"
+  now goes section by section, and says what is not tested and why. `tests/docs.rs` checks the names and the sections
+  (`docs/README.md`, "Writing a doc", says how it reads them). Nothing untrue was found, but for "After the job" in
+  `run.md`, which is not built yet and has its ticket (`2026-12-24-end-what-a-finished-job-leaves.md`). So no code of
+  qrun was changed; two unit tests in `src/fmt.rs` got a name that says something.
+
+  Tests added in `tests/integration.rs`:
+
+  | Doc | Tests |
+  |---|---|
+  | `run.md` | `without_a_number_of_lines_the_last_60_are_printed`, `a_job_runs_in_the_directory_that_was_named`, `a_job_can_begin_with_a_variable_or_be_a_builtin_of_the_shell`, `a_job_has_the_limits_of_the_daemon_and_not_those_of_the_caller`, `a_command_that_is_too_long_is_not_started`, `the_result_line_has_a_colour_on_a_terminal`, `a_result_says_how_long_the_job_has_waited_and_run` (also every field of the `.json`), `a_signal_that_a_shell_has_seen_is_a_failure`, `only_the_same_command_in_the_same_directory_and_group_is_attached_to`, `a_job_that_clears_its_environment_is_not_refused`, and for a `run` ended by a signal (SIGTERM and SIGKILL) `a_run_that_is_killed_leaves_its_queued_job_in_the_queue`, `a_run_that_is_killed_leaves_its_running_job_alone` |
+  | `status.md` | `the_table_has_a_line_for_each_task_and_the_json_all_of_it`, `a_terminal_gets_the_table_every_time`, `a_status_without_a_daemon_says_nothing_about_the_queue` |
+  | `log.md` | `only_linux_lets_a_message_take_the_place_of_other_output` (`>> /dev/stderr`), `a_saved_result_needs_no_daemon`, `saved_files_are_deleted_after_a_week`, `a_result_whose_log_was_deleted_is_gone` |
+  | `groups.md` | `jobs_start_in_the_order_in_which_they_were_queued`, `a_bad_config_stops_only_the_commands_that_queue` |
+  | `cancel.md` | `a_job_that_ignores_sigterm_is_ended_before_the_next_one_starts`, `a_paused_task_can_be_cancelled`, `a_cancel_that_loses_the_daemon_before_the_removal_keeps_the_result` |
+
+  Changed: `run_and_wait_return_within_a_second_of_the_end` (two lengths of job; a try that is late on a busy machine
+  is repeated), `a_group_that_is_not_in_the_config_gets_limit_1` (also `heavy`).
+
+  Tried against a pueue 4.0.5 with one change at a time, on macOS; without a change all of them pass:
+
+  | Change in pueue | Test that fails |
+  |---|---|
+  | `kill` sends SIGTERM | `a_job_that_ignores_sigterm_is_ended_before_the_next_one_starts` |
+  | A new task gets the lowest free id | `jobs_start_in_the_order_in_which_they_were_queued` (`third, first, second`) |
+  | The loop takes 1500 ms | `run_and_wait_return_within_a_second_of_the_end` (a job of 0.1 s) |
+
+  The 14 edge cases of `docs/research/2026-12-24-spec-research.md`:
+
+  | | Case | Shown by, or why not any more |
+  |---|---|---|
+  | 1 | Output that is not UTF-8 is lost | `output_is_saved_byte_for_byte` |
+  | 2 | Several waiters race | `several_waiters_all_get_the_result` |
+  | 3 | An id is used again | `every_task_has_an_id_and_saved_files_of_its_own`, `wait_log_and_cancel_leave_a_later_job_alone` |
+  | 4 | `cancel` ignores a failed removal | `a_cancel_that_the_daemon_refuses_leaves_no_result`, `a_task_that_starts_while_it_is_cancelled_is_killed` |
+  | 5 | Dedupe attaches to a stashed task; a paused group blocks; the environment is ignored | Stashed: the daemon is private, and only a `cancel` or a refused job holds a task, for 10 s at most: `a_cancel_that_dies_leaves_the_job_in_its_place`. Paused: every command resumes a group: `every_command_sets_the_limit_before_queued_jobs_go_on`. Environment: stays so, by the human's choice of a clearer note: `the_attached_note_says_whether_the_job_has_started` |
+  | 6 | A signal looks like a cancel | The code 137 stays, pueue does not give the signal; `run.md` says what it can mean. `cancel` itself tells them apart: `cancel_says_that_a_job_had_already_ended`; what a shell has seen: `a_signal_that_a_shell_has_seen_is_a_failure` |
+  | 7 | `log --print \| head` panics | `the_other_commands_say_nothing_when_stdout_is_closed` |
+  | 8 | A long line is printed whole, with its codes | `a_long_line_is_cut_and_the_log_keeps_it`, `a_report_has_at_most_25000_characters_by_default`, `a_cut_line_does_not_colour_what_comes_after_it` |
+  | 9 | The log is held in memory | `a_log_is_never_held_in_memory` |
+  | 10 | Two tasks share a file name | `every_task_has_an_id_and_saved_files_of_its_own` |
+  | 11 | A log that cannot be saved loses the exit code | `a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon`: 125, and the next `wait` gives the job's own |
+  | 12 | Every failure is "daemon is not running"; an unreadable config is empty | `an_error_answer_from_the_daemon_is_one_line`, `config_that_cannot_be_read_is_one_line` |
+  | 13 | A limit of 2^32 is no limit | `a_limit_has_32_bits` in `src/config.rs` |
+  | 14 | The lock blocks for ever; what nobody collects stays | `a_frozen_daemon_does_not_block_for_ever`; `a_finished_task_that_nobody_collected_is_removed_after_a_week` |
