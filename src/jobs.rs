@@ -1,5 +1,7 @@
-//! The jobs that a daemon leaves running when it dies without stopping them. Every job records its
-//! process group before it starts, and the next daemon ends the groups of the jobs that were running
+//! What jobs leave running. Every job records its process group before it starts. Once its first process has ended,
+//! the daemon ends what is left of the group, before it starts the next job (`end_left`,
+//! [decision](../docs/decisions/2026-12-26-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md)), and removes the
+//! record. When a daemon dies, the next one ends the groups of the jobs that were running
 //! ([decision](../docs/decisions/2026-12-24-end-jobs-of-a-dead-daemon.md)).
 //!
 //! `jobs/` in the daemon's directory holds one directory for each daemon: `BOOT.FAMILY.PID`, with
@@ -103,16 +105,21 @@ fn may_end(pgid: i32) -> bool {
 /// The only place here that sends a signal to a process group. `tree` sends them to the groups that other processes of a
 /// job lead, and to single processes.
 fn kill_group(pgid: i32) {
+    #[cfg(test)]
+    if tree::look(tree::REFUSES.get()).is_some_and(|p| p.group == pgid) {
+        return;
+    }
     if may_end(pgid) {
         // SAFETY: no pointers, and the number is that of one process group, not our own.
         unsafe { libc::kill(-pgid, libc::SIGKILL) };
     }
 }
 
-/// Whether the process group exists, also if we may not send it a signal.
-fn exists(pgid: i32) -> bool {
+/// Whether the process exists, or the process group if the number is negative, also if we may not send it a
+/// signal.
+fn exists(number: i32) -> bool {
     // SAFETY: no pointers. Signal 0 is not sent.
-    let r = unsafe { libc::kill(-pgid, 0) };
+    let r = unsafe { libc::kill(number, 0) };
     r == 0 || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
 }
 
@@ -123,7 +130,7 @@ fn group(pgid: i32) -> io::Result<Vec<Process>> {
     }
     let found = platform::group(pgid)?;
     // The list is also empty when the system could not make it.
-    if found.is_none() && exists(pgid) {
+    if found.is_none() && exists(-pgid) {
         return Err(io::Error::other("the process group cannot be listed"));
     }
     Ok(found.unwrap_or_default())
@@ -181,22 +188,27 @@ fn is_running(task: &Task) -> bool {
 }
 
 /// The records of the jobs that were running for the daemon that died, and of those it had started
-/// without saving that. `state` is the queue as it saved it last, at the time `saved`.
-fn unfinished(records: &[Record], state: &State, saved: SystemTime) -> (Vec<Record>, Vec<Record>) {
+/// without saving that. The first ones with pueue's id of the task. `state` is the queue as it saved it last,
+/// at the time `saved`.
+fn unfinished<'a>(
+    records: &'a [Record],
+    state: &State,
+    saved: SystemTime,
+) -> (Vec<(usize, &'a Record)>, Vec<&'a Record>) {
     let record_of = |t: &Task| {
         let same_place = |r: &&Record| r.is_at_place_of(t);
-        records.iter().filter(same_place).max_by_key(|r| r.time)
+        let newest = records.iter().filter(same_place).max_by_key(|r| r.time);
+        newest.map(|r| (t.id, r))
     };
-    let running: Vec<Record> = state
+    let running: Vec<(usize, &Record)> = state
         .tasks
         .values()
         .filter(|t| is_running(t))
         .filter_map(record_of)
-        .cloned()
         .collect();
     // pueue saves the queue right after it has started a job, and when a job has ended.
-    let unsaved = |r: &&Record| r.time >= saved && !running.contains(r);
-    let unsaved = records.iter().filter(unsaved).cloned().collect();
+    let unsaved = |r: &&Record| r.time >= saved && !running.iter().any(|(_, known)| known == r);
+    let unsaved = records.iter().filter(unsaved).collect();
     (running, unsaved)
 }
 
@@ -256,10 +268,11 @@ impl Left {
         })
     }
 
-    /// End a job that may still run. True if its first process was there, so that it is killed now.
-    fn end(&self, record: &Record, deadline: Instant) -> Result<bool, String> {
+    /// End a job that may still run, or with `hold` unset what is left of one that has ended. True if its first
+    /// process was there, so that it is killed now.
+    fn end(&self, record: &Record, hold: bool, deadline: Instant) -> Result<bool, Stays> {
         self.family
-            .map_or(Ok(false), |family| end(record, family, deadline))
+            .map_or(Ok(false), |family| end(record, family, hold, deadline))
     }
 
     /// End the jobs that are left, and see to it that none of them runs again and that the queue has
@@ -269,29 +282,42 @@ impl Left {
     fn settle(&self, killed: bool, state_file: &Path, deadline: Instant) -> Result<(), String> {
         let Some((mut state, saved)) = saved_state(state_file) else {
             // Nobody knows which of them were running.
-            return self
-                .records
-                .iter()
-                .try_for_each(|r| self.end(r, deadline).map(|_| ()));
+            return self.records.iter().try_for_each(|r| {
+                let ended = self.end(r, true, deadline);
+                ended.map(|_| ()).map_err(|stays| stays.blocks())
+            });
         };
         let (running, unsaved) = unfinished(&self.records, &state, saved);
-        let mut ended = vec![];
-        for record in running.iter().chain(&unsaved) {
-            if self.end(record, deadline)? {
-                ended.push(record);
-            }
-        }
-        // The jobs that had started, and whether they are known to be killed.
-        let was_ended = |t: &&Task| (t.id, killed || ended.iter().any(|r| r.is_at_place_of(t)));
-        let started = state.tasks.values().filter(|t| is_running(t));
-        let mut started: Vec<(usize, bool)> = started.map(|t| was_ended(&t)).collect();
+        // By the task that each record is of.
+        let mut started: BTreeMap<usize, Option<&Record>> = (state.tasks.values())
+            .filter(|t| is_running(t))
+            .map(|t| (t.id, None))
+            .collect();
+        started.extend(running.iter().map(|(id, r)| (*id, Some(*r))));
+        let mut jobs: Vec<(Option<usize>, &Record)> =
+            running.iter().map(|(id, r)| (Some(*id), *r)).collect();
         for record in &unsaved {
             let id = mark_killed(&mut state, record);
-            started.extend(id.map(|id| (id, killed || ended.contains(&record))));
+            started.extend(id.map(|id| (id, Some(*record))));
+            jobs.push((id, record));
         }
+        let noted = |id: &usize| self.results.get(id).filter(|e| e.time >= saved).cloned();
+        let mut ended = vec![];
+        for (id, record) in jobs {
+            // The daemon saw this one end, so nobody waits for what it has left.
+            let finished = id.is_some_and(|id| noted(&id).is_some());
+            match self.end(record, !finished, deadline) {
+                Ok(true) => ended.push(record),
+                Ok(false) => (),
+                Err(stays) if finished => stays.is_left(),
+                Err(stays) => return Err(stays.blocks()),
+            }
+        }
+        self.end_finished(&running, &unsaved);
         let mut changed = !unsaved.is_empty();
-        for (id, killed) in started {
-            let result = self.results.get(&id).filter(|e| e.time >= saved).cloned();
+        for (id, record) in started {
+            let killed = killed || record.is_some_and(|r| ended.contains(&r));
+            let result = noted(&id);
             // Killed is noted as well. pueue would take the job for killed, but only if it starts now. If
             // it does not, nothing tells the next daemon any more how this one ended.
             let result = result.unwrap_or_else(|| Ended {
@@ -319,6 +345,73 @@ impl Left {
             })?;
         }
         Ok(())
+    }
+
+    /// End what is left of the other jobs, which had ended by the time the queue was saved. Mostly there is nothing:
+    /// a daemon removes a record once it has done this itself, but one of an older qrun does not do it.
+    fn end_finished(&self, running: &[(usize, &Record)], unsaved: &[&Record]) {
+        let is_other =
+            |r: &&Record| !unsaved.contains(r) && !running.iter().any(|(_, known)| known == r);
+        let others: Vec<&Record> = self.records.iter().filter(is_other).collect();
+        let deadline = Instant::now() + END_LIMIT;
+        for (done, record) in others.iter().enumerate() {
+            // One that takes long leaves the others their share of the time.
+            let now = Instant::now();
+            let share = deadline.saturating_duration_since(now) / (others.len() - done) as u32;
+            if let Err(stays) = self.end(record, false, now + share) {
+                stays.is_left();
+            }
+        }
+    }
+}
+
+/// What could not be ended of a job.
+#[derive(Debug, PartialEq)]
+enum Stays {
+    /// It has left the process group of the job.
+    Process(i32),
+    Group(i32),
+    /// Nobody can tell whether this process group is the job.
+    Unknown(i32),
+}
+
+impl Stays {
+    /// Why no job can start, after a daemon has died.
+    fn blocks(&self) -> String {
+        let (what, pgid) = match self {
+            Stays::Process(pid) => return format!(
+                "cannot end process {pid}, which a job of a daemon that died has started; no job \
+                     starts before it is gone: look at it with `ps -p {pid}`, then end it with \
+                     `kill -s KILL {pid}`, with sudo if needed"
+            ),
+            Stays::Group(pgid) => ("cannot end process group", pgid),
+            Stays::Unknown(pgid) => ("cannot tell whether process group", pgid),
+        };
+        let whose = match self {
+            Stays::Unknown(_) => " is",
+            _ => ",",
+        };
+        // `ps -g` means something else on Linux, and dash does not take `kill -KILL --`.
+        format!(
+            "{what} {pgid}{whose} a job of a daemon that died; no job starts before it is gone: look at \
+             it with `pgrep -lf -g {pgid}`, then end it with `kill -s KILL -- -{pgid}`, with sudo if needed"
+        )
+    }
+
+    /// The line for the daemon's log, where the job has ended and nobody waits for this.
+    fn left(&self) -> String {
+        let what = match self {
+            Stays::Process(pid) => format!("cannot end process {pid}, which"),
+            Stays::Group(pgid) => format!("cannot end process group {pgid}, which"),
+            Stays::Unknown(pgid) => {
+                format!("cannot tell whether process group {pgid} is what")
+            }
+        };
+        format!("{what} a finished job has left running; the next job runs beside it\n")
+    }
+
+    fn is_left(&self) {
+        let _ = out::stderr(self.left());
     }
 }
 
@@ -353,49 +446,110 @@ fn whose(record: &Record, family: Option<u64>, group: &[Process]) -> Whose {
 }
 
 /// End a job the way `cancel` does, and wait until its processes are gone. True if its first process
-/// was among them.
-fn end(record: &Record, family: Option<u64>, deadline: Instant) -> Result<bool, String> {
+/// was among them. With `hold`, what is needed to find a process again that cannot be ended is left, stopped.
+fn end(record: &Record, family: Option<u64>, hold: bool, deadline: Instant) -> Result<bool, Stays> {
     let pgid = record.pgid;
     let look = || group(pgid).map(|g| (whose(record, family, &g), g));
     let is_job = || matches!(look(), Ok((Whose::Job, _)));
     let mut first = false;
+    // One that has left the group, and cannot be ended.
+    let mut outside = None;
     loop {
-        // One that has left the group, and cannot be ended.
-        let mut outside = None;
         let known = match look() {
-            Ok((Whose::Gone | Whose::Other, _)) => return Ok(first),
+            Ok((Whose::Gone | Whose::Other, _)) => {
+                // Without `hold`, what it was found by is gone by now.
+                return outside.filter(|_| !hold).map_or(Ok(first), Err);
+            }
             Ok((Whose::Job, group)) => {
                 first |= group.iter().any(|p| p.pid == pgid);
                 // The group last: without it nobody can tell any more what the job has started.
-                match tree::end_rest(pgid, |_| is_job(), true, deadline) {
-                    Ok(Some(p)) if p.group != pgid => outside = Some(p.pid),
-                    Ok(_) if is_job() => kill_group(pgid),
-                    _ => (),
+                match tree::end_rest(pgid, |_| is_job(), hold, deadline) {
+                    Ok(Some(p)) if p.group != pgid => {
+                        outside = Some(Stays::Process(p.pid));
+                        if !hold && is_job() {
+                            kill_group(pgid);
+                        }
+                    }
+                    Ok(_) if is_job() => {
+                        outside = None;
+                        kill_group(pgid);
+                    }
+                    _ => outside = None,
                 }
                 true
             }
-            Ok((Whose::Unknown, _)) | Err(_) => false,
+            Ok((Whose::Unknown, _)) | Err(_) => {
+                outside = None;
+                false
+            }
         };
         if Instant::now() > deadline {
-            if let Some(pid) = outside {
-                return Err(format!(
-                    "cannot end process {pid}, which a job of a daemon that died has started; no job \
-                     starts before it is gone: look at it with `ps -p {pid}`, then end it with \
-                     `kill -s KILL {pid}`, with sudo if needed"
-                ));
-            }
-            let what = if known {
-                format!("cannot end process group {pgid}, a job of a daemon that died")
+            return Err(outside.unwrap_or(if known {
+                Stays::Group(pgid)
             } else {
-                format!("cannot tell whether process group {pgid} is a job of a daemon that died")
-            };
-            // `ps -g` means something else on Linux, and dash does not take `kill -KILL --`.
-            return Err(format!(
-                "{what}; no job starts before it is gone: look at it with `pgrep -lf -g {pgid}`, then \
-                 end it with `kill -s KILL -- -{pgid}`, with sudo if needed"
-            ));
+                Stays::Unknown(pgid)
+            }));
         }
         std::thread::sleep(POLL);
+    }
+}
+
+/// Whether the first process of a job of this daemon has ended, also if its exit code was not read yet. When in
+/// doubt it has not: then the job may still run.
+fn has_ended(record: &Record, family: Option<u64>) -> bool {
+    match tree::look(record.pgid) {
+        // The system can hide a process of another user.
+        None => !exists(record.pgid),
+        Some(p) if p.state == tree::State::Ended => true,
+        // A child of the daemon is a job, whatever its record says.
+        Some(p) if p.parent == std::process::id() as i32 => false,
+        // A debugger can have become its parent. Otherwise the number was given out again.
+        Some(_) => group(record.pgid).is_ok_and(|mut first| {
+            first.retain(|p| p.pid == record.pgid);
+            matches!(whose(record, family, &first), Whose::Other | Whose::Gone)
+        }),
+    }
+}
+
+/// End what the finished jobs of this daemon have left running, and remove their records. pueue calls this, by its
+/// log, once it has read the exit code of a job and before anything else: it holds its lock, so nobody sees the
+/// result yet, and no job starts. `dir` is where the jobs record themselves.
+///
+/// `note` is called before the first signal. `is_saved` says whether the queue was saved since this time, at which a job
+/// started. If not, the next daemon needs the record, or it would run that job again.
+pub fn end_left(dir: &Path, note: impl Fn(), is_saved: impl Fn(SystemTime) -> bool) {
+    let family = platform::family(std::process::id() as i32);
+    let unread = |e: io::Error| {
+        let dir = dir.display();
+        let _ = out::stderr(format!(
+            "cannot tell what a finished job has left running: {dir}: {e}\n"
+        ));
+    };
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) => return unread(e),
+    };
+    for path in entries.flatten().map(|e| e.path()) {
+        let record = match Record::read(&path) {
+            Ok(Some(record)) => record,
+            Ok(None) => continue,
+            Err(e) => {
+                unread(e);
+                continue;
+            }
+        };
+        if !has_ended(&record, family) {
+            continue;
+        }
+        if exists(-record.pgid) {
+            note();
+        }
+        if let Err(stays) = end(&record, family, false, Instant::now() + END_LIMIT) {
+            stays.is_left();
+        }
+        if is_saved(record.time) {
+            let _ = fs::remove_file(path);
+        }
     }
 }
 
@@ -850,7 +1004,14 @@ mod tests {
             ..record(job.id() as i32, "g", "0", 50)
         };
         let lives = || tree::look(pid).is_some_and(|p| p.state != tree::State::Ended);
-        let end = |ms| end(&record, family, Instant::now() + Duration::from_millis(ms));
+        let end = |ms| {
+            end(
+                &record,
+                family,
+                true,
+                Instant::now() + Duration::from_millis(ms),
+            )
+        };
 
         tree::REFUSES.set(pid);
         let tries = [(); 2].map(|_| (end(200), lives()));
@@ -860,7 +1021,7 @@ mod tests {
         job.wait().unwrap();
 
         for (result, lives) in tries {
-            let line = result.unwrap_err();
+            let line = result.unwrap_err().blocks();
             assert!(
                 line.starts_with(&format!("cannot end process {pid}, ")),
                 "{line}"
@@ -871,6 +1032,147 @@ mod tests {
         // It was stopped, and then ended.
         let after = tree::look(by.pid).filter(|now| now.start == by.start);
         assert!(after.is_none_or(|now| now.state == tree::State::Ended));
+    }
+
+    /// What a job in `dir` has left whose first process has ended: its process group, and a `sleep` in it.
+    fn left_by_a_job(dir: &Path) -> (i32, i32) {
+        use std::os::unix::process::CommandExt;
+        let mut job = Command::new("sh");
+        let job = job.args(["-c", "sleep 60 >/dev/null 2>&1 & echo $!"]);
+        let o = job.process_group(0).output().unwrap();
+        let pid = String::from_utf8(o.stdout).unwrap().trim().parse().unwrap();
+        let pgid = tree::look(pid).unwrap().group;
+        assert_ne!(pid, pgid);
+        fs::write(dir.join(pgid.to_string()), "\n0 g").unwrap();
+        (pgid, pid)
+    }
+
+    fn lives(pid: i32) -> bool {
+        tree::look(pid).is_some_and(|p| p.state != tree::State::Ended)
+    }
+
+    /// The process acts as one of another user. It is seen through the whole time limit once, and never again.
+    #[test]
+    fn what_cannot_be_ended_of_a_finished_job_is_given_up() {
+        use std::os::unix::process::CommandExt;
+        let dir = Dir::new("qrun-unit-left");
+        let mut running = Command::new("sleep");
+        let mut running = running.arg("60").process_group(0).spawn().unwrap();
+        fs::write(dir.0.join(running.id().to_string()), "\n1 g").unwrap();
+        let (pgid, pid) = left_by_a_job(&dir.0);
+        let noted = std::cell::Cell::new(0);
+        let note = || {
+            assert!(lives(pid));
+            noted.set(noted.get() + 1);
+        };
+        let left = || {
+            let all = records(&dir.0).unwrap().into_iter();
+            all.map(|r| r.pgid).collect::<Vec<_>>()
+        };
+
+        tree::REFUSES.set(pid);
+        end_left(&dir.0, note, |_| true);
+        let given_up = (lives(pid), left(), noted.get());
+        end_left(&dir.0, note, |_| true);
+        tree::REFUSES.set(0);
+        let again = (lives(pid), noted.get());
+        // Now it can be ended. The queue was not saved, so the record stays.
+        fs::write(dir.0.join(pgid.to_string()), "\n0 g").unwrap();
+        end_left(&dir.0, note, |_| false);
+        let ended = (lives(pid), left().len(), noted.get());
+        let beside = running.try_wait().unwrap();
+        running.kill().unwrap();
+        running.wait().unwrap();
+
+        assert_eq!(given_up, (true, vec![running.id() as i32], 1));
+        assert_eq!(again, (true, 1));
+        assert_eq!(ended, (false, 2, 2));
+        assert_eq!(beside, None);
+    }
+
+    /// The daemon died while it was ending what the job had left, or before that. Only if it is known that the
+    /// job had ended does the next daemon go on without it.
+    #[test]
+    fn only_a_job_that_may_still_run_holds_up_the_next_daemon() {
+        let now = Local::now();
+        let running = TaskStatus::Running {
+            enqueued_at: now,
+            start: now,
+        };
+        let done = TaskStatus::Done {
+            enqueued_at: now,
+            start: now,
+            end: now,
+            result: TaskResult::Success,
+        };
+        let noted = Ended {
+            result: TaskResult::Failed(3),
+            time: at(31),
+        };
+        let cases = [
+            (running.clone(), None, None),
+            (running, Some(noted), Some("Failed(3)")),
+            (done, None, Some("Success")),
+        ];
+        for (status, result, settled) in cases {
+            let dir = Dir::new("qrun-unit-hold");
+            let (pgid, pid) = left_by_a_job(&dir.0);
+            let left = Left {
+                records: vec![Record {
+                    start: u64::MAX,
+                    ..record(pgid, "a", "0", 20)
+                }],
+                results: result.map(|r| (0, r)).into_iter().collect(),
+                family: Some(platform::family(std::process::id() as i32)),
+            };
+            let path = dir.0.join("state.json");
+            let tasks = state(vec![(status, "a", "0")]);
+            fs::write(&path, serde_json::to_vec(&tasks).unwrap()).unwrap();
+            let file = fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(at(30)).unwrap();
+
+            tree::REFUSES.set(pid);
+            let first = left.settle(true, &path, Instant::now());
+            tree::REFUSES.set(0);
+            let kept = lives(pid);
+            let (after, _) = saved_state(&path).unwrap();
+            let last = left.settle(true, &path, Instant::now() + END_LIMIT);
+
+            assert!(kept);
+            match settled {
+                Some(result) => {
+                    assert_eq!(first, Ok(()));
+                    let TaskStatus::Done { result: known, .. } = &after.tasks[&0].status else {
+                        panic!("{after:?}");
+                    };
+                    assert_eq!(format!("{known:?}"), result);
+                }
+                None => {
+                    let line = first.unwrap_err();
+                    let start =
+                        format!("cannot end process group {pgid}, a job of a daemon that died; ");
+                    assert!(line.starts_with(&start), "{line}");
+                    assert!(is_running(&after.tasks[&0]));
+                }
+            }
+            assert_eq!(last, Ok(()));
+            assert!(!lives(pid));
+        }
+    }
+
+    #[test]
+    fn the_log_names_what_a_finished_job_has_left_running() {
+        let end = " a finished job has left running; the next job runs beside it\n";
+        for (stays, start) in [
+            (Stays::Process(7), "cannot end process 7, which"),
+            (Stays::Group(8), "cannot end process group 8, which"),
+            (
+                Stays::Unknown(9),
+                "cannot tell whether process group 9 is what",
+            ),
+        ] {
+            assert_eq!(stays.left(), format!("{start}{end}"));
+        }
     }
 
     #[test]
@@ -1019,9 +1321,11 @@ mod tests {
                 record(5, "c", "0", 31), // started just before the daemon died
             ]
         };
-        let pgids = |records: Vec<Record>| records.iter().map(|r| r.pgid).collect::<Vec<_>>();
+        let pgids = |records: Vec<&Record>| records.iter().map(|r| r.pgid).collect::<Vec<_>>();
         let ends = |state, saved| {
-            let (running, unsaved) = unfinished(&all(), &state, at(saved));
+            let all = all();
+            let (running, unsaved) = unfinished(&all, &state, at(saved));
+            let running = running.into_iter().map(|(_, r)| r).collect();
             (pgids(running), pgids(unsaved))
         };
         let tasks = vec![

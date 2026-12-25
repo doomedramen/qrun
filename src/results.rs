@@ -12,6 +12,7 @@ use std::fmt::Debug;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 use tracing::field::{Field, Visit};
@@ -97,6 +98,14 @@ fn ended(message: &str) -> Option<(usize, TaskResult)> {
 /// queue cannot be saved. If the words change, tests fail.
 const KILLS_ALL: &str = "Killing all running tasks";
 
+/// Whether pueue says that it has taken a job for ended without reading its exit code, `Child TASK failed with
+/// io::Error: ...`. That happens if the daemon is the first process of a container, and so becomes the parent of what
+/// the job has left.
+fn is_lost(message: &str) -> bool {
+    let task = message.strip_prefix("Child ");
+    task.is_some_and(|t| t.contains(" failed with io::Error"))
+}
+
 #[derive(Default)]
 struct Message(String);
 
@@ -115,9 +124,20 @@ struct Keeper {
     state_file: PathBuf,
     /// The last result of each task, saved or not.
     ended: Mutex<BTreeMap<usize, Ended>>,
+    /// Whether pueue has logged an error, which can mean that the queue is not saved.
+    failed: AtomicBool,
 }
 
 impl Keeper {
+    fn new(dir: &Path, state_file: &Path) -> Keeper {
+        Keeper {
+            dir: dir.into(),
+            state_file: state_file.into(),
+            ended: Mutex::default(),
+            failed: AtomicBool::new(false),
+        }
+    }
+
     fn hear(&self, level: Level, message: &str) {
         let Ok(mut all) = self.ended.lock() else {
             return;
@@ -128,6 +148,7 @@ impl Keeper {
         }
         // pueue logs an error when it cannot save the queue, and ends the daemon after that.
         if level == Level::ERROR {
+            self.failed.store(true, Ordering::Relaxed);
             // What is older than the queue file is in it.
             let saved = fs::metadata(&self.state_file).and_then(|m| m.modified());
             let saved = saved.unwrap_or(SystemTime::UNIX_EPOCH);
@@ -141,6 +162,29 @@ impl Keeper {
             }
         }
     }
+
+    /// End what finished jobs have left running, once pueue has said that one has ended. If the daemon dies
+    /// meanwhile, the next one finds the result of this job noted.
+    fn end_left(&self, task: Option<usize>) {
+        let note = task.and_then(|task| self.ended.lock().ok()?.get(&task)?.note(task));
+        let note = note.map(|name| self.dir.join(name));
+        let write = || {
+            if let Some(note) = &note {
+                let _ = File::create(note);
+            }
+        };
+        // pueue saves the queue as soon as it has started a job. It has done so unless it logged an error, and
+        // then the time of the file tells.
+        let is_saved = |start: SystemTime| {
+            let saved = || fs::metadata(&self.state_file).and_then(|m| m.modified());
+            !self.failed.load(Ordering::Relaxed) || saved().is_ok_and(|saved| start < saved)
+        };
+        jobs::end_left(&self.dir, write, is_saved);
+        // pueue now saves the result itself. If it cannot, it logs an error, and `hear` notes it again.
+        if let Some(note) = note {
+            let _ = fs::remove_file(note);
+        }
+    }
 }
 
 impl<S: Subscriber> Layer<S> for Keeper {
@@ -150,6 +194,10 @@ impl<S: Subscriber> Layer<S> for Keeper {
         self.hear(*event.metadata().level(), &message.0);
         if message.0 == KILLS_ALL {
             jobs::end_rest_of_all(&self.dir);
+        }
+        let task = ended(&message.0).map(|(task, _)| task);
+        if task.is_some() || is_lost(&message.0) {
+            self.end_left(task);
         }
     }
 }
@@ -163,11 +211,7 @@ pub fn follow_log(dir: &Path, state_file: &Path) -> Result<(), TryInitError> {
         .log_internal_errors(false);
     // Without it the notes are lost only if the disk is full.
     let _ = fs::write(dir.join(RESERVE), vec![1; RESERVE_SIZE]);
-    let keeper = Keeper {
-        dir: dir.into(),
-        state_file: state_file.into(),
-        ended: Mutex::default(),
-    };
+    let keeper = Keeper::new(dir, state_file);
     tracing_subscriber::registry()
         .with(keeper)
         .with(log)
@@ -203,11 +247,7 @@ mod tests {
             let file = File::create(&state_file).unwrap();
             file.set_modified(time).unwrap();
         };
-        let keeper = Keeper {
-            dir: dir.clone(),
-            state_file: state_file.clone(),
-            ended: Mutex::default(),
-        };
+        let keeper = Keeper::new(&dir, &state_file);
         fs::write(dir.join(RESERVE), "room").unwrap();
         let minute = Duration::from_secs(60);
         let say = |text: &str| keeper.hear(Level::INFO, text);
@@ -233,5 +273,40 @@ mod tests {
         assert_eq!(before_the_error, BTreeMap::new());
         let all: Vec<_> = all.into_iter().map(|(task, e)| (task, e.result)).collect();
         assert_eq!(all, [(1, TaskResult::Failed(3)), (2, TaskResult::Killed)]);
+    }
+
+    #[test]
+    fn the_record_of_a_finished_job_stays_until_the_queue_has_its_start() {
+        let name = format!("qrun-unit-forget-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        fs::create_dir_all(&dir).unwrap();
+        let state_file = dir.join("state.json");
+        let saved_at = |time: SystemTime| {
+            let file = File::create(&state_file).unwrap();
+            file.set_modified(time).unwrap();
+        };
+        // The process group of this one is gone.
+        let mut job = std::process::Command::new("true");
+        let mut job = std::os::unix::process::CommandExt::process_group(&mut job, 0)
+            .spawn()
+            .unwrap();
+        job.wait().unwrap();
+        let record = dir.join(job.id().to_string());
+        let keeper = Keeper::new(&dir, &state_file);
+        let minute = Duration::from_secs(60);
+        let stays = || {
+            fs::write(&record, "\n0 g").unwrap();
+            keeper.end_left(None);
+            record.exists()
+        };
+        saved_at(SystemTime::now() - minute);
+        let without_an_error = stays();
+        keeper.hear(Level::ERROR, "cannot save");
+        let not_saved = stays();
+        saved_at(SystemTime::now() + minute);
+        let saved = stays();
+        let _ = fs::remove_dir_all(&dir);
+
+        assert_eq!((without_an_error, not_saved, saved), (false, true, false));
     }
 }
