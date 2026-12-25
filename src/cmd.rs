@@ -1132,7 +1132,7 @@ struct Stopping {
     created: Option<DateTime<Utc>>,
     /// The saved result of a task that is about to be removed.
     saved: Option<PathBuf>,
-    /// Whether the daemon was told to kill the task, and did not refuse.
+    /// Whether the job was stopped to be ended, or the daemon was told to kill it and did not refuse.
     killed: bool,
     /// The queued task, once the daemon was asked to hold it.
     stashed: Option<Task>,
@@ -1242,6 +1242,9 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
                 // Between the two the job is stopped.
                 let _whole = Uninterrupted::new();
                 let job = end_rest(client, &t)?;
+                // On macOS the system can end the stopped job as soon as the rest of it is gone. Then the daemon
+                // refuses to kill it, and it was ended here all the same.
+                so_far.killed |= job.is_some();
                 let killed = client.kill(&t);
                 if let (Err(_), Some(job)) = (&killed, job) {
                     job.end_first();
