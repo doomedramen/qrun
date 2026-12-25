@@ -87,3 +87,6 @@ status` (20 s, exit 2); the log is gone. `kill -CONT` it afterwards.
   a job of the queue `wait` takes the lock anyway, which hid the old behaviour.
 - 2026-12-25 (implementer): speed, old and new debug build: 50 `status` with a daemon that is well 0.36 s and 0.34 s, 5 stops and
   starts 6.8 s and 6.9 s.
+- 2026-12-25 (implementer): `cargo test` through the queue after the rebase onto 9177e85: macOS 81 + 154 + 4 passed, 0 failed
+  (task 347); Linux with a systemd user manager 78 + 146 + 4 passed, 0 failed (task 348). `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
+  `cargo build` pass.
