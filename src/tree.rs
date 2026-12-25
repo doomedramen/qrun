@@ -54,6 +54,8 @@ pub use platform::{all, look};
 thread_local! {
     /// A process that acts as if it were another user's, and leads a process group.
     pub static REFUSES: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+    /// How long it takes from the list of the processes to the first look at one of them.
+    static SLOW: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
 }
 
 fn own_pid() -> i32 {
@@ -173,6 +175,8 @@ fn stop(
             Err(_) => return Ok(stopped),
             Ok(all) => all,
         };
+        #[cfg(test)]
+        std::thread::sleep(SLOW.get());
         let group = all.iter().filter(|p| p.group == job).copied();
         let group: Vec<Process> = group.filter(|p| p.state != State::Ended).collect();
         let Some(first) = group.first().filter(|_| is_job(&group)) else {
@@ -555,6 +559,38 @@ mod tests {
         assert_eq!(look(found.pid), None);
         assert_eq!((found.parent, found.group), (own_pid(), found.pid));
         assert!(all().unwrap().iter().any(|p| p.pid == own_pid()));
+    }
+
+    /// Each process that is found has started the next one and is gone when it is looked at.
+    #[test]
+    fn a_chain_of_processes_is_ended_though_each_one_found_is_gone() {
+        let marks = std::env::temp_dir().join(format!("qrun-chain-{}", own_pid()));
+        let count = || std::fs::read(&marks).unwrap_or_default().len();
+        let script = format!(
+            "set -m; (c() {{ echo x >>'{}'; [ $SECONDS -lt 10 ] && c & }}; c; sleep 12) & wait; true",
+            marks.display()
+        );
+        let mut job = Command::new("bash");
+        let mut job = job.args(["-c", &script]).process_group(0).spawn().unwrap();
+        let limit = Instant::now() + Duration::from_secs(10);
+        while count() < 20 && Instant::now() < limit {
+            std::thread::sleep(POLL);
+        }
+        let started = count();
+
+        SLOW.set(Duration::from_millis(50));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let left = end_rest(job.id() as i32, |_| true, false, deadline);
+        SLOW.set(Duration::ZERO);
+        let before = count();
+        std::thread::sleep(Duration::from_millis(300));
+        let after = count();
+        let _ = job.kill();
+        job.wait().unwrap();
+        let _ = std::fs::remove_file(&marks);
+
+        assert!(started >= 20, "not started");
+        assert_eq!((left.unwrap(), after), (None, before));
     }
 
     /// Run this in a new process with a process group of its own, which ends after it.
