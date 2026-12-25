@@ -5,7 +5,7 @@
 | Date | 2026-12-25 |
 | Made by | agent |
 | Ticket | 2026-12-24-cancel-while-queue-cannot-be-saved.md |
-| Status | to review |
+| Status | to review; what it says about the 10 seconds under "Why" is overturned by 2026-12-25-not-queued-only-when-certain.md |
 
 ## Decision
 

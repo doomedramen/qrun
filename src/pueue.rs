@@ -164,6 +164,8 @@ pub struct Task {
     pub label: Option<String>,
     pub created_at: DateTime<Utc>,
     pub state: State,
+    /// A stashed task does not start before this time.
+    pub held_until: Option<DateTime<Utc>>,
     pub enqueued: Option<DateTime<Utc>>,
     pub start: Option<DateTime<Utc>>,
     pub end: Option<DateTime<Utc>>,
@@ -199,6 +201,13 @@ impl From<pueue_lib::Task> for Task {
         while let TaskStatus::Locked { previous_status } = status {
             status = *previous_status;
         }
+        let held_until = match &status {
+            // Without a time it does not start by itself.
+            TaskStatus::Stashed { enqueue_at } => {
+                Some(enqueue_at.map_or(DateTime::<Utc>::MAX_UTC, |t| t.with_timezone(&Utc)))
+            }
+            _ => None,
+        };
         let (state, enqueued, start, end) = match status {
             TaskStatus::Locked { .. } | TaskStatus::Stashed { .. } => {
                 (State::Stashed, None, None, None)
@@ -232,6 +241,7 @@ impl From<pueue_lib::Task> for Task {
             label: t.label,
             created_at: t.created_at.with_timezone(&Utc),
             state,
+            held_until,
             enqueued: utc(enqueued),
             start: utc(start),
             end: utc(end),

@@ -1,6 +1,8 @@
 //! Runs the built binary. Every test has a `QRUN_HOME` of its own, and with it a daemon of its own,
 //! which is stopped at the end, also when the test fails.
-use pueue_lib::message::{AddRequest, GroupRequest, ParallelRequest, PauseRequest, TaskSelection};
+use pueue_lib::message::{
+    AddRequest, EnqueueRequest, GroupRequest, ParallelRequest, PauseRequest, TaskSelection,
+};
 use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
 use pueue_lib::{BlockingClient, Request, Response};
 use serde_json::Value;
@@ -5163,8 +5165,9 @@ fn a_cancel_that_the_queue_cannot_save_leaves_the_task_queued() {
     let (run, id) = e.run_beside(&format!("echo x >>{}; exit 5", ran.display()));
     let blocked = e.block_queue();
     let o = e.qrun(&["cancel", &id]);
-    e.crash();
+    // First, because `run` starts the next daemon as soon as this one is gone, and that one has to save.
     drop(blocked);
+    e.crash();
     let told = out(&o);
     // The daemon that comes next has read the queue file.
     e.assert_wait(&first, 137, KILLED);
@@ -5311,6 +5314,173 @@ fn a_job_that_started_although_it_was_refused_counts_as_queued() {
     assert!(*asked.lock().unwrap(), "it was not taken back");
     e.assert_wait(&id, 4, " failed (exit 4), ");
     assert_eq!(e.lines("ran"), 1);
+}
+
+/// What only the tests of a job that is taken back need.
+impl Env {
+    /// The daemon refuses a job that would run next, and the command that takes it back is stopped while it
+    /// waits for its look at the held task. The queue can be saved again after that. `held` is called with the
+    /// id of the job before the command goes on. Returns the output of the command and the id.
+    fn stopped_before_the_removal(
+        &self,
+        script: &str,
+        held: impl FnOnce(&str),
+    ) -> (Output, String) {
+        let first = self.submit("test", &self.until("go"));
+        self.wait_for_state(&first, "Running");
+        let blocked = self.block_queue();
+        let (to_hook, pid) = std::sync::mpsc::channel::<String>();
+        let (stopped, is_stopped) = std::sync::mpsc::channel();
+        self.before_last_request(&["Stash", "Status"], move || {
+            let pid = pid.recv().unwrap();
+            signal(&pid, "-STOP");
+            stopped.send(pid).unwrap();
+        });
+        let mut c = self.command();
+        c.args(["submit", "-g", "test", "--", "sh", "-c", script]);
+        let submit = Background::start(c);
+        let pid = submit.0.as_ref().unwrap().id().to_string();
+        to_hook.send(pid).unwrap();
+        let pid = is_stopped.recv_timeout(Duration::from_secs(10)).unwrap();
+        drop(blocked);
+        self.make("go");
+        let id = (first.parse::<u64>().unwrap() + 1).to_string();
+        held(&id);
+        signal(&pid, "-CONT");
+        (submit.output_within_10s(), id)
+    }
+
+    /// Queue a job that the daemon refuses. The removal by which the command takes it back does not get to
+    /// the daemon before the sender has sent something or is gone.
+    fn submit_up_to_the_removal(&self, script: &str) -> (Background, std::sync::mpsc::Sender<()>) {
+        let (arrived, at_removal) = std::sync::mpsc::channel();
+        let (go_on, may_go_on) = std::sync::mpsc::channel();
+        self.before_request("Remove", move || {
+            let _ = arrived.send(());
+            let _ = may_go_on.recv();
+        });
+        let mut c = self.command();
+        c.args(["submit", "-g", "test", "--", "sh", "-c", script]);
+        let submit = Background::start(c);
+        let asked = at_removal.recv_timeout(Duration::from_secs(10));
+        assert!(asked.is_ok(), "it is not taken back");
+        (submit, go_on)
+    }
+
+    /// `wait_for_state` for a job that is held for 10 seconds first.
+    fn wait_for_held(&self, id: &str, word: &str) {
+        let there = || within_10s(|| self.task_state(id).as_deref() == Some(word));
+        assert!(there() || there(), "task {id}: {:?}", self.task_state(id));
+    }
+}
+
+#[test]
+fn a_job_that_started_before_its_removal_counts_as_queued() {
+    let e = Env::new("late");
+    let ran = e.home.join("ran");
+    let script = format!("echo x >>'{}'; {}; exit 4", ran.display(), e.until("end"));
+    let (o, id) = e.stopped_before_the_removal(&script, |id| e.wait_for_held(id, "Running"));
+    e.make("end");
+    assert_eq!(out(&o), format!("{id}\n"), "{}", err(&o));
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    e.assert_wait(&id, 4, " failed (exit 4), ");
+    assert_eq!(e.lines("ran"), 1);
+}
+
+/// pueue would remove it all the same, with its result.
+#[test]
+fn a_job_that_ended_before_its_removal_counts_as_queued() {
+    let e = Env::new("late2");
+    let script = format!("echo x >>'{}'; exit 4", e.home.join("ran").display());
+    let (o, id) = e.stopped_before_the_removal(&script, |id| e.wait_for_held(id, "Done"));
+    assert_eq!(out(&o), format!("{id}\n"), "{}", err(&o));
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    e.assert_wait(&id, 4, " failed (exit 4), ");
+    assert_eq!(e.lines("ran"), 1);
+}
+
+/// The daemon refuses the removal too, because the job starts just before the daemon gets it.
+#[test]
+fn a_job_whose_removal_is_refused_counts_as_queued() {
+    let e = Env::new("late3");
+    let first = e.submit("test", &e.until("go"));
+    e.wait_for_state(&first, "Running");
+    let blocked = e.block_queue();
+    let ran = e.home.join("ran");
+    let script = format!("echo x >>'{}'; {}; exit 4", ran.display(), e.until("end"));
+    let (submit, go_on) = e.submit_up_to_the_removal(&script);
+    drop(blocked);
+    e.make("go");
+    // As the end of the 10 seconds would do.
+    let tasks = TaskSelection::Group("test".into());
+    let enqueue_at = None;
+    e.ask_daemon(EnqueueRequest { tasks, enqueue_at }.into());
+    assert!(within_10s(|| ran.exists()), "it does not start");
+    go_on.send(()).unwrap();
+    let o = submit.output_within_10s();
+    e.make("end");
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    e.assert_wait(out(&o).trim(), 4, " failed (exit 4), ");
+    assert_eq!(e.lines("ran"), 1);
+}
+
+/// The daemon does what it was asked for, but only after the command has given up on the answer.
+#[test]
+fn a_removal_without_an_answer_is_not_taken_for_refused() {
+    let e = Env::new("late4");
+    let first = e.submit("test", &e.until("go"));
+    e.wait_for_state(&first, "Running");
+    let blocked = e.block_queue();
+    let script = format!("echo x >>'{}'; exit 4", e.home.join("ran").display());
+    let (submit, go_on) = e.submit_up_to_the_removal(&script);
+    let o = submit.output_within_10s();
+    drop(go_on);
+    drop(blocked);
+    e.make("go");
+    e.assert_wait(&first, 0, " ok (exit 0), ");
+    assert_one_error_line(&o, 125);
+    assert!(err(&o).starts_with("qrun: not queued: "), "{}", err(&o));
+    // The next job of the group has its turn after it.
+    let next = e.submit("test", "exit 0");
+    e.assert_wait(&next, 0, " ok (exit 0), ");
+    assert_eq!(e.lines("ran"), 0);
+}
+
+/// The daemon goes away after it has started the job and could not save that. Nobody can tell what the job
+/// did, and it is not started again.
+#[test]
+fn a_refused_job_that_is_lost_with_the_daemon_may_have_run() {
+    let e = Env::new("late5");
+    let first = e.submit("test", &e.until("go"));
+    e.wait_for_state(&first, "Running");
+    let blocked = e.block_queue();
+    let pid = e.daemon_pid().unwrap();
+    let asked = e.before_request("Stash", move || {
+        signal(&pid, "-KILL");
+        within_10s(|| process(&pid).is_none());
+        drop(blocked);
+    });
+    let mut c = e.command();
+    let script = format!("echo x >>'{}'; exit 4", e.home.join("ran").display());
+    c.args(["submit", "-g", "test", "--", "sh", "-c", &script]);
+    let mut submit = Background::start(c);
+    assert!(
+        within_10s(|| *asked.lock().unwrap()),
+        "it was not taken back"
+    );
+    // Something else listens there as long as this file is there.
+    let _ = std::fs::remove_file(e.daemon_file("socket"));
+    let ended = |c: &mut Background| {
+        let child = c.0.as_mut().unwrap();
+        within_10s(|| matches!(child.try_wait(), Ok(Some(_))))
+    };
+    assert!(ended(&mut submit) || ended(&mut submit), "it still runs");
+    let o = submit.output();
+    assert_one_error_line(&o, 125);
+    let start = "qrun: the job may have run, or may run later ";
+    assert!(err(&o).starts_with(start), "{}", err(&o));
+    e.assert_wait(&first, 137, KILLED);
+    assert_eq!(e.lines("ran"), 0);
 }
 
 #[test]
