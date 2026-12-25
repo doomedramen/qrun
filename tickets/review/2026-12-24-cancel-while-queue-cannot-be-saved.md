@@ -1,6 +1,6 @@
 ---
 title: Do not say "cancelled" when the daemon could not save that
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: queue
