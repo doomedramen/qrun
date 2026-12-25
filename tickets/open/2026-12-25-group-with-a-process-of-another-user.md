@@ -32,6 +32,9 @@ other user's process stays (seen in a container with a program that is setuid ro
 - [ ] If it cannot, the reason is in the decision, and `docs/features/daemon.md` stays as it is.
 - [ ] The 3 seconds are a limit for all jobs that end together, as in `end_finished`, or `docs/features/daemon.md` says
       that they count per job.
+- [ ] `end_rest` in `src/tree.rs` leaves nothing of the job's own group stopped when something else ends the first process
+      while what is outside the group is being ended: what was already found of the group is ended all the same. A test.
+- [ ] The comment on `signal_group` in `src/tree.rs` no longer says that the job's first process always ends last.
 
 ## Notes
 
@@ -43,3 +46,6 @@ other user's process stays (seen in a container with a program that is setuid ro
 - 2026-12-25 (merger): criterion added from the review of `2026-12-24-end-what-a-finished-job-leaves`: three jobs with a leftover
   that could not be ended blocked the daemon for about 9 s (`status` took 8.5 s, the three `run` calls returned after 10.6 s).
   The 3 s also count in the job's "ran" time.
+- 2026-12-25 (orchestrator): took in two follow-ups from the review of `2026-12-25-macos-ends-a-stopped-job-early`. The first
+  is very rare: the second look with `is_job` finds the job gone, `end_rest` returns `Ok(None)`, and the rest stays stopped
+  (shown with a unit probe). By reading, the daemon of this version cleans up through `end_left`; an older one does not.
