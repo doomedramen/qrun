@@ -1,7 +1,7 @@
 //! The built-in daemon: pueue's daemon run inside qrun, and starting it when a command needs it.
 use crate::config::{self, Config};
 use crate::jobs;
-use crate::launch::{self, Daemon, Launched};
+use crate::launch::{self, Daemon, Launched, Starting};
 use crate::out;
 use crate::pueue::{forbidden, Client, Error, Probe, Result};
 use crate::results;
@@ -12,7 +12,6 @@ use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::process::Child;
 use std::time::{Duration, Instant};
 
 /// How long a command waits for a daemon it started.
@@ -174,7 +173,7 @@ fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<St
     let definition =
         definition().map_err(|e| Error::daemon(&format!("cannot find this program: {e}")))?;
     let mut launched = false;
-    let mut child = None;
+    let mut starting = None;
     let mut from = String::new();
     let deadline = Instant::now() + START_LIMIT;
     let mut slow = POLL;
@@ -182,17 +181,13 @@ fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<St
         // Asked before the probe: when the daemon has ended because another one was faster, that one
         // answers now.
         let mut ended = launched.then(|| last_error(log, log_start)).flatten();
-        if let Some(Ok(Some(status))) = child.as_mut().map(Child::try_wait) {
-            ended = ended.or(Some(format!("it ended at once ({status})")));
+        if let Some(reason) = starting.as_mut().and_then(Starting::ended) {
+            ended = last_error(log, log_start).or(Some(reason));
         }
         let silent = match client.probe()? {
             Probe::Answers { paused } => {
-                if let Some(mut c) = child {
-                    if sandbox::fate() == Fate::Unsure {
-                        let _ = out::stderr(sandbox::ends_with_the_sandbox());
-                    }
-                    // This process may live as long as the daemon, and must not leave it a zombie.
-                    std::thread::spawn(move || c.wait());
+                if starting.is_some() && sandbox::fate() == Fate::Unsure {
+                    let _ = out::stderr(sandbox::ends_with_the_sandbox());
                 }
                 return Ok(paused);
             }
@@ -222,7 +217,7 @@ fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<St
             // systemd can report the start as failed when the daemon has already ended by itself.
             let failed = |e| Error::daemon(&last_error(log, log_start).unwrap_or(e));
             match launch::launch(&definition).map_err(failed)? {
-                Launched::Started(c) => (launched, child) = (true, c),
+                Launched::Started(s) => (launched, starting) = (true, s),
                 Launched::Running(pid) => from = format!(" from process {pid}"),
             }
         }
@@ -428,6 +423,12 @@ fn end_when_idle(lock: &File) {
             }
         }
     });
+}
+
+/// `qrun detach-daemon`: be the parent of a detached daemon while it starts.
+pub fn detach() -> Result<i32> {
+    let definition = definition().map_err(|e| Error::fail(format!("qrun: {e}")))?;
+    Ok(launch::detach_daemon(&definition))
 }
 
 /// `qrun daemon`: run pueue's daemon in this process until SIGTERM, which ends the process, or until

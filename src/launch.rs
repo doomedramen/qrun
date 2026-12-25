@@ -3,12 +3,12 @@
 use crate::sandbox::{self, Blame, Fate};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 
 /// The daemon to launch: a program, and what it needs to know.
 pub struct Daemon {
@@ -22,8 +22,8 @@ pub struct Daemon {
 }
 
 pub enum Launched {
-    /// It was started. A plain process is a child of this one.
-    Started(Option<Child>),
+    /// It was started. A plain process can be watched for as long as it starts.
+    Started(Option<Starting>),
     /// Nothing was done: the system still runs this process as the daemon.
     Running(u32),
 }
@@ -64,7 +64,7 @@ pub fn launch(daemon: &Daemon) -> Result<Launched, String> {
             .map(|_| Launched::Started(None))
             .map_err(|e| format!("systemd does not start it: {e}")),
         Way::Detached => detached(daemon)
-            .map(|child| Launched::Started(Some(child)))
+            .map(|starting| Launched::Started(Some(starting)))
             .map_err(|e| format!("cannot start it: {e}")),
         Way::Nowhere => Err(sandbox::explain(
             "a daemon started here would be killed when this command ends, and its jobs with it",
@@ -295,24 +295,116 @@ fn systemd_args(daemon: &Daemon) -> Vec<OsString> {
     args
 }
 
+/// A detached daemon that starts. Its parent is `qrun detach-daemon`, a child of this process, which sees how the
+/// daemon ends. This process cannot be the parent itself: it may go on for hours, and some agent harnesses end a
+/// command with all its descendants. That would end the daemon and every job.
+///
+/// Dropping this ends the parent, and the system's first process inherits the daemon. The caller of `launch` holds
+/// the lock until after that, so there is no job yet that a harness could end with the daemon.
+pub struct Starting(Child);
+
+/// What `detach-daemon` prints before the daemon's process id.
+const STARTED: &str = "started ";
+
+impl Starting {
+    /// Why there is no daemon, if it has ended or could not be started.
+    pub fn ended(&mut self) -> Option<String> {
+        let status = self.0.try_wait().ok()??;
+        let mut report = String::new();
+        let _ = self.0.stdout.take()?.read_to_string(&mut report);
+        no_daemon(&report, status)
+    }
+}
+
+/// `report` is all that `detach-daemon` has printed, and `status` is how it ended itself.
+fn no_daemon(report: &str, status: ExitStatus) -> Option<String> {
+    let at_once = |status| Some(format!("it ended at once ({status})"));
+    if report.is_empty() {
+        return at_once(status);
+    }
+    let Some(started) = report.strip_prefix(STARTED) else {
+        return Some(report.trim_end().to_string());
+    };
+    // Without a second line somebody has ended the parent, and the daemon may well live.
+    let raw = started.lines().nth(1)?.parse().ok()?;
+    at_once(ExitStatus::from_raw(raw))
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+        let mut report = String::new();
+        if let Some(mut out) = self.0.stdout.take() {
+            let _ = out.read_to_string(&mut report);
+        }
+        let pid = report.strip_prefix(STARTED).and_then(|r| r.lines().next());
+        if let Some(pid) = pid.and_then(|pid| pid.parse().ok()) {
+            // As the first process of a container, this one is the parent now, and must not leave a zombie.
+            // Otherwise the call fails at once.
+            // SAFETY: no pointer but null, which the call allows.
+            std::thread::spawn(move || unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) });
+        }
+    }
+}
+
 /// Run the daemon as a process of its own, detached from everything that belongs to the caller.
-fn detached(daemon: &Daemon) -> io::Result<Child> {
+///
+/// The parent is a program, not only a fork: a fork would keep the caller's open files, and with them its lock.
+fn detached(daemon: &Daemon) -> io::Result<Starting> {
+    plain(daemon, "detach-daemon")?
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map(Starting)
+}
+
+/// `qrun detach-daemon`: start the daemon and stay until it has ended, or until the command that needs it closes
+/// stdin, also by ending.
+pub fn detach_daemon(daemon: &Daemon) -> i32 {
+    let say = |line: String| {
+        // If nobody reads it any more, nobody needs it.
+        let _ = writeln!(io::stdout(), "{line}");
+    };
+    keep_open_files_from_children();
+    let child = plain(daemon, "daemon").and_then(|mut cmd| {
+        detach(&mut cmd);
+        cmd.spawn()
+    });
+    let mut child = match child {
+        Ok(child) => child,
+        Err(e) => {
+            say(format!("cannot start it: {e}"));
+            return 1;
+        }
+    };
+    say(format!("{STARTED}{}", child.id()));
+    std::thread::spawn(|| {
+        let _ = io::copy(&mut io::stdin(), &mut io::sink());
+        std::process::exit(0);
+    });
+    if let Ok(status) = child.wait() {
+        say(status.into_raw().to_string());
+    }
+    0
+}
+
+/// `qrun COMMAND` with nothing of the caller but what `detach` takes away.
+fn plain(daemon: &Daemon, command: &str) -> io::Result<Command> {
     let out = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&daemon.log)?;
     let err = out.try_clone()?;
-    keep_open_files_from_children();
     let mut cmd = Command::new(&daemon.exe);
-    cmd.arg("daemon")
+    cmd.arg(command)
         .current_dir("/")
         .env_clear()
         .envs(daemon.env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(err);
-    detach(&mut cmd);
-    cmd.spawn()
+    Ok(cmd)
 }
 
 /// Give a command a session of its own and the usual umask, signal actions, limits and nice value. A nice
@@ -376,7 +468,6 @@ fn keep_open_files_from_children() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::process::ExitStatusExt;
 
     fn daemon() -> Daemon {
         Daemon {
@@ -478,6 +569,22 @@ mod tests {
                 "daemon",
             ]
         );
+    }
+
+    #[test]
+    fn the_end_of_a_detached_daemon_is_told_from_the_end_of_its_parent() {
+        let (killed, one) = (ExitStatus::from_raw(9), ExitStatus::from_raw(1 << 8));
+        let ended = |report| no_daemon(report, one);
+        for (report, reason) in [
+            ("started 12\n32000\n", "it ended at once (exit status: 125)"),
+            ("started 12\n6\n", "it ended at once (signal: 6 (SIGABRT))"),
+            ("cannot start it: no\n", "cannot start it: no"),
+            // It did not get as far as the daemon.
+            ("", "it ended at once (exit status: 1)"),
+        ] {
+            assert_eq!(ended(report).as_deref(), Some(reason));
+        }
+        assert_eq!(no_daemon("started 12\n", killed), None);
     }
 
     #[test]

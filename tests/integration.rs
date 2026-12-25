@@ -4225,6 +4225,101 @@ mod linux {
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     }
 
+    /// `qrun ARGS` where no user manager answers, so that the daemon is a detached process.
+    fn detaching(e: &Env, args: &[&str]) -> Command {
+        let mut c = e.command();
+        c.env_remove("XDG_RUNTIME_DIR")
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .args(args);
+        c
+    }
+
+    /// The process ids and states of all descendants of a process.
+    fn descendants(pid: u32) -> Vec<(String, String)> {
+        let o = Command::new("ps")
+            .args(["-eo", "ppid=,pid=,stat="])
+            .output()
+            .unwrap();
+        let all = out(&o);
+        let all: Vec<Vec<&str>> = all
+            .lines()
+            .map(|l| l.split_whitespace().collect())
+            .collect();
+        let mut parents = vec![pid.to_string()];
+        let mut found = vec![];
+        while let Some(parent) = parents.pop() {
+            for p in all.iter().filter(|p| p[0] == parent) {
+                parents.push(p[1].into());
+                found.push((p[1].into(), p[2].into()));
+            }
+        }
+        found
+    }
+
+    /// What Claude Code and Gemini CLI do to a command that they stop. Fails if the daemon is below it, or
+    /// a zombie.
+    fn end_with_descendants(mut command: Background, daemon: &str) {
+        let c = command.0.as_mut().unwrap();
+        let mut ends = vec![(c.id().to_string(), String::new())];
+        ends.extend(descendants(c.id()));
+        for name in ["-TERM", "-KILL"] {
+            for (pid, _) in &ends {
+                // Some have ended by now.
+                let _ = Command::new("kill")
+                    .args([name, pid])
+                    .stderr(Stdio::null())
+                    .status();
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert!(!c.wait().unwrap().success());
+        assert!(!ends.iter().any(|(pid, _)| pid == daemon), "{ends:?}");
+        assert!(!ends.iter().any(|(_, s)| s.starts_with('Z')), "{ends:?}");
+    }
+
+    #[test]
+    fn a_harness_that_ends_a_command_with_all_its_descendants_ends_no_job() {
+        let e = Env::new("harness");
+        let run = ["run", "-g", "test", "--", "sh", "-c", "sleep 3; exit 4"];
+        let run = Background::start(detaching(&e, &run));
+        assert!(within_10s(|| e.daemon_pid().is_some()), "no daemon");
+        let second = e.submit("other", "sleep 3; exit 5");
+        let first = (second.parse::<u64>().unwrap() - 1).to_string();
+        e.wait_for_state(&second, "Running");
+        let daemon = e.daemon_pid().unwrap();
+        end_with_descendants(run, &daemon);
+        assert_eq!(e.daemon_pid(), Some(daemon.clone()));
+        assert_eq!(e.qrun(&["wait", &first]).status.code(), Some(4));
+        assert_eq!(e.qrun(&["wait", &second]).status.code(), Some(5));
+
+        // A `wait` that is blocked when the daemon goes away starts the next one.
+        e.submit("test", "sleep 60");
+        let queued = e.submit("test", "sleep 3; exit 6");
+        let wait = Background::start(detaching(&e, &["wait", &queued]));
+        std::thread::sleep(Duration::from_millis(500));
+        signal(&daemon, "-KILL");
+        let again = || e.daemon_pid().is_some_and(|pid| pid != daemon);
+        assert!(within_10s(again), "no new daemon");
+        e.wait_for_state(&queued, "Running");
+        let daemon = e.daemon_pid().unwrap();
+        end_with_descendants(wait, &daemon);
+        assert_eq!(e.daemon_pid(), Some(daemon));
+        assert_eq!(e.qrun(&["wait", &queued]).status.code(), Some(6));
+    }
+
+    #[test]
+    fn a_detached_daemon_that_ends_without_a_word_is_noticed_at_once() {
+        let e = Env::new("at-once");
+        std::fs::create_dir_all(e.daemon_file("daemon.lock")).unwrap();
+        std::os::unix::fs::symlink("/dev/null", e.daemon_file("daemon.log")).unwrap();
+        let start = Instant::now();
+        let o = detaching(&e, &["status"]).output().unwrap();
+        assert_one_error_line(&o, 2);
+        let reason = "not available: it ended at once (exit status: 125)";
+        assert!(err(&o).contains(reason), "{}", err(&o));
+        assert!(start.elapsed() < Duration::from_secs(5), "it waited");
+    }
+
     fn cgroup(pid: &str) -> String {
         std::fs::read_to_string(format!("/proc/{pid}/cgroup")).unwrap()
     }

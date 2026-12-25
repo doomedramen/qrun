@@ -65,6 +65,9 @@ enum Command {
     /// Run the daemon in the foreground until SIGTERM. The other commands start it by themselves
     #[command(hide = true)]
     Daemon,
+    /// Start the daemon as a process of its own. Where no service manager does it, the other commands use this
+    #[command(hide = true)]
+    DetachDaemon,
 }
 
 fn main() {
@@ -95,6 +98,7 @@ fn main() {
         Command::Log { id, print } => cmd::log(id, print),
         Command::Cancel { id } => cmd::cancel(id),
         Command::Daemon => daemon::run(),
+        Command::DetachDaemon => daemon::detach(),
     };
     match result {
         Ok(code) => std::process::exit(code),
