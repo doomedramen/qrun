@@ -141,3 +141,9 @@ follow from how systemd works; neither was run.
   - `--as-pid-1` with its own `/proc` and `cd /;`, `timeout`, `2>&1` or a pipe: the id and no line, as the docs now say.
   - No false alarm: `docker run IMAGE qrun run -- echo hi`, with and without `--init`, and `sh -c 'qrun submit ...; qrun wait 0'`.
   - In `qrun-linux`, whose user manager answers: `unshare -r --pid --fork systemctl --user show --property=Version` exits 1.
+- 2026-12-25 (implementer): checks after the review, rebased onto `main` (`3c2d07d`).
+  - `scripts/q run -g heavy -- cargo test` on the Mac (task 408): 86 unit, 157 integration and 4 other tests pass.
+  - `cargo test` in `qrun-linux` through the same queue, with a user manager (task 409) and with both variables unset (task
+    414): each 84 unit, 151 integration and 4 other tests pass. New there: `linux::a_collected_job_needs_no_daemon` and
+    `linux::a_session_in_a_sandbox_starts_a_daemon_and_says_that_it_ends_with_it`.
+  - `cargo build`, `cargo clippy --all-targets -- -D warnings`: clean on both systems. `cargo fmt --check`: clean.
