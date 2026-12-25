@@ -69,9 +69,10 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
   (`docs/research/2026-12-25-what-breaks-if-pueue-changes.md`), which also says how to change pueue for a trial.
 - 2026-12-25, implementer. Every statement of the six docs was compared with the tests, mostly by reading. "Works when"
   now goes section by section, and says what is not tested and why. `tests/docs.rs` checks the names and the sections
-  (`docs/README.md`, "Writing a doc", says how it reads them). Nothing untrue was found, but for "After the job" in
-  `run.md`, which is not built yet and has its ticket (`2026-12-24-end-what-a-finished-job-leaves.md`). So no code of
-  qrun was changed; two unit tests in `src/fmt.rs` got a name that says something.
+  (`docs/README.md`, "Writing a doc", says how it reads them). Two things were untrue: "After the job" in
+  `run.md`, which is not built yet and has its ticket (`2026-12-24-end-what-a-finished-job-leaves.md`), and what `cancel`
+  can say on macOS (below). Two unit tests
+  in `src/fmt.rs` got a name that says something.
 
   Tests added in `tests/integration.rs`:
 
@@ -81,16 +82,21 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
   | `status.md` | `the_table_has_a_line_for_each_task_and_the_json_all_of_it`, `a_terminal_gets_the_table_every_time`, `a_status_without_a_daemon_says_nothing_about_the_queue` |
   | `log.md` | `only_linux_lets_a_message_take_the_place_of_other_output` (`>> /dev/stderr`), `a_saved_result_needs_no_daemon`, `saved_files_are_deleted_after_a_week`, `a_result_whose_log_was_deleted_is_gone` |
   | `groups.md` | `jobs_start_in_the_order_in_which_they_were_queued`, `a_bad_config_stops_only_the_commands_that_queue` |
-  | `cancel.md` | `a_job_that_ignores_sigterm_is_ended_before_the_next_one_starts`, `a_paused_task_can_be_cancelled`, `a_cancel_that_loses_the_daemon_before_the_removal_keeps_the_result` |
+  | `cancel.md` | `a_job_that_ignores_sigterm_is_ended_before_the_next_one_starts`, `a_paused_task_can_be_cancelled`, `if_the_record_of_a_job_cannot_be_read_only_its_process_group_is_ended`, `a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled` (macOS), `a_cancel_that_loses_the_daemon_before_the_removal_keeps_the_result` |
 
   Changed: `run_and_wait_return_within_a_second_of_the_end` (two lengths of job; a try that is late on a busy machine
   is repeated), `a_group_that_is_not_in_the_config_gets_limit_1` (also `heavy`).
+
+  Repaired in `src/cmd.rs`: a new test failed once in about 110 rounds with `had already ended, killed (exit 137)` for a job
+  that `cancel` itself had ended. macOS sends SIGHUP to a stopped process group that it takes for orphaned, and the
+  daemon can see that end before it is asked for the kill. The new test for it failed before the change. The rest of
+  the finding, which can be an overlap for some milliseconds, is `2026-12-25-macos-ends-a-stopped-job-early.md`, P1.
 
   Tried against a pueue 4.0.5 with one change at a time, on macOS; without a change all of them pass:
 
   | Change in pueue | Test that fails |
   |---|---|
-  | `kill` sends SIGTERM | `a_job_that_ignores_sigterm_is_ended_before_the_next_one_starts` |
+  | `kill` sends SIGTERM | `a_job_that_ignores_sigterm_is_ended_before_the_next_one_starts`, before and after `2026-12-24-cancelled-job-goes-on` was merged |
   | A new task gets the lowest free id | `jobs_start_in_the_order_in_which_they_were_queued` (`third, first, second`) |
   | The loop takes 1500 ms | `run_and_wait_return_within_a_second_of_the_end` (a job of 0.1 s) |
 
