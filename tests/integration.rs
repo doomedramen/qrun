@@ -629,13 +629,19 @@ impl Env {
     /// A file that `c` cannot write to, as on a full disk: it already has the size that `c` may give
     /// to a file. The daemon has to run, so that it does not get this limit too.
     fn full_file(&self, c: &mut Command) -> File {
-        const MOST: libc::rlim_t = 1 << 20;
+        const MOST: u64 = 1 << 20;
         let mut file = File::create(self.home.join("full")).unwrap();
         file.seek(SeekFrom::Start(MOST)).unwrap();
-        let limit = || {
+        self.limit_files(c, MOST);
+        file
+    }
+
+    /// No file that `c` writes to gets longer than this. The daemon has to run, as above.
+    fn limit_files(&self, c: &mut Command, most: libc::rlim_t) {
+        let limit = move || {
             let most = libc::rlimit {
-                rlim_cur: MOST,
-                rlim_max: MOST,
+                rlim_cur: most,
+                rlim_max: most,
             };
             // SAFETY: both calls are allowed between fork and exec, and `most` outlives the second.
             let set = unsafe {
@@ -650,7 +656,6 @@ impl Env {
         };
         // SAFETY: `limit` allocates nothing and takes no lock.
         unsafe { c.pre_exec(limit) };
-        file
     }
 }
 
@@ -2220,7 +2225,14 @@ fn a_job_does_not_run_when_the_records_were_deleted() {
             panic!("{text}");
         };
         let start = format!("qrun: task {id} did not run, because it cannot be recorded in ");
-        assert!(why.starts_with(&start) && why.ends_with(&advice), "{why}");
+        let reason = why
+            .strip_prefix(&start)
+            .and_then(|w| w.strip_suffix(&advice));
+        let (place, error) = reason.expect(why).split_once(" (sh: ").expect(why);
+        // Each shell has its own words for it.
+        let known = ["No such file or directory)", "nonexistent)"];
+        assert!(known.iter().any(|k| error.ends_with(k)), "{why}");
+        assert!(error.contains(place), "{why}");
         let start = format!("qrun: task {id} not started (exit 125), waited ");
         assert!(result.starts_with(&start), "{result}");
         assert!(result.ends_with(", ran 0s, no log"), "{result}");
@@ -2972,6 +2984,27 @@ fn an_id_that_cannot_be_written_down_queues_nothing() {
     assert_one_error_line(&o, 125);
     assert!(err(&o).starts_with("qrun: cannot write "), "{}", err(&o));
     assert_eq!(out(&e.qrun(&["status", "--json"])), "[]\n");
+}
+
+/// As on a full disk: the file can be opened, and emptied, but not written to.
+#[test]
+fn an_id_does_not_come_back_after_the_last_one_could_not_be_written() {
+    let e = Env::new("fullid");
+    e.job("true");
+    // The results are pruned after a week.
+    std::fs::remove_dir_all(e.home.join("logs")).unwrap();
+    let submit = ["submit", "-g", "test", "--", "true"];
+    let o = e.qrun_with(&submit, |c| e.limit_files(c, 0));
+    assert_one_error_line(&o, 125);
+    assert!(err(&o).starts_with("qrun: cannot write "), "{}", err(&o));
+    assert_eq!(out(&e.qrun(&["status", "--json"])), "[]\n");
+    assert_eq!(e.last_id(), "0");
+    assert_eq!(e.submit("test", "true"), "1");
+    // Something longer that is no number does not stay behind the next one.
+    e.assert_wait("1", 0, "");
+    std::fs::write(e.daemon_file("last-id"), "nonsense").unwrap();
+    assert_eq!(e.submit("test", "true"), "2");
+    assert_eq!(e.last_id(), "2");
 }
 
 /// Queued by a qrun from before tasks had numbers of their own, or by somebody else's pueue.
@@ -3764,6 +3797,25 @@ mod launchd {
             assert_eq!(o.status.code(), Some(0), "{closed}: {}", err(&o));
         }
         assert!(!mark.exists(), "a job ran");
+    }
+
+    /// The number of a task is written into the file that is there.
+    #[test]
+    fn a_command_that_may_create_no_file_beside_the_queue_can_queue() {
+        if !can_sandbox() {
+            return;
+        }
+        let e = Env::new("nonew");
+        e.job("true");
+        let daemon = e.daemon_file("").canonicalize().unwrap();
+        let profile = sandbox(&format!(
+            "(deny file-write-create file-write-unlink (subpath \"{}\"))",
+            daemon.display()
+        ));
+        let profile = profile.each_ref().map(String::as_str);
+        let o = e.qrun_under(&profile, &["submit", "-g", "test", "--", "true"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert_eq!(out(&o), "1\n");
     }
 
     /// Neither an ordinary caller nor one in a sandbox that allows it blames a sandbox for the mode of a

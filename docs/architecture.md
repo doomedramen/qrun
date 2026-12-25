@@ -84,7 +84,10 @@ removed, so qrun uses those only in its requests to the daemon
 - `queue` picks the number under the lock, just before it adds the task: one more than the
   highest of the number in `last-id`, the ids of the live tasks, and the ids in the names of
   the saved files. It writes the number to `last-id` before the task is added; if it cannot,
-  nothing is queued: one line, exit 125. The first number is 0.
+  nothing is queued: one line, exit 125, and the file keeps the number it had. The first number is 0.
+- The number is written over the old one, in the same file. Emptying the file first would lose the number on a
+  full disk. A new file in its place would need the right to create one, and would belong to whoever queued
+  last (root, for example), so that another version, which writes into the file, could not any more.
 - So an id never comes to mean another task, also after the daemon was restarted, the cache
   was cleared, or the daemon's directory was deleted. Only when a result and `last-id` are
   both gone can its id come back, and never while a task with that id is live.

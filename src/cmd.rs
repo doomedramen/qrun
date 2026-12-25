@@ -16,7 +16,7 @@ use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, IsTerminal, Read, Seek};
+use std::io::{self, ErrorKind, IsTerminal, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -200,11 +200,16 @@ fn not_recorded(client: &Client, t: &Task) -> Result<Option<String>> {
         ))
     })?;
     let text = String::from_utf8_lossy(&text);
-    Ok(jobs::not_recorded(&text).map(|place| {
+    Ok(jobs::not_recorded(&text).map(|(place, error)| {
+        let error = if error.is_empty() {
+            error
+        } else {
+            format!(" ({})", fmt::one_line(&error))
+        };
         // The process id is not named: this is saved, and read when another process may have it.
         fmt::one_line(&format!(
-            "did not run, because it cannot be recorded in {place}; if that directory was deleted, wait \
-             until no job runs and stop the daemon with kill (its process id is in {}); the next \
+            "did not run, because it cannot be recorded in {place}{error}; if that directory was \
+             deleted, wait until no job runs and stop the daemon with kill (its process id is in {}); the next \
              command starts a new one",
             config::daemon_dir().join("pueue.pid").display()
         ))
@@ -307,9 +312,25 @@ fn next_id(live: &[Task]) -> Result<u64> {
     let used = used.chain(saved_files().map(|(id, _)| id));
     let used = used.filter(|id| *id < pueue::OTHERS);
     let id = used.max().map_or(0, |n: u64| n + 1);
-    fs::write(&path, id.to_string())
+    overwrite(&path, &id.to_string())
         .map_err(|e| Error::fail(format!("qrun: cannot write {}: {e}", path.display())))?;
     Ok(id)
+}
+
+/// Write a short text over the one in this file. If that fails, the old one is still there: the file is not
+/// emptied first, as `fs::write` does. It is not replaced by a new file either, which would need the right to
+/// create one and would belong to whoever runs this command, so that others could not write to it any more.
+fn overwrite(path: &Path, text: &str) -> io::Result<()> {
+    let mut options = File::options();
+    let mut file = options
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    // So few bytes are written in one piece or not at all.
+    file.write_all(text.as_bytes())?;
+    // Only something that is no number of a task was longer.
+    file.set_len(text.len() as u64)
 }
 
 /// The saved result of the task with this id and creation time, or without a time, of the newest task

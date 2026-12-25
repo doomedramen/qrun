@@ -236,7 +236,9 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
 - An error answer from the daemon: one line, exit 125. If the daemon cannot save its queue, nothing is
   queued ([daemon](daemon.md), "When the queue cannot be saved").
 - The job cannot be recorded ([daemon](daemon.md), "After a crash") when its turn comes: as in the next point,
-  with the reason `did not run, because it cannot be recorded in PATH`, and what to do.
+  with the reason `did not run, because it cannot be recorded in PATH (ERROR)`, and what to do. `ERROR` is what
+  the shell said, for example `sh: line 5: PATH: No space left on device`. Its words differ from system to system:
+  dash says `printf: I/O error` when the disk is full.
 - The job cannot be started when its turn comes, for example because its directory was deleted: exit 125,
   and a line with the reason takes the place of the header and the output. There is no log.
 

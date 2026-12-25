@@ -131,14 +131,16 @@ fn group(pgid: i32) -> io::Result<Vec<Process>> {
 const NOT_RECORDED: &str = "qrun: this job did not run, because it cannot be recorded in ";
 const IF_DELETED: &str = "qrun: if that directory was deleted, ";
 
-/// Where a job could not be recorded, if all that `output` says is that this is why it did not run. Its
-/// shell may have complained before. Anything else was printed by a job that ran.
-pub fn not_recorded(output: &str) -> Option<&str> {
-    let mut lines = output.strip_suffix('\n')?.split('\n');
-    let line = lines.find(|l| !l.starts_with("sh: "))?;
+/// Where a job could not be recorded, and the lines in which its shell said why, if all that `output` says is
+/// that this is why it did not run. Anything else was printed by a job that ran.
+pub fn not_recorded(output: &str) -> Option<(&str, String)> {
+    let lines: Vec<&str> = output.strip_suffix('\n')?.split('\n').collect();
+    let [errors @ .., line, last] = &lines[..] else {
+        return None;
+    };
     let place = line.strip_prefix(NOT_RECORDED)?;
-    let last = lines.next()?;
-    (last.starts_with(IF_DELETED) && lines.next().is_none()).then_some(place)
+    let known = last.starts_with(IF_DELETED) && errors.iter().all(|l| l.starts_with("sh: "));
+    known.then(|| (place, errors.join("\n")))
 }
 
 /// The shell command by which pueue starts a job: it writes the record into `dir` and then becomes
@@ -970,8 +972,11 @@ mod tests {
     #[test]
     fn a_job_that_could_not_be_recorded_is_known_by_its_output() {
         let two = format!("{NOT_RECORDED}/d/jobs/7\n{IF_DELETED}wait\n");
-        assert_eq!(not_recorded(&two), Some("/d/jobs/7"));
-        assert_eq!(not_recorded(&format!("sh: no\n{two}")), Some("/d/jobs/7"));
+        let known = |error: &str| Some(("/d/jobs/7", error.to_string()));
+        assert_eq!(not_recorded(&two), known(""));
+        for error in ["sh: no", "sh: no\nsh: room"] {
+            assert_eq!(not_recorded(&format!("{error}\n{two}")), known(error));
+        }
         // A job that prints what another one has said.
         for other in [
             format!("{two}more\n"),
