@@ -1,6 +1,6 @@
 ---
 title: On Linux, keep the daemon alive after the sandbox or the login that started it
-status: review
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -8,7 +8,7 @@ created: 2026-12-24
 raised-by: agent
 owner: loop-implementer
 branch: 2026-12-24-linux-daemon-outlives-its-caller
-rejections: 0
+rejections: 1
 blocked-by: 2026-12-24-suite-passes-on-linux.md
 ---
 
