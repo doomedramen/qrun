@@ -30,6 +30,8 @@ other user's process stays (seen in a container with a program that is setuid ro
 - [ ] If it can: the job's own processes in such a group are ended, when the job finishes and after a crash, and what
       cannot be ended is named as before. A unit test shows it without another user.
 - [ ] If it cannot, the reason is in the decision, and `docs/features/daemon.md` stays as it is.
+- [ ] The 3 seconds are a limit for all jobs that end together, as in `end_finished`, or `docs/features/daemon.md` says
+      that they count per job.
 
 ## Notes
 
@@ -38,3 +40,6 @@ other user's process stays (seen in a container with a program that is setuid ro
 ## Log
 
 - 2026-12-25: filed from `2026-12-24-end-what-a-finished-job-leaves.md`.
+- 2026-12-25 (merger): criterion added from the review of `2026-12-24-end-what-a-finished-job-leaves`: three jobs with a leftover
+  that could not be ended blocked the daemon for about 9 s (`status` took 8.5 s, the three `run` calls returned after 10.6 s).
+  The 3 s also count in the job's "ran" time.

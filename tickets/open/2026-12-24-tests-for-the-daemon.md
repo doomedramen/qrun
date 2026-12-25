@@ -42,6 +42,8 @@ of launching, and has no "Works when" section. The milestone asks for a named te
 - [ ] The comment in `an_idle_daemon_ends_itself_and_keeps_the_results` (`tests/integration.rs`) gives the
       reason for the `go` file as it is now. It still says that `submit` can return seconds late because of an
       inherited pipe, which is out of date. The `go` file stays.
+- [ ] A test fails if the next job of the group can start before the cleanup of the finished one is over: with a cleanup
+      made slow on purpose.
 
 ## Notes
 
@@ -58,3 +60,8 @@ of launching, and has no "Works when" section. The milestone asks for a named te
 - 2026-12-25 (orchestrator): from the review of `2026-12-24-tests-for-the-commands`: when `daemon.md` is taken into the
   second check of `tests/docs.rs`, let that test also refuse a named test that is marked `#[ignore]` or stands inside
   `/* */`. Now it accepts both; neither hides a named test today.
+- 2026-12-25 (merger): criterion added from the review of `2026-12-24-end-what-a-finished-job-leaves`: `end_left` run in a thread
+  of its own, so that pueue no longer waits for it, still passed all new tests in 3 of 3 rounds. The order is right today (pueue
+  4.0.5 logs the end under its lock, before it saves and starts), so this only bites at an update or a refactor. The record
+  `docs/decisions/2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md` says that tests fail if the line changes:
+  that holds for the words, not for the moment.

@@ -1,6 +1,6 @@
 ---
 title: End what a finished job leaves running, before the next job starts
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -108,3 +108,7 @@ The behaviour is decided: `docs/features/daemon.md`, "What a job leaves running"
     `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: clean.
   - `qrun-linux`: `cargo test` exit 0 with a user manager and without one, 104 unit tests, 185 integration tests, 4 of
     `tests/q.rs` each (task 535). clippy: clean there too.
+- 2026-12-25 (merger): merged and done. What a finished job leaves in its process group is ended before the next job starts. Review at 1c9775a:
+  approve with changes, nothing blocks; its two follow-ups went into open tickets. After the rebase onto `main`: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` exit 0; `scripts/q run -g heavy -- cargo test` exit 0, 104 unit,
+  213 integration, 4 of `tests/q.rs`, 2 of `tests/docs.rs` (task 553).
