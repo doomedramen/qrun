@@ -23,12 +23,12 @@ use std::time::{Duration, SystemTime};
 
 /// How long saved files stay, and in the daemon a finished task that nobody has collected.
 const KEEP: Duration = Duration::from_secs(7 * 86400);
-/// The pause between two questions to the daemon while a task is waited for. The daemon itself looks
-/// for finished jobs every 300 ms.
-const POLL: Duration = Duration::from_millis(250);
 /// How long a refused task is kept from starting. Its removal comes after two requests, and the client
 /// gives up on each after 5 seconds.
 const STASHED: Duration = Duration::from_secs(10);
+/// The pause between two questions to the daemon while a task is waited for. The daemon itself looks
+/// for finished jobs every 300 ms.
+const POLL: Duration = Duration::from_millis(250);
 /// How many characters of a command are shown.
 const COMMAND_WIDTH: usize = 60;
 /// The result of a task that was cancelled before it ran: its word and its exit code.

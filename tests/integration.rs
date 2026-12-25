@@ -5148,70 +5148,6 @@ fn a_job_that_was_refused_never_runs() {
     assert!(lines.iter().all(|l| l.starts_with(start)), "{lines:?}");
 }
 
-/// The daemon refused it, and started it before it could be taken back.
-#[test]
-fn a_job_that_started_although_it_was_refused_counts_as_queued() {
-    let e = Env::new("started");
-    let first = e.submit("test", &e.until("go"));
-    e.wait_for_state(&first, "Running");
-    let blocked = e.block_queue();
-    let (go, ran) = (e.home.join("go"), e.home.join("ran"));
-    let script = format!("echo x >>'{}'; sleep 1; exit 4", ran.display());
-    let asked = e.before_request("Stash", move || {
-        drop(blocked);
-        std::fs::write(go, "").unwrap();
-        within_10s(|| ran.exists());
-    });
-    let id = e.submit("test", &script);
-    assert!(*asked.lock().unwrap(), "it was not taken back");
-    e.assert_wait(&id, 4, " failed (exit 4), ");
-    assert_eq!(e.lines("ran"), 1);
-}
-
-#[test]
-fn a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon() {
-    for extension in ["part", "json"] {
-        let e = Env::new(&format!("full-{extension}"));
-        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-        let script = format!("echo text; {}; exit 6", e.until("go"));
-        let (run, id) = e.run_beside(&script);
-        let blocked = Blocked::new(e.future_log(&id).with_extension(extension));
-        e.make("go");
-        let run = run.output_within_10s();
-        let wait = e.wait_beside(&id).output_within_10s();
-        for o in [&run, &wait] {
-            assert_eq!(o.status.code(), Some(125), "{}{}", out(o), err(o));
-            assert_eq!(out(o), "");
-        }
-        let note = format!("qrun: queued task {id} in group test\n");
-        let line = err(&run).strip_prefix(&note).unwrap().to_string();
-        assert_eq!(line, err(&wait));
-        assert_eq!(line.lines().count(), 1, "{line}");
-        assert!(line.starts_with("qrun: cannot write "), "{line}");
-        assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
-        drop(blocked);
-        e.assert_wait(&id, 6, "\ntext\n");
-        assert_eq!(e.task_state(&id), None);
-    }
-}
-
-/// The daemon removed the task and could not save that, so the next daemon has it again, without its
-/// output.
-#[test]
-fn a_task_that_comes_back_after_it_was_collected_keeps_its_log() {
-    let e = Env::new("back");
-    let id = e.submit("test", "echo text; exit 6");
-    e.wait_for_state(&id, "Done");
-    let blocked = e.block_queue();
-    e.assert_wait(&id, 6, "\ntext\n");
-    e.crash();
-    drop(blocked);
-    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-    assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
-    e.assert_wait(&id, 6, "\ntext\n");
-    assert_eq!(e.task_state(&id), None);
-}
-
 /// Whatever `cancel` says, the job it was given never runs after it has said `cancelled`.
 #[test]
 fn a_cancel_that_the_queue_cannot_save_leaves_the_task_queued() {
@@ -5350,4 +5286,68 @@ fn a_cancel_that_loses_the_daemon_at_its_end_has_still_cancelled() {
     );
     assert!(err(&o).starts_with(&start), "{}", err(&o));
     assert_eq!(err(&o).lines().count(), 1, "{}", err(&o));
+}
+
+/// The daemon refused it, and started it before it could be taken back.
+#[test]
+fn a_job_that_started_although_it_was_refused_counts_as_queued() {
+    let e = Env::new("started");
+    let first = e.submit("test", &e.until("go"));
+    e.wait_for_state(&first, "Running");
+    let blocked = e.block_queue();
+    let (go, ran) = (e.home.join("go"), e.home.join("ran"));
+    let script = format!("echo x >>'{}'; sleep 1; exit 4", ran.display());
+    let asked = e.before_request("Stash", move || {
+        drop(blocked);
+        std::fs::write(go, "").unwrap();
+        within_10s(|| ran.exists());
+    });
+    let id = e.submit("test", &script);
+    assert!(*asked.lock().unwrap(), "it was not taken back");
+    e.assert_wait(&id, 4, " failed (exit 4), ");
+    assert_eq!(e.lines("ran"), 1);
+}
+
+#[test]
+fn a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon() {
+    for extension in ["part", "json"] {
+        let e = Env::new(&format!("full-{extension}"));
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        let script = format!("echo text; {}; exit 6", e.until("go"));
+        let (run, id) = e.run_beside(&script);
+        let blocked = Blocked::new(e.future_log(&id).with_extension(extension));
+        e.make("go");
+        let run = run.output_within_10s();
+        let wait = e.wait_beside(&id).output_within_10s();
+        for o in [&run, &wait] {
+            assert_eq!(o.status.code(), Some(125), "{}{}", out(o), err(o));
+            assert_eq!(out(o), "");
+        }
+        let note = format!("qrun: queued task {id} in group test\n");
+        let line = err(&run).strip_prefix(&note).unwrap().to_string();
+        assert_eq!(line, err(&wait));
+        assert_eq!(line.lines().count(), 1, "{line}");
+        assert!(line.starts_with("qrun: cannot write "), "{line}");
+        assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
+        drop(blocked);
+        e.assert_wait(&id, 6, "\ntext\n");
+        assert_eq!(e.task_state(&id), None);
+    }
+}
+
+/// The daemon removed the task and could not save that, so the next daemon has it again, without its
+/// output.
+#[test]
+fn a_task_that_comes_back_after_it_was_collected_keeps_its_log() {
+    let e = Env::new("back");
+    let id = e.submit("test", "echo text; exit 6");
+    e.wait_for_state(&id, "Done");
+    let blocked = e.block_queue();
+    e.assert_wait(&id, 6, "\ntext\n");
+    e.crash();
+    drop(blocked);
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
+    e.assert_wait(&id, 6, "\ntext\n");
+    assert_eq!(e.task_state(&id), None);
 }
