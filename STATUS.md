@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- `cancel` of a queued task has the queue saved first, and no longer prints `cancelled` when the daemon could not save that.
 - On Linux, `qrun` starts no daemon where it is the one command of a sandbox that would kill it, a collected result can be read without a daemon, and the docs say what a logout does.
 - The tests of `scripts/q` no longer fail now and then on Linux with "Text file busy".
 - `last-id` keeps its number when it cannot be written, as on a full disk, and a job that could not be recorded says why.

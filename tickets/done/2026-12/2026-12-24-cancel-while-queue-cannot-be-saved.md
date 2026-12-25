@@ -1,6 +1,6 @@
 ---
 title: Do not say "cancelled" when the daemon could not save that
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: queue
@@ -78,3 +78,8 @@ file still has the task, and the next daemon runs a job that was reported as can
     `before_later_request(kind, 1, hook)` is `before_last_request(&[kind, kind], hook)` here.
   - Found on the way, provoked on the old and the new code, and filed:
     `2026-12-25-cancel-says-cancelled-of-a-job-that-ran.md`.
+- 2026-12-25 (merger): closed. Review verdict: approved with changes; the follow-ups are in
+  `2026-12-25-refused-removal-is-taken-for-gone.md`. What changed: `cancel` has the queue saved before it removes
+  a queued task and says so when it cannot; see the implementer's entry. After the rebase onto `main`:
+  `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0;
+  `scripts/q run -g heavy -- cargo test` exit 0 (task 428; 162 integration tests passed).
