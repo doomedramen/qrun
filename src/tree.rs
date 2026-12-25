@@ -241,6 +241,10 @@ fn stop(
         for (p, by) in &members {
             let known = |m: &Member| (m.process.pid, m.process.start) == (p.pid, p.start);
             if stopped.iter().any(known) {
+                // Something has let it go on.
+                if p.state == State::Runs {
+                    signal(p, libc::SIGSTOP);
+                }
                 continue;
             }
             if confirmed(p, by.as_ref()) {
@@ -290,7 +294,17 @@ fn findable(m: &Member, rest: &[Member], job: i32) -> bool {
 /// again as long as they live. Returns one that cannot be ended. If it is outside the job's own group and
 /// `hold` is set, those that it was found by stay, stopped. `rest` also has those that have ended: others may
 /// have been found by them, and they are there only until their parent goes on or ends.
-fn kill(rest: &[Member], job: i32, hold: bool, deadline: Instant) -> Option<Process> {
+///
+/// When a process ends that launchd has inherited, macOS can send SIGHUP and SIGCONT to its group if something in it is
+/// stopped, and that would go on. So a process is ended before its parent, and those that launchd has are killed together
+/// with the leader of their group. `first` is the leader of the job's own group, which is not in `rest`.
+fn kill(
+    rest: &[Member],
+    first: Option<&Process>,
+    job: i32,
+    hold: bool,
+    deadline: Instant,
+) -> Option<Process> {
     let living = || -> Vec<&Member> { rest.iter().filter(|m| lives(&m.process)).collect() };
     let end = |m: &Member| {
         if m.process.pid == m.process.group {
@@ -298,11 +312,23 @@ fn kill(rest: &[Member], job: i32, hold: bool, deadline: Instant) -> Option<Proc
         }
         signal(&m.process, libc::SIGKILL);
     };
+    // The leaders first: nothing in their groups can go on then.
+    let end_together = |these: &[&Member]| {
+        for m in these.iter().filter(|_| cfg!(target_os = "macos")) {
+            let leads = |l: &&Member| l.process.pid == m.process.group && lives(&l.process);
+            match first.filter(|l| l.pid == m.process.group) {
+                Some(first) => _ = signal(first, libc::SIGKILL),
+                None => rest.iter().find(leads).into_iter().for_each(end),
+            }
+        }
+        these.iter().for_each(|m| end(m));
+    };
     loop {
         let left = living();
-        // Those that others were found by.
+        // Those that others were found by, and their parents: launchd inherits what a parent leaves.
         let by = |m: &&Member| {
-            [m.by.map(|by| by.pid), Some(m.process.group)].map(|n| (n, m.process.pid))
+            let p = &m.process;
+            [m.by.map(|by| by.pid), Some(p.group), Some(p.parent)].map(|n| (n, p.pid))
         };
         let mut needed: BTreeSet<i32> = (left.iter().flat_map(by))
             .filter_map(|(by, pid)| by.filter(|by| *by != pid))
@@ -312,21 +338,31 @@ fn kill(rest: &[Member], job: i32, hold: bool, deadline: Instant) -> Option<Proc
                 needed.insert(by.pid);
             }
         }
-        let mut last = left.iter().filter(|m| !needed.contains(&m.process.pid));
+        let of_launchd = |m: &&Member| {
+            let now = again(&m.process).filter(|_| cfg!(target_os = "macos") && !m.refused);
+            now.is_some_and(|now| now.parent == 1)
+        };
+        let last = left.iter().filter(|m| !needed.contains(&m.process.pid));
+        let (inherited, last): (Vec<&Member>, Vec<&Member>) = last.partition(|m| of_launchd(m));
         if left.is_empty() {
             return None;
         }
         let late = Instant::now() > deadline;
         let mut any = false;
-        for m in last.clone().filter(|m| !m.refused) {
+        for m in last.iter().filter(|m| !m.refused) {
             end(m);
+            any = true;
+        }
+        if last.is_empty() && !inherited.is_empty() {
+            end_together(&inherited);
             any = true;
         }
         if any && !late {
             std::thread::sleep(POLL);
             continue;
         }
-        if let Some(m) = last.find(|m| hold && m.process.group != job && lives(&m.process)) {
+        let stays = |m: &&&Member| hold && m.process.group != job && lives(&m.process);
+        if let Some(m) = last.iter().find(stays) {
             for lost in left.iter().filter(|m| !findable(m, rest, job)) {
                 end(lost);
             }
@@ -336,9 +372,8 @@ fn kill(rest: &[Member], job: i32, hold: bool, deadline: Instant) -> Option<Proc
     }
     // The job ends without what cannot be ended. Not the group of a leader that has ended: on macOS that can be one
     // that is detached, and what belongs to the job in such a group is in `rest` itself.
-    for m in rest.iter().rev().filter(|m| lives(&m.process)) {
-        end(m);
-    }
+    let left: Vec<&Member> = rest.iter().rev().filter(|m| lives(&m.process)).collect();
+    end_together(&left);
     loop {
         let left = living();
         if left.iter().all(|m| m.refused) || Instant::now() > deadline {
@@ -349,9 +384,13 @@ fn kill(rest: &[Member], job: i32, hold: bool, deadline: Instant) -> Option<Proc
 }
 
 /// End every process of a job but its first one, which stays, stopped, for the caller to end: as long as it is
-/// there, the rest can be found, so whoever is cut off here can be followed by another try. Returns once
+/// there, the rest can be found, so whoever is cut off here can be followed by another try. On macOS it is ended here
+/// as well if launchd has inherited a process of the job's own group (see `kill`). Returns once
 /// they are gone. `Some` is a process that cannot be ended. With `hold`, what it was found by stays as well if
-/// it is not in the job's own group, so that another try finds it again.
+/// it is not in the job's own group, and so does all of that group, so that another try finds it again.
+///
+/// What is outside the job's own group is ended before anything in it: the first process may end with the group, and
+/// then the next job can start.
 ///
 /// `job` is the number of the job's process group. `is_job` is asked, with the live processes of that group,
 /// whether it still is the job.
@@ -363,6 +402,7 @@ pub fn end_rest(
 ) -> io::Result<Option<Process>> {
     loop {
         let mut rest = stop(job, &is_job, deadline)?;
+        let first = rest.iter().map(|m| m.process).find(|p| p.pid == job);
         rest.retain(|m| {
             let p = &m.process;
             p.pid != job && p.pid != own_pid()
@@ -370,11 +410,22 @@ pub fn end_rest(
         let Some(one) = rest.iter().map(|m| m.process).find(lives) else {
             return Ok(None);
         };
-        if let Some(p) = kill(&rest, job, hold, deadline) {
-            return Ok(Some(p));
+        let (own, outside): (Vec<Member>, Vec<Member>) =
+            rest.into_iter().partition(|m| m.process.group == job);
+        let any_outside = outside.iter().any(|m| lives(&m.process));
+        let stays = kill(&outside, None, job, hold, deadline);
+        if hold && stays.is_some() {
+            return Ok(stays);
         }
-        if Instant::now() > deadline {
-            return Ok(Some(one));
+        let late = Instant::now() > deadline;
+        if !any_outside || stays.is_some() || late {
+            let of_group = kill(&own, first.as_ref(), job, hold, deadline);
+            if let Some(p) = stays.or(of_group) {
+                return Ok(Some(p));
+            }
+            if late {
+                return Ok(Some(one));
+            }
         }
         // Once more, for what came to be while they were stopped.
     }
@@ -738,6 +789,35 @@ mod tests {
         assert_eq!((left.unwrap(), after), (None, before));
     }
 
+    /// macOS does this to a stopped group when a process of it ends that launchd has inherited.
+    #[test]
+    fn a_job_that_goes_on_while_it_is_stopped_is_stopped_again() {
+        let mut job = Command::new("sh");
+        let job = job.args(["-c", "sleep 60; true"]).process_group(0);
+        let mut job = job.spawn().unwrap();
+        let pid = job.id() as i32;
+        let goes_on = std::thread::spawn(move || {
+            let limit = Instant::now() + Duration::from_secs(10);
+            while look(pid).is_none_or(|p| p.state != State::Stopped) && Instant::now() < limit {
+                std::thread::sleep(POLL);
+            }
+            // SAFETY: the job has not been waited for, so the number is still its own.
+            unsafe { libc::kill(pid, libc::SIGCONT) };
+        });
+        SLOW.set(Duration::from_millis(50));
+        let begin = Instant::now();
+        let left = end_rest(pid, |_| true, false, begin + Duration::from_secs(30));
+        let took = begin.elapsed();
+        SLOW.set(Duration::ZERO);
+        goes_on.join().unwrap();
+        let state = look(pid).map(|p| p.state);
+        job.kill().unwrap();
+        job.wait().unwrap();
+
+        assert_eq!(left.unwrap(), None);
+        assert!(took < Duration::from_secs(20), "{took:?} {state:?}");
+    }
+
     /// Run this in a new process with a process group of its own, which ends after it.
     #[cfg(not(target_os = "macos"))]
     fn forked(run: impl FnOnce()) -> i32 {
@@ -904,6 +984,41 @@ mod tests {
             state
         });
         assert_eq!(after, [Some(State::Runs); 3]);
+    }
+
+    /// The one that cannot be ended is outside the job's own group, so nothing in that group is ended before it.
+    #[test]
+    fn what_is_outside_the_group_of_a_job_is_ended_first() {
+        let script = "sleep 60 & set -m; sleep 60 & echo $!; exec >&-; wait; true";
+        let mut job = Command::new("bash");
+        let job = job.args(["-c", script]).process_group(0);
+        let mut job = job.stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let group = job.id() as i32;
+        let mut line = String::new();
+        let mut from = io::BufReader::new(job.stdout.take().unwrap());
+        io::BufRead::read_line(&mut from, &mut line).unwrap();
+        let outside: i32 = line.trim().parse().unwrap();
+        let own = || {
+            let all = all().unwrap();
+            let own = all.iter().filter(|p| p.group == group);
+            own.filter(|p| p.state != State::Ended).count()
+        };
+        let before = own();
+
+        REFUSES.set(outside);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let left = end_rest(group, |_| true, true, deadline).unwrap();
+        REFUSES.set(0);
+        let after = own();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let last = end_rest(group, |_| true, true, deadline).unwrap();
+        let at_last = own();
+        job.kill().unwrap();
+        job.wait().unwrap();
+
+        assert_eq!(left.map(|p| p.pid), Some(outside));
+        assert_eq!((before, after), (2, 2));
+        assert_eq!((last, at_last), (None, 1));
     }
 
     #[test]

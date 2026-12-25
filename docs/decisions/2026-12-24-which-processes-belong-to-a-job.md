@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-cancelled-job-goes-on.md |
-| Status | to review |
+| Status | to review; the order under "How", and what is killed of a job that cannot be ended as a whole, are overturned by 2026-12-25-a-job-is-ended-from-the-outside-in.md |
 
 ## Decision
 

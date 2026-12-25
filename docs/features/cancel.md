@@ -15,8 +15,12 @@ unfinished job that the task was waiting for.
     cargo-nextest has put into a process group of its own. None of them is alive when the next job of the group
     starts. What the job has detached with `setsid` goes on.
   - A program that runs as another user (`sudo`) cannot be ended and goes on.
+  - Nothing of the job goes on in between, and a job that catches SIGHUP does not get one. macOS would send it, and let
+    the job go on ([decision](../decisions/2026-12-25-a-job-is-ended-from-the-outside-in.md)).
   - The command does this itself, so it holds with the daemon of an older qrun, but not for the `cancel` of
-    an older qrun, which ends the process group only.
+    an older qrun, which ends the process group only. On macOS, with the daemon of an older qrun, the next job can start
+    some milliseconds before the last processes are gone that the job has left in its own process group (`(CMD &)`). They
+    have got their SIGKILL by then.
   - For some milliseconds the job is stopped. If `cancel` is killed (SIGKILL) just then, the job stays stopped and
     keeps its place; another `cancel` ends it.
   - A job that has only just started may not have recorded itself yet, which it does before its command runs. If it
@@ -26,7 +30,8 @@ unfinished job that the task was waiting for.
     then, although the line says `cancelled`.
 - A task that is done but not collected is collected. It was not cancelled, so the line is
   `qrun: task ID had already ended, ok (exit 0)`, with its own result, exit 0. The same is printed for a
-  task that ended by itself just before it was killed.
+  task that ended with an exit code of its own just before it was killed, by itself or because something else sent it a
+  signal that it catches: `had already ended, failed (exit 3)`, as `wait` says too.
 - No such task, or one that was already collected: `qrun: no task ID`, exit 125. An id never
   comes to mean another task, so no other job is cancelled in its place.
 
@@ -141,7 +146,10 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 `a_job_that_was_left_stopped_can_be_cancelled`, `a_slow_answer_does_not_keep_cancel_from_ending_all_of_a_job`,
 `a_job_that_records_itself_late_is_ended_as_a_whole`,
 `if_the_record_of_a_job_cannot_be_read_only_its_process_group_is_ended`,
-`a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled` (macOS). Not tested: a program that runs as another
+`a_job_does_not_go_on_while_it_is_ended`, `what_has_left_the_group_of_a_job_is_ended_before_the_rest`,
+`a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled`,
+`a_job_that_ends_with_its_own_code_while_it_is_cancelled_keeps_it`. In `src/tree.rs`:
+`a_job_that_goes_on_while_it_is_stopped_is_stopped_again`. Not tested: a program that runs as another
 user, because the tests have no other user, and a daemon or a `cancel` of an older qrun, which the tests do not have.
 
 "Jobs that the cancelled one waited for": `cancel_names_a_running_job_that_the_cancelled_one_waited_for`,

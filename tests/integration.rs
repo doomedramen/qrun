@@ -5,6 +5,7 @@ use pueue_lib::message::{
 };
 use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
 use pueue_lib::{BlockingClient, Request, Response};
+use qrun::tree::{self, Process, State};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
@@ -2338,6 +2339,77 @@ fn a_job_whose_processes_start_the_next_one_and_end_is_ended() {
             });
         }
     });
+}
+
+/// macOS sends SIGHUP and SIGCONT to a group in which something is stopped when a process of it ends that launchd
+/// has inherited, also if it did so only because its parent was ended first. The job must not go on by that.
+#[test]
+fn a_job_does_not_go_on_while_it_is_ended() {
+    let scripts = ["(sleep 60 &); sleep 61", "sh -c 'sleep 60; true'"];
+    std::thread::scope(|s| {
+        for (n, how) in (0..4).flat_map(|n| ENDS.map(|how| (n, how))) {
+            s.spawn(move || {
+                let e = Env::new(&format!("hup{n}{how}"));
+                let marks = e.home.join("marks");
+                let script = format!(
+                    "{}; trap \"echo x >>'{}'\" HUP; {}; echo x >>'{}'",
+                    e.note_own_group("a"),
+                    marks.display(),
+                    scripts[n % 2],
+                    marks.display()
+                );
+                let script = match n {
+                    0 | 1 => format!("{script}; exit 0"),
+                    _ => in_own_group(&script),
+                };
+                let id = e.submit_bash("test", &script);
+                let group = e.job_group("a");
+                let sleeps = || group.processes().len() == 3;
+                assert!(within_10s(sleeps), "{:?}", group.commands());
+                let next = e.submit("test", &e.check_alone("a"));
+
+                e.end_job(&id, how);
+                e.assert_wait(&next, 0, "\nalone\n");
+                e.assert_wait(&id, 137, KILLED);
+                assert!(!marks.exists(), "{n} {how}: it went on");
+            });
+        }
+    });
+}
+
+/// The other group is a long row of processes, each one started by the one before it and ended before that one. Once
+/// the first process of the job has ended the next job can start, so nothing of the row may be left then.
+#[test]
+fn what_has_left_the_group_of_a_job_is_ended_before_the_rest() {
+    let e = Env::new("row");
+    let ready = e.home.join("ready");
+    let row = format!(
+        "{}; trap '' HUP; row() {{ if [ $1 = 0 ]; then echo >'{}'; sleep 60; else (row $(($1 - 1))); fi; sleep 60; }}; row 40",
+        e.note_own_group("b"),
+        ready.display()
+    );
+    let script = format!(
+        "{}; (sleep 60 &); {}",
+        e.note_group("a"),
+        in_own_group(&row)
+    );
+    let id = e.submit_bash("test", &script);
+    assert!(within_10s(|| ready.exists()), "not started");
+    let groups = ["a", "b"].map(|name| e.job_group(name));
+    let [first, row] = [0, 1].map(|n| groups[n].0.parse::<i32>().unwrap());
+    let next = e.submit("test", &e.check_alone("b"));
+
+    let left = std::thread::spawn(move || {
+        let limit = Instant::now() + Duration::from_secs(10);
+        let lives = |p: &Process| p.state != State::Ended;
+        while tree::look(first).is_some_and(|p| lives(&p)) && Instant::now() < limit {}
+        let left = tree::all().unwrap();
+        left.iter().filter(|p| p.group == row && lives(p)).count()
+    });
+    e.end_job(&id, "cancel");
+    assert_eq!(left.join().unwrap(), 0);
+    e.assert_wait(&next, 0, "\nalone\n");
+    e.assert_wait(&id, 137, KILLED);
 }
 
 /// A job that it has queued, the job beside it, what it has detached in one of two ways, and the daemon of
@@ -5713,34 +5785,51 @@ fn a_paused_task_can_be_cancelled() {
     );
 }
 
-/// `cancel` stops the job before it ends what the job has started. When a process of a stopped group ends that
-/// launchd has inherited, macOS ends the job with SIGHUP. Here the daemon sees that before it is asked for the kill.
-#[cfg(target_os = "macos")]
+impl Env {
+    /// Cancel a job that gets a SIGHUP while it is stopped, and that the daemon sees ended before it is asked for the
+    /// kill.
+    fn cancel_with_hangup(&self, script: &str) -> (String, Output) {
+        let id = self.submit("test", &format!("{}; {script}", self.note_group("a")));
+        let group = self.job_group("a");
+        assert!(
+            within_10s(|| group.processes().len() == 2),
+            "it does not run"
+        );
+        let state = self.daemon_file("state.json");
+        let ended = Arc::new(Mutex::new(false));
+        let seen = ended.clone();
+        self.before_request("Kill", move || {
+            signal(&group.0, "-HUP");
+            signal(&group.0, "-CONT");
+            let done = || std::fs::read_to_string(&state).is_ok_and(|s| s.contains("\"Done\""));
+            *seen.lock().unwrap() = within_10s(done);
+        });
+        let o = self.qrun(&["cancel", &id]);
+        assert!(*ended.lock().unwrap(), "{}{}", out(&o), err(&o));
+        (id, o)
+    }
+}
+
 #[test]
 fn a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled() {
     let e = Env::new("hangup");
-    let script = format!("{}; (sleep 60 &); sleep 61; true", e.note_group("a"));
-    let id = e.submit("test", &script);
-    let group = e.job_group("a");
-    assert!(within_10s(|| group.both_sleep()), "the job does not run");
-    let state = e.daemon_file("state.json");
-    let ended = Arc::new(Mutex::new(false));
-    let seen = ended.clone();
-    let called = e.before_request("Kill", move || {
-        let done = || std::fs::read_to_string(&state).is_ok_and(|s| s.contains("\"Done\""));
-        *seen.lock().unwrap() = within_10s(done);
-    });
-    let o = e.qrun(&["cancel", &id]);
-    assert!(*called.lock().unwrap());
-    assert!(*ended.lock().unwrap(), "macOS leaves the job alone");
+    let (id, o) = e.cancel_with_hangup("sleep 60; true");
     assert_eq!(
         out(&o),
         format!("qrun: cancelled task {id}\n"),
         "{}",
         err(&o)
     );
-    assert_eq!(group.processes(), [""; 0]);
     e.assert_wait(&id, 137, KILLED);
+}
+
+#[test]
+fn a_job_that_ends_with_its_own_code_while_it_is_cancelled_keeps_it() {
+    let e = Env::new("caught");
+    let (id, o) = e.cancel_with_hangup("trap 'exit 3' HUP; sleep 60; true");
+    let line = format!("qrun: task {id} had already ended, failed (exit 3)\n");
+    assert_eq!(out(&o), line, "{}", err(&o));
+    e.assert_wait(&id, 3, " failed (exit 3), ");
 }
 
 #[test]

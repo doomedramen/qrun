@@ -145,7 +145,10 @@ that it has started.
 Not found is a process that has left the job's groups and whose parent has ended, as a program does that makes itself
 a daemon. ([Decision](../decisions/2026-12-24-which-processes-belong-to-a-job.md).)
 
-Shown by `a_job_is_ended_with_what_has_a_process_group_of_its_own`,
+While it is ended, nothing of the job goes on, and its first process ends last, or on macOS together with what is left
+of its process group. ([Decision](../decisions/2026-12-25-a-job-is-ended-from-the-outside-in.md).)
+
+Shown by `a_job_is_ended_with_what_has_a_process_group_of_its_own`, `a_job_does_not_go_on_while_it_is_ended`,
 `a_job_whose_processes_start_the_next_one_and_end_is_ended`,
 `the_leader_of_a_session_or_group_can_have_ended_before_the_job_is_ended` and
 `what_is_not_part_of_a_job_is_not_ended_with_it`, each for `cancel` and for a daemon that ends by SIGTERM and by
@@ -293,7 +296,8 @@ Queued jobs are kept, as above.
   has no `pgrep` (a small container), `grep -w "^NSpgid:.N" /proc/[0-9]*/status` names the processes of
   group N, and `/proc/PID/cmdline` says what each one runs. For a process that the job has started in
   another group, the line names that process: `ps -p N`, then `kill -s KILL N`. Until it is gone, every command that
-  needs the queue prints the line, and what the process was found through stays stopped.
+  needs the queue prints the line, and what the process was found through stays stopped, with all of the job's own
+  process group.
   (`a_process_that_cannot_be_ended_is_named_in_every_try`,
   `a_process_that_cannot_be_ended_is_found_by_a_leader_that_has_ended`)
 - A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that

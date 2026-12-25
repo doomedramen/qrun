@@ -1242,8 +1242,8 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
                 // Between the two the job is stopped.
                 let _whole = Uninterrupted::new();
                 let job = end_rest(client, &t)?;
-                // On macOS the system can end the stopped job as soon as the rest of it is gone. Then the daemon
-                // refuses to kill it, and it was ended here all the same.
+                // On macOS all of the job can have been ended by that. Then the daemon refuses to kill it, and it was
+                // ended here all the same.
                 so_far.killed |= job.is_some();
                 let killed = client.kill(&t);
                 if let (Err(_), Some(job)) = (&killed, job) {

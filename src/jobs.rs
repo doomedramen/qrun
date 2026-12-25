@@ -584,7 +584,8 @@ impl Running {
         (is_job && first.parent == daemon).then_some(Running { first })
     }
 
-    /// End all of it but its first process, which then waits, stopped, for its own end.
+    /// End all of it but its first process, which then waits, stopped, for its own end. On macOS that one can be
+    /// ended here as well (`tree::end_rest`).
     pub fn end_rest(&self) {
         // What cannot be ended here cannot be ended by the daemon either.
         let _ = end_rest(&self.first, Instant::now() + END_LIMIT);
