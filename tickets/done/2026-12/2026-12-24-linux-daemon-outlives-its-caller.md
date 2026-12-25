@@ -1,6 +1,6 @@
 ---
 title: On Linux, keep the daemon alive after the sandbox or the login that started it
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -147,3 +147,9 @@ follow from how systemd works; neither was run.
     414): each 84 unit, 151 integration and 4 other tests pass. New there: `linux::a_collected_job_needs_no_daemon` and
     `linux::a_session_in_a_sandbox_starts_a_daemon_and_says_that_it_ends_with_it`.
   - `cargo build`, `cargo clippy --all-targets -- -D warnings`: clean on both systems. `cargo fmt --check`: clean.
+- 2026-12-25 (merger): merged. A detached daemon is not started where `qrun` is the one command of a `bwrap` that
+  would kill it (exit 2); further down a sandbox it is started with one line; `wait` and `log` answer a collected job
+  without a daemon; the docs say what a logout does. Review: approved with changes, the follow-up is
+  `tickets/open/2026-12-25-submit-as-the-first-process-of-a-container.md`. Checks on the Mac after the rebase onto
+  `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and
+  `scripts/q run -g heavy -- cargo test` (task 424), each exit 0.
