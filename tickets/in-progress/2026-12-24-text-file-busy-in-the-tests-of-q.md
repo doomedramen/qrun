@@ -1,13 +1,13 @@
 ---
 title: Keep the tests of scripts/q from failing with "Text file busy" on Linux
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: tests
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-text-file-busy-in-the-tests-of-q
 rejections: 0
 ---
 
