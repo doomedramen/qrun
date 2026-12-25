@@ -1878,7 +1878,7 @@ fn a_job_whose_processes_start_the_next_one_and_end_is_ended() {
 }
 
 /// A job that it has queued, the job beside it, what it has detached in one of two ways, and the daemon of
-/// another `QRUN_HOME` that it has started: on Linux without systemd that is a child of its `qrun`.
+/// another `QRUN_HOME` that it has started: on Linux without systemd that is below it while it starts.
 #[test]
 fn what_is_not_part_of_a_job_is_not_ended_with_it() {
     let session = SETSID;

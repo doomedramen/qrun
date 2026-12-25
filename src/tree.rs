@@ -334,8 +334,9 @@ fn kill(rest: &[Member], job: i32, hold: bool, deadline: Instant) -> Option<Proc
         }
         break;
     }
-    // The job ends without what cannot be ended.
-    for m in rest.iter().rev() {
+    // The job ends without what cannot be ended. Not the group of a leader that has ended: on macOS that can be one
+    // that is detached, and what belongs to the job in such a group is in `rest` itself.
+    for m in rest.iter().rev().filter(|m| lives(&m.process)) {
         end(m);
     }
     loop {
@@ -852,6 +853,57 @@ mod tests {
         assert_eq!(held(), [true; 3]);
         drop(whole);
         assert_eq!((before, held()), ([false; 3], [false; 3]));
+    }
+
+    /// What has a session of its own goes on, also when its leader has ended and nobody has collected it. macOS
+    /// does not tell the session of such a leader, so there it is in the list of what is ended.
+    #[test]
+    fn a_detached_process_goes_on_when_the_job_cannot_be_ended_as_a_whole() {
+        // A process of the job that cannot be ended, as for `cancel` and after a crash, and no time left.
+        let cases = [(true, false, 3), (true, true, 3), (false, false, 0)];
+        let after = cases.map(|(refuses, hold, secs)| {
+            let dir = std::env::temp_dir().join(format!("qrun-detached-{}", own_pid()));
+            std::fs::create_dir_all(&dir).unwrap();
+            // The leader ends after the shell has become a `sleep`, which collects nothing.
+            let script = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' \
+                          sh -c 'sleep 60 & echo $! >detached; sleep 0.5' &
+                          sleep 60 & echo $! >other; exec sleep 60";
+            let mut job = Command::new("bash");
+            let job = job.args(["-c", script]).current_dir(&dir);
+            let mut job = job.process_group(0).spawn().unwrap();
+            let read = |name: &str| {
+                let pid = std::fs::read_to_string(dir.join(name)).ok()?;
+                look(pid.trim().parse().ok()?)
+            };
+            let ended = |pid| look(pid).is_some_and(|l| l.state == State::Ended);
+            let limit = Instant::now() + Duration::from_secs(10);
+            let (detached, other) = loop {
+                match (read("detached"), read("other")) {
+                    (Some(d), Some(o)) if d.group != job.id() as i32 && ended(d.group) => {
+                        break (d, o)
+                    }
+                    _ => assert!(Instant::now() < limit, "not started"),
+                }
+                std::thread::sleep(POLL);
+            };
+
+            REFUSES.set(if refuses { other.pid } else { 0 });
+            let deadline = Instant::now() + Duration::from_secs(secs);
+            let left = end_rest(job.id() as i32, |_| true, hold, deadline).unwrap();
+            REFUSES.set(0);
+            // A signal takes a moment.
+            std::thread::sleep(Duration::from_millis(100));
+            let state = again(&detached).map(|p| p.state);
+            for p in [&detached, &other] {
+                signal(p, libc::SIGKILL);
+            }
+            job.kill().unwrap();
+            job.wait().unwrap();
+            std::fs::remove_dir_all(&dir).unwrap();
+            assert!(!refuses || left.is_some_and(|p| p.pid == other.pid));
+            state
+        });
+        assert_eq!(after, [Some(State::Runs); 3]);
     }
 
     #[test]

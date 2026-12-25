@@ -100,7 +100,8 @@ fn may_end(pgid: i32) -> bool {
     pgid > 1 && pgid != unsafe { libc::getpgrp() }
 }
 
-/// The only place that sends a signal to a process group. `tree` sends them to single processes.
+/// The only place here that sends a signal to a process group. `tree` sends them to the groups that other processes of a
+/// job lead, and to single processes.
 fn kill_group(pgid: i32) {
     if may_end(pgid) {
         // SAFETY: no pointers, and the number is that of one process group, not our own.

@@ -38,6 +38,8 @@ group is left out, because its first process ends last, and so is the group of t
 in another session: its leader can be a child of the job that has ended and was never collected (`setsid CMD &`, where
 CMD ends and leaves something). A group lies in one session. Linux tells it for a leader that has ended; macOS
 does not, so there it is asked of the live processes of the group.
+SIGKILL goes to a group only while its leader lives. What belongs to the job in the group of one that has ended was found by
+then, and is killed one by one.
 
 **What is stopped is ended.** After a signal to a group there is always another look, which finds what the signal has
 stopped, also if the leader has been collected meanwhile or the job has ended by itself.
@@ -70,9 +72,10 @@ could not find again is killed.
   end it while the job is being ended.
 - The human chose that what a job leaves is ended "unless it detached itself"
   ([decision](2026-12-24-review-pack-recommendations.md), 3). `setsid` is that, and is the documented way.
-- On Linux without systemd, `qrun` inside a job starts the daemon of another `QRUN_HOME` as its child, in a
-  session of its own. The rule leaves that daemon and its jobs alone, with nothing special for it. A
-  job that was queued with qrun is a child of the daemon, not of the job that queued it.
+- On Linux without systemd, `qrun` inside a job starts the daemon of another `QRUN_HOME` in a session of its own. While it
+  starts, it is below the job ([decision](2026-12-25-a-parent-for-a-daemon-that-starts.md)). The rule leaves that daemon
+  and its jobs alone, with nothing special for it. A job that was queued with qrun is a child of the daemon, not of the
+  job that queued it.
 - SIGSTOP first, because a process that runs can start another one between the look and the kill. It
   also keeps numbers from changing hands: a child that ends keeps its number until its parent has read
   the exit code, and a stopped parent does not.
