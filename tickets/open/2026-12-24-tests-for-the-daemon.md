@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-tests-for-the-commands.md, 2026-12-24-job-reading-input-hangs.md, 2026-12-24-queue-file-cannot-be-saved.md, 2026-12-24-daemon-upgrade.md, 2026-12-24-unreadable-queue-file.md, 2026-12-24-say-when-a-sandbox-blocks-qrun.md, 2026-12-24-suite-passes-on-linux.md, 2026-12-24-linux-daemon-outlives-its-caller.md, 2026-12-24-end-what-a-finished-job-leaves.md, 2026-12-24-another-home-is-another-queue.md, 2026-12-24-linux-second-daemon-beside-a-lost-one.md, 2026-12-24-log-of-a-live-daemon-deleted.md, 2026-12-24-cancelled-job-goes-on.md, 2026-12-25-submit-as-the-first-process-of-a-container.md
+blocked-by: 2026-12-24-tests-for-the-commands.md, 2026-12-24-job-reading-input-hangs.md, 2026-12-24-queue-file-cannot-be-saved.md, 2026-12-24-daemon-upgrade.md, 2026-12-24-unreadable-queue-file.md, 2026-12-24-say-when-a-sandbox-blocks-qrun.md, 2026-12-24-suite-passes-on-linux.md, 2026-12-24-linux-daemon-outlives-its-caller.md, 2026-12-24-end-what-a-finished-job-leaves.md, 2026-12-24-another-home-is-another-queue.md, 2026-12-24-linux-second-daemon-beside-a-lost-one.md, 2026-12-24-log-of-a-live-daemon-deleted.md, 2026-12-24-cancelled-job-goes-on.md, 2026-12-25-submit-as-the-first-process-of-a-container.md, 2026-12-25-macos-ends-a-stopped-job-early.md, 2026-12-25-group-with-a-process-of-another-user.md, 2026-12-25-result-lost-when-the-daemon-is-process-1.md
 ---
 
 ## Problem
@@ -55,3 +55,6 @@ of launching, and has no "Works when" section. The milestone asks for a named te
   `2026-12-24-two-unsteady-tests-of-the-idle-daemon.md`.
 - 2026-12-24: the last criterion added from the review of
   `2026-12-24-test-commands-wait-for-foreign-children.md`.
+- 2026-12-25 (orchestrator): from the review of `2026-12-24-tests-for-the-commands`: when `daemon.md` is taken into the
+  second check of `tests/docs.rs`, let that test also refuse a named test that is marked `#[ignore]` or stands inside
+  `/* */`. Now it accepts both; neither hides a named test today.
