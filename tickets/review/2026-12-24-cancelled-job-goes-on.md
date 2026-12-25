@@ -1,6 +1,6 @@
 ---
 title: End all of a cancelled job, also what `timeout` or cargo-nextest started
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: daemon
