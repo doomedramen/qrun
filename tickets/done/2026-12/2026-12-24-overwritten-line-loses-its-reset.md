@@ -1,6 +1,6 @@
 ---
 title: Do not lose the end of a colour in a line that was overwritten
-status: review
+status: done
 milestone: 2. Hardened
 priority: P3
 area: cli
@@ -47,3 +47,7 @@ colour: `printf '\033[31mred\n\033[0m10%%\r20%%\nplain\n'`. For a line longer th
   After that the branch was rebased onto a newer `main`, which touches none of its source files; there `cargo build`,
   `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, and the suite was not run again.
   The example with `/dev/stderr` is the one of the review above; it was not run again on Linux.
+- 2026-12-25 (merger): merged. `Line` in `src/tail.rs` takes back a colour before the last text of an overwritten line,
+  with `run.md`, `log.md` and the decisions to match. Review verdict: approved. After the rebase onto `main`:
+  `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` exit 0;
+  `scripts/q run -g heavy -- cargo test` (task 333) exit 0.
