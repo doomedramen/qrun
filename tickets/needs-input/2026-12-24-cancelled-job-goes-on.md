@@ -1,6 +1,6 @@
 ---
 title: End all of a cancelled job, also what `timeout` or cargo-nextest started
-status: review
+status: needs-input
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -8,7 +8,7 @@ created: 2026-12-24
 raised-by: agent
 owner: loop-implementer
 branch: 2026-12-24-cancelled-job-goes-on
-rejections: 2
+rejections: 3
 ---
 
 ## Problem
@@ -52,6 +52,28 @@ The dates go on between the lines `next`. Evidence, also for nextest and for a d
   `docs/decisions/2026-12-24-how-a-finished-job-is-cleaned-up.md` go by the process group. The human chose that what a
   job leaves is ended "unless it detached itself".
 - `2026-12-24-end-what-a-finished-job-leaves.md` changes the same code (`src/jobs.rs`). Do not work on both at once.
+
+## Question
+
+Rejected in three reviews, so the loop stops here. Should this ticket get one more round?
+
+What the first two reviews found holds now: forking jobs end with `cancel`, SIGTERM and
+SIGKILL, a process of root that is left after a crash is named and waited for, and what a
+job has detached goes on.
+
+Left, on macOS only: the last pass of `kill` in `src/tree.rs`
+(`for m in rest.iter().rev() { end(m) }`) also takes group leaders that have ended, and
+sends SIGKILL to their whole group without asking whether it is in the job's session. So a
+detached session whose leader has ended without being collected is killed, if the job also
+has a process that refuses signals (`sudo`), and, by reading, if the time limit is up. Rare,
+but `main` leaves such a process alone.
+
+1. **One more round** (recommended): `.filter(|m| lives(&m.process))` in that loop, a test
+   for it, and the comment on group signals in `src/jobs.rs` corrected; then a fourth
+   review. The reviewer's tests pass with that line.
+2. **Set it aside**: the branch stays, and `cancel` keeps the gap that this ticket
+   describes. `end-what-a-finished-job-leaves` then needs its own way to find what belongs
+   to a job.
 
 ## Log
 

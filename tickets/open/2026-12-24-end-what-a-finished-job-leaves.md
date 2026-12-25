@@ -9,7 +9,7 @@ raised-by: human
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-suite-passes-on-linux.md
+blocked-by: 2026-12-24-suite-passes-on-linux.md, 2026-12-24-cancelled-job-goes-on.md
 ---
 
 ## Problem
