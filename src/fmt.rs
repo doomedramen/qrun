@@ -47,7 +47,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn durations() {
+    fn a_duration_has_at_most_three_parts() {
         assert_eq!(duration(0.34), "0.3s");
         assert_eq!(duration(4.2), "4.2s");
         assert_eq!(duration(12.4), "12s");
@@ -59,7 +59,7 @@ mod tests {
     }
 
     #[test]
-    fn truncation() {
+    fn a_cut_text_ends_with_an_ellipsis() {
         assert_eq!(truncate("abc", 5), "abc");
         assert_eq!(truncate("abcdef", 4), "abc…");
     }

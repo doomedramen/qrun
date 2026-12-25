@@ -468,6 +468,187 @@ fn tail_limits_output_and_keeps_full_log() {
 }
 
 #[test]
+fn without_a_number_of_lines_the_last_60_are_printed() {
+    let e = Env::new("sixty");
+    let o = e.run(&[], &["seq", "1", "100"]);
+    let start = "qrun: last 60 of 100 lines\n41\n42\n";
+    assert!(out(&o).starts_with(start), "{}", out(&o));
+}
+
+#[test]
+fn a_job_runs_in_the_directory_that_was_named() {
+    let e = Env::new("dir");
+    let run = |dir: &str| {
+        let mut c = e.command();
+        c.args(["run", "-g", "test", "-C", dir, "--", "pwd", "-P"]);
+        out(&c.current_dir("/usr").output().unwrap())
+    };
+    for dir in ["/usr/bin", "bin"] {
+        let text = run(dir);
+        assert!(text.starts_with("qrun: 1 line\n/usr/bin\n"), "{text}");
+    }
+}
+
+/// The command goes to a shell as it was given.
+#[test]
+fn a_job_can_begin_with_a_variable_or_be_a_builtin_of_the_shell() {
+    let e = Env::new("shell");
+    let o = e.run(&[], &["QRUN_TEST_A=1", "printenv", "QRUN_TEST_A"]);
+    assert!(out(&o).starts_with("qrun: 1 line\n1\n"), "{}", out(&o));
+    assert_eq!(e.run(&[], &["exit", "4"]).status.code(), Some(4));
+}
+
+#[test]
+fn a_job_has_the_limits_of_the_daemon_and_not_those_of_the_caller() {
+    let e = Env::new("umask");
+    let script = "echo \"[$(umask) $(ps -o ni= -p $$ | tr -d ' ') $(ulimit -n)]\"";
+    let job = ["run", "-g", "test", "--", "sh", "-c", script];
+    let line = |o: Output| out(&o).lines().nth(1).unwrap().to_string();
+    let usual = line(e.qrun(&job));
+    let caller = "umask 077; ulimit -n 300; exec nice -n 5 \"$@\"";
+    let o = e.qrun_under(&["sh", "-c", caller, "sh"], &job);
+    assert_eq!(line(o), usual);
+    let own = line(e.run(&[], &["sh", "-c", &format!("umask 077; {script}")]));
+    assert!(own.starts_with("[0077 "), "{own}");
+}
+
+/// The shell gets the command as one string, in which each of these characters takes four.
+#[test]
+fn a_command_that_is_too_long_is_not_started() {
+    let e = Env::new("toolong");
+    let quotes = "'".repeat(40_000);
+    let mut cmd = vec!["true"];
+    cmd.extend([quotes.as_str(); 8]);
+    let o = e.run(&[], &cmd);
+    assert_eq!(o.status.code(), Some(125), "{}", err(&o));
+    let text = out(&o);
+    let (why, result) = text.split_once('\n').unwrap();
+    assert!(why.starts_with("qrun: task 0 cannot start in "), "{why}");
+    assert!(why.ends_with(": Argument list too long"), "{why}");
+    let start = "qrun: task 0 not started (exit 125), waited ";
+    assert!(result.starts_with(start), "{result}");
+
+    // On macOS the environment counts too, so there is no such number.
+    if cfg!(target_os = "linux") {
+        for (len, code) in [(131_071, 0), (131_072, 125)] {
+            let (first, second) = ("x".repeat(60_000), "x".repeat(len - 60_006));
+            let o = e.run(&[], &["true", &first, &second]);
+            assert_eq!(o.status.code(), Some(code), "{len}: {}", out(&o));
+        }
+    }
+}
+
+/// What only the tests of a terminal need.
+impl Env {
+    /// Runs qrun with a terminal as its stdout: its exit code, and what it has printed there. That has to
+    /// be short, because nobody reads it before the end.
+    fn on_terminal(&self, args: &[&str], set: impl FnOnce(&mut Command)) -> (Option<i32>, String) {
+        use std::ptr::null_mut;
+        let (mut ours, mut its) = (0, 0);
+        // SAFETY: two valid places for numbers, and no name, settings or size.
+        let opened =
+            unsafe { libc::openpty(&mut ours, &mut its, null_mut(), null_mut(), null_mut()) };
+        assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+        // SAFETY: the number is that of a file which is open. No read waits for more than is there.
+        unsafe { libc::fcntl(ours, libc::F_SETFL, libc::O_NONBLOCK) };
+        // SAFETY: both were just opened, and nobody else has them.
+        let (mut ours, its) = unsafe { (File::from_raw_fd(ours), File::from_raw_fd(its)) };
+        let mut c = self.command();
+        c.args(args).stdout(its.try_clone().unwrap());
+        c.stderr(Stdio::null());
+        set(&mut c);
+        let code = c.status().unwrap().code();
+        let mut text = vec![];
+        // Ends with an error when nothing is left.
+        let _ = ours.read_to_end(&mut text);
+        // Open until here, so that nothing is thrown away before it was read.
+        drop(its);
+        let text = String::from_utf8(text).unwrap();
+        (code, text.replace("\r\n", "\n"))
+    }
+}
+
+#[test]
+fn the_result_line_has_a_colour_on_a_terminal() {
+    let e = Env::new("colour");
+    for (script, code, colour) in [("true", 0, "32"), ("exit 3", 3, "31")] {
+        let args = ["run", "-g", "test", "--", "sh", "-c", script];
+        let coloured = |c: &mut Command| {
+            c.env_remove("NO_COLOR");
+        };
+        let (status, text) = e.on_terminal(&args, coloured);
+        assert_eq!(status, Some(code), "{text:?}");
+        let start = format!("qrun: no output\n\u{1b}[{colour}mqrun: task ");
+        assert!(text.starts_with(&start), "{text:?}");
+        assert!(text.ends_with(".log\u{1b}[0m\n"), "{text:?}");
+        let (_, text) = e.on_terminal(&args, |_| ());
+        let start = "qrun: no output\nqrun: task ";
+        assert!(text.starts_with(start), "{text:?}");
+        let o = e.qrun_with(&args, coloured);
+        assert!(out(&o).starts_with(start), "{:?}", out(&o));
+    }
+}
+
+/// The times are those of the daemon.
+#[test]
+fn a_result_says_how_long_the_job_has_waited_and_run() {
+    let e = Env::new("times");
+    e.submit("test", &e.until("go"));
+    let id = e.submit("test", "sleep 1.2");
+    std::thread::sleep(Duration::from_millis(2100));
+    e.make("go");
+    e.wait_for_state(&id, "Done");
+    let state = e.state();
+    let mut tasks = state["tasks"].as_object().unwrap().values();
+    let done = &tasks.find(|t| number(t) == id).unwrap()["status"]["Done"];
+    let [queued, start, end] = ["enqueued_at", "start", "end"].map(|name| {
+        let time = done[name].as_str().unwrap();
+        time.parse::<chrono::DateTime<chrono::Utc>>().unwrap()
+    });
+    let seconds = |time: chrono::TimeDelta| time.num_milliseconds() as f64 / 1000.0;
+    let (waited, ran) = (seconds(start - queued), seconds(end - start));
+    assert!(waited >= 2.0 && ran >= 1.2, "{done}");
+
+    let log = e.future_log(&id);
+    let o = e.qrun(&["wait", &id]);
+    let [waited_s, ran_s] = [waited, ran].map(qrun::fmt::duration);
+    let line = format!(
+        "qrun: task {id} ok (exit 0), waited {waited_s}, ran {ran_s}, log {}\n",
+        log.display()
+    );
+    assert!(out(&o).ends_with(&line), "{}, not {line}", out(&o));
+
+    let result = &e.results(&id)[0];
+    let created = result["created_at"].as_str().unwrap();
+    assert!(created.ends_with("+00:00"), "{created}");
+    let expected = serde_json::json!({
+        "id": id.parse::<u64>().unwrap(), "group": "test", "command": "sh -c 'sleep 1.2'",
+        "dir": std::env::current_dir().unwrap().canonicalize().unwrap(), "created_at": created,
+        "result": "ok", "exit": 0, "reason": null, "waited_s": waited, "ran_s": ran, "log": log,
+    });
+    assert_eq!(*result, expected);
+}
+
+/// `dash` stays as the parent of the command, and other shells turn into it.
+#[test]
+fn a_signal_that_a_shell_has_seen_is_a_failure() {
+    let e = Env::new("signal");
+    let dash = std::fs::canonicalize("/bin/sh").unwrap().ends_with("dash");
+    for (signal, code) in [("SEGV", 139), ("KILL", 137)] {
+        let failed = format!(" failed (exit {code}), ");
+        let below = format!("sh -c 'kill -{signal} $$'; exit $?");
+        let itself = format!("kill -{signal} $$");
+        for (script, result) in [
+            (below, &*failed),
+            (itself, if dash { &failed } else { KILLED }),
+        ] {
+            let o = e.run(&[], &["sh", "-c", &script]);
+            assert!(out(&o).contains(result), "{script}: {}", out(&o));
+        }
+    }
+}
+
+#[test]
 fn submit_then_wait_and_dedupe() {
     let e = Env::new("submit");
     let a = e.qrun(&[
@@ -562,6 +743,86 @@ fn the_attached_note_says_whether_the_job_has_started() {
     let o = e.qrun(&["submit", "-g", "test", "--", "sh", "-c", "sleep 60"]);
     assert_eq!(out(&o).trim(), running);
     assert_attached_to_running(&o, &running);
+}
+
+#[test]
+fn only_the_same_command_in_the_same_directory_and_group_is_attached_to() {
+    let e = Env::new("differ");
+    let submit = |group: &str, dir: &str, seconds: &str, variable: &str| {
+        let args = ["submit", "-g", group, "-C", dir, "--", "sleep", seconds];
+        let o = e.qrun_with(&args, |c| {
+            c.env("QRUN_TEST_VAR", variable);
+        });
+        (out(&o).trim().to_string(), err(&o).contains("identical"))
+    };
+    let queued = |id: &str| (id.to_string(), false);
+    assert_eq!(submit("test", "/usr", "60", "a"), queued("0"));
+    assert_eq!(submit("test", "/usr", "61", "a"), queued("1"));
+    assert_eq!(submit("test", "/usr/bin", "60", "a"), queued("2"));
+    assert_eq!(submit("other", "/usr", "60", "a"), queued("3"));
+    // The environment is not compared.
+    assert_eq!(submit("test", "/usr", "60", "b"), ("0".into(), true));
+}
+
+/// The first line that a command writes to stderr. It is missing in the output that is read later.
+fn first_note(command: &mut Background) -> String {
+    let from = command.0.as_mut().unwrap().stderr.as_mut().unwrap();
+    let mut line = vec![];
+    let mut byte = [0];
+    while !line.ends_with(b"\n") && from.read(&mut byte).unwrap() == 1 {
+        line.push(byte[0]);
+    }
+    String::from_utf8(line).unwrap()
+}
+
+/// As a harness does at its time limit. The job notes each start in the file `runs`.
+fn a_killed_run_leaves_its_job(state: &str) {
+    for name in ["-TERM", "-KILL"] {
+        let e = Env::new(&format!("left{name}"));
+        let blocker = e.submit("test", &e.until("first"));
+        e.wait_for_state(&blocker, "Running");
+        let runs = e.home.join("runs");
+        let job = format!(
+            "echo x >> {}; {}; echo hi; exit 3",
+            runs.display(),
+            e.until("go")
+        );
+        let (mut run, id) = e.run_beside(&job);
+        // Now it waits.
+        let note = format!("qrun: queued task {id} in group test, 1 ahead\n");
+        assert_eq!(first_note(&mut run), note);
+        if state == "Running" {
+            e.make("first");
+            assert!(within_10s(|| e.lines("runs") == 1), "not started");
+        }
+        signal(&run.0.as_ref().unwrap().id().to_string(), name);
+        let o = run.output_within_10s();
+        assert_eq!(o.status.code(), None, "{name}: {}", out(&o));
+        e.wait_for_state(&id, state);
+
+        let mut c = e.command();
+        c.args(["run", "-g", "test", "--", "sh", "-c", &job]);
+        let mut again = Background::start(c);
+        let note = first_note(&mut again);
+        assert!(note.contains(&format!(", attached to task {id}")), "{note}");
+        e.make("first");
+        e.make("go");
+        let o = again.output_within_10s();
+        assert_eq!(o.status.code(), Some(3), "{name}: {}", out(&o));
+        assert!(out(&o).starts_with("qrun: 1 line\nhi\n"), "{}", out(&o));
+        assert_eq!(e.lines("runs"), 1, "{name}: how often it ran");
+        assert_eq!(e.last_id(), id, "{name}: something else was queued");
+    }
+}
+
+#[test]
+fn a_run_that_is_killed_leaves_its_queued_job_in_the_queue() {
+    a_killed_run_leaves_its_job("Queued");
+}
+
+#[test]
+fn a_run_that_is_killed_leaves_its_running_job_alone() {
+    a_killed_run_leaves_its_job("Running");
 }
 
 /// `notes` are those of a job that was queued and starts at once, and with `unread` the one on that task.
@@ -1017,16 +1278,18 @@ fn the_config_sets_the_limit_of_an_existing_group() {
 #[test]
 fn a_group_that_is_not_in_the_config_gets_limit_1() {
     let e = Env::new("unlisted");
-    e.submit("other", "true");
-    // 0 is no limit at all.
-    for limit in [4, 0] {
-        e.ask_daemon(Request::Parallel(ParallelRequest {
-            parallel_tasks: limit,
-            group: "other".into(),
-        }));
-        assert_eq!(e.limit("other"), limit);
-        e.submit("other", &format!("true {limit}"));
-        assert_eq!(e.limit("other"), 1);
+    for group in ["other", "heavy"] {
+        e.submit(group, "true");
+        // 0 is no limit at all.
+        for limit in [4, 0] {
+            e.ask_daemon(Request::Parallel(ParallelRequest {
+                parallel_tasks: limit,
+                group: group.into(),
+            }));
+            assert_eq!(e.limit(group), limit);
+            e.submit(group, &format!("true {limit}"));
+            assert_eq!(e.limit(group), 1);
+        }
     }
 }
 
@@ -1083,6 +1346,54 @@ fn a_limit_is_set_before_a_paused_group_goes_on() {
         let o = e.qrun(&["wait", id]);
         assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     }
+}
+
+/// The daemon starts the job with the lowest of its own ids first, and the id 0 has become free here.
+#[test]
+fn jobs_start_in_the_order_in_which_they_were_queued() {
+    let e = Env::new("order");
+    let collected = e.submit("other", "true");
+    let mut ids = vec![e.submit("test", &e.until("go"))];
+    let submit = |name: &str| {
+        e.submit(
+            "test",
+            &format!("echo {name} >> {}/order", e.home.display()),
+        )
+    };
+    ids.extend(["first", "second"].map(submit));
+    e.assert_wait(&collected, 0, "");
+    assert_eq!(e.state()["tasks"].get("0"), None);
+    ids.push(submit("third"));
+    e.make("go");
+    for id in ids {
+        e.assert_wait(&id, 0, "");
+    }
+    let order = std::fs::read_to_string(e.home.join("order")).unwrap();
+    assert_eq!(order, "first\nsecond\nthird\n");
+}
+
+#[test]
+fn a_bad_config_stops_only_the_commands_that_queue() {
+    let e = Env::new("badconf");
+    let done = e.job("echo hi");
+    assert!(done.contains("\nhi\n"), "{done}");
+    let running = e.submit("test", "sleep 60");
+    e.set_limits("test = 0");
+    for args in [
+        &["status"][..],
+        &["wait", "0"],
+        &["log", "--print", "0"],
+        &["cancel", &running],
+    ] {
+        let o = e.qrun(args);
+        assert_eq!((o.status.code(), err(&o)), (Some(0), "".into()), "{args:?}");
+    }
+    for command in ["run", "submit"] {
+        let o = e.qrun(&[command, "--", "true"]);
+        assert_one_error_line(&o, 125);
+        assert!(err(&o).starts_with("qrun: bad config: "), "{}", err(&o));
+    }
+    assert_eq!(e.last_id(), running);
 }
 
 #[test]
@@ -1205,7 +1516,6 @@ fn status_says_no_change_until_a_task_changes() {
     assert_repeat(&e, "queue empty", "after the last task");
 }
 
-/// A call answered with the one line does not count, so the table comes back after 5 minutes.
 #[test]
 fn status_has_one_line_for_a_command_with_newlines() {
     let e = Env::new("newlines");
@@ -1221,6 +1531,7 @@ fn status_has_one_line_for_a_command_with_newlines() {
     assert_eq!(e.qrun(&["cancel", &id]).status.code(), Some(0));
 }
 
+/// A call answered with the one line does not count, so the table comes back after 5 minutes.
 #[test]
 fn status_prints_the_table_again_after_five_minutes() {
     let e = Env::new("window");
@@ -1285,6 +1596,158 @@ fn status_prints_the_table_if_the_last_answer_cannot_be_read() {
     std::fs::create_dir(&file).unwrap();
     assert_status(&e, EMPTY, "a directory in the way");
     assert_status(&e, EMPTY, "still in the way");
+}
+
+#[test]
+fn the_table_has_a_line_for_each_task_and_the_json_all_of_it() {
+    let e = Env::new("table");
+    let home = e.home.canonicalize().unwrap();
+    let far = home.join("a-directory-with-a-long-name");
+    std::fs::create_dir(&far).unwrap();
+    let long = "sleep 60 # 0123456789012345678901234567890123456789012345";
+    for (group, dir, cmd) in [
+        ("test", &home, &["sleep", "60"][..]),
+        ("test", &far, &["sh", "-c", long]),
+        ("a-long-name", &home, &["sleep", "61"]),
+        ("other", &home, &["sleep", "62"]),
+    ] {
+        let dir = dir.to_str().unwrap();
+        let args = [&["submit", "-g", group, "-C", dir, "--"], cmd].concat();
+        assert_eq!(e.qrun(&args).status.code(), Some(0));
+    }
+    // By somebody else's pueue.
+    e.wait_for_state("3", "Running");
+    let tasks = TaskSelection::TaskIds(vec![3]);
+    e.ask_daemon(PauseRequest { tasks, wait: false }.into());
+    e.ask_daemon(Request::Add(AddRequest {
+        command: "true".into(),
+        path: home.clone(),
+        group: "default".into(),
+        stashed: true,
+        ..AddRequest::default()
+    }));
+    let states = ["running", "queued", "running", "paused", "stashed"];
+    wait_for_states(&e, &states);
+    std::thread::sleep(Duration::from_millis(1100));
+
+    let o = e.qrun_with(&["status"], |c| {
+        c.env("HOME", &home);
+    });
+    let table = out(&o);
+    let mut lines = table.lines();
+    let header = lines.next().unwrap();
+    let names: Vec<_> = header.split_whitespace().collect();
+    let expected = ["ID", "GROUP", "STATE", "WAITED", "RAN", "DIR", "COMMAND"];
+    assert_eq!(names, expected);
+    // A time is only said to be there, or to be more than the second that has passed.
+    let seconds = |time: &str| time.strip_suffix('s').unwrap().parse::<f64>().unwrap();
+    let time = |time: &str| match time {
+        "-" => "-",
+        time if seconds(time) >= 1.0 => "long",
+        _ => "short",
+    };
+    let rows: Vec<String> = lines
+        .map(|line| {
+            let mut words: Vec<&str> = line.split_whitespace().collect();
+            words[3] = if words[2] == "queued" {
+                time(words[3])
+            } else {
+                ""
+            };
+            words[4] = time(words[4]);
+            words.join(" ")
+        })
+        .collect();
+    let expected = [
+        "0 test running  long ~ sleep 60",
+        "1 test queued long - ~/a-directory-with-a-long-n… sh -c 'sleep 60 # 01234567890123456789012345678901234567890…",
+        "2 a-long-… running  long ~ sleep 61",
+        "3 other paused  long ~ sleep 62",
+        "1000000004 default stashed  - ~ true",
+    ];
+    assert_eq!(rows, expected, "{table}");
+
+    let o = e.qrun(&["status", "--json"]);
+    let mut json: Value = serde_json::from_slice(&o.stdout).unwrap();
+    for (task, state) in json.as_array_mut().unwrap().iter_mut().zip(states) {
+        let task = task.as_object_mut().unwrap();
+        let [waited, ran] = ["waited_s", "ran_s"].map(|k| task.remove(k).unwrap());
+        let [waited, ran] = [waited, ran].map(|v| v.as_f64().unwrap() >= 1.0);
+        assert!(waited || state != "queued", "{state}");
+        assert_eq!(ran, ["running", "paused"].contains(&state), "{state}");
+    }
+    let (home, far) = (home.to_str().unwrap(), far.to_str().unwrap());
+    let task = |id: u64, group: &str, state: &str, dir: &str, command: &str| {
+        serde_json::json!({
+            "id": id, "group": group, "state": state, "dir": dir, "command": command,
+        })
+    };
+    let expected = [
+        task(0, "test", "running", home, "sleep 60"),
+        task(1, "test", "queued", far, &format!("sh -c '{long}'")),
+        task(2, "a-long-name", "running", home, "sleep 61"),
+        task(3, "other", "paused", home, "sleep 62"),
+        task(1000000004, "default", "stashed", home, "true"),
+    ];
+    assert_eq!(json, Value::from(expected.to_vec()));
+}
+
+#[test]
+fn a_terminal_gets_the_table_every_time() {
+    let e = Env::new("ttystat");
+    for _ in 0..2 {
+        let (code, text) = e.on_terminal(&["status"], |_| ());
+        assert_eq!((code, &*text), (Some(0), EMPTY));
+    }
+    assert_repeat(
+        &e,
+        "queue empty",
+        "a call from a terminal is a previous call",
+    );
+}
+
+/// What only the tests without a daemon need.
+impl Env {
+    /// Stop the daemon, and let no command start another one.
+    fn block_daemon(&self) {
+        self.stop_daemon();
+        let daemon = self.home.join("daemon");
+        std::fs::rename(&daemon, self.home.join("away")).unwrap();
+        std::fs::write(&daemon, "in the way").unwrap();
+    }
+}
+
+#[test]
+fn a_status_without_a_daemon_says_nothing_about_the_queue() {
+    let e = Env::new("nodaemon");
+    assert_status(&e, EMPTY, "first call");
+    let last = || std::fs::read_to_string(e.home.join("status-last")).unwrap();
+    let before = last();
+    e.block_daemon();
+    for args in [&["status"][..], &["status", "--json"]] {
+        assert_one_error_line(&e.qrun(args), 2);
+    }
+    assert_eq!(last(), before);
+}
+
+#[test]
+fn a_saved_result_needs_no_daemon() {
+    let e = Env::new("saved");
+    let id = e.submit("test", "echo kept; exit 3");
+    let first = out(&e.qrun(&["wait", &id]));
+    e.block_daemon();
+    let o = e.qrun(&["wait", &id]);
+    assert_eq!((o.status.code(), err(&o)), (Some(3), String::new()));
+    let text = out(&o);
+    let (line, report) = text.split_once('\n').unwrap();
+    let start = format!("qrun: saved result of task {id}, created ");
+    assert!(line.starts_with(&start), "{line}");
+    assert_eq!(report, first);
+    let o = e.qrun(&["log", "--print", &id]);
+    assert_eq!(out(&o), format!("{line}\nkept\n"));
+    let o = e.qrun(&["log", &id]);
+    assert_eq!((o.status.code(), err(&o)), (Some(0), format!("{line}\n")));
+    assert_one_error_line(&e.qrun(&["wait", "99"]), 2);
 }
 
 /// The pipe is one that Rust has made for another test and not marked close-on-exec yet.
@@ -2725,6 +3188,41 @@ fn only_linux_lets_a_job_empty_its_own_log() {
     }
 }
 
+/// What `docs/features/log.md` says about `>>`, about a long message, and about one that comes last.
+#[test]
+fn only_linux_lets_a_message_take_the_place_of_other_output() {
+    let e = Env::new("reopen2");
+    let numbers: String = (1..=1000).map(|n| format!("{n}\n")).collect();
+    let long = "a-much-longer-line-than-that";
+    for (script, linux, macos) in [
+        (
+            "seq 1000; echo oops >> /dev/stderr; echo last".to_string(),
+            format!("{numbers}last\n"),
+            format!("{numbers}oops\nlast\n"),
+        ),
+        (
+            format!("seq 2; echo {long} > /dev/stderr; echo last"),
+            "a-mulast\nnger-line-than-that\n".into(),
+            format!("1\n2\n{long}\nlast\n"),
+        ),
+        (
+            "seq 1000; echo oops > /dev/stderr".into(),
+            "oops\n".into(),
+            format!("{numbers}oops\n"),
+        ),
+    ] {
+        let o = e.run(&[], &["sh", "-c", &script]);
+        let log = std::fs::read_to_string(log_path(&o)).unwrap();
+        let expected = if cfg!(target_os = "linux") {
+            linux
+        } else {
+            macos
+        };
+        assert_eq!(log, expected, "{script}");
+        assert!(!out(&o).contains("NUL"), "{script}: {}", out(&o));
+    }
+}
+
 /// The report of a finished task without its result line, and the path of the log.
 fn report(o: &Output) -> (String, String) {
     assert_eq!(err(o).lines().filter(|l| !l.contains(" task ")).count(), 0);
@@ -2974,28 +3472,32 @@ fn log_of_a_queued_job_is_empty() {
     assert_eq!(e.state()["tasks"], serde_json::json!({}));
 }
 
+/// The daemon looks at its jobs in steps, and a job starts with one. So when it ends between two of them
+/// depends on how long it takes, and one length could hide steps that are too long. On a busy machine a
+/// single try may come late; with steps that are too long every one does.
 #[test]
 fn run_and_wait_return_within_a_second_of_the_end() {
     let e = Env::new("prompt");
     let end = e.home.join("end");
-    let since_end = || {
+    let late = |command: &str, seconds: &str| {
+        let script = format!("sleep {seconds}; touch {}", end.display());
+        let _ = std::fs::remove_file(&end);
+        let o = match command {
+            "run" => e.run(&[], &["sh", "-c", &script]),
+            _ => e.qrun(&["wait", &e.submit("test", &script)]),
+        };
         let end = std::fs::metadata(&end).unwrap().modified().unwrap();
-        end.elapsed().unwrap()
+        let late = end.elapsed().unwrap();
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        late
     };
-    let job = ["sh", "-c", "sleep 1; touch \"$0\"", end.to_str().unwrap()];
-    let o = e.run(&[], &job);
-    let late = since_end();
-    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
-    assert!(late < Duration::from_secs(1), "run: {late:?}");
-
-    std::fs::remove_file(&end).unwrap();
-    let mut args = vec!["submit", "--"];
-    args.extend(job);
-    let id = out(&e.qrun(&args)).trim().to_string();
-    let o = e.qrun(&["wait", &id]);
-    let late = since_end();
-    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
-    assert!(late < Duration::from_secs(1), "wait: {late:?}");
+    for command in ["run", "wait"] {
+        for seconds in ["0.1", "1"] {
+            let tries = || (0..5).map(|_| late(command, seconds));
+            let prompt = tries().any(|late| late < Duration::from_secs(1));
+            assert!(prompt, "{command} of a job of {seconds} s");
+        }
+    }
 }
 
 /// One of them collects the task, and the others find its result.
@@ -3304,6 +3806,41 @@ fn pruning_leaves_queued_and_running_tasks_alone_however_old() {
     std::fs::write(&go, "").unwrap();
     e.assert_wait(&running, 5, " failed (exit 5), ");
     e.assert_wait(&queued, 6, " failed (exit 6), ");
+}
+
+#[test]
+fn saved_files_are_deleted_after_a_week() {
+    let e = Env::new("prune");
+    let logs = e.home.join("logs");
+    std::fs::create_dir(&logs).unwrap();
+    let hour = Duration::from_secs(3600);
+    for (name, hours) in [("old", 7 * 24 + 1), ("young", 7 * 24 - 1)] {
+        for kind in ["log", "json"] {
+            let file = File::create(logs.join(name).with_extension(kind)).unwrap();
+            let time = std::time::SystemTime::now() - hour * hours;
+            file.set_modified(time).unwrap();
+        }
+    }
+    let there =
+        |name: &str| ["log", "json"].map(|kind| logs.join(name).with_extension(kind).exists());
+    let id = e.submit("test", "true");
+    assert_eq!(there("old"), [true; 2]);
+    e.assert_wait(&id, 0, "");
+    assert_eq!((there("old"), there("young")), ([false; 2], [true; 2]));
+}
+
+#[test]
+fn a_result_whose_log_was_deleted_is_gone() {
+    let e = Env::new("nolog");
+    let o = e.run(&[], &["true"]);
+    std::fs::remove_file(log_path(&o)).unwrap();
+    let wait = e.qrun(&["wait", "0"]);
+    assert_one_error_line(&wait, 125);
+    let gone = "qrun: task 0 is gone (cancelled or already removed?)\n";
+    assert_eq!(err(&wait), gone);
+    let log = e.qrun(&["log", "0"]);
+    assert_one_error_line(&log, 125);
+    assert_eq!(err(&log), "qrun: no log for task 0\n");
 }
 
 #[test]
@@ -5196,6 +5733,17 @@ fn inside_a_job_only_a_wait_for_itself_is_refused() {
     let expected = "held 125\ngroup 0\nhome 0\nback 125\n1\n1\n2\nodd 0\n";
     assert_eq!(e.printed(&id), expected);
     assert_eq!(e.printed("2"), "later\n");
+}
+
+/// It is not known then what holds the group, so the inner `run` waits like any other.
+#[test]
+fn a_job_that_clears_its_environment_is_not_refused() {
+    let e = Env::new("cleared");
+    let script = format!("env -u QRUN_HOLDERS {QRUN} run -g test -- echo inner");
+    let outer = e.submit("test", &script);
+    e.wait_for_state("1", "Queued");
+    assert_eq!(e.qrun(&["cancel", &outer]).status.code(), Some(0));
+    e.assert_wait("1", 0, "\ninner\n");
 }
 
 /// A shell line that waits for a file.

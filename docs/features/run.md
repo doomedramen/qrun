@@ -269,44 +269,89 @@ JSON result file are kept (see [log](log.md)).
 
 ## Works when
 
-`tests/integration.rs`: `run_reports_exit_codes`, `arguments_survive_quoting`,
-`a_usage_error_exits_125`, `a_group_without_a_name_is_never_used`,
-`tail_limits_output_and_keeps_full_log`, `caller_environment_reaches_the_job`,
-`a_blocked_run_survives_a_stopped_daemon`,
-`run_and_wait_return_within_a_second_of_the_end`, `a_variable_that_is_not_utf8_is_left_out`,
-`a_job_that_reads_its_input_ends_at_once`,
+The tests are in `tests/integration.rs`, or in the file named before them.
+
+"Behaviour": `a_job_sees_nothing_of_the_command_that_started_the_daemon`,
+`a_job_runs_in_the_directory_that_was_named`, `caller_environment_reaches_the_job`,
+`a_variable_that_is_not_utf8_is_left_out`, `a_job_that_reads_its_input_ends_at_once`,
 `a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it`,
-`a_job_that_reads_its_input_is_reported_as_it_was_given`,
+`a_job_that_reads_its_input_is_reported_as_it_was_given`, `a_job_does_not_notice_that_it_is_recorded`,
+`a_job_that_has_ended_holds_nothing` (`QRUN_HOLDERS`),
+`a_job_has_the_limits_of_the_daemon_and_not_those_of_the_caller`, `arguments_survive_quoting`,
 `a_job_starts_when_the_path_of_the_caller_holds_no_sh`,
-`the_queued_note_says_how_many_are_ahead`. In `src/pueue.rs`:
-`ahead_are_the_unfinished_jobs_of_the_group_that_come_first`.
+`a_job_can_begin_with_a_variable_or_be_a_builtin_of_the_shell`,
+`the_queued_note_says_how_many_are_ahead`, `run_reports_exit_codes`,
+`a_blocked_run_survives_a_stopped_daemon`, `run_and_wait_return_within_a_second_of_the_end`. In
+`src/pueue.rs`: `ahead_are_the_unfinished_jobs_of_the_group_that_come_first`. In `src/quote.rs`:
+`plain_words_stay_bare`, `spaces_and_specials_are_quoted`, `single_quotes_are_escaped`,
+`join_quotes_each_argument`.
 
-"Dedupe": `submit_then_wait_and_dedupe`, `the_attached_note_says_whether_the_job_has_started`.
-"A result nobody has read": `a_result_that_nobody_has_read_is_named`.
-
-"Output": `a_long_line_is_cut_and_the_log_keeps_it`, `a_cut_line_shows_the_error_at_its_end`,
+"Output", the header and the lines: `tail_limits_output_and_keeps_full_log`,
+`without_a_number_of_lines_the_last_60_are_printed`, `ordinary_output_is_printed_as_it_is`,
+`a_long_line_is_cut_and_the_log_keeps_it`, `a_cut_line_shows_the_error_at_its_end`,
 `a_cut_line_does_not_colour_what_comes_after_it`, `a_cut_line_does_not_leave_a_colour_on`,
 `only_linux_lets_a_job_empty_its_own_log` (NUL bytes),
-`of_an_overwritten_line_only_the_last_text_is_printed`, `ordinary_output_is_printed_as_it_is`,
-`a_report_has_at_most_25000_characters_by_default`, `a_log_is_never_held_in_memory`,
-`a_log_that_cannot_be_read_is_one_line_and_keeps_the_exit_code`, and the unit tests in `src/tail.rs`.
-In `src/cmd.rs`: `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.
+`of_an_overwritten_line_only_the_last_text_is_printed`, `output_is_saved_byte_for_byte`,
+`a_report_has_at_most_25000_characters_by_default`, `a_log_is_never_held_in_memory`. In `src/tail.rs`:
+`the_last_lines_are_shown`, `a_long_line_is_cut_at_a_character`, `a_line_can_be_longer_than_a_piece`,
+`a_cut_line_has_no_codes_for_the_terminal`,
+`a_cut_line_with_codes_takes_back_what_a_line_before_it_has_set`,
+`nul_bytes_side_by_side_are_left_out_and_counted`, `only_the_last_text_of_an_overwritten_line_counts`,
+`an_overwritten_line_takes_back_what_a_line_before_it_has_set`,
+`what_is_not_utf8_is_replaced_as_the_standard_library_does`,
+`a_report_has_a_limit_unless_the_caller_names_a_number_of_lines`.
 
-"Errors": `a_bad_directory_is_one_line_and_queues_nothing`,
-`a_job_that_never_started_is_not_reported_as_failed`,
-`a_job_does_not_run_when_the_records_were_deleted`.
+"Output", the result line: `a_result_says_how_long_the_job_has_waited_and_run`,
+`the_result_line_has_a_colour_on_a_terminal`, `a_signal_that_a_shell_has_seen_is_a_failure`,
+`cancel_and_waiters_may_collect_a_running_task_together`, `the_queue_goes_on_after_the_daemon_was_stopped`.
+In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
+
+"Dedupe": `submit_then_wait_and_dedupe`, `the_attached_note_says_whether_the_job_has_started`,
+`only_the_same_command_in_the_same_directory_and_group_is_attached_to`,
+`only_a_job_that_is_saved_is_attached_to`.
+
+"A result nobody has read": `a_result_that_nobody_has_read_is_named`.
 
 "Inside a job": `a_run_in_the_group_of_its_own_job_is_refused`,
 `a_run_in_the_group_of_an_outer_job_is_refused`,
 `a_run_in_the_group_of_an_outer_job_that_waits_for_nobody_is_told_to_submit`,
 `a_refused_run_of_a_command_that_is_already_queued_names_its_task`,
-`a_wait_that_would_never_end_is_refused`,
-`a_job_that_has_ended_holds_nothing`, `inside_a_job_only_a_wait_for_itself_is_refused`.
+`a_wait_that_would_never_end_is_refused`, `a_job_that_has_ended_holds_nothing`,
+`inside_a_job_only_a_wait_for_itself_is_refused`, `a_job_that_clears_its_environment_is_not_refused`.
 
 "Two jobs that wait for each other":
 `of_two_jobs_that_wait_for_each_others_group_the_second_is_refused`,
 `a_job_and_the_task_it_attached_to_do_not_wait_for_each_other`,
-`a_run_that_gets_the_second_place_of_a_group_is_not_refused`, `a_wait_that_was_killed_refuses_nobody`, and
-the unit tests in `src/deadlock.rs`: `a_circle_of_jobs_is_found` (also of three),
-`a_place_that_gets_free_is_no_circle`, `a_job_outside_the_circle_is_not_refused`,
-`a_wait_counts_only_while_its_process_holds_it`. What is not noticed is not tested.
+`a_run_that_gets_the_second_place_of_a_group_is_not_refused`, `a_wait_that_was_killed_refuses_nobody`. In
+`src/deadlock.rs`: `a_circle_of_jobs_is_found` (also of three), `a_place_that_gets_free_is_no_circle`,
+`a_job_outside_the_circle_is_not_refused`, `a_wait_counts_only_while_its_process_holds_it`.
+
+"Options": `a_group_without_a_name_is_never_used`, and the tests of "Behaviour" and "Output".
+
+"A command that is too long": `a_command_that_is_too_long_is_not_started`.
+
+"Errors": `a_usage_error_exits_125`, `a_group_without_a_name_is_never_used`,
+`a_daemon_that_cannot_be_started_is_one_line`,
+`a_refused_job_may_have_run_if_no_daemon_can_be_started`,
+`a_bad_directory_is_one_line_and_queues_nothing`, `a_bad_config_stops_only_the_commands_that_queue`,
+`an_error_answer_from_the_daemon_is_one_line`, `a_job_does_not_run_when_the_records_were_deleted`,
+`a_job_that_never_started_is_not_reported_as_failed`,
+`a_log_that_cannot_be_read_is_one_line_and_keeps_the_exit_code`,
+`a_run_that_is_killed_leaves_its_queued_job_in_the_queue`,
+`a_run_that_is_killed_leaves_its_running_job_alone`. In `src/cmd.rs`:
+`a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.
+
+"After the job": `submit_then_wait_and_dedupe`, `a_result_says_how_long_the_job_has_waited_and_run`.
+
+Not tested:
+
+- That `ran` is at most 0.3 seconds too long: on a busy machine it can be more. By hand on macOS, `qrun run -- true`
+  said `ran 0.3s`.
+- The words for a full disk in "Errors", which need one. Shown by hand in
+  [this ticket](../../tickets/done/2026-12/2026-12-24-full-disk-empties-last-id.md).
+- The number for macOS in "A command that is too long", because the environment counts too. The test takes a command
+  that is longer in any case.
+- The circles that are not noticed, and the calls that are refused although both jobs would have ended: these are
+  limits of what qrun can see, not promises.
+- That what a job leaves running is ended with it: not built yet, `2026-12-24-end-what-a-finished-job-leaves.md`.
+- "Under Gemini CLI": not built yet either.

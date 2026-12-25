@@ -40,6 +40,9 @@ The values a ticket's `area` field may take. Add an area here before using it.
 - A feature doc ends with "Works when": for each section of the doc, the names of the tests that
   show what it states. A statement that no test can show (a logout, for example) is listed there
   as not tested, with the reason and where it was shown by hand.
+  A test is in `tests/integration.rs`, or in the file that is named before it in the same paragraph.
+  `tests/docs.rs` fails if a test named there does not exist, or a feature doc does not end with the
+  section. It takes every word of lower-case letters with a `_` between backticks there for a test.
 - Mark anything not yet decided as `OPEN:` with a link to its `needs-input` ticket.
   Mark anything inferred from existing code and not yet confirmed by the human as
   `INFERRED:`.
