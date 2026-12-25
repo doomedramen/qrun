@@ -1,6 +1,6 @@
 ---
 title: Never delete the log of a daemon that is alive
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: queue
