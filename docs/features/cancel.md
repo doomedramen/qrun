@@ -19,6 +19,11 @@ unfinished job that the task was waiting for.
     an older qrun, which ends the process group only.
   - For some milliseconds the job is stopped. If `cancel` is killed (SIGKILL) just then, the job stays stopped and
     keeps its place; another `cancel` ends it.
+  - A job that has only just started may not have recorded itself yet, which it does before its command runs. If it
+    takes longer than 0.5 seconds, on a busy machine, `cancel` has the daemon stop it (`status` then says `paused`), so
+    that it starts nothing unseen, looks once more, and ends it.
+  - If the record of the job cannot be read, only its process group is ended. What has a group of its own can go on
+    then, although the line says `cancelled`.
 - A task that is done but not collected is collected. It was not cancelled, so the line is
   `qrun: task ID had already ended, ok (exit 0)`, with its own result, exit 0. The same is printed for a
   task that ended by itself just before it was killed.
@@ -141,7 +146,9 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
 `the_leader_of_a_session_or_group_can_have_ended_before_the_job_is_ended`,
 `what_is_not_part_of_a_job_is_not_ended_with_it`,
 `a_job_can_cancel_itself_from_a_process_group_of_its_own`,
-`a_job_that_was_left_stopped_can_be_cancelled`.
+`a_job_that_was_left_stopped_can_be_cancelled`,
+`a_slow_answer_does_not_keep_cancel_from_ending_all_of_a_job`,
+`a_job_that_records_itself_late_is_ended_as_a_whole`.
 
 "Jobs that the cancelled one waited for": `cancel_names_a_running_job_that_the_cancelled_one_waited_for`,
 `cancel_names_a_queued_job_that_the_cancelled_one_waited_for`,

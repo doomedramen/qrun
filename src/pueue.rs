@@ -6,8 +6,8 @@ use crate::sandbox::{self, Blame};
 use chrono::{DateTime, Local, Utc};
 use pueue_lib::error::Error as LibError;
 use pueue_lib::message::{
-    AddRequest, EnqueueRequest, GroupRequest, KillRequest, ParallelRequest, StartRequest,
-    StashRequest, TaskSelection,
+    AddRequest, EnqueueRequest, GroupRequest, KillRequest, ParallelRequest, PauseRequest,
+    StartRequest, StashRequest, TaskSelection,
 };
 use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
 use pueue_lib::secret::read_shared_secret;
@@ -539,6 +539,13 @@ impl Client {
         let tasks = TaskSelection::TaskIds(vec![t.pueue_id]);
         let signal = None;
         self.ask_about(t, "kill", KillRequest { tasks, signal })
+    }
+
+    /// Stop the process group of a running task. It keeps its place.
+    pub fn pause(&self, t: &Task) -> Result<()> {
+        let tasks = TaskSelection::TaskIds(vec![t.pueue_id]);
+        let wait = false;
+        self.ask_about(t, "pause", PauseRequest { tasks, wait })
     }
 
     /// Keep a task from starting for this long. Nothing happens to one that has started. The daemon does not

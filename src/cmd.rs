@@ -30,8 +30,8 @@ const STASHED: Duration = Duration::from_secs(10);
 /// The pause between two questions to the daemon while a task is waited for. The daemon itself looks
 /// for finished jobs every 300 ms.
 const POLL: Duration = Duration::from_millis(250);
-/// How long `cancel` waits for a job that has just started to record itself. The daemon notices within 300 ms
-/// that a job has ended.
+/// How long `cancel` waits for a job that has just started to record itself, before it has the daemon stop the
+/// job. The daemon notices within 300 ms that a job has ended.
 const RECORD_LIMIT: Duration = Duration::from_millis(500);
 /// How many characters of a command are shown.
 const COMMAND_WIDTH: usize = 60;
@@ -1146,7 +1146,12 @@ struct Stopping {
 fn end_rest(client: &Client, t: &Task) -> Result<Option<Running>> {
     let worker = t.worker.as_deref().unwrap_or_default();
     let deadline = Instant::now() + RECORD_LIMIT;
+    // A `cancel` in the job itself would be stopped with it. Such a job has recorded itself long ago.
+    let is = |name, value: &str| std::env::var(name).is_ok_and(|v| v == value);
+    let mut stopped = is("PUEUE_GROUP", &t.group) && is("PUEUE_WORKER_ID", worker);
     loop {
+        // Not asked after the look: what was found is used, however long the daemon takes to answer.
+        let late = Instant::now() > deadline;
         let job = Running::at(&config::daemon_dir(), &t.group, worker);
         // Asked after that: if the task still runs, no later one has taken its place in the group.
         let now = client.task(t.id)?;
@@ -1154,12 +1159,24 @@ fn end_rest(client: &Client, t: &Task) -> Result<Option<Running>> {
             matches!(n.state, State::Running | State::Paused)
                 && (n.created_at, n.start) == (t.created_at, t.start)
         };
-        if !now.as_ref().is_some_and(runs) || Instant::now() > deadline {
+        if !now.as_ref().is_some_and(runs) {
             return Ok(None);
         }
         if let Some(job) = job {
             job.end_rest();
             return Ok(Some(job));
+        }
+        if late && stopped {
+            return Ok(None);
+        }
+        if late {
+            // It could still record itself and start something before it is killed. Once it is stopped it
+            // cannot, and one more look tells whether it has.
+            match client.pause(t) {
+                Err(e) if e.code == Error::DAEMON => return Err(e),
+                _ => stopped = true,
+            }
+            continue;
         }
         std::thread::sleep(Duration::from_millis(10));
     }

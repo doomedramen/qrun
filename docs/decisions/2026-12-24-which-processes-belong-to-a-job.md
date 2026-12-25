@@ -46,7 +46,9 @@ stopped, also if the leader has been collected meanwhile or the job has ended by
 
 **Who does it**:
 
-- `cancel`: the command itself, before it asks the daemon to kill the job.
+- `cancel`: the command itself, before it asks the daemon to kill the job. It finds the job by its record. One that has
+  none after 0.5 seconds is stopped by the daemon (pueue's pause) and looked for once more. If there still is no
+  record, it has not started its command, and the kill of its process group is enough.
 - When the daemon stops, on SIGTERM or because it cannot save the queue: the daemon, right before pueue kills
   the process groups. pueue logs a line at that moment, which qrun already follows for the results.
 - After a crash: the next daemon, by the records of the jobs.
@@ -122,8 +124,9 @@ could not find again is killed.
 - A daemon that stops gives all of its jobs 3 seconds together, and each one its share of what is left, so that
   one job cannot use up the time of the others.
 - `cancel` holds back SIGINT, SIGTERM, SIGHUP, SIGQUIT and SIGTSTP while the job is stopped. If it is killed with
-  SIGKILL at that moment, the job stays stopped and keeps its place. `status` shows it as running, and
-  another `cancel` ends it.
+  SIGKILL at that moment, the job stays stopped and keeps its place. `status` shows it as running, or as paused
+  if the daemon has stopped it, and another `cancel` ends it.
+- If the record of a job is there but cannot be read, `cancel` ends its process group only.
 - Overturns "A job that leaves its process group is not ended; `cancel` does not end it either" in
   [the decision on a dead daemon's jobs](2026-12-24-end-jobs-of-a-dead-daemon.md), and widens "What" in
   [the one on a finished job](2026-12-24-how-a-finished-job-is-cleaned-up.md) from the process group to the

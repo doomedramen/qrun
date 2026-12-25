@@ -2024,6 +2024,67 @@ fn a_job_that_was_left_stopped_can_be_cancelled() {
     }
 }
 
+/// One answer of the daemon takes longer than `cancel` waits for a job to be found. It is a different one each time,
+/// among them the one that says whether the job still runs, when `cancel` has already found it.
+#[test]
+fn a_slow_answer_does_not_keep_cancel_from_ending_all_of_a_job() {
+    std::thread::scope(|s| {
+        for nth in 1..=4 {
+            s.spawn(move || {
+                let e = Env::new(&format!("slow{nth}"));
+                let script = format!("{}; sleep 60; true", e.note_own_group("b"));
+                let id = e.submit_bash("test", &in_own_group(&script));
+                let group = e.job_group("b");
+                let next = e.submit("test", &e.check_alone("b"));
+                let called = e.before_last_request(&vec!["Status"; nth], || {
+                    std::thread::sleep(Duration::from_millis(700));
+                });
+                e.end_job(&id, "cancel");
+                assert!(*called.lock().unwrap(), "{nth}");
+                e.assert_wait(&next, 0, "\nalone\n");
+                assert_eq!(group.processes(), [""; 0], "{nth}");
+            });
+        }
+    });
+}
+
+/// On a busy machine a job can take long to record itself, and do so only when `cancel` has stopped looking for it.
+/// Here the record is taken away, and comes back when `cancel` asks the daemon to stop or kill the job, which then
+/// starts something in a process group of its own.
+#[test]
+fn a_job_that_records_itself_late_is_ended_as_a_whole() {
+    let e = Env::new("laterec");
+    let go = e.home.join("go");
+    let work = in_own_group(&format!("{}; sleep 60; true", e.note_own_group("b")));
+    let id = e.submit_bash(
+        "test",
+        &format!(
+            "{}; while [ ! -e '{}' ]; do sleep 0.01; done; {work}",
+            e.note_group("a"),
+            go.display()
+        ),
+    );
+    let first = e.job_group("a");
+    let dirs = std::fs::read_dir(e.daemon_file("jobs")).unwrap();
+    let mut records = dirs.map(|d| d.unwrap().path().join(&first.0));
+    let record = records.find(|r| r.exists()).expect("a record");
+    let away = e.home.join("record");
+    std::fs::rename(&record, &away).unwrap();
+    let noted = e.home.join("b");
+    let called = e.before_request("TaskIds", move || {
+        std::fs::rename(away, record).unwrap();
+        std::fs::write(go, "").unwrap();
+        let started = || std::fs::read_to_string(&noted).is_ok_and(|s| s.ends_with('\n'));
+        assert!(within_10s(started), "not started");
+    });
+    e.end_job(&id, "cancel");
+    assert!(*called.lock().unwrap());
+    let group = e.job_group("b");
+    assert_ne!(group.0, first.0);
+    assert_eq!(group.processes(), [""; 0]);
+    e.assert_wait(&id, 137, KILLED);
+}
+
 /// Nobody waits, and by the time of the next command the first process of the job has ended.
 #[test]
 fn the_next_command_ends_what_a_crash_left() {
