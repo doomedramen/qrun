@@ -148,7 +148,7 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 `if_the_record_of_a_job_cannot_be_read_only_its_process_group_is_ended`,
 `a_job_does_not_go_on_while_it_is_ended`, `what_has_left_the_group_of_a_job_is_ended_before_the_rest`,
 `a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled`,
-`a_job_that_ends_with_its_own_code_while_it_is_cancelled_keeps_it`. In `src/tree.rs`:
+`a_job_that_ends_with_its_own_code_while_it_is_cancelled_keeps_it` (macOS). In `src/tree.rs`:
 `a_job_that_goes_on_while_it_is_stopped_is_stopped_again`. Not tested: a program that runs as another
 user, because the tests have no other user, and a daemon or a `cancel` of an older qrun, which the tests do not have.
 

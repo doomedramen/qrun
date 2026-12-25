@@ -2157,12 +2157,16 @@ impl JobGroup {
         self.commands().into_iter().map(|(pid, _)| pid).collect()
     }
 
-    /// Whether both `sleep` of a job run. Beside them there are one or two shells: not every `sh` turns
-    /// into the last command of its script.
-    fn both_sleep(&self) -> bool {
+    /// How many `sleep` of a job run. Beside them there can be one shell more than the script has: not every `sh`
+    /// turns into the last command of its script.
+    fn sleeps(&self) -> usize {
         let commands = self.commands();
         let sleeps = commands.iter().filter(|(_, c)| c.starts_with("sleep "));
-        sleeps.count() == 2
+        sleeps.count()
+    }
+
+    fn both_sleep(&self) -> bool {
+        self.sleeps() == 2
     }
 }
 
@@ -2345,17 +2349,18 @@ fn a_job_whose_processes_start_the_next_one_and_end_is_ended() {
 /// has inherited, also if it did so only because its parent was ended first. The job must not go on by that.
 #[test]
 fn a_job_does_not_go_on_while_it_is_ended() {
-    let scripts = ["(sleep 60 &); sleep 61", "sh -c 'sleep 60; true'"];
+    let scripts = [("(sleep 60 &); sleep 61", 2), ("sh -c 'sleep 60; true'", 1)];
     std::thread::scope(|s| {
         for (n, how) in (0..4).flat_map(|n| ENDS.map(|how| (n, how))) {
             s.spawn(move || {
                 let e = Env::new(&format!("hup{n}{how}"));
                 let marks = e.home.join("marks");
+                let (work, sleeps) = scripts[n % 2];
                 let script = format!(
                     "{}; trap \"echo x >>'{}'\" HUP; {}; echo x >>'{}'",
                     e.note_own_group("a"),
                     marks.display(),
-                    scripts[n % 2],
+                    work,
                     marks.display()
                 );
                 let script = match n {
@@ -2364,8 +2369,7 @@ fn a_job_does_not_go_on_while_it_is_ended() {
                 };
                 let id = e.submit_bash("test", &script);
                 let group = e.job_group("a");
-                let sleeps = || group.processes().len() == 3;
-                assert!(within_10s(sleeps), "{:?}", group.commands());
+                assert!(within_10s(|| group.sleeps() == sleeps), "not started");
                 let next = e.submit("test", &e.check_alone("a"));
 
                 e.end_job(&id, how);
@@ -5791,10 +5795,7 @@ impl Env {
     fn cancel_with_hangup(&self, script: &str) -> (String, Output) {
         let id = self.submit("test", &format!("{}; {script}", self.note_group("a")));
         let group = self.job_group("a");
-        assert!(
-            within_10s(|| group.processes().len() == 2),
-            "it does not run"
-        );
+        assert!(within_10s(|| group.sleeps() == 1), "it does not run");
         let state = self.daemon_file("state.json");
         let ended = Arc::new(Mutex::new(false));
         let seen = ended.clone();
@@ -5823,6 +5824,8 @@ fn a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled() {
     e.assert_wait(&id, 137, KILLED);
 }
 
+/// On Linux the first process can be one more shell, which has no trap.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_job_that_ends_with_its_own_code_while_it_is_cancelled_keeps_it() {
     let e = Env::new("caught");
