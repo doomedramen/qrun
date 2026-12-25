@@ -216,11 +216,12 @@ fn launch_and_wait(
                     // The one before it may have taken most of the time to end.
                     deadline = Instant::now() + START_LIMIT;
                 }
-                // It holds no lock at the path of its directory.
+                // It holds no lock at the path of its directory: its files are gone, or it is that slow to start.
                 Launched::Running(pid) if Instant::now() > deadline => {
                     return Err(Error::daemon(&format!(
-                        "process {pid} still runs as the daemon, but its directory was deleted or moved \
-                         (kill {pid} ends it and its jobs, and the next command starts a new one)"
+                        "process {pid} still runs as the daemon, but cannot be reached: its files may be gone, or it \
+                         is slow to start (try again; if that does not help, kill {pid} ends it and its jobs, and \
+                         the next command starts a new one)"
                     )));
                 }
                 Launched::Running(_) => {}

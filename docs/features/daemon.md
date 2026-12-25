@@ -96,7 +96,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
       not repeat it. (`a_session_in_a_sandbox_starts_a_daemon_and_says_that_it_ends_with_it`)
     - An ordinary container, a CI job, WSL or a login over SSH has no such sign, and the daemon is started without a word.
       But when process 1 of a container ends, everything in it is killed. So a `submit` that is itself process 1
-      (`docker run IMAGE qrun submit ...`, also through `sh -c` with this one command) starts none: one line, exit 2, that
+      (`docker run IMAGE qrun submit ...`, also through a shell that replaces itself with the command, as `bash -c` does with
+      a single one, and `sh -c 'exec qrun submit ...'`) starts none: one line, exit 2, that
       tells to use `qrun run`. `run` works there, because its job has ended when it does, and so do the
       other commands. With a shell, an init program or a harness as process 1 nothing is refused or said.
       (`a_submit_that_would_take_the_daemon_with_it_is_refused`)
@@ -104,7 +105,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
       not the whole command (`cd DIR; qrun submit`, `2>&1`, a pipe or `timeout`); bubblewrap with its options in a file
       (`--args`); a sandbox made without bubblewrap. It takes a sandbox that can write to qrun's folder. Let qrun run
       outside it. Also a container whose process 1 ends with the `submit` that it started, as with
-      `docker run --init IMAGE qrun submit ...`. And a daemon that already runs in another sandbox or container and
+      `docker run --init IMAGE qrun submit ...`, and with `docker run IMAGE sh -c 'qrun submit ...'` on Debian and Ubuntu,
+      whose `sh` (dash) stays process 1. Use `qrun run` there. And a daemon that already runs in another sandbox or container and
       can be reached from here: it is used without a word, and when that sandbox ends, the job is killed (exit 137).
     - ([Decision](../decisions/2026-12-25-no-daemon-where-the-sandbox-kills-it.md).)
   - `qrun daemon` itself is not to be process 1 of a container. Nobody has to start it by hand, but if it is, a job that
@@ -117,9 +119,11 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   most sandboxes: a daemon may well be running, and another one would not help (see "Errors"). A socket that
   nobody listens on, or none at all, is a daemon that does not run, and it is started.
 - A start never stops or replaces a daemon that runs, whichever `qrun` binary started it. If one still runs
-  that cannot be reached, because its directory was deleted or moved, qrun starts no second one beside it: it waits 10
-  seconds for its end, then exits 2 with one line: `process 123 still runs as the daemon, but its directory was deleted
-  or moved (kill 123 ends it and its jobs, and the next command starts a new one)`.
+  that cannot be reached, because its directory was deleted or moved, or the files in it were deleted, qrun starts no
+  second one beside it: it waits 10 seconds for its end, then exits 2 with one line: `process 123 still runs as the
+  daemon, but cannot be reached: its files may be gone, or it is slow to start (try again; if that does not help, kill 123
+  ends it and its jobs, and the next command starts a new one)`. A daemon that has not taken its lock yet looks the
+  same. To try again is enough for that one, and does no harm beside the other.
   ([Decision](../decisions/2026-12-24-launch-details.md).)
   - On macOS launchd knows that process. On Linux, with systemd and without, qrun looks for it in `/proc`: a process of
     the same user that is a `qrun daemon`, was started for this directory, and sees the same folder there.
@@ -366,8 +370,8 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   Every try leaves a warning in the log, so the pauses between them grow to a second: less than 10 KB for
   one command. (`a_command_leaves_the_log_of_a_living_daemon_alone`)
   ([Decision](../decisions/2026-12-24-client-time-limit-and-lock.md).)
-- The daemon is alive but its socket is gone, because its directory was deleted or moved: as above, after 10 seconds,
-  and the line names the process and the `kill` that ends it (see "How it is launched").
+- The daemon is alive but its socket is gone, because its directory or the files in it were deleted or moved: as above,
+  after 10 seconds, and the line names the process and the `kill` that ends it (see "How it is launched").
 - The daemon answers with an error: one line with its reason, exit 125.
 - A sandbox keeps the command from the daemon's socket or from qrun's files, or launchd refuses to start the
   daemon because of it: one line, exit 2, at once and before anything is queued.

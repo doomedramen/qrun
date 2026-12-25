@@ -42,8 +42,10 @@ A process is that daemon if all of this holds:
 
 ## Consequences
 
-- After the directory of a running daemon was deleted or moved, qrun does not work until that process is ended by hand. The message
-  names it, says that its directory is gone, and gives the `kill` that ends it.
+- After the directory of a running daemon was deleted or moved, or the files in it were deleted, qrun does not work until that
+  process is ended by hand. The message names it, says that its files may be gone, and gives the `kill` that ends it.
+- A daemon that has not taken its lock after 10 seconds, on a very slow machine, looks the same. So the message says that as
+  well, and to try again before the `kill`: for the slow one that is enough, and beside a lost one it does no harm.
 - Not found, so that a second daemon starts: a daemon that the command cannot see (another container or sandbox with process ids of
   its own) or whose `/proc` entry it may not read (a sandbox with a user namespace of its own, a daemon with more
   privileges), and a program renamed to something other than `qrun` or `qrun-...`.

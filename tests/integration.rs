@@ -3943,11 +3943,12 @@ fn a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice() {
     }
 }
 
-/// The line of a command that finds a daemon whose directory is gone. It names the process and the way out.
+/// The line of a command that finds a daemon whose files are gone. It names the process and the way out.
 fn assert_names_the_lost_daemon(o: &Output, pid: &str) {
     assert_one_error_line(o, 2);
     let said = format!(
-        ": process {pid} still runs as the daemon, but its directory was deleted or moved (kill {pid} ends it"
+        ": process {pid} still runs as the daemon, but cannot be reached: its files may be gone, or it is slow to \
+         start (try again; if that does not help, kill {pid} ends it and its jobs, and the next command starts"
     );
     assert!(err(o).contains(&said), "{}", err(o));
 }
@@ -5556,14 +5557,13 @@ mod linux {
         }
     }
 
-    /// The daemon's directory was deleted or moved, so nobody can reach it. No second one is started beside it
-    /// before it has ended, and it is left alone.
+    /// The daemon's directory was deleted or moved, or only the files in it are gone, so nobody can reach it. No
+    /// second one is started beside it before it has ended, and it is left alone.
     #[test]
     fn a_daemon_whose_directory_is_gone_gets_no_second_one() {
         std::thread::scope(|s| {
-            for (with_manager, moved) in
-                [(true, false), (true, true), (false, false), (false, true)]
-            {
+            let ways = ["deleted", "moved", "emptied"];
+            for (with_manager, way) in ways.iter().flat_map(|w| [(true, *w), (false, *w)]) {
                 s.spawn(move || {
                     let (e, other) = (Env::new("gone"), Env::new("gone-not"));
                     assert_eq!(
@@ -5575,10 +5575,14 @@ mod linux {
                     e.submit("test", &format!("echo >'{}'; sleep 60", began.display()));
                     assert!(within_10s(|| began.exists()), "the job does not run");
                     let dir = e.home.join("daemon");
-                    if moved {
-                        std::fs::rename(&dir, e.home.join("away")).unwrap();
-                    } else {
-                        std::fs::remove_dir_all(&dir).unwrap();
+                    match way {
+                        "moved" => std::fs::rename(&dir, e.home.join("away")).unwrap(),
+                        "deleted" => std::fs::remove_dir_all(&dir).unwrap(),
+                        _ => {
+                            let mut rm = Command::new("sh");
+                            rm.args(["-c", r#"rm -rf "$0"/*"#]).arg(&dir);
+                            assert!(rm.status().unwrap().success());
+                        }
                     }
                     let o = status(&e, with_manager).output().unwrap();
                     assert_names_the_lost_daemon(&o, &lost.0);

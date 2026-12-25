@@ -21,7 +21,8 @@ the one command that it runs has ended. Where qrun would start a detached daemon
 
 One more case is certain, in any container: `submit` is process 1 (added with the ticket
 2026-12-25-submit-as-the-first-process-of-a-container.md). It starts no daemon: one line, exit 2, that says to use `qrun run`.
-Every other command starts one there.
+Every other command starts one there. Through a shell this holds only where the shell replaces itself with the command
+(`bash -c` with a single one, `sh -c 'exec qrun submit ...'`).
 
 A daemon that runs is used in every case. Where none runs and none is started:
 
@@ -68,7 +69,9 @@ A daemon that runs is used in every case. Where none runs and none is started:
   not the whole command (`cd DIR; qrun submit`, `2>&1`, a pipe, `timeout` before it), bubblewrap with its options in a
   file (`--args`), and sandboxes made without bubblewrap. They need a writable qrun folder to get that far.
 - The same loss, and not recognised either: a `submit` below an init program that ends with it (`docker run --init IMAGE qrun
-  submit`), which looks like any command below an init program. And a daemon that already runs in another sandbox or
+  submit`), which looks like any command below an init program. So does one below a shell that stays process 1 for this one
+  command, as `sh` does on Debian and Ubuntu, where it is dash (`docker run IMAGE sh -c 'qrun submit ...'`): it looks like
+  a shell that goes on. And a daemon that already runs in another sandbox or
   container and is used from here (tried with `unshare --pid`: `submit` prints an id, and the job is reported as killed once that
   sandbox has ended). From a sandbox beside it, the system does not tell such a daemon from one outside, and a container that
   goes on for months is an ordinary place for a daemon.

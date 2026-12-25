@@ -1,4 +1,4 @@
-//! Finding a daemon on Linux whose directory was deleted or moved while it runs. Its lock and its socket are
+//! Finding a daemon on Linux whose directory or files were deleted or moved while it runs. Its lock and its socket are
 //! gone from the path, and unlike launchd, nothing that qrun could ask knows its process.
 use crate::config;
 use std::ffi::OsStr;
