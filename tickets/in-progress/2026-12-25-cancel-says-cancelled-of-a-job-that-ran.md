@@ -1,13 +1,13 @@
 ---
 title: Do not say "cancelled" for a queued job that starts and ends just before its removal
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: queue
 created: 2026-12-25
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-25-cancel-says-cancelled-of-a-job-that-ran
 rejections: 0
 ---
 
