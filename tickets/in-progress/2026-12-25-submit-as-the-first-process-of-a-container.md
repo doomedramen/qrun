@@ -1,13 +1,13 @@
 ---
 title: Lose no job without a word when qrun submit is process 1, and say how to get past a lost daemon
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: daemon
 created: 2026-12-25
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-25-submit-as-the-first-process-of-a-container
 rejections: 0
 blocked-by: 2026-12-25-daemon-dies-with-the-run-that-started-it.md, 2026-12-24-linux-second-daemon-beside-a-lost-one.md
 ---
