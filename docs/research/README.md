@@ -49,7 +49,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
   from disturbing each other: CPU pinning, load checks, warm-up.
 - **Looking for**: what else, beyond not overlapping, makes a queued benchmark's
   result trustworthy. Findings are ideas for the human, not scope.
-- **Last run**: 2026-12-24
+- **Last run**: 2026-12-25
 
 ### Use it as an agent
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-25, track benchmark isolation: how does an agent learn that the machine was not quiet while its benchmark ran, and which part of that is qrun's? [Finding](2026-12-25-telling-that-the-machine-was-busy.md)
 - 2026-12-25, topic: what should happen to a job when its `run` or `wait` was stopped and nobody waits for it any more? [Finding](2026-12-25-a-job-nobody-waits-for.md)
 - 2026-12-25, track CLI release practice: do the builds we plan to release behave as the one that CI tests? [Finding](2026-12-25-released-build-against-the-tested-one.md)
 - 2026-12-25, track agent harness conventions: what does a harness send when it ends, interrupts or moves a `run` or `wait`, and does the job survive it? [Finding](2026-12-25-when-a-harness-stops-a-wait.md)

@@ -195,10 +195,13 @@ rejected; not to be built unless the human moves them to "In scope".
 
 ### PROPOSED: advice for benchmarks in the instructions
 
-Two lines for agents: where benchmark results matter, queue builds too, in the same group, because a build
-outside the queue disturbs a benchmark; and compare two versions in one job, not in two. It narrows the
+Three lines for agents: where benchmark results matter, queue builds too, in the same group, because a build
+outside the queue disturbs a benchmark; compare two versions in one job, not in two; and look at the CPU time
+beside the time on the clock (`/usr/bin/time -p CMD`), because a run that had to wait for a core shows there: the
+same loop took 0.9 to 1.9 s on the clock and 0.7 to 0.9 s of CPU. It narrows the
 present advice to compile outside the queue. Costs words only.
-([Finding](research/2026-12-24-benchmark-isolation.md), part 2.)
+([Finding](research/2026-12-24-benchmark-isolation.md), part 2;
+[measured](research/2026-12-25-telling-that-the-machine-was-busy.md).)
 
 ### PROPOSED: keep the computer awake while a job runs
 
@@ -209,10 +212,16 @@ then also hold a laptop on battery awake. Not tried.
 
 ### PROPOSED: say when something else ran beside a job
 
-The result line could name jobs of other groups that ran at the same time. Further,
-it could say how much CPU everything else used, which also covers builds outside the queue but needs the
-job's own CPU time, which qrun does not have today. Not tried.
-([Finding](research/2026-12-24-benchmark-isolation.md), part 4.)
+One phrase in the result line, only when other programs used a core or more on average while the job ran:
+`ran 4m05s, others used 9.1 of 10 cores`; the number also in the `.json`. If another job of qrun ran at the same time,
+its id instead. The agent is told once, in the result it gets anyway, and decides itself whether to run again:
+qrun would not refuse, wait for a quiet machine, or repeat. It covers builds outside the queue, which no benchmark tool
+we looked at measures. The daemon can measure it with two readings per job; the method was tried on macOS from
+outside the daemon, not on Linux. Against it: about ten tokens in nearly every result on a busy machine, also for test
+suites; work that a job has done by a server, such as Docker, counts as "others". A smaller yes: only in the `.json`,
+which no agent sees unless it looks.
+([Finding](research/2026-12-25-telling-that-the-machine-was-busy.md);
+[first one](research/2026-12-24-benchmark-isolation.md), part 4.)
 
 ### PROPOSED: a group that runs alone
 
