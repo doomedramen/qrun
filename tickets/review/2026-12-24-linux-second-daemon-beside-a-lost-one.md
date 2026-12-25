@@ -1,6 +1,6 @@
 ---
 title: On Linux, start no second daemon beside one whose directory was deleted
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: daemon
