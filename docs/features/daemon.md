@@ -196,7 +196,7 @@ The daemon saves its queue at every change. If it cannot, because the disk is fu
   ([cancel](cancel.md), "Details").
 - **When a job starts or ends at that moment, the daemon ends**, and with it every other running job. That
   is what pueue does. Until the queue can be saved again, every command that needs the daemon ends with
-  one line, exit 2.
+  one line, exit 2, or, after a job was given to the daemon as above, exit 125.
 - **Once it can be saved again, the next command goes on**, with nothing to repair. Jobs that were queued
   are still there and run.
 - **A job that had ended keeps its own result**, and the jobs that ended with the daemon are reported as

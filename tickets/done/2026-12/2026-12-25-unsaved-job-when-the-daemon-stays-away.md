@@ -1,6 +1,6 @@
 ---
 title: Say what may have happened to a job when the queue stays unsavable and the daemon does not come back
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: queue
@@ -67,3 +67,4 @@ example on a full disk.
   `scripts/q run -g heavy -- cargo test`: exit 0, 175 integration tests, no failure (task 505). The same on Linux in
   the machine `qrun-linux`: exit 0, 173 integration tests, no failure (task 506). After that `main` moved only by a
   change of ticket state, and the branch was rebased onto it.
+- 2026-12-25: merged. Review of a7c9179: approve, no follow-up tickets; its nit on exit codes in `docs/features/daemon.md` is put right. A run or submit that cannot tell says that the job may have run (exit 125), and attaches only to a saved job. After the rebase onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass; `scripts/q run -g heavy -- cargo test`: exit 0, 175 integration tests, no failure (task 519).

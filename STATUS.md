@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- A command says that a job may have run when the queue stays unsavable and no daemon comes back, and attaches only to a job that is saved.
 - `cancel` no longer says `cancelled`, or saves that result, for a queued job that started and ended just before its removal.
 - On Linux, a command that finds the directory of a live daemon gone starts no second one: it names the process and exits 2.
 - On Linux without a systemd user manager, a harness that stops one `run` or `wait` together with all its descendants no longer ends the daemon and every job with it.
