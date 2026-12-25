@@ -24,9 +24,9 @@ last `status` call showed.
 | `src/main.rs` | The clap CLI: parses arguments, calls one function in `cmd`, exits with its code. |
 | `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning, the printed report. |
 | `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, starting it on demand, and its end when it is idle ([daemon](features/daemon.md)). |
-| `src/jobs.rs` | The process group that each job records, and ending the jobs that a dead daemon left running ([daemon](features/daemon.md), "After a crash"). Also keeps a queue file that cannot be read ("After an upgrade"). |
-| `src/tree.rs` | Which processes belong to a job, and ending them without missing one or hitting another ([daemon](features/daemon.md), "The processes of a job"). Used by `cancel`, by a daemon that stops, and after a crash. |
-| `src/results.rs` | The daemon's log, and in it the results that pueue cannot save in its queue, noted for the next daemon ([daemon](features/daemon.md), "When the queue cannot be saved"). |
+| `src/jobs.rs` | The process group that each job records, ending what a finished job has left running before the next one starts, and ending the jobs that a dead daemon left running ([daemon](features/daemon.md), "What a job leaves running" and "After a crash"). Also keeps a queue file that cannot be read ("After an upgrade"). |
+| `src/tree.rs` | Which processes belong to a job, and ending them without missing one or hitting another ([daemon](features/daemon.md), "The processes of a job"). Used by `cancel`, when a job has finished, by a daemon that stops, and after a crash. |
+| `src/results.rs` | The daemon's log, which also tells when a job has ended and what it left is to be ended (`jobs.rs`), and in it the results that pueue cannot save in its queue, noted for the next daemon ([daemon](features/daemon.md), "When the queue cannot be saved"). |
 | `src/deadlock.rs` | Which job waits for which task, and whether one more wait would close a circle ([inside a job](#inside-a-job)). |
 | `src/holders.rs` | The jobs that hold a place while a command runs inside them ([inside a job](#inside-a-job)). |
 | `src/launch.rs` | Launching the daemon through launchd, systemd or as a detached process, for which the hidden command `qrun detach-daemon` is the parent while it starts. |
@@ -142,7 +142,7 @@ An installed qrun and a newer one can use the same daemon at the same time, and 
 started it ([daemon](features/daemon.md), "After an upgrade"). So the things they share keep
 their meaning from one version to the next: the lock file, `last-id`, `daemon.lock`, the form of a
 task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names and contents of the records in `jobs/` (`cancel`
-reads those of the running daemon), the names and fields of the saved files, the launchd label, the command line `qrun daemon` with the `HOME` and
+reads those of the running daemon, which removes the record of a job that has ended), the names and fields of the saved files, the launchd label, the command line `qrun daemon` with the `HOME` and
 `QRUN_HOME` that it is given (`src/lost.rs`), and the two
 lines by which a command knows a job that could not be recorded (`not_recorded` in `src/jobs.rs`). A new field or file
 must be one that an older qrun can ignore. A new pueue version must read the queue file of the one

@@ -109,6 +109,11 @@ Behaviour notes:
 - The job runs in the caller's directory (or `-C DIR`) with the caller's environment
   (`CARGO_TARGET_DIR` and friends are passed through). A variable that is not UTF-8 is left out.
 - A job has an empty input: what is piped into `qrun run` does not reach it.
+- A job is over when its first process ends. What it leaves running in the background, such as a server or a watcher, is
+  killed then, before the next job starts, and nothing is printed about it. `&` or `nohup` does not prevent that. To
+  leave something running on purpose, detach it in the job:
+  - macOS: `qrun run -- sh -c 'set -m; CMD &'`
+  - Linux: `qrun run -- setsid -w sh -c 'CMD &'`
 - On Linux, `> /dev/stderr` or `> /dev/stdout` in a job empties its log: what it printed before is lost, but
   the exit code stays right. Write `>&2` instead, which is safe. macOS is not affected.
 - Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as written. The whole command can have

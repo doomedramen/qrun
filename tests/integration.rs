@@ -2871,28 +2871,176 @@ fn a_process_of_somebody_else_is_never_ended() {
     assert_eq!(ended, None);
 }
 
+/// `script` starts something that writes a file named `file` and goes on; this waits until the file is there.
+fn until_there(file: &Path) -> String {
+    format!("until [ -s '{}' ]; do sleep 0.01; done", file.display())
+}
+
+impl Env {
+    /// The script of a job that leaves two processes in its group, one of which has started another one in a
+    /// group of its own. Notes the groups as `NAME` and `NAME-own`, and then ends with `end`.
+    fn leaves(&self, name: &str, end: &str) -> String {
+        let own = format!("{name}-own");
+        let below = in_own_group(&format!("{}; sleep 60", self.note_own_group(&own)));
+        format!(
+            "{}; sleep 60 & bash -c \"{}\" & {}; echo printed; {end}",
+            self.note_group(name),
+            below.replace('$', "\\$"),
+            until_there(&self.home.join(own)),
+        )
+    }
+
+    fn assert_gone(&self, name: &str) {
+        for name in [name, &format!("{name}-own")] {
+            assert_eq!(self.job_group(name).processes(), [""; 0], "{name}");
+        }
+    }
+}
+
+/// No other job waits. They are gone by the time the result is there.
+#[test]
+fn what_a_finished_job_leaves_is_ended_with_it() {
+    let e = Env::new("left");
+    for (name, end, code, result) in [
+        ("a", "true", 0, " ok (exit 0), "),
+        ("b", "exit 3", 3, " failed (exit 3), "),
+        ("c", "kill -KILL $(ps -o pgid= -p $$)", 137, KILLED),
+    ] {
+        let o = e.run(&[], &["bash", "-c", &e.leaves(name, end)]);
+        e.assert_gone(name);
+        assert_eq!(o.status.code(), Some(code), "{}{}", out(&o), err(&o));
+        assert!(out(&o).contains("\nprinted\n"), "{}", out(&o));
+        assert!(out(&o).contains(result), "{}", out(&o));
+        assert!(!err(&o).contains("cannot"), "{}", err(&o));
+    }
+    let log = std::fs::read_to_string(e.daemon_file("daemon.log")).unwrap();
+    assert!(!log.contains("finished job"), "{log}");
+}
+
+/// The second job is queued before the first one ends, and looks for what that has left as the first thing it does.
+#[test]
+fn the_next_job_starts_once_nothing_is_left_of_the_one_before_it() {
+    let e = Env::new("gap");
+    let end = e.home.join("end");
+    for round in 0..5 {
+        let _ = std::fs::remove_file(&end);
+        let name = format!("r{round}");
+        let first = e.submit("test", &e.leaves(&name, &until_there(&end)));
+        let check = [name.clone(), format!("{name}-own")].map(|n| e.check_alone(&n));
+        let next = e.submit("test", &check.join("; "));
+        e.job_group(&format!("{name}-own"));
+        std::fs::write(&end, "x").unwrap();
+        e.assert_wait(&next, 0, "\nalone\nalone\n");
+        e.assert_wait(&first, 0, "\nprinted\n");
+    }
+}
+
+/// The job beside it has something in the background, too, and its own first process waits for nothing.
+#[test]
+fn the_job_beside_a_finished_one_is_not_touched() {
+    let e = Env::new("two");
+    e.set_limits("test = 2");
+    let script = format!("{}; sleep 60 & sleep 61; true", e.note_group("beside"));
+    let id = e.submit("test", &script);
+    let beside = e.job_group("beside");
+    assert!(within_10s(|| beside.both_sleep()), "the job does not run");
+    let before = beside.processes();
+    for name in ["a", "b"] {
+        let o = e.run(&[], &["bash", "-c", &e.leaves(name, "true")]);
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        e.assert_gone(name);
+    }
+    assert_eq!(beside.processes(), before);
+    assert_eq!(e.task_state(&id).as_deref(), Some("Running"));
+    // Its record is still there, so it can be ended with all it has started.
+    e.end_job(&id, "cancel");
+    assert_eq!(beside.processes(), [""; 0]);
+}
+
+/// How the README says that a job leaves something running on purpose, for `sh`.
+const DETACH: &str = if cfg!(target_os = "macos") {
+    "set -m; CMD &"
+} else {
+    "setsid -w sh -c 'CMD &'"
+};
+
+/// Neither the end of the job, nor the next job, nor the end of a daemon ends it, and nobody waits for it.
+#[test]
+fn a_job_can_leave_something_running_on_purpose() {
+    let readme = concat!(env!("CARGO_MANIFEST_DIR"), "/README.md");
+    let readme = std::fs::read_to_string(readme).unwrap();
+    assert!(readme.contains(DETACH), "the README does not say {DETACH}");
+    let e = Env::new("onpurpose");
+    let mut detached = vec![];
+    // Alone, and as a part of a script.
+    for (i, end) in ["", "\necho end"].iter().enumerate() {
+        let name = format!("d{i}");
+        let file = e.home.join(&name);
+        let script = e.home.join(format!("{name}.sh"));
+        std::fs::write(
+            &script,
+            format!(
+                "echo $(ps -o pgid= -p $$) >'{}'\nexec sleep 60",
+                file.display()
+            ),
+        )
+        .unwrap();
+        let command = format!("sh {} >/dev/null 2>&1", script.display());
+        let o = e.run(&[], &["sh", "-c", &(DETACH.replace("CMD", &command) + end)]);
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        let group = e.job_group(&name);
+        assert_eq!(group.processes().len(), 1, "{name}");
+        detached.push(group);
+    }
+    let live = || detached.iter().all(|g| g.processes().len() == 1);
+    for how in ["-KILL", "-TERM"] {
+        let running = e.submit("test", &format!("{}; sleep 60", e.note_group("a")));
+        let next = e.submit("test", "echo next");
+        e.job_group("a");
+        e.end_job(&running, how);
+        e.assert_wait(&next, 0, "\nnext\n");
+        e.assert_wait(&running, 137, KILLED);
+        std::fs::remove_file(e.home.join("a")).unwrap();
+        assert!(live(), "{how}");
+    }
+}
+
+/// The daemon has died before it could end what is left. An older qrun never did it, and has left the records of
+/// jobs that ended long ago.
 #[test]
 fn what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon() {
     let e = Env::new("behind");
+    // This daemon does not end a group that is not the job's own, so it can stand for what an older one has left.
     let script = format!(
-        "{}; sleep 60 >/dev/null 2>&1 & echo done",
-        e.note_group("a")
+        "set -m; ({}; sleep 60) >/dev/null 2>&1 & {}; echo done",
+        e.note_own_group("a"),
+        until_there(&e.home.join("a"))
     );
-    let o = e.run(&[], &["sh", "-c", &script]);
+    let o = e.run(&[], &["bash", "-c", &script]);
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     let left = e.job_group("a");
-    assert_eq!(left.processes().len(), 1);
+    assert!(!left.processes().is_empty());
     let running = e.submit("test", &format!("{}; sleep 60; true", e.note_group("b")));
     let group = e.job_group("b");
-    let queued = e.submit("test", "echo third");
+    let queued = e.submit("test", &e.check_alone("a"));
+    let jobs = std::fs::read_dir(e.daemon_file("jobs")).unwrap();
+    let dirs: Vec<PathBuf> = jobs.map(|d| d.unwrap().path()).collect();
+    assert_eq!(dirs.len(), 1);
+    // What `shell_command` writes. Only on Linux there is something in the first line.
+    let stat = std::fs::read_to_string(format!("/proc/{}/stat", left.0)).unwrap_or("\n".into());
+    std::fs::write(dirs[0].join(&left.0), format!("{stat}0 other")).unwrap();
+    // Older than the queue file, as the record of a job that ended long ago.
+    let record = File::options().write(true).open(dirs[0].join(&left.0));
+    let queue = std::fs::metadata(e.daemon_file("state.json")).unwrap();
+    let before = queue.modified().unwrap() - Duration::from_millis(1);
+    record.unwrap().set_modified(before).unwrap();
     e.crash();
 
-    e.assert_wait(&queued, 0, "\nthird\n");
+    e.assert_wait(&queued, 0, "\nalone\n");
     e.assert_wait(&running, 137, KILLED);
     assert_eq!(group.processes(), [""; 0]);
-    assert_eq!(left.processes().len(), 1);
+    assert_eq!(left.processes(), [""; 0]);
 }
-
 /// How a job is started must not show in the job. The reference is what pueue does by itself.
 #[test]
 fn a_job_does_not_notice_that_it_is_recorded() {

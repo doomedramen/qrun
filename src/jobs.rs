@@ -1,6 +1,6 @@
 //! What jobs leave running. Every job records its process group before it starts. Once its first process has ended,
 //! the daemon ends what is left of the group, before it starts the next job (`end_left`,
-//! [decision](../docs/decisions/2026-12-26-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md)), and removes the
+//! [decision](../docs/decisions/2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md)), and removes the
 //! record. When a daemon dies, the next one ends the groups of the jobs that were running
 //! ([decision](../docs/decisions/2026-12-24-end-jobs-of-a-dead-daemon.md)).
 //!

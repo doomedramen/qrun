@@ -161,16 +161,26 @@ disturb the next job, so it is ended with the job.
 - As soon as the first process has ended, whatever its exit code, what is left of the
   [processes of the job](#the-processes-of-a-job) is killed (SIGKILL), as `cancel` does: its process group, and
   what that has started. This also happens when no other job waits.
+  (`what_a_finished_job_leaves_is_ended_with_it`)
 - The next job that takes the place of this one in its group does not start before they are gone.
+  (`the_next_job_starts_once_nothing_is_left_of_the_one_before_it`) A job that runs beside it is not touched.
+  (`the_job_beside_a_finished_one_is_not_touched`)
 - The result of the job is that of its first process. Nothing is printed about what was ended.
 - A process that has left the process group, and whose parent has ended, is not ended and holds nothing up, also
   when the daemon ends, however it ends. A job that starts something
-  on purpose that outlives it detaches it this way: with `setsid CMD &` on Linux, or with
+  on purpose that outlives it detaches it this way: with `setsid -w sh -c 'CMD &'` on Linux, or with
   `set -m; CMD &` in a script for `sh` on macOS. `nohup` or `&` alone is not enough.
+  (`a_job_can_leave_something_running_on_purpose`)
+  - On Linux, `setsid CMD &` works only if the job goes on for a moment. If it ends before `setsid` has made the
+    session, `CMD` is killed with it.
   - If the job is cancelled or killed while the shell that ran `set -m; CMD &` lives, `CMD` is ended with it:
     it looks just like what `timeout` does. `set -m; (CMD &)` detaches it from that, too.
 - What cannot be ended within 3 seconds, such as a program that runs as another user, is left alone and
-  holds nothing up. One line in the daemon's log names its process group.
+  holds nothing up. One line in the daemon's log names its process group. In these 3 seconds the daemon starts no
+  job in any group and answers no command. On macOS, one process of another user in the group is enough for the whole
+  group to be left alone, because qrun then cannot tell for certain that it is the job's.
+  (`what_cannot_be_ended_of_a_finished_job_is_given_up`)
+- ([How](../decisions/2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md).)
 
 ## Sandboxed agents
 
@@ -269,8 +279,10 @@ Queued jobs are kept, as above.
   be promised: if the job's own process group has ended between the crash and the next command, what it
   had started in another group is not found any more, and goes on.
 - What a job that had already ended left running was ended with it. If the daemon died just before it did
-  that, the next daemon does it, as for the job that was running. What had left its process group, or
-  could not be ended, is not touched and holds nothing up.
+  that, the next daemon does it, as for the job that was running. If the dead daemon had begun with it, the job
+  keeps its own result. What had left its process group, or could not be ended, is not touched and holds nothing up.
+  (`what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon`,
+  `only_a_job_that_may_still_run_holds_up_the_next_daemon`)
 - A process that has nothing to do with qrun is never ended, also when it has been given a
   process id that an old job had.
 - The job is reported as killed also when the first start after the crash ends it and then fails.
@@ -307,6 +319,8 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   needs the daemon ends with exit 2 and names it (see "How it is launched").
 - What the daemon does (how a job is started, for example) is as in the older version until
   the new one runs. So an older daemon that is stopped may end only the process group of its job.
+- What a finished job left running under a daemon of an older qrun, which did not end it yet, is ended when the new
+  daemon starts.
 - If the running daemon holds another version of pueue that this qrun cannot talk to: one line
   that says so, and that it ends 10 minutes after its last job, exit 2. Its queue is not touched.
 - A queue file (`state.json`) that the daemon cannot read, because it is damaged or in another format, is
