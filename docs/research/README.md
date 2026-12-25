@@ -40,7 +40,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 - **Look at**: how small Rust CLIs (ripgrep, hyperfine, just) do CI, cross-platform
   binaries, Homebrew and install scripts.
 - **Looking for**: the simplest sound release path for qrun.
-- **Last run**: 2026-12-24
+- **Last run**: 2026-12-25
 
 ### Benchmark isolation
 
@@ -97,6 +97,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-25, track CLI release practice: do the builds we plan to release behave as the one that CI tests? [Finding](2026-12-25-released-build-against-the-tested-one.md)
 - 2026-12-25, track agent harness conventions: what does a harness send when it ends, interrupts or moves a `run` or `wait`, and does the job survive it? [Finding](2026-12-25-when-a-harness-stops-a-wait.md)
 - 2026-12-25, track the pueue boundary: which reliances of qrun on the inside of pueue would break without a test that fails? [Finding](2026-12-25-what-breaks-if-pueue-changes.md)
 - 2026-12-24, track docs against code: do the README, its block for agents and the feature docs still agree with the program? [Finding](2026-12-24-instructions-block-against-the-program.md)

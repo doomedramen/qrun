@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-crate-holds-only-the-crate.md
+blocked-by: 2026-12-24-crate-holds-only-the-crate.md, 2026-12-25-static-build-does-not-know-every-user.md
 ---
 
 ## Problem
@@ -29,14 +29,17 @@ To see it: `cp target/release/qrun DIR/qrun`, then with a `QRUN_HOME` of your ow
 
 - [ ] A version tag builds `aarch64` and `x86_64` for `apple-darwin` and `unknown-linux-musl`, each with
       a checksum, into a draft release. A person publishes it.
-- [ ] Before that, each binary that the runners can execute has run a job, and at least one Linux and one
-      macOS binary has passed the overlap demo.
+- [ ] Before that, each of the four binaries has run a job on a runner of its own kind, and at least one Linux and
+      one macOS binary has passed the overlap demo. The test suite has passed on a musl build.
 - [ ] One command installs qrun on macOS and on Linux (a tap, an install script, or both). It checks the
-      checksum and moves the new file into place.
+      checksum and moves the new file into place. If it cannot check, it installs nothing and says why.
+- [ ] On Apple Silicon it installs the `aarch64` build, also when it is started under Rosetta
+      (`arch -x86_64 /bin/sh`).
 - [ ] Shown on macOS: the same command run again while the daemon runs a job. The job ends with its own
       code, and `qrun wait ID` from the new binary returns it.
 - [ ] The README tells people who put a binary in place by hand to use `mv` or `install`, not `cp`, and
-      what exit 137 without any output means.
+      what exit 137 without any output means. It gives the cure:
+      `cp qrun fresh && mv fresh qrun` in that folder. Stopping the daemon does not help.
 - [ ] If there is a tap, the README gives the full name (`brew install OWNER/tap/qrun`).
 - [ ] The choice between `dist` and a hand-written workflow is recorded in `docs/decisions/`.
 - [ ] The steps only the human can do are written down in order: the first publish on crates.io, trusted
@@ -48,10 +51,16 @@ To see it: `cp target/release/qrun DIR/qrun`, then with a `QRUN_HOME` of your ow
   recommends `dist`.
 - `dist`'s script changes shell startup files by default, and its tap needs a token with the wide `repo`
   scope. Weigh both in the decision.
-- Build the Linux binaries on Linux: `ring` needs a C compiler for the target.
+- Second finding: `docs/research/2026-12-25-released-build-against-the-tested-one.md`. It names a free runner for each
+  target (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-latest`, `macos-15-intel`), so nothing needs `cross` or emulation.
+- `dist`'s script skips the checksum, and goes on, where there is no `sha256sum`. It handles Rosetta; `just`'s does not.
+- Build the Linux binaries on Linux: `ring` needs a C compiler for the target. `musl-tools` has `musl-gcc`; for `aarch64`
+  it probably has to be named: `CC_aarch64_unknown_linux_musl=musl-gcc`.
 - The licence texts that go into each archive: `2026-12-24-ship-dependency-licences.md`.
 - An agent makes no account, no token and no public release.
 
 ## Log
 
 - 2026-12-24: filed by the research turn on CLI release practice.
+- 2026-12-25: sharpened by the second research turn on CLI release practice: runners, the suite on musl, the
+  checksum, Rosetta, the cure for exit 137.

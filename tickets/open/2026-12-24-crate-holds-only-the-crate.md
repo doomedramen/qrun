@@ -13,8 +13,8 @@ rejections: 0
 
 ## Problem
 
-`cargo publish` would upload 173 files: also `tickets/`, `docs/`, `milestones/`, `.loop/` and
-`.claude/`. A published version can never be deleted or replaced. `Cargo.toml` also names no
+`cargo publish` would upload 233 files (on 2026-12-25; the number grows with the tickets): also `tickets/`,
+`docs/`, `milestones/`, `.loop/` and `.claude/`. A published version can never be deleted or replaced. `Cargo.toml` also names no
 `repository`, which the page on crates.io links to. The milestone asks for `cargo install qrun` from
 crates.io.
 
@@ -37,3 +37,4 @@ crates.io.
 ## Log
 
 - 2026-12-24: filed by the research turn on CLI release practice.
+- 2026-12-25: number of files brought up to date.
