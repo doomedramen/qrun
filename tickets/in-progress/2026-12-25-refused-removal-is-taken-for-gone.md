@@ -1,13 +1,13 @@
 ---
 title: Do not say "not queued" of a job that started while its removal was refused
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: queue
 created: 2026-12-25
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-25-refused-removal-is-taken-for-gone
 rejections: 0
 blocked-by: 2026-12-24-cancel-while-queue-cannot-be-saved.md
 ---
