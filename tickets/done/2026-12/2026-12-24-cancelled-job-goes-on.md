@@ -1,6 +1,6 @@
 ---
 title: End all of a cancelled job, also what `timeout` or cargo-nextest started
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -223,3 +223,7 @@ but `main` leaves such a process alone.
   - Mac: `scripts/q run -g heavy -- cargo test` exit 0, 179 integration tests, 4 of `tests/q.rs` (task 508). `cargo build`,
     `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: clean.
   - `qrun-linux`: `cargo test` exit 0, 177 integration tests, 4 of `tests/q.rs` (task 509). clippy: clean there too.
+- 2026-12-25 (merger): merged. `cancel`, a daemon that stops and the next daemon after a crash now end all of a job, also
+  what has a process group of its own (`src/tree.rs`). Review at 3a24b38: approve, no follow-ups. Rebased onto `main` at
+  75b0b3a without conflict. `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: exit 0.
+  `scripts/q run -g heavy -- cargo test`: exit 0 (task 523).

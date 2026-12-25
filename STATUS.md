@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- `cancel`, and a daemon that stops or finds jobs left after a crash, also end what a job started in a process group of its own, as `timeout` and cargo-nextest do.
 - A command says that a job may have run when the queue stays unsavable and no daemon comes back, and attaches only to a job that is saved.
 - `cancel` no longer says `cancelled`, or saves that result, for a queued job that started and ended just before its removal.
 - On Linux, a command that finds the directory of a live daemon gone starts no second one: it names the process and exits 2.
