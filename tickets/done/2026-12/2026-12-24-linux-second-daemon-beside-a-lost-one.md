@@ -1,6 +1,6 @@
 ---
 title: On Linux, start no second daemon beside one whose directory was deleted
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: daemon
@@ -58,3 +58,8 @@ either (read, not run).
     The same suite in the machine `qrun-linux`, with a user manager and with both variables unset: 165 and 165 passed, 0 failed, and
     the machine allows the mount namespace that `a_lost_daemon_of_another_container_is_in_nobodys_way` needs.
     `cargo build`, `cargo clippy --all-targets -- -D warnings` (macOS and Linux) and `cargo fmt --check`: clean.
+- 2026-12-25 (merger): merged, closed. Review verdict: approved with changes; the follow-ups are in
+  `tickets/open/2026-12-25-submit-as-the-first-process-of-a-container.md`. What changed: on Linux a command looks in `/proc`
+  for a live daemon of its directory before it starts one. Checks on macOS, rebased on `749cf39`: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` and
+  `scripts/q run -g heavy -- cargo test` (task 478, 167 integration tests passed, 0 failed) all exit 0.
