@@ -1,6 +1,6 @@
 ---
 title: Lose no job without a word when qrun submit is process 1, and say how to get past a lost daemon
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: daemon
