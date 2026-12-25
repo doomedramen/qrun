@@ -42,14 +42,24 @@ polling.
 
 ## Works when
 
-`tests/integration.rs`: `submit_then_wait_and_dedupe`,
-`submit_writes_its_note_before_the_id`, `the_queued_note_says_how_many_are_ahead`,
-`a_result_that_nobody_has_read_is_named`,
-`several_waiters_all_get_the_result`, `wait_log_and_cancel_leave_a_later_job_alone`,
-`a_job_that_an_attached_run_collected_keeps_its_id`,
+The tests are in `tests/integration.rs`. What both share with `run` (the queueing, the notes, the report) is under
+"Works when" in [run](run.md).
+
+"submit": `submit_then_wait_and_dedupe`, `submit_writes_its_note_before_the_id`,
+`the_queued_note_says_how_many_are_ahead`, `the_attached_note_says_whether_the_job_has_started`,
+`a_result_that_nobody_has_read_is_named`, `a_bad_directory_is_one_line_and_queues_nothing`. That an id never comes to
+mean another task: `every_task_has_an_id_and_saved_files_of_its_own`,
 `ids_go_on_after_a_cancel_and_a_restart_of_the_daemon`,
 `a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice`,
-`a_task_that_qrun_did_not_queue_shares_no_id`,
-`an_id_that_cannot_be_written_down_queues_nothing`,
-`a_wait_that_would_never_end_is_refused`, `a_queue_file_that_cannot_be_read_is_kept_and_named_once`,
-`a_job_and_the_task_it_attached_to_do_not_wait_for_each_other`.
+`an_id_does_not_come_back_after_the_last_one_could_not_be_written`,
+`a_task_that_qrun_did_not_queue_shares_no_id`, `an_id_that_cannot_be_written_down_queues_nothing`.
+
+"wait": `submit_then_wait_and_dedupe`, `several_waiters_all_get_the_result`,
+`run_and_wait_return_within_a_second_of_the_end`, `a_report_has_at_most_25000_characters_by_default` (`--tail`),
+`wait_log_and_cancel_leave_a_later_job_alone`, `a_job_that_an_attached_run_collected_keeps_its_id`,
+`wait_and_log_say_which_task_a_saved_result_belongs_to`, `a_saved_result_needs_no_daemon`,
+`a_cancelled_queued_task_is_reported_as_cancelled`, `a_wait_that_would_never_end_is_refused`,
+`a_job_and_the_task_it_attached_to_do_not_wait_for_each_other`, `every_command_starts_the_daemon` (an id that was
+never given), `a_queue_file_that_cannot_be_read_is_kept_and_named_once`.
+
+"Intended use by an agent" is advice, and states nothing that qrun does.
