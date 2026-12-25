@@ -27,6 +27,11 @@ example on a full disk.
 3. Seen: a refused creation of a group prints `qrun: Failed to save state...`, exit 125, without the documented
    `not queued:`.
 
+4. By reading, first filed as a ticket of its own: a `run` or `submit` that is killed while it takes its unsaved job
+   back leaves that job in the memory of the daemon, held for up to 10 seconds. An identical command that comes in
+   that time attaches to it (`queue` in `src/cmd.rs`) and prints its id. If the queue still cannot be saved after
+   the 10 seconds, the daemon ends and the next one does not have the job. The id was a promise that it runs.
+
 ## Acceptance criteria
 
 - [ ] When the daemon cannot be started again after a refusal, the command says that the job may have run, exit
@@ -35,8 +40,12 @@ example on a full disk.
 - [ ] A refused group creation says `not queued: ...`.
 - [ ] A test for 1 and 3 that does not depend on timing and fails on the commit before the change; for 2 a test
       if the daemon can be made to die at that moment, else the log says how it was checked.
+- [ ] `run` and `submit` print the id of an identical queued job only if that job is in the queue file, or the daemon
+      can save the queue at that moment. Otherwise one line, exit 125, that does not say more than is known. A test
+      that fails on the commit before the change.
 - [ ] `docs/features/daemon.md` and the decision record agree with the code.
 
 ## Log
 
 - 2026-12-25: filed from the review of `2026-12-25-refused-removal-is-taken-for-gone`.
+- 2026-12-25: took in `2026-12-25-attach-to-a-job-that-was-never-saved`, which needs the same code.
