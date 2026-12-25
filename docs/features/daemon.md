@@ -72,6 +72,15 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   Otherwise, as in most containers, as a detached background process, which goes on after the
   `docker exec` that started it has ended.
   ([Decision](../decisions/2026-12-24-systemd-unit-leaves-processes-alone.md).)
+  - The detached daemon is no descendant of the command that started it, also not of a blocked `run` or `wait` that
+    starts it again. Some agent harnesses stop a command together with all its descendants, and the daemon and all jobs go
+    on then. (`a_harness_that_ends_a_command_with_all_its_descendants_ends_no_job`)
+    - Only while the daemon starts, before it answers, is it below that command, with `qrun detach-daemon` between them,
+      which `--help` does not list. No job runs before that process has ended. If the command is stopped in that moment,
+      the next one starts the daemon again.
+    - A daemon that ends while it starts is reported at once, also if it has logged no reason.
+      (`a_detached_daemon_that_ends_without_a_word_is_noticed_at_once`)
+    - ([Decision](../decisions/2026-12-25-a-parent-for-a-daemon-that-starts.md).)
   - Where qrun uses systemd, it needs systemd 243 or newer.
   - Some sandboxes kill everything in them when their command ends, also a detached daemon and its jobs. Those that Claude
     Code and Codex put around each command on Linux are of this kind. A systemd user manager does not answer in them, also

@@ -28,7 +28,7 @@ last `status` call showed.
 | `src/results.rs` | The daemon's log, and in it the results that pueue cannot save in its queue, noted for the next daemon ([daemon](features/daemon.md), "When the queue cannot be saved"). |
 | `src/deadlock.rs` | Which job waits for which task, and whether one more wait would close a circle ([inside a job](#inside-a-job)). |
 | `src/holders.rs` | The jobs that hold a place while a command runs inside them ([inside a job](#inside-a-job)). |
-| `src/launch.rs` | Launching the daemon through launchd, systemd or as a detached process. |
+| `src/launch.rs` | Launching the daemon through launchd, systemd or as a detached process, for which the hidden command `qrun detach-daemon` is the parent while it starts. |
 | `src/sandbox.rs` | Whether a sandbox is the reason for a permission error, and the line that says so ([daemon](features/daemon.md), "Errors"). Whether a sandbox kills a daemon that is started in it, and when. |
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
 | `src/config.rs` | Group limits from the config file, and the paths. |
