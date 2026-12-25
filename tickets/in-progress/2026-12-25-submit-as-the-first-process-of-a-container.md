@@ -1,6 +1,6 @@
 ---
 title: Lose no job without a word when qrun submit is process 1, and say how to get past a lost daemon
-status: review
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: daemon
@@ -8,7 +8,7 @@ created: 2026-12-25
 raised-by: agent
 owner: loop-implementer
 branch: 2026-12-25-submit-as-the-first-process-of-a-container
-rejections: 0
+rejections: 1
 blocked-by: 2026-12-25-daemon-dies-with-the-run-that-started-it.md, 2026-12-24-linux-second-daemon-beside-a-lost-one.md
 ---
 
@@ -63,3 +63,4 @@ the group, and forgets the code. pueue logs `Child 0 failed with io::Error`. Wha
 - 2026-12-25: filed from the review of `2026-12-24-linux-daemon-outlives-its-caller`.
 - 2026-12-25: took in the follow-ups of `2026-12-24-linux-second-daemon-beside-a-lost-one`, small and in the same files.
 - 2026-12-25 (orchestrator): took in `2026-12-25-result-lost-when-the-daemon-is-process-1`, small and about the same case, process 1 of a container.
+- 2026-12-25 (orchestrator): review: reject, for one false statement in the docs. `docs/features/daemon.md` says that a `submit` through `sh -c` with this one command is refused too. Where `sh` is dash (Debian, Ubuntu) the shell stays process 1: an id, exit 0, and the job is lost, as before. The code holds. Also to put right: the line about a lost daemon says "deleted or moved" where only the files in the directory are gone.
