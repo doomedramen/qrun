@@ -378,23 +378,27 @@ enum Stays {
 impl Stays {
     /// Why no job can start, after a daemon has died.
     fn blocks(&self) -> String {
-        let (what, pgid) = match self {
-            Stays::Process(pid) => return format!(
-                "cannot end process {pid}, which a job of a daemon that died has started; no job \
-                     starts before it is gone: look at it with `ps -p {pid}`, then end it with \
-                     `kill -s KILL {pid}`, with sudo if needed"
-            ),
-            Stays::Group(pgid) => ("cannot end process group", pgid),
-            Stays::Unknown(pgid) => ("cannot tell whether process group", pgid),
-        };
-        let whose = match self {
-            Stays::Unknown(_) => " is",
-            _ => ",",
-        };
         // `ps -g` means something else on Linux, and dash does not take `kill -KILL --`.
+        let (what, look, number) = match self {
+            Stays::Process(pid) => (
+                format!("cannot end process {pid}, which a job of a daemon that died has started"),
+                format!("ps -p {pid}"),
+                format!("{pid}"),
+            ),
+            Stays::Group(pgid) => (
+                format!("cannot end process group {pgid}, a job of a daemon that died"),
+                format!("pgrep -lf -g {pgid}"),
+                format!("-- -{pgid}"),
+            ),
+            Stays::Unknown(pgid) => (
+                format!("cannot tell whether process group {pgid} is a job of a daemon that died"),
+                format!("pgrep -lf -g {pgid}"),
+                format!("-- -{pgid}"),
+            ),
+        };
         format!(
-            "{what} {pgid}{whose} a job of a daemon that died; no job starts before it is gone: look at \
-             it with `pgrep -lf -g {pgid}`, then end it with `kill -s KILL -- -{pgid}`, with sudo if needed"
+            "{what}; no job starts before it is gone: look at it with `{look}`, then end it with \
+             `kill -s KILL {number}`, with sudo if needed"
         )
     }
 
