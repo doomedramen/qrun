@@ -114,6 +114,9 @@ The first tells an agent that has edited its code since that the result will be 
 the edit. `, 3 ahead` is as in "Behaviour".
 (Human, 2026-12-24, [decision](../decisions/2026-12-24-review-pack-recommendations.md).)
 
+A job that the daemon could not save is attached to only once it can be ([daemon](daemon.md), "When the queue cannot be
+saved").
+
 ## A result nobody has read
 
 When a harness kills `run`, the job goes on, and its result may stay unread. If a new job is queued while
@@ -230,7 +233,8 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
 - A usage error, such as a missing `--` or an unknown option: the reason on stderr, exit 125.
   This holds for every command. `--help` and `--version` exit 0.
 - An empty group name (`-g ''`): `qrun: -g needs the name of a group`, exit 125, and nothing is queued.
-- The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)).
+- The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)). If it had been given the job already:
+  exit 125 (there, "When the queue cannot be saved").
 - Bad directory (missing, not a directory, or one that may not be entered) or bad config: one line,
   exit 125, and nothing is queued.
 - An error answer from the daemon: one line, exit 125. If the daemon cannot save its queue, nothing is

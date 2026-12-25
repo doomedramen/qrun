@@ -5,7 +5,7 @@
 | Date | 2026-12-25 |
 | Made by | agent |
 | Ticket | 2026-12-25-refused-removal-is-taken-for-gone.md |
-| Status | to review |
+| Status | to review; the second point under "Consequences", about a daemon that dies before it answers, is overturned by 2026-12-25-doubt-about-a-job-is-kept.md |
 
 ## Decision
 

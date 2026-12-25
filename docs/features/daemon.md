@@ -183,9 +183,15 @@ The daemon saves its queue at every change. If it cannot, because the disk is fu
   write`, exit 125. The job never runs, also not later. If it had started before it could be taken back,
   also if it has ended by then, it counts as queued like any other. If the command cannot tell, which takes a
   daemon that is lost or a pause of seconds at that moment, the line begins with `qrun: the job may have run, or
-  may run later` instead, exit 125 ([decision](../decisions/2026-12-25-not-queued-only-when-certain.md)). If the
-  command dies while it takes the job back, it has reported nothing, and the job may be left in the queue. It
-  then starts after at most 10 seconds more than its turn, so the same command can attach to it.
+  may run later` instead, exit 125 ([decision](../decisions/2026-12-25-not-queued-only-when-certain.md)).
+  - So it does when the daemon ends after it was given the job and no other can be started, which is likely while
+    the queue still cannot be saved. And when the daemon is lost before it has answered, the next one does not have
+    the job, and the job cannot be queued again either
+    ([decision](../decisions/2026-12-25-doubt-about-a-job-is-kept.md)).
+  - If the command dies while it takes the job back, it has reported nothing, and the job may be left in the
+    queue. It then starts after at most 10 seconds more than its turn. The same command attaches to it only if
+    the daemon has saved it, or can save it now. Otherwise the job may be lost with the daemon: no id, but the line
+    `qrun: the job may have run, or may run later`, exit 125, and nothing is queued.
 - **`cancel` of a queued job does not cancel it**: one line, exit 125, and the job stays queued
   ([cancel](cancel.md), "Details").
 - **When a job starts or ends at that moment, the daemon ends**, and with it every other running job. That
@@ -208,6 +214,9 @@ The daemon saves its queue at every change. If it cannot, because the disk is fu
 `a_job_whose_removal_is_refused_counts_as_queued`,
 `a_removal_without_an_answer_is_not_taken_for_refused`,
 `a_refused_job_that_is_lost_with_the_daemon_may_have_run`,
+`a_refused_job_may_have_run_if_no_daemon_can_be_started`,
+`a_job_that_was_lost_with_the_daemon_is_not_called_not_queued`,
+`a_job_whose_group_cannot_be_saved_is_not_queued`, `only_a_job_that_is_saved_is_attached_to`,
 `a_command_that_dies_while_it_takes_a_job_back_leaves_none_that_never_starts`,
 `a_cancel_that_the_queue_cannot_save_leaves_the_task_queued`,
 `a_job_that_ended_while_the_queue_could_not_be_saved_keeps_its_result`,
