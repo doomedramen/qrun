@@ -1,13 +1,13 @@
 ---
 title: On Linux, start no second daemon beside one whose directory was deleted
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: daemon
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-linux-second-daemon-beside-a-lost-one
 rejections: 0
 ---
 
