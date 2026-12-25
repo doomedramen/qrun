@@ -1,13 +1,13 @@
 ---
 title: On macOS a stopped job can end before the rest of it has
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: queue
 created: 2026-12-25
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-25-macos-ends-a-stopped-job-early
 rejections: 0
 blocked-by:
 ---
