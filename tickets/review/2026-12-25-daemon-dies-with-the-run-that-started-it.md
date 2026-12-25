@@ -1,6 +1,6 @@
 ---
 title: On Linux without systemd, keep the daemon out of the process tree of the run that starts it
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: daemon
