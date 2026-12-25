@@ -20,16 +20,16 @@ file still has the task, and the next daemon runs a job that was reported as can
 
 ## Acceptance criteria
 
-- [ ] After `cancel` of a queued task has printed `cancelled` and exited with 0, the task does not run, also
+- [x] After `cancel` of a queued task has printed `cancelled` and exited with 0, the task does not run, also
       when the queue could not be saved and the daemon was killed after that. If that cannot be promised,
       `cancel` says so in one line, exit 125.
-- [ ] `docs/features/cancel.md` says what happens.
-- [ ] A test that fails on the commit before the change.
-- [ ] A command that dies in `started_though_refused` between `stash` and `remove` leaves no stashed task
+- [x] `docs/features/cancel.md` says what happens.
+- [x] A test that fails on the commit before the change.
+- [x] A command that dies in `started_though_refused` between `stash` and `remove` leaves no stashed task
       that the same command, run later, attaches to and waits for without end.
-- [ ] When the log of the killed job cannot be saved, `cancel` still names the jobs left behind before it
+- [x] When the log of the killed job cannot be saved, `cancel` still names the jobs left behind before it
       exits 125.
-- [ ] When the daemon is lost for good just after `cancelled task ID` was printed, `cancel` still exits 0;
+- [x] When the daemon is lost for good just after `cancelled task ID` was printed, `cancel` still exits 0;
       the line about jobs left is dropped or replaced by a note.
 
 ## Notes
@@ -52,3 +52,29 @@ file still has the task, and the next daemon runs a job that was reported as can
 - 2026-12-24: filed while working on 2026-12-24-queue-file-cannot-be-saved.md.
 - 2026-12-24: one more criterion from the review of `2026-12-24-queue-file-cannot-be-saved`.
 - 2026-12-24: two more criteria from the review of `2026-12-24-cancel-leaves-what-the-job-queued`.
+- 2026-12-25 (implementer): done on the branch. Every case could be provoked, none was ruled out.
+  - The new tests on the old code (task 411, exit 101): all five fail. `cancelled task 1` was printed, exit 0, and
+    the job ran after the crash; `cancel` named no job left when the log could not be saved; it ended with exit 2
+    after `cancelled task 0`; and the command that attached to the stashed job waited without end.
+  - `cancel` has the daemon save its queue before it removes a queued task (`Client::save`: a removal of no task).
+    If that fails, the task stays queued, exit 125. If only the removal is not saved, `cancel` says that the job
+    may run, exit 125, and deletes the result, so that no later `wait` says `cancelled`.
+  - `started_though_refused` stashes for 10 seconds instead of for ever. The daemon then queues the job itself.
+  - [Decision](../../docs/decisions/2026-12-25-cancel-has-the-queue-saved-first.md), with why the next daemon is not
+    asked to remove such tasks: an older qrun may start it.
+  - Tests: `a_cancel_that_the_queue_cannot_save_leaves_the_task_queued`,
+    `a_cancel_that_was_not_saved_says_that_the_job_may_run`,
+    `a_command_that_dies_while_it_takes_a_job_back_leaves_none_that_never_starts`,
+    `a_cancel_that_cannot_save_the_log_names_the_jobs_left`,
+    `a_cancel_that_loses_the_daemon_at_its_end_has_still_cancelled`.
+  - `scripts/q run -g heavy -- cargo test` on macOS: exit 0 (task 419; 81 unit, 162 integration, 4 `q`). The same
+    in `qrun-linux`: exit 0 (task 420). A first run on macOS (task 415) failed in
+    `a_limit_that_cannot_be_set_is_one_line_and_queues_nothing`: the changed test helper `before_request` ran its
+    hook under a lock. Fixed in the helper. `cargo build`, `cargo clippy --all-targets -- -D warnings` and
+    `cargo fmt --check` pass.
+  - Not tried: a daemon and a command of different versions side by side (a safety check refused the trial). By
+    reading: both requests are ones that the pinned pueue already has, and the older qrun runs the same pueue.
+  - For whoever merges after `2026-12-24-cancelled-job-goes-on`: only the test helper conflicts. Its
+    `before_later_request(kind, 1, hook)` is `before_last_request(&[kind, kind], hook)` here.
+  - Found on the way, provoked on the old and the new code, and filed:
+    `2026-12-25-cancel-says-cancelled-of-a-job-that-ran.md`.
