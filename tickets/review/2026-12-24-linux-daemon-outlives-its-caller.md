@@ -114,3 +114,30 @@ follow from how systemd works; neither was run.
     integration and 4 other tests pass. New there: `linux::no_daemon_is_started_in_a_sandbox_that_would_kill_it`, with a
     process that has the name and the options of `bwrap`.
   - `cargo build`, `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: clean on both systems.
+- 2026-12-25 (implementer, after the review). Reasons to address:
+  1. False alarm: with a whole session in one `bwrap --unshare-pid --die-with-parent`, every command ended with exit 2.
+     The record is wrong that a systemd user manager helps: it does not answer in a new PID namespace.
+  2. Where no daemon is started, `log` and `wait` of a collected job ended with exit 2, although their result is saved.
+     Decide what `status` says.
+  3. `submit` still says "queued" and loses the job in Codex with its own `/proc` and `cd /; qrun submit`, `2>&1`, a pipe or
+     `timeout`. Only the decision record said so.
+- 2026-12-25 (implementer): what was done about them.
+  1. Seen with bubblewrap 0.9.0 in a container: the kernel is to kill (`PR_GET_PDEATHSIG` 9) the one command that bubblewrap
+     runs, and nothing that this command starts, also not what is left behind and gets bubblewrap as its parent.
+     So `sandbox::fate` has three answers. qrun is that command: no daemon, exit 2. A deadly `bwrap` is further up:
+     the daemon is started, with one line on stderr. Neither: as before. So the second criterion now holds where it is
+     certain; behind a shell, as in Claude Code, the last sentence of the third one applies.
+  2. `wait` and `log` answer from the saved files whenever no daemon can be asked, on macOS too. Not for a task that is saved
+     as cancelled: it may still be in the queue. `status` stays with exit 2: only the daemon knows the queue.
+  3. In `docs/features/daemon.md` and the README. The decision record is corrected; it had not landed yet.
+- 2026-12-25 (implementer): tried with the new build and bubblewrap 0.9.0, as a normal user in a throwaway container without
+  systemd (Ubuntu 24.04). `[c]` is `bwrap --bind / / --dev /dev --unshare-pid --die-with-parent --proc /proc --`.
+  - `[c] bash -c "qrun run -- echo hi; qrun submit -- echo there; qrun wait 1"`: exit 0, both results, the line once.
+  - Then, with no daemon: `[c] qrun log 0 --print`, `[c] qrun log 0` and `[c] qrun wait 0` print the saved result, exit 0.
+  - `[c] qrun status`, `[c] qrun submit -- true`, the same with `--as-pid-1` and as `bash -c 'qrun submit -- true'`: the line of
+    the sandbox, exit 2, no daemon.
+  - `[c] bash -c "eval 'qrun submit -- sleep 3' && pwd -P"`, as Claude Code does it, `[c] timeout 5 qrun submit ...`, and
+    `--as-pid-1` with the outer `/proc` and `bash -c 'cd /; qrun submit ...; true'`: the id, and the line on stderr.
+  - `--as-pid-1` with its own `/proc` and `cd /;`, `timeout`, `2>&1` or a pipe: the id and no line, as the docs now say.
+  - No false alarm: `docker run IMAGE qrun run -- echo hi`, with and without `--init`, and `sh -c 'qrun submit ...; qrun wait 0'`.
+  - In `qrun-linux`, whose user manager answers: `unshare -r --pid --fork systemctl --user show --property=Version` exits 1.
