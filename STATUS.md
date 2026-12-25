@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- Each integration test has a `QRUN_HOME` of its own, so that two tests no longer share a daemon and a queue.
 - A command no longer deletes or empties the log of a daemon that is alive, and a long wait for a daemon that does not answer adds little to it.
 - A colour that a printed line had begun no longer stays on after an overwritten line whose lost part had codes.
 - In a sandbox that keeps qrun from its socket or files, a command says so in one line, with the advice to run `qrun` outside it, instead of that the daemon does not run.

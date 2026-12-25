@@ -1,6 +1,6 @@
 ---
 title: Give every integration test a QRUN_HOME that no other test has
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: tests
@@ -54,3 +54,4 @@ other in its `status`. These pairs are still there on macOS:
 - Evidence: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: exit 0.
   `scripts/q run -g heavy -- cargo test` (task 316): exit 0, 149 passed in `tests/integration.rs` and 4 in
   `tests/q.rs`. Only run on macOS.
+- 2026-12-25 (merger): closed. Every test gets a `QRUN_HOME` of its own. On the rebased branch `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo run -- status` exit 0, and `scripts/q run -g heavy -- cargo test` exit 0 (task 363). Review: approved.
