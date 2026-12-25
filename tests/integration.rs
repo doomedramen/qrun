@@ -1767,6 +1767,7 @@ fn a_job_that_had_started_does_not_run_again_after_a_crash() {
     let first = e.submit("test", &script);
     let second = e.submit("test", "echo second");
     let group = e.job_group("a");
+    e.wait_for_state(&first, "Running");
     e.crash();
     let mut state = e.state();
     let status = &mut state["tasks"][&first]["status"];
@@ -3569,7 +3570,8 @@ impl Env {
         for (key, value) in qrun.get_envs() {
             c.env(key, value.unwrap());
         }
-        c.output().unwrap()
+        // When the tests run in a job of the queue, qrun would take its lock to look for that job.
+        c.env_remove("QRUN_HOLDERS").output().unwrap()
     }
 
     /// A job from an ordinary caller, which has to end well. Returns its report.
@@ -3666,6 +3668,8 @@ mod launchd {
         }
         let e = Env::new("nosock");
         let id = e.submit("test", "echo done");
+        // Killed below while the job still runs, the daemon would leave another result.
+        e.wait_for_state(&id, "Done");
         let pid = e.daemon_pid().unwrap();
         let profile = sandbox("(deny network-outbound (remote unix-socket))");
         let profile = profile.each_ref().map(String::as_str);

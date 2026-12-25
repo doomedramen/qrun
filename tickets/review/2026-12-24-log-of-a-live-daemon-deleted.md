@@ -45,6 +45,9 @@ status` (20 s, exit 2); the log is gone. `kill -CONT` it afterwards.
       not told that a sandbox blocks qrun (likely `fs.protected_regular` = 2, which access(2) does not reflect).
 - [ ] The Linux sandbox test also checks connect(2) without a daemon. It skips that because "only socket(2) shows the
       sandbox at once", but in the trial of the reviewer connect(2) showed it too.
+- [ ] The tests that kill a daemon after a `submit` wait first until the queue has noted what they rely on, with a
+      limit and without collecting the result. `launchd::a_blocked_socket_is_no_daemon_that_does_not_run` got 137 instead
+      of 0 when the sandboxed commands in between were quick.
 - [ ] Each behaviour has a test that fails on the commit before the change.
 
 ## Notes
