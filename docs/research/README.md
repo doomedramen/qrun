@@ -75,7 +75,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
   `pueue-lib`.
 - **Looking for**: what is assumed about the daemon but not checked, what a newer version
   of the crates would break or fix, and whether pueue is still maintained.
-- **Last run**: 2026-12-24
+- **Last run**: 2026-12-25
 
 ### Docs against code
 
@@ -97,6 +97,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-25, track the pueue boundary: which reliances of qrun on the inside of pueue would break without a test that fails? [Finding](2026-12-25-what-breaks-if-pueue-changes.md)
 - 2026-12-24, track docs against code: do the README, its block for agents and the feature docs still agree with the program? [Finding](2026-12-24-instructions-block-against-the-program.md)
 - 2026-12-24, track races and identity: has the work of a cancelled or killed job really stopped before the next one starts? [Finding](2026-12-24-cancelled-job-goes-on.md)
 - 2026-12-24, topic: can a queued job use Documents, Desktop and Downloads on macOS? [Finding](2026-12-24-macos-protected-folders.md)

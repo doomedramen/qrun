@@ -42,6 +42,12 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
 - [ ] `>> /dev/stderr`, described in `docs/features/log.md`, has a test. In the table of
       `docs/decisions/2026-12-24-a-job-can-empty-its-own-log-on-linux.md`, the `tee` row reads `oops`, 3888 NUL
       bytes, `oops`, `last`.
+- [ ] A test cancels a job with a child that ignores SIGTERM (`trap '' TERM`), and the next job of the group sees that
+      nothing of it is left. It fails when pueue's `kill` sends SIGTERM.
+- [ ] `docs/features/groups.md` says in which order the jobs of a group start: as they were queued. A test shows it also
+      when a task with a lower id in pueue was collected before the last one was queued.
+- [ ] `run_and_wait_return_within_a_second_of_the_end` fails with a daemon that looks for ended jobs only every
+      1500 ms. Now it passes, because its job always ends at the same point between two looks.
 
 ## Notes
 
@@ -59,3 +65,5 @@ some tests in `run.md`, `submit-wait.md`, `cancel.md` and `log.md`, and is missi
   answered with the one line..." sits on `status_has_one_line_for_a_command_with_newlines` (near line 1154) and
   belongs to `status_prints_the_table_again_after_five_minutes`; move it. No doc names the new tests for `status`
   and `QRUN_CONFIG`; name them in "Works when".
+- 2026-12-25: three criteria added from the research turn on the pueue boundary
+  (`docs/research/2026-12-25-what-breaks-if-pueue-changes.md`), which also says how to change pueue for a trial.
