@@ -5484,8 +5484,10 @@ fn a_cancel_leaves_a_job_that_has_run_its_result() {
     for (name, kinds) in [("ran", &["Stash"][..]), ("ran2", &["Stash", "Status"])] {
         let e = Arc::new(Env::new(name));
         let (_, id) = e.next_in_turn();
-        let (hook_env, of_hook) = (e.clone(), id.clone());
+        // A hook that is never called must not keep the daemon of the test running.
+        let (hook_env, of_hook) = (Arc::downgrade(&e), id.clone());
         let called = e.before_last_request(kinds, move || {
+            let hook_env = hook_env.upgrade().unwrap();
             // As the end of the 10 seconds would do. Of no effect on a job that is not held.
             let tasks = TaskSelection::Group("test".into());
             let enqueue_at = None;

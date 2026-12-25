@@ -72,3 +72,6 @@ let o = e.qrun(&["cancel", &id]);
   - Rebased onto d961e41 and run again on e9d8edf, both exit 0 with no failure: the Mac (task 463: 87, 171, 4) and
     `qrun-linux` (task 462: 85, 167, 4). `cargo build`, `cargo clippy --all-targets -- -D warnings` and
     `cargo fmt --check` pass.
+  - After that only `a_cancel_leaves_a_job_that_has_run_its_result` changed: when it failed (on the old code) it left its
+    daemon running. `scripts/q run -g heavy -- cargo test --test integration a_cancel_leaves_a_job_that_has_run_its_result`:
+    1 passed (task 469, on the Mac); clippy and fmt pass.
