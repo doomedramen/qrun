@@ -1,6 +1,6 @@
 ---
 title: Do not say "not queued" of a job that started while its removal was refused
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: queue
@@ -62,3 +62,8 @@ Both points are from the review of `2026-12-24-cancel-while-queue-cannot-be-save
   `cargo fmt --check` pass. `scripts/q run -g heavy -- cargo test`: exit 0, 167 integration tests, no failure (task
   437). The same on Linux in the machine `qrun-linux`: exit 0, 161 integration tests, no failure (task 438).
 - 2026-12-25: filed 2026-12-25-attach-to-a-job-that-was-never-saved.md.
+- 2026-12-25: merged and closed. `run` and `submit` say `not queued` only of a job that has certainly not run and will
+  not; otherwise the job counts as queued, or they say that it may have run. Review: approved with changes, follow-ups
+  filed as 2026-12-25-unsaved-job-when-the-daemon-stays-away.md. Checks after the rebase onto a1a71e9:
+  `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` exit 0;
+  `scripts/q run -g heavy -- cargo test` exit 0, 167 integration tests, no failure (task 447).

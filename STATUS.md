@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- `run` and `submit` say `not queued` only of a job that has certainly not run and will not, also when the daemon refused to remove it or did not answer.
 - `cancel` of a queued task has the queue saved first, and no longer prints `cancelled` when the daemon could not save that.
 - On Linux, `qrun` starts no daemon where it is the one command of a sandbox that would kill it, a collected result can be read without a daemon, and the docs say what a logout does.
 - The tests of `scripts/q` no longer fail now and then on Linux with "Text file busy".
