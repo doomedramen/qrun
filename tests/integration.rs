@@ -3418,14 +3418,17 @@ fn what_has_left_its_job_outlives_the_daemon() {
 
 /// `daemon/` was moved away under a daemon with a running job, and a command has started a second
 /// daemon at the path. The first must not take the empty queue of the second for its own.
+/// No command starts a second one, but `qrun daemon` by hand does.
 #[test]
 fn a_daemon_whose_directory_was_moved_does_not_end_under_its_job() {
     let e = Env::new("moved");
     e.idle_limit(500);
-    // By hand, because launchd would not start a second one beside its own.
-    let mut c = e.command();
-    c.arg("daemon");
-    let first = Background::start(c);
+    let by_hand = || {
+        let mut c = e.command();
+        c.arg("daemon");
+        Background::start(c)
+    };
+    let first = by_hand();
     let first_pid = first.0.as_ref().unwrap().id().to_string();
     assert!(within_10s(|| e.daemon_pid().is_some()));
     let (began, done) = (e.home.join("began"), e.home.join("done"));
@@ -3435,6 +3438,8 @@ fn a_daemon_whose_directory_was_moved_does_not_end_under_its_job() {
     // Not the state `Running`, which comes before the job is recorded in the directory.
     assert!(within_10s(|| began.exists()), "the job does not run");
     std::fs::rename(e.home.join("daemon"), e.home.join("away")).unwrap();
+    let second = by_hand();
+    assert!(within_10s(|| e.daemon_file("socket").exists()));
     let o = e.qrun(&["status"]);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     let second_pid = e.daemon_pid();
@@ -3447,6 +3452,7 @@ fn a_daemon_whose_directory_was_moved_does_not_end_under_its_job() {
     assert!(!ended(), "the first daemon ended");
     // The second one before the first, which takes away the second's `pueue.pid` when it ends.
     e.stop_daemon();
+    second.output();
     signal(&first_pid, "-TERM");
     first.output();
 }
@@ -4371,6 +4377,118 @@ mod linux {
         } else {
             assert_eq!([&a, &b], [&own, &own]);
         }
+    }
+
+    /// A daemon that `Env` cannot find any more. It is killed at the end, also when the test fails.
+    struct Lost(String);
+
+    impl Lost {
+        fn lives(&self) -> bool {
+            process(&self.0).is_some_and(|c| c.ends_with("qrun daemon"))
+        }
+    }
+
+    impl Drop for Lost {
+        fn drop(&mut self) {
+            if self.lives() {
+                let _ = Command::new("kill").args(["-KILL", &self.0]).status();
+            }
+        }
+    }
+
+    /// `with_manager` is no promise that a user manager answers: then this tests the detached process twice.
+    fn status(e: &Env, with_manager: bool) -> Command {
+        if with_manager {
+            let mut c = e.command();
+            c.arg("status");
+            c
+        } else {
+            detaching(e, &["status"])
+        }
+    }
+
+    /// The daemon's directory was deleted or moved, so nobody can reach it. No second one is started beside it
+    /// before it has ended, and it is left alone.
+    #[test]
+    fn a_daemon_whose_directory_is_gone_gets_no_second_one() {
+        std::thread::scope(|s| {
+            for (with_manager, moved) in
+                [(true, false), (true, true), (false, false), (false, true)]
+            {
+                s.spawn(move || {
+                    let (e, other) = (Env::new("gone"), Env::new("gone-not"));
+                    assert_eq!(
+                        status(&e, with_manager).output().unwrap().status.code(),
+                        Some(0)
+                    );
+                    let lost = Lost(e.daemon_pid().expect("a running daemon"));
+                    let began = e.home.join("began");
+                    e.submit("test", &format!("echo >'{}'; sleep 60", began.display()));
+                    assert!(within_10s(|| began.exists()), "the job does not run");
+                    let dir = e.home.join("daemon");
+                    if moved {
+                        std::fs::rename(&dir, e.home.join("away")).unwrap();
+                    } else {
+                        std::fs::remove_dir_all(&dir).unwrap();
+                    }
+                    let o = status(&e, with_manager).output().unwrap();
+                    assert_one_error_line(&o, 2);
+                    let named = format!("from process {}: ", lost.0);
+                    assert!(err(&o).contains(&named), "{}", err(&o));
+                    assert!(lost.lives(), "it was stopped");
+                    assert_eq!(e.daemon_pid(), None);
+
+                    // It is in the way of no other queue.
+                    let o = status(&other, with_manager).output().unwrap();
+                    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+
+                    // A daemon that is just ending is waited for.
+                    let waits = Background::start(status(&e, with_manager));
+                    std::thread::sleep(Duration::from_millis(500));
+                    assert_eq!(e.daemon_pid(), None);
+                    signal(&lost.0, "-TERM");
+                    let o = waits.output_within_10s();
+                    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+                    assert!(!lost.lives());
+                    assert!(e.daemon_pid().is_some());
+                });
+            }
+        });
+    }
+
+    /// As when the processes of a container are to be seen on its host: the daemon in there has the same path,
+    /// but another folder.
+    #[test]
+    fn a_lost_daemon_of_another_container_is_in_nobodys_way() {
+        let unshare = ["unshare", "--user", "--map-root-user", "--mount"];
+        let mut c = Command::new(unshare[0]);
+        c.args(&unshare[1..])
+            .args(["mount", "-t", "tmpfs", "tmpfs", "/mnt"]);
+        if !c.output().is_ok_and(|o| o.status.success()) {
+            eprintln!("not tested: this user may not make a mount namespace");
+            return;
+        }
+        let e = Env::new("mount");
+        // `$0` is qrun.
+        let script = r#"
+            mount -t tmpfs tmpfs "$QRUN_HOME" && "$0" status >&2 && cat "$QRUN_HOME/daemon/daemon.lock" &&
+            rm -r "$QRUN_HOME/daemon""#;
+        let mut program = vec![
+            "env",
+            "-u",
+            "XDG_RUNTIME_DIR",
+            "-u",
+            "DBUS_SESSION_BUS_ADDRESS",
+        ];
+        program.extend(unshare);
+        program.extend(["sh", "-c", script]);
+        let o = e.qrun_under(&program, &[]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let lost = Lost(out(&o));
+        assert!(lost.lives(), "{}", lost.0);
+        let o = e.qrun(&["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(lost.lives() && e.daemon_pid().is_some());
     }
 }
 

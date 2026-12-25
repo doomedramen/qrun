@@ -240,6 +240,11 @@ pub fn daemon_dir() -> PathBuf {
     own_places().daemon
 }
 
+/// `daemon_dir` of a process with these variables, if `HOME` is what its `user_home` gave.
+pub fn daemon_dir_of(qrun_home: Option<PathBuf>, home: &Path) -> PathBuf {
+    places(None, qrun_home, home).daemon
+}
+
 pub fn daemon_config() -> PathBuf {
     daemon_dir().join("pueue.yml")
 }

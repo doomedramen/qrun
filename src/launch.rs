@@ -1,5 +1,6 @@
 //! Launching the daemon through the operating system, so that it takes on neither the priority nor
 //! the sandbox of the command that needs it.
+use crate::lost;
 use crate::sandbox::{self, Blame, Fate};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, OpenOptions};
@@ -24,7 +25,7 @@ pub struct Daemon {
 pub enum Launched {
     /// It was started. A plain process can be watched for as long as it starts.
     Started(Option<Starting>),
-    /// Nothing was done: the system still runs this process as the daemon.
+    /// Nothing was done: this process still runs as the daemon.
     Running(u32),
 }
 
@@ -57,6 +58,10 @@ fn way(
 /// at a time.
 pub fn launch(daemon: &Daemon) -> Result<Launched, String> {
     let macos = cfg!(target_os = "macos");
+    // launchd knows its process itself.
+    if let Some(pid) = (!macos).then(|| lost::daemon(&daemon.dir)).flatten() {
+        return Ok(Launched::Running(pid));
+    }
     let killed = || sandbox::fate() == Fate::Killed;
     match way(macos, user_manager_answers, killed) {
         Way::Launchd => launchd(daemon),

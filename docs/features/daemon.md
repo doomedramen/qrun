@@ -106,10 +106,18 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
 - Nothing is launched when the system does not permit the command to use the daemon's socket or secret, as in
   most sandboxes: a daemon may well be running, and another one would not help (see "Errors"). A socket that
   nobody listens on, or none at all, is a daemon that does not run, and it is started.
-- A start never stops or replaces a daemon that runs, whichever `qrun` binary started it. If
-  launchd still runs one that cannot be reached, because its directory was deleted, qrun
-  prints its process id and exits 2.
+- A start never stops or replaces a daemon that runs, whichever `qrun` binary started it. If one still runs
+  that cannot be reached, because its directory was deleted or moved, qrun starts no second one beside it: it waits 10
+  seconds for its end, then prints its process id and exits 2.
   ([Decision](../decisions/2026-12-24-launch-details.md).)
+  - On macOS launchd knows that process. On Linux, with systemd and without, qrun looks for it in `/proc`: a process of
+    the same user that is a `qrun daemon`, was started for this directory, and sees the same folder there.
+    (`a_daemon_whose_directory_is_gone_gets_no_second_one`, `a_lost_daemon_of_another_container_is_in_nobodys_way`)
+  - **On Linux it is not found, and a second daemon starts**, where the command cannot see the process or may not look
+    at it: from another container or a sandbox with process ids of its own, from a sandbox with a user namespace of its own,
+    or if the daemon has privileges that the command lacks. Also if the program was renamed to something that
+    does not begin with `qrun`.
+  - ([Decision](../decisions/2026-12-25-a-lost-daemon-is-found-in-proc.md).)
 
 ## Jobs
 
@@ -254,7 +262,8 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
 - No command stops, signals or replaces a daemon that lives, whatever its version and whether
   or not it holds jobs. The jobs may be those of other agents.
 - A daemon whose directory was moved or deleted does not end by itself, because it can no longer
-  be asked what it holds. It finishes its jobs and stays until it is ended by hand.
+  be asked what it holds. It finishes its jobs and stays until it is ended by hand. Until then every command that
+  needs the daemon ends with exit 2 and names it (see "How it is launched").
 - What the daemon does (how a job is started, for example) is as in the older version until
   the new one runs.
 - If the running daemon holds another version of pueue that this qrun cannot talk to: one line
@@ -287,8 +296,8 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   Every try leaves a warning in the log, so the pauses between them grow to a second: less than 10 KB for
   one command. (`a_command_leaves_the_log_of_a_living_daemon_alone`)
   ([Decision](../decisions/2026-12-24-client-time-limit-and-lock.md).)
-- The daemon is alive but its socket is gone, because its directory was deleted and made
-  again: as above, and the line names the process to end.
+- The daemon is alive but its socket is gone, because its directory was deleted or moved: as above, after 10 seconds,
+  and the line names the process to end.
 - The daemon answers with an error: one line with its reason, exit 125.
 - A sandbox keeps the command from the daemon's socket or from qrun's files, or launchd refuses to start the
   daemon because of it: one line, exit 2, at once and before anything is queued.

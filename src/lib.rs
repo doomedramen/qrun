@@ -6,6 +6,7 @@ pub mod fmt;
 pub mod holders;
 pub mod jobs;
 pub mod launch;
+pub mod lost;
 pub mod out;
 pub mod pueue;
 pub mod quote;
