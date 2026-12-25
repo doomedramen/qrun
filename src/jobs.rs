@@ -811,7 +811,7 @@ mod tests {
     }
 
     /// It is found by a process whose parent is gone, and that one by the leader of its group, which has ended. If
-    /// what has started the leader were ended, both would be lost, and the first one would stay stopped for ever.
+    /// what has started the leader were ended, both would be lost, and the next job would start beside them.
     #[test]
     fn a_process_that_cannot_be_ended_is_found_by_a_leader_that_has_ended() {
         let script = "start() { set -m; sleep 60 & echo $! >'NOTE'; wait; true; }
