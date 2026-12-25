@@ -199,3 +199,27 @@ but `main` leaves such a process alone.
     `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: clean.
   - `qrun-linux`: `cargo test` exit 0, 175 integration tests, 4 of `tests/q.rs` (task 496). clippy: clean there too.
 - 2026-12-25 (orchestrator): fourth review: reject, for one reason. `end_rest` in `src/cmd.rs` checks its deadline of 500 ms before it uses the job it has already found. If that `Status` answer takes longer, `cancel` leaves the job's other process groups alone, prints `cancelled task ID`, and their work goes on beside the next job (criterion 2; 4 of 4 with that answer delayed by 0.7 s). Everything else held.
+- 2026-12-25 (implementer, fifth round): the reviewer's one reason, and the other way out of the same loop.
+  1. `end_rest` in `src/cmd.rs` takes the time before it looks for the job. A job that was found is used, however long
+     the daemon takes to say that it still runs. Test: `a_slow_answer_does_not_keep_cancel_from_ending_all_of_a_job` delays one
+     `Status` answer by 0.7 s, in turn the first to the fourth.
+  2. The task still runs, its record was not found, and the time is up. Until now `cancel` then had the daemon kill the
+     process group, and printed `cancelled task ID`. That is enough as long as the job has no record, because it writes that
+     before its command runs. But it could write it between the last look and the kill, and start something in a
+     group of its own, which went on. Now `cancel` has the daemon stop the job first (pueue's pause) and looks once more: a
+     record that came meanwhile is found and all of the job is ended; without one it has started nothing. A `cancel` that runs in the
+     job itself leaves this out, because it would stop itself; such a job has recorded itself.
+     Test: `a_job_that_records_itself_late_is_ended_as_a_whole`.
+  - Not promised: a record that is there but cannot be read. Then only the process group is ended. `docs/features/cancel.md` and the
+    decision record say so now. By reading, not tried.
+  - If `cancel` gets SIGKILL just after the pause, `status` says `paused` instead of `running`. Both documents say so.
+- 2026-12-25 (implementer, fifth round): evidence, rebased onto `main` at 12b13ce, the code of 6894f03.
+  - `cargo test --test integration -- a_slow_answer a_job_that_records_itself_late a_job_that_was_left_stopped
+    a_job_can_cancel_itself` on the Mac. With the `src/` from before: the two new tests fail. The first one fails for the third `Status`
+    (the next job does not find itself alone), the second one with the processes of the group left. With the change: 4 of 4 pass, 3 runs.
+    With point 1 alone, the second test still fails.
+  - The reviewer's proxy and script on the Mac, 0.7 s: the 4th request delayed, 4 of 4 right (nothing written beside the next job or
+    after it); the 3rd, 5th and 6th, once each: right.
+  - Mac: `scripts/q run -g heavy -- cargo test` exit 0, 179 integration tests, 4 of `tests/q.rs` (task 508). `cargo build`,
+    `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: clean.
+  - `qrun-linux`: `cargo test` exit 0, 177 integration tests, 4 of `tests/q.rs` (task 509). clippy: clean there too.
