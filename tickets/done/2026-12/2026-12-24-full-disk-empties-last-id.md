@@ -1,6 +1,6 @@
 ---
 title: Keep the last task id when the disk is full
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: queue
@@ -61,3 +61,4 @@ when a result and `last-id` are both gone.
   - Checks, on the source of commit a2cc1ad: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
     `scripts/q run -g heavy -- cargo test --no-fail-fast` on macOS: exit 0 (job 382; 81 unit, 157 integration, 4 `q`).
     The same suite in `qrun-linux` (dash), through the queue: exit 0 (job 385; 148 integration, 4 `q`); clippy passes there.
+- 2026-12-25 (merger): closed. `last-id` is written over in place, so it keeps its number when it cannot be written, and the reason of an unrecorded job gives the shell's error. Approved in review. Rebased onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo run -- status` exit 0; `scripts/q run -g heavy -- cargo test` exit 0 (job 392).
