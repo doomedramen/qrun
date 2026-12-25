@@ -1,6 +1,6 @@
 ---
 title: Do not say "cancelled" for a queued job that starts and ends just before its removal
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: queue
@@ -75,3 +75,7 @@ let o = e.qrun(&["cancel", &id]);
   - After that only `a_cancel_leaves_a_job_that_has_run_its_result` changed: when it failed (on the old code) it left its
     daemon running. `scripts/q run -g heavy -- cargo test --test integration a_cancel_leaves_a_job_that_has_run_its_result`:
     1 passed (task 469, on the Mac); clippy and fmt pass.
+- 2026-12-25 (merger): landed. A queued task is held before `cancel` removes it, and `cancelled` is said only of a
+  job that has not run. Review at e13e207: approve, no follow-up tickets. On 21f489e, rebased onto main:
+  `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0;
+  `scripts/q run -g heavy -- cargo test` exit 0 (task 489).

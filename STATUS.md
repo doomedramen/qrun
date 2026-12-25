@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- `cancel` no longer says `cancelled`, or saves that result, for a queued job that started and ended just before its removal.
 - On Linux, a command that finds the directory of a live daemon gone starts no second one: it names the process and exits 2.
 - On Linux without a systemd user manager, a harness that stops one `run` or `wait` together with all its descendants no longer ends the daemon and every job with it.
 - `run` and `submit` say `not queued` only of a job that has certainly not run and will not, also when the daemon refused to remove it or did not answer.
