@@ -1,6 +1,6 @@
 ---
 title: On Linux, keep the daemon alive after the sandbox or the login that started it
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: daemon
