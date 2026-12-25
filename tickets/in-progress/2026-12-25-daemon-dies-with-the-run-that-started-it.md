@@ -1,13 +1,13 @@
 ---
 title: On Linux without systemd, keep the daemon out of the process tree of the run that starts it
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: daemon
 created: 2026-12-25
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-25-daemon-dies-with-the-run-that-started-it
 rejections: 0
 blocked-by: 2026-12-24-linux-daemon-outlives-its-caller.md
 ---
