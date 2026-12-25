@@ -180,6 +180,10 @@ commands outside its sandbox. Any daemon that runs commands, such as Docker's, h
 A command that a sandbox blocks ends at once with exit 2 and `qrun: a sandbox blocks qrun: ...`. Nothing is
 queued then.
 
+On Linux, a sandbox that can write to qrun's folder kills a daemon that is started in it, and its jobs. qrun then starts
+none, or warns. In Codex it cannot see this if anything stands around the call (`cd DIR; qrun submit`, `2>&1`, a pipe,
+`timeout`): `submit` prints an id, and the job is lost. The settings above prevent it.
+
 The settings match only a plain call. Agents should write `qrun run -C DIR -- CMD`, not
 `cd DIR && qrun run`, and use no redirections.
 

@@ -356,6 +356,17 @@ fn saved_result(id: u64, created: Option<DateTime<Utc>>) -> Result<Finished> {
         })
 }
 
+/// The saved result of a task that was collected, where the error `e` says that no daemon can be asked:
+/// that needs none. Otherwise `e`, because the task may still be in the queue. So may one that is saved as
+/// cancelled, if the daemon went away before it was removed.
+fn saved_without_daemon(id: u64, created: Option<DateTime<Utc>>, e: Error) -> Result<Finished> {
+    if e.code != Error::DAEMON {
+        return Err(e);
+    }
+    let saved = saved_result(id, created).ok();
+    saved.filter(|fin| fin.word != CANCELLED.0).ok_or(e)
+}
+
 /// The start of a command, on one line.
 fn short_command(command: &str) -> String {
     fmt::cell(command, COMMAND_WIDTH)
@@ -797,10 +808,9 @@ fn check_wait(client: &Client, id: u64) -> Result<Option<Wait>> {
 
 pub fn wait(id: u64, tail: Option<usize>) -> Result<i32> {
     let client = Client::new();
-    let going_on = check_wait(&client, id)?;
     let mut created = None;
-    let fin = wait_for(&client, id, &mut created)?;
-    drop(going_on);
+    let live = check_wait(&client, id).and_then(|_going_on| wait_for(&client, id, &mut created));
+    let fin = live.or_else(|e| saved_without_daemon(id, created, e))?;
     let first = match created {
         None => saved_line(&fin) + "\n",
         Some(_) => String::new(),
@@ -914,6 +924,10 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
             let saved = read_meta(&path.with_extension("json"));
             Ok((path, saved))
         }
+    })
+    .or_else(|e| {
+        let fin = saved_without_daemon(id, None, e)?;
+        Ok((fin.log.clone().ok_or_else(none)?, Some(fin)))
     })?;
     let line = saved.map(|fin| saved_line(&fin) + "\n").unwrap_or_default();
     if print {

@@ -3755,6 +3755,11 @@ mod launchd {
         let o = e.qrun(&["wait", &id]);
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
         assert!(!mark.exists(), "a job ran");
+        // Now that its result is saved, nobody needs the daemon for it.
+        for args in [["wait", &id], ["log", &id]] {
+            let o = e.qrun_under(&profile, &args);
+            assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        }
     }
 
     /// The socket can be reached, but a file or a folder of qrun cannot be written to.
@@ -4075,37 +4080,108 @@ mod linux {
         }
     }
 
-    /// Under a process that looks like bubblewrap with two `options`, and without a user manager.
-    fn under_bwrap(e: &Env, options: [&str; 2], args: &[&str]) -> Output {
-        let bash = r#"exec -a bwrap bash -c 'shift 2; "$@"; exit $?' "$@""#;
+    const DEADLY: [&str; 2] = ["--die-with-parent", "--unshare-pid"];
+
+    /// A `command` in a process that looks like bubblewrap with two `options`, without a user manager. As
+    /// there, the kernel ends the command with that process.
+    fn bwrap<'a>(options: [&'a str; 2], command: &[&'a str]) -> Vec<&'a str> {
+        let bash =
+            r#"exec -a bwrap bash -c 'shift 3; setpriv --pdeathsig KILL "$@"; exit $?' bash "$@""#;
         let mut program = vec!["env", "-u", "XDG_RUNTIME_DIR"];
         program.extend(["-u", "DBUS_SESSION_BUS_ADDRESS", "bash", "-c", bash, "bash"]);
         program.extend(options);
         program.push("--");
-        e.qrun_under(&program, args)
+        program.extend(command);
+        program
     }
 
     /// bubblewrap itself is not on every machine. With it, this was tried by hand.
     #[test]
     fn no_daemon_is_started_in_a_sandbox_that_would_kill_it() {
         let e = Env::new("bwrap");
-        let deadly = ["--die-with-parent", "--unshare-pid"];
+        let deadly = bwrap(DEADLY, &[]);
         for args in [
             &["status"][..],
             &["submit", "--", "true"],
             &["run", "--", "true"],
+            &["wait", "0"],
+            &["log", "0"],
+            &["cancel", "0"],
         ] {
-            let o = under_bwrap(&e, deadly, args);
+            let o = e.qrun_under(&deadly, args);
             assert_blames_the_sandbox(&o, "would be killed when this command ends");
             assert_eq!(e.daemon_pid(), None);
         }
         // This one waits for what is left in it.
-        let o = under_bwrap(&e, ["--new-session", "--unshare-pid"], &["status"]);
-        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let waits = bwrap(["--new-session", "--unshare-pid"], &[]);
+        let o = e.qrun_under(&waits, &["status"]);
+        assert_eq!((o.status.code(), err(&o)), (Some(0), String::new()));
         let pid = e.daemon_pid().expect("a running daemon");
-        let o = under_bwrap(&e, deadly, &["run", "-g", "test", "--", "echo", "hi"]);
+        let o = e.qrun_under(&deadly, &["run", "-g", "test", "--", "echo", "hi"]);
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
         assert_eq!(e.daemon_pid(), Some(pid));
+    }
+
+    #[test]
+    fn a_session_in_a_sandbox_starts_a_daemon_and_says_that_it_ends_with_it() {
+        let e = Env::new("session");
+        // `$0` is qrun.
+        let script = r#"
+            "$0" run -g test -- echo first && id=$("$0" submit -g test -- echo second) &&
+            "$0" wait "$id"; exit $?"#;
+        let o = e.qrun_under(&bwrap(DEADLY, &["bash", "-c", script]), &[]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(out(&o).contains("first\n"), "{}", out(&o));
+        assert!(out(&o).contains("second\n"), "{}", out(&o));
+        // Only by the command that started the daemon.
+        let text = err(&o);
+        let said: Vec<_> = text.lines().filter(|l| l.contains("sandbox")).collect();
+        assert_eq!(said.len(), 1, "{text}");
+        let start = "qrun: the daemon runs inside this sandbox, and is killed with its jobs when";
+        assert!(said[0].starts_with(start), "{text}");
+        assert!(e.daemon_pid().is_some());
+    }
+
+    #[test]
+    fn a_collected_job_needs_no_daemon() {
+        let e = Env::new("collected");
+        let id = e.submit("test", "echo kept; exit 3");
+        assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(3));
+        let unread = e.submit("test", "true");
+        e.wait_for_state(&unread, "Done");
+        // What `log` leaves for it is no result.
+        assert_eq!(e.qrun(&["log", &unread]).status.code(), Some(0));
+        let running = e.submit("test", "sleep 20");
+        let cancelled = e.submit("test", "true");
+        assert_eq!(e.qrun(&["cancel", &cancelled]).status.code(), Some(0));
+        e.stop_daemon();
+        let deadly = bwrap(DEADLY, &[]);
+        let line = format!("qrun: saved result of task {id}, created ");
+
+        let o = e.qrun_under(&deadly, &["wait", &id]);
+        assert_eq!((o.status.code(), err(&o)), (Some(3), String::new()));
+        assert!(out(&o).starts_with(&line), "{}", out(&o));
+        assert!(out(&o).contains("kept\n"), "{}", out(&o));
+        let o = e.qrun_under(&deadly, &["log", &id, "--print"]);
+        assert_eq!((o.status.code(), err(&o)), (Some(0), String::new()));
+        assert!(out(&o).starts_with(&line), "{}", out(&o));
+        assert!(out(&o).ends_with("kept\n"), "{}", out(&o));
+        let o = e.qrun_under(&deadly, &["log", &id]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(Path::new(out(&o).trim()).exists(), "{}", out(&o));
+
+        // Only the daemon knows these, and whether a task that is saved as cancelled was removed.
+        for args in [
+            &["wait", &unread][..],
+            &["log", &unread],
+            &["wait", &running],
+            &["wait", &cancelled],
+            &["status"],
+        ] {
+            let o = e.qrun_under(&deadly, args);
+            assert_blames_the_sandbox(&o, "would be killed when this command ends");
+        }
+        assert_eq!(e.daemon_pid(), None);
     }
 
     /// Linux lets nobody open somebody else's file in such a folder in a way that could create it, not even

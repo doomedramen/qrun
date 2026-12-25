@@ -5,7 +5,7 @@ use crate::launch::{self, Daemon, Launched};
 use crate::out;
 use crate::pueue::{forbidden, Client, Error, Probe, Result};
 use crate::results;
-use crate::sandbox::{self, Blame};
+use crate::sandbox::{self, Blame, Fate};
 use pueue_lib::Settings;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
@@ -188,6 +188,9 @@ fn launch_and_wait(client: &Client, log: &Path, log_start: u64) -> Result<Vec<St
         let silent = match client.probe()? {
             Probe::Answers { paused } => {
                 if let Some(mut c) = child {
+                    if sandbox::fate() == Fate::Unsure {
+                        let _ = out::stderr(sandbox::ends_with_the_sandbox());
+                    }
                     // This process may live as long as the daemon, and must not leave it a zombie.
                     std::thread::spawn(move || c.wait());
                 }

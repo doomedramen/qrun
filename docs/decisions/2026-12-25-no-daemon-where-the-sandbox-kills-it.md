@@ -1,4 +1,4 @@
-# On Linux, qrun starts no detached daemon where it is certain that the sandbox would kill it
+# On Linux, qrun starts no daemon where the sandbox is certain to kill it with the command, and warns where it may
 
 | Field | Value |
 |---|---|
@@ -9,31 +9,46 @@
 
 ## Decision
 
-Where qrun would start a detached daemon, it first looks for one of two signs. If it finds one, it starts nothing
-and ends with one line, exit 2:
+A bubblewrap (`bwrap`) with `--die-with-parent` and `--unshare-pid` or `--unshare-all` kills everything in it as soon as
+the one command that it runs has ended. Where qrun would start a detached daemon, there are three cases:
 
-- A process above it is bubblewrap (`bwrap`), and its options, up to `--`, have `--die-with-parent` and
-  `--unshare-pid` or `--unshare-all`. qrun reads this in `/proc`, from its parent up.
-- qrun is process 1 itself, and the kernel is to kill it when its parent ends (`PR_GET_PDEATHSIG`).
+- **Certain**: qrun is that command itself. No daemon is started: one line, exit 2. The sign: the kernel is to kill
+  qrun when its parent ends (`PR_GET_PDEATHSIG` is SIGKILL), and its parent is such a `bwrap`, or qrun is process 1.
+- **Likely**: such a `bwrap` is above qrun in `/proc`, but something else in there goes on, such as the shell of a whole
+  session, or only the shell around this one command. The daemon is started, and the command that starts it prints
+  one line on stderr: the daemon ends with the sandbox, and what to do if that is too early.
+- **Neither**: the daemon is started, as before.
 
-In every other case it starts the daemon, as before. A daemon that runs is used in any case, and so is a systemd user
-manager that answers: it starts the daemon outside the sandbox.
+A daemon that runs is used in every case. Where none runs and none is started:
+
+- `wait` and `log` answer for a job that was collected from its saved files. This holds whatever the reason is that no
+  daemon can be asked. A task that is saved as `cancelled` is left out.
+- `status` ends with the line and exit 2, like every other command.
 
 ## Why
 
-- Correctness, priority 1 in [goals](../goals.md): the kernel kills everything in a PID namespace together with its
-  first process. Tried: `qrun submit` as the whole command of such a sandbox printed an id with exit 0, and a second
-  later there was no daemon, and the job had been killed.
-- A false alarm would keep qrun from working in containers, in CI and in WSL, where it works today. So the options
-  of bubblewrap decide, and not its name: without `--die-with-parent` it waits for everything that still runs in
-  there, and the daemon and the job went on.
-- The processes above, and not only process 1: in a container a sandbox often cannot mount a `/proc` of its own.
-  Claude Code (`enableWeakerNestedSandbox`) and Codex then keep the outer one, where process 1 is that of the container.
-- The second sign is for Codex. It has bubblewrap run the command itself as process 1 (`--as-pid-1`), so bubblewrap is
-  not to be seen in a `/proc` of the sandbox. Docker, with and without `--init`, sets no such signal.
+- Correctness, priority 1 in [goals](../goals.md): `qrun submit` as the whole command of such a sandbox printed an id with
+  exit 0, and a second later there was no daemon, and the job had been killed.
+- The ticket: when qrun cannot tell, it starts the daemon. A shell around one command and the shell of a session look the
+  same, and in a session everything works. A line costs a session one line for each start of the daemon.
+- bubblewrap sets the signal for the command that it runs, and a new process does not inherit it. So a process that a
+  shell left behind, which also has `bwrap` as its parent, is not taken for the command.
+- `run` is refused too, though its own job would end in time: other agents may queue into the same daemon, and it
+  would take their jobs with it.
+- The result of a collected job needs no daemon. A `cancelled` one may be untrue, if the daemon went away before
+  the task was removed ([decision](2026-12-24-cancelled-result-of-lost-daemon.md)).
+- Only the daemon knows what is queued. An empty table could be wrong, and an agent would start its job beside the
+  others. A daemon started only for `status` would start the queued jobs that it finds, and they would be killed.
+- The processes above qrun are looked at, and not only process 1: in a container a sandbox often cannot mount a `/proc`
+  of its own. Claude Code (`enableWeakerNestedSandbox`) and Codex then keep the outer one.
+- Codex has bubblewrap run the command itself as process 1 (`--as-pid-1`), so no `bwrap` is to be seen in a `/proc`
+  of the sandbox. Docker, with and without `--init`, sets no such signal.
 
 ## Alternatives considered
 
+- Refuse wherever such a `bwrap` is above qrun: a whole session in one sandbox, which works, would get exit 2 for every
+  command.
+- Say nothing in the likely case: `submit` would lose the job without a word.
 - The variables that the harnesses set: a job inherits them and runs outside the sandbox
   ([decision](2026-12-24-how-qrun-tells-a-sandbox.md)).
 - Any PID namespace, any user namespace, or one that maps a single user: ordinary and rootless containers have them.
@@ -41,13 +56,15 @@ manager that answers: it starts the daemon outside the sandbox.
 
 ## Consequences
 
-- Not recognised, so the daemon is started and killed: Codex with a `/proc` of its own when qrun is not the
-  whole command (`cd DIR && qrun run`), bubblewrap with its options in a file (`--args`), and sandboxes made without
-  bubblewrap. All of them also need a writable qrun folder and no systemd user manager to get that far.
-- Somebody who runs a whole agent session in one such bubblewrap gets the line too, although the daemon would live as
-  long as the session. qrun cannot tell the two apart. There the daemon has to be started outside, with the same
-  `QRUN_HOME`.
+- Claude Code puts a shell around each command, so there qrun warns and does not refuse.
+- Neither refused nor warned, so `submit` says "queued" and the job is lost: Codex with a `/proc` of its own when qrun is
+  not the whole command (`cd DIR; qrun submit`, `2>&1`, a pipe, `timeout` before it), bubblewrap with its options in a
+  file (`--args`), and sandboxes made without bubblewrap. They need a writable qrun folder to get that far.
+- A systemd user manager does not help in any of these cases, also on a host that has one: it does not answer a process in
+  another PID namespace (tried with systemd 255: `systemctl --user show` fails there). So qrun would start a
+  detached daemon.
 - Tried with bubblewrap 0.9.0 in a container, with the options that the sources of Claude Code's
   sandbox (`47408b1`) and of Codex (`c38deaa`) have. The harnesses themselves were not used. WSL was not used
   either, only a PID namespace whose first process is named `/init`.
-- Updated: [daemon](../features/daemon.md), [architecture](../architecture.md).
+- Updated: [daemon](../features/daemon.md), [log](../features/log.md), [status](../features/status.md),
+  [submit and wait](../features/submit-wait.md), [architecture](../architecture.md), the README.

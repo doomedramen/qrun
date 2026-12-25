@@ -73,14 +73,23 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   `docker exec` that started it has ended.
   ([Decision](../decisions/2026-12-24-systemd-unit-leaves-processes-alone.md).)
   - Where qrun uses systemd, it needs systemd 243 or newer.
-  - No detached daemon is started in a sandbox that would kill it, and its jobs, when the command ends: one line, exit 2
-    (see "Errors"). A daemon that already runs outside is used. The Linux sandboxes of Claude Code and Codex are
-    of this kind.
-    - qrun knows such a sandbox by one of two signs: a process above it is `bwrap` with the options
-      `--die-with-parent` and `--unshare-pid` (or `--unshare-all`), or qrun is process 1 itself and the kernel kills it
-      when its parent ends.
-    - An ordinary container, a CI job, WSL or a login over SSH has neither. When qrun cannot tell, it starts
-      the daemon.
+  - Some sandboxes kill everything in them when their command ends, also a detached daemon and its jobs. Those that Claude
+    Code and Codex put around each command on Linux are of this kind. A systemd user manager does not answer in them, also
+    on a host that has one. A daemon that already runs outside is used. If none runs:
+    - Where qrun is certain that the daemon would be killed when this command ends, it starts none: one line, exit 2
+      (see "Errors"). That is so when qrun itself is the command that bubblewrap (`bwrap`) runs with the options
+      `--die-with-parent` and `--unshare-pid` (or `--unshare-all`), or when it is process 1 and the kernel kills it when
+      its parent ends. (`no_daemon_is_started_in_a_sandbox_that_would_kill_it`)
+    - Where such a `bwrap` is further up, qrun cannot tell a whole session in one sandbox, in which all works, from a shell
+      around this one command. It starts the daemon, and prints one line on stderr: `qrun: the daemon runs inside
+      this sandbox, and is killed with its jobs when the sandbox ends; if that is when this command ends, qrun has to be
+      allowed to run outside the sandbox (ask the user if you cannot do that)`. Commands that find the daemon running do
+      not repeat it. (`a_session_in_a_sandbox_starts_a_daemon_and_says_that_it_ends_with_it`)
+    - An ordinary container, a CI job, WSL or a login over SSH has no such sign, and the daemon is started without a word.
+    - Not recognised, so that **`submit` prints an id and the job is lost**: Codex with a `/proc` of its own, if qrun is
+      not the whole command (`cd DIR; qrun submit`, `2>&1`, a pipe or `timeout`); bubblewrap with its options in a file
+      (`--args`); a sandbox made without bubblewrap. It takes a sandbox that can write to qrun's folder. Let qrun run
+      outside it.
     - ([Decision](../decisions/2026-12-25-no-daemon-where-the-sandbox-kills-it.md).)
   - systemd does not end what the jobs have started when the daemon ends. What ends then is the
     same on every system (see "What a job leaves running" and "After a crash").
@@ -247,6 +256,9 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
 
 - The daemon cannot be started or reached: one line with the reason and the path of the
   daemon's log, exit 2.
+  - `wait` and `log` need no daemon for a job that was collected before: they print its saved result as ever, whatever
+    the reason. For a task that was cancelled before it ran they give the error: it may still be in the queue.
+    (`a_collected_job_needs_no_daemon`)
 - The daemon is alive but does not answer (frozen): a command gives up on an answer after 5
   seconds, tries again for 10 more, and then ends as above, after about 20 seconds in all.
   It never starts a second daemon beside one that is alive, and never deletes or empties that one's log.
@@ -262,8 +274,7 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   without qrun; qrun has to be allowed to run outside the sandbox (ask the user if you cannot do that)`.
   Where launchd refuses, or where on Linux the sandbox would kill the daemon with the command, the line begins with
   `qrun: the daemon is not available:` and ends with the path of the daemon's log.
-  - `wait` says it before it waits, if the job is still in the queue. The result of one that was collected
-    before is printed as ever.
+  - `wait` says it before it waits, if the job is still in the queue.
   - It does not tell anyone to start something in a terminal: that does not help while the sandbox is in the way.
   - Where the reason is the owner or the mode of a file, as in a folder of somebody else, the line has that reason,
     `cannot lock PATH: Permission denied (os error 13)`, and does not mention a sandbox.

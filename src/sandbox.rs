@@ -26,17 +26,18 @@ pub fn blame(error: &io::Error, path: &Path) -> Blame {
     decide(code, sandboxed(), access.flatten())
 }
 
+const OUTSIDE: &str =
+    "qrun has to be allowed to run outside the sandbox (ask the user if you cannot do that)";
+
 /// `reason`, with what to do about it if a sandbox is or may be to blame. An agent reads this and does
 /// what it says.
 pub fn explain(reason: &str, blame: Blame) -> String {
-    let outside =
-        "qrun has to be allowed to run outside the sandbox (ask the user if you cannot do that)";
     let (before, condition) = match blame {
         Blame::Sandbox => ("a sandbox blocks qrun: ", ""),
         Blame::Unclear => ("", "if this command runs in a sandbox, "),
         Blame::Other => return reason.to_string(),
     };
-    format!("{before}{reason}; do not run the job without qrun; {condition}{outside}")
+    format!("{before}{reason}; do not run the job without qrun; {condition}{OUTSIDE}")
 }
 
 /// `sandboxed` is what the system says about this process, if it can say it. `access` is the error of
@@ -97,18 +98,44 @@ pub fn sandboxed() -> Option<bool> {
     None
 }
 
-/// Whether the sandbox around this process kills what this command leaves behind, detached or not. True only
-/// where that is certain: an ordinary container has process ids of its own too, but it goes on.
-pub fn kills_what_is_left() -> bool {
-    kills(std::process::id(), death_signal(), ancestors())
+/// What a sandbox does to a process that this command leaves behind, detached or not.
+#[derive(Debug, PartialEq)]
+pub enum Fate {
+    /// It is killed when this command ends.
+    Killed,
+    /// It is killed when the sandbox ends. That can be a shell around this command, or a whole session.
+    Unsure,
+    /// Nothing says that it is killed. An ordinary container has process ids of its own too, but it goes on.
+    LivesOn,
+}
+
+pub fn fate() -> Fate {
+    decide_fate(std::process::id(), death_signal(), ancestors())
 }
 
 /// The kernel kills every process of a PID namespace with the first one. `above` has the command lines of
-/// the processes above this one.
-fn kills(pid: u32, death_signal: i32, mut above: impl Iterator<Item = Vec<u8>>) -> bool {
-    // Codex has bubblewrap run the command itself as the first process, so nothing named `bwrap` is to be
-    // seen. No container was found to set this signal.
-    (pid == 1 && death_signal == libc::SIGKILL) || above.any(|c| is_deadly_bubblewrap(&c))
+/// the processes above this one, the parent first.
+fn decide_fate(pid: u32, death_signal: i32, above: impl Iterator<Item = Vec<u8>>) -> Fate {
+    let mut above = above.map(|c| is_deadly_bubblewrap(&c));
+    let parent = above.next() == Some(true);
+    // bubblewrap sets this signal for the one command that it runs and ends with. No other process in there
+    // has it, also none that lost its parent and so became a child of bubblewrap. Codex has the command run
+    // as the first process, and nothing named `bwrap` is to be seen. No container was found to set the signal.
+    if death_signal == libc::SIGKILL && (pid == 1 || parent) {
+        Fate::Killed
+    } else if parent || above.any(|deadly| deadly) {
+        Fate::Unsure
+    } else {
+        Fate::LivesOn
+    }
+}
+
+/// For whoever has started a daemon whose `fate` is unsure.
+pub fn ends_with_the_sandbox() -> String {
+    format!(
+        "qrun: the daemon runs inside this sandbox, and is killed with its jobs when the sandbox ends; if that \
+         is when this command ends, {OUTSIDE}\n"
+    )
 }
 
 /// Whether this is a bubblewrap that has a PID namespace made and ends it with the command. Without
@@ -198,45 +225,52 @@ mod tests {
             .collect()
     }
 
+    fn under(death_signal: i32, above: &[&[&str]]) -> Fate {
+        decide_fate(3, death_signal, above.iter().map(|c| command_line(c)))
+    }
+
+    const CLAUDE: &[&str] = &[
+        "bwrap",
+        "--new-session",
+        "--die-with-parent",
+        "--unshare-pid",
+        "--",
+        "bash",
+    ];
+
     #[test]
-    fn a_bubblewrap_that_ends_with_the_command_kills_what_is_left() {
-        let kill = |args: &[&str]| {
-            let above = [
-                command_line(&["bash", "-c", "qrun submit -- x"]),
-                command_line(args),
-            ];
-            kills(3, libc::SIGKILL, above.into_iter())
-        };
+    fn what_the_command_of_bubblewrap_leaves_is_killed() {
+        let fate = |args: &[&str]| under(libc::SIGKILL, &[args]);
         let (new, die) = ("--unshare-pid", "--die-with-parent");
-        // As Claude Code calls it, and Codex where it cannot mount `/proc`.
-        assert!(kill(&[
-            "bwrap",
-            "--new-session",
-            die,
-            "--ro-bind",
-            "/",
-            "/",
-            new,
-            "--",
-            "bash"
-        ]));
-        assert!(kill(&[
-            "/usr/bin/bwrap",
-            "--as-pid-1",
-            die,
-            "--unshare-user",
-            new,
-            "--",
-            "x"
-        ]));
-        assert!(kill(&["bwrap", "--unshare-all", die, "x"]));
-        // It waits for what is left, or makes no PID namespace.
-        assert!(!kill(&["bwrap", new, "--", "bash"]));
-        assert!(!kill(&["bwrap", die, "--", "bash"]));
-        // Options of something else, or read from a file.
-        assert!(!kill(&["bwrap", new, "--", "x", die]));
-        assert!(!kill(&["my-bwrap", new, die, "--", "x"]));
-        assert!(!kill(&["bwrap", "--args", "9", "--", "x"]));
+        assert_eq!(fate(CLAUDE), Fate::Killed);
+        for deadly in [
+            // Codex, where it cannot mount `/proc`.
+            &["/usr/bin/bwrap", "--as-pid-1", die, new, "--", "x"][..],
+            &["bwrap", "--unshare-all", die, "x"],
+        ] {
+            assert_eq!(fate(deadly), Fate::Killed, "{deadly:?}");
+        }
+        for other in [
+            // It waits for what is left, or makes no PID namespace.
+            &["bwrap", new, "--", "bash"][..],
+            &["bwrap", die, "--", "bash"],
+            // Options of something else, or read from a file.
+            &["bwrap", new, "--", "x", die],
+            &["my-bwrap", new, die, "--", "x"],
+            &["bwrap", "--args", "9", "--", "x"],
+        ] {
+            assert_eq!(fate(other), Fate::LivesOn, "{other:?}");
+        }
+    }
+
+    #[test]
+    fn a_session_in_bubblewrap_may_go_on_after_the_command() {
+        let shell = &["bash", "-c", "qrun submit -- x; qrun wait 0"][..];
+        assert_eq!(under(0, &[shell, CLAUDE]), Fate::Unsure);
+        // Something between them that has its child end with it.
+        assert_eq!(under(libc::SIGKILL, &[shell, CLAUDE]), Fate::Unsure);
+        // Left by a shell that has ended: `(qrun submit -- x &)`.
+        assert_eq!(under(0, &[CLAUDE]), Fate::Unsure);
     }
 
     #[test]
@@ -251,16 +285,17 @@ mod tests {
             &["/sbin/init"],
             &[],
         ] {
-            assert!(!kills(7, 0, [command_line(first)].into_iter()), "{first:?}");
+            assert_eq!(under(0, &[first]), Fate::LivesOn, "{first:?}");
         }
         // `docker run IMAGE qrun run -- CMD`, and a parent that has qrun end with it.
-        assert!(!kills(1, 0, std::iter::empty()));
-        assert!(!kills(7, libc::SIGKILL, std::iter::empty()));
+        assert_eq!(decide_fate(1, 0, std::iter::empty()), Fate::LivesOn);
+        assert_eq!(under(libc::SIGKILL, &[]), Fate::LivesOn);
     }
 
     #[test]
     fn a_command_that_is_the_first_process_and_ends_with_its_parent_takes_all_with_it() {
-        assert!(kills(1, libc::SIGKILL, std::iter::empty()));
+        let fate = decide_fate(1, libc::SIGKILL, std::iter::empty());
+        assert_eq!(fate, Fate::Killed);
     }
 
     #[cfg(target_os = "linux")]

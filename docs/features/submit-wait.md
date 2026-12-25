@@ -22,7 +22,7 @@ queues and returns at once, `wait` blocks until the task is done.
   `run`, and exits with the job's exit code. Several waits on one task all get its result.
 - On a task that was already collected, it answers from the saved result of that
   task, whoever collected it, and says so in one line first: see "Which task" in
-  [log](log.md).
+  [log](log.md). That needs no daemon ([daemon](daemon.md), "Errors").
 - On a task that is cancelled while this `wait` blocks: see [cancel](cancel.md).
 - Inside a job, on a task that could only end after that job: one line, exit 125. It names the state of the
   task, which goes on, and says that `qrun wait ID` prints its result once this job has ended. See

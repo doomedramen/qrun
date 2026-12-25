@@ -6,7 +6,7 @@ Prints the path of a task's full log, or with `--print` the log itself.
 
 ## Behaviour
 
-- For a collected task: the saved log.
+- For a collected task: the saved log. That needs no daemon ([daemon](daemon.md), "Errors").
 - For a task the daemon still holds (queued, running, or done but not collected): a
   snapshot of what it has printed so far is written to the log path, and that is used. It
   is empty for a queued task.

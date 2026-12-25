@@ -1,6 +1,6 @@
 //! Launching the daemon through the operating system, so that it takes on neither the priority nor
 //! the sandbox of the command that needs it.
-use crate::sandbox::{self, Blame};
+use crate::sandbox::{self, Blame, Fate};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -57,7 +57,8 @@ fn way(
 /// at a time.
 pub fn launch(daemon: &Daemon) -> Result<Launched, String> {
     let macos = cfg!(target_os = "macos");
-    match way(macos, user_manager_answers, sandbox::kills_what_is_left) {
+    let killed = || sandbox::fate() == Fate::Killed;
+    match way(macos, user_manager_answers, killed) {
         Way::Launchd => launchd(daemon),
         Way::Systemd => output(Command::new("systemd-run").args(systemd_args(daemon)))
             .map(|_| Launched::Started(None))
@@ -390,7 +391,6 @@ mod tests {
     fn macos_always_uses_launchd_and_linux_systemd_if_it_answers() {
         let no = || panic!("asked for nothing");
         assert_eq!(way(true, no, no), Way::Launchd);
-        // systemd starts it outside the sandbox.
         assert_eq!(way(false, || true, no), Way::Systemd);
         assert_eq!(way(false, || false, || false), Way::Detached);
     }
