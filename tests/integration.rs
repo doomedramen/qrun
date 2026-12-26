@@ -5343,22 +5343,24 @@ mod launchd {
         let other = e.home.join("qrun");
         std::fs::copy(env!("CARGO_BIN_EXE_qrun"), &other).unwrap();
         let other = other.to_str().unwrap();
-        let status = || {
+        let qrun = |args: &[&str]| {
             let mut c = Command::new(other);
             for (key, value) in e.command().get_envs() {
                 c.env(key, value.unwrap());
             }
-            let o = c.arg("status").output().unwrap();
+            let o = c.args(args).output().unwrap();
             assert_eq!(o.status.code(), Some(0), "{}", err(&o));
         };
         let command = || process(&e.daemon_pid().unwrap()).unwrap();
         assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
         let first = e.daemon_pid();
-        status();
+        qrun(&["status"]);
+        // A daemon that was told to end is still there for a moment, but it runs no job any more.
+        qrun(&["run", "--", "true"]);
         assert_eq!(e.daemon_pid(), first);
         assert!(!command().contains(other), "{}", command());
         e.stop_daemon();
-        status();
+        qrun(&["status"]);
         assert!(command().contains(other), "{}", command());
         assert_eq!(e.loaded().len(), 1);
     }
