@@ -1,6 +1,6 @@
 ---
 title: Find out why the test of a daemon that ends itself is red on GitHub's Mac
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: daemon
@@ -91,3 +91,9 @@ got `Directory not empty`. A likely reason, by reading only: the daemon wrote a 
   rounds, before and after: `a_job_that_ended_...` 2 of 4 and 0 of 6 (30 ms, macOS); `..._is_gone_...` 4 of 6 and 0 of 6 (15 ms, Linux);
   `..._was_moved_...` 4 of 16 and 0 of 20 (20 to 40 ms, macOS). With 100 ms (Linux) and 200 ms (macOS) the old tests passed too:
   the save then comes after the critical moment. `a_result_that_could_not_even_be_noted_is_unknown` passed 3 of 3 after it (30 ms).
+- 2026-12-26: merged and closed. Review verdict: approve with changes (at 30ca81f); both follow-ups done in tests and this log, nothing
+  under `src/` changed after it. What changed: `wait` looks at its task while it still holds the lock after it had to start the daemon,
+  and the tests named above no longer depend on the speed of the machine. Checks after the rebase on `main` (15cfd3d): `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run` exit 0;
+  `scripts/q run -g heavy -- cargo test` exit 0 (task 751); clippy and `cargo test` on Linux in OrbStack exit 0 (task 752).
+  The last criterion can only be met after the push: the orchestrator checks it when the review pack is brought up to date.
