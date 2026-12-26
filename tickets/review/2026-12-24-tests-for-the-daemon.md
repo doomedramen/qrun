@@ -1,6 +1,6 @@
 ---
 title: Name a test for every statement about the daemon
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: tests
