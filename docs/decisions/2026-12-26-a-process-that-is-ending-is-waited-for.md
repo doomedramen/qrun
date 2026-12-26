@@ -43,3 +43,4 @@ left, or nothing. One that is still ending is waited for, up to the time limit o
 - Two versions at once: only the daemon does this, and nothing that is saved changes. Under the daemon of an older qrun
   it is as before.
 - Updated: [daemon](../features/daemon.md).
+- This was found while looking into a test that failed now and then, and is not why it failed: see the log of the ticket.

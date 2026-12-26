@@ -43,3 +43,19 @@ How to see it: start the test binary eight times at once with `--exact NAME`, th
 ## Log
 
 - 2026-12-25: found while the suite ran for `2026-12-25-submit-as-the-first-process-of-a-container`.
+- 2026-12-26: what the second job saw in the first test. `check_alone` now prints it. Eight at once for 270 s through the
+  queue, code of `main` with only that change: 18 of 312 rounds failed, and all 18 saw the same: one
+  `sleep 60` of the group `-own`, state `S`, parent 1. So it was alive.
+- 2026-12-26: whose fault that was. The test's. It dropped what `job_group` returns, and so killed the group `-own` while the
+  job ran. Control: the old test, and the one that keeps the group, side by side, four at once each, 280 s, both with the qrun
+  of `main`, and `Drop` printing what it kills: old 4 of 185 failed, new 0 of 169. In all 4, `Drop` had found
+  only the subshell, just before that started `sleep 60`. The `sleep` lost its parent that way and had a group of its own. By
+  [the docs](../../docs/features/daemon.md#what-a-job-leaves-running) such a process has detached itself and is not ended. The
+  test now keeps the group. So it also checks now that qrun ends it, which it did not before.
+- 2026-12-26: another fault, in qrun, found on the way with a small C program: on macOS `proc_pidinfo` calls a process gone up to
+  36 ms before it lets go of its port (197 of 200 rounds). The next job could start in that time. `src/jobs.rs` now waits for it
+  ([decision](../../docs/decisions/2026-12-26-a-process-that-is-ending-is-waited-for.md)). Without the fix
+  `a_process_that_is_ending_is_waited_for` fails (`round 1`).
+- 2026-12-26: `a_job_can_leave_something_running_on_purpose` keeps the group until the daemon has ended. `JobGroup` is
+  `#[must_use]` now, so clippy rejects a test that drops it at once. There is no other one: `assert_gone` uses it within one line, after the
+  job is over.
