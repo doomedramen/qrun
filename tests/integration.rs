@@ -4876,10 +4876,12 @@ fn a_daemon_whose_directory_was_moved_does_not_end_under_its_job() {
     assert!(within_10s(|| e.daemon_pid().is_some()));
     let (began, done) = (e.home.join("began"), e.home.join("done"));
     let (b, d) = (began.display(), done.display());
-    e.submit("test", &format!("echo >'{b}'; sleep 4; echo >'{d}'"));
+    let id = e.submit("test", &format!("echo >'{b}'; sleep 4; echo >'{d}'"));
     assert_eq!(e.daemon_pid(), Some(first_pid.clone()));
-    // Not the state `Running`, which comes before the job is recorded in the directory.
+    // Not only the state `Running`, which can come before the job is recorded in the directory. And not only the
+    // file, which can come before the daemon has saved the queue there.
     assert!(within_10s(|| began.exists()), "the job does not run");
+    e.wait_for_state(&id, "Running");
     std::fs::rename(e.home.join("daemon"), e.home.join("away")).unwrap();
     let second = by_hand();
     assert!(within_10s(|| e.daemon_file("socket").exists()));
@@ -6015,8 +6017,10 @@ mod linux {
                     );
                     let lost = Lost(e.daemon_pid().expect("a running daemon"));
                     let began = e.home.join("began");
-                    e.submit("test", &format!("echo >'{}'; sleep 60", began.display()));
+                    let id = e.submit("test", &format!("echo >'{}'; sleep 60", began.display()));
                     assert!(within_10s(|| began.exists()), "the job does not run");
+                    // The daemon saves the queue after the start of the job.
+                    e.wait_for_state(&id, "Running");
                     let dir = e.home.join("daemon");
                     match way {
                         "moved" => std::fs::rename(&dir, e.home.join("away")).unwrap(),
@@ -7001,7 +7005,7 @@ impl Drop for Blocked {
 /// that is queued. `before` is called once both run. Returns the environment and the three ids.
 fn end_unsaved(name: &str, code: i32, before: impl FnOnce(&Env)) -> (Env, [String; 3]) {
     let e = Env::new(name);
-    // They say that they run themselves. The state `Running` comes before the job is recorded in the directory.
+    // They say themselves that they run, and so that they are recorded.
     let began = ["began", "began2"].map(|name| e.home.join(name));
     let [began_ends, began_runs] = began.each_ref().map(|f| format!(": >'{}'", f.display()));
     let script = format!("echo end; {began_ends}; {}; exit {code}", e.until("go"));
@@ -7011,6 +7015,9 @@ fn end_unsaved(name: &str, code: i32, before: impl FnOnce(&Env)) -> (Env, [Strin
     let queued = e.submit("test", &format!("echo x >>'{}'; exit 5", ran.display()));
     let run = || began.iter().all(|f| f.exists());
     assert!(within_10s(run), "the jobs do not run");
+    // The daemon saves the queue after the start of a job, and must be done with that before it is kept from it.
+    e.wait_for_state(&ends, "Running");
+    e.wait_for_state(&runs, "Running");
     before(&e);
     let blocked = e.block_queue();
     let pid = e.daemon_pid().unwrap();

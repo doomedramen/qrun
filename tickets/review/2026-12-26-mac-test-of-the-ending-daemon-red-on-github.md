@@ -78,3 +78,16 @@ got `Directory not empty`. A likely reason, by reading only: the daemon wrote a 
   253 s, with 9 to 15 hits and 18 to 24 daemons. No test ran for more than 60 s. The temporary branch `ci-mac-ending-daemon` is
   deleted, after three runs. The last criterion stays open until the CI has run on `main`.
 - 2026-12-26: `scripts/q run -g heavy -- cargo test` on this Mac: task 728 ok (exit 0), ran 1m22s; 116, 3, 224 and 4 passed, none failed.
+- 2026-12-26: after the review, two gaps in the tests, and a third one like them. pueue saves its queue after it has started a job, so a
+  file that the job writes does not show that the save is over. If a test then blocks or takes away the daemon's folder, the save fails
+  and the daemon ends, with the job. Now these tests wait for the job's file and for `Running` in the queue file:
+  - `end_unsaved`, the helper of `a_job_that_ended_while_the_queue_could_not_be_saved_keeps_its_result` and
+    `a_result_that_could_not_even_be_noted_is_unknown`. The first repair here had dropped the wait for `Running`.
+  - `linux::a_daemon_whose_directory_is_gone_gets_no_second_one`. It had failed once in a full run on Linux (`left: Some(0)`,
+    `right: Some(2)`), which has the same cause.
+  - `a_daemon_whose_directory_was_moved_does_not_end_under_its_job` (`the job was killed`), found by looking through all places in
+    `tests/integration.rs` that move, remove or block files. No other one does it right after a job's own sign of life.
+- 2026-12-26: shown with a copy of pueue 4.0.5 (`--config patch.crates-io...`, not committed) that saves late after a start. Failed
+  rounds, before and after: `a_job_that_ended_...` 2 of 4 and 0 of 6 (30 ms, macOS); `..._is_gone_...` 4 of 6 and 0 of 6 (15 ms, Linux);
+  `..._was_moved_...` 4 of 16 and 0 of 20 (20 to 40 ms, macOS). With 100 ms (Linux) and 200 ms (macOS) the old tests passed too:
+  the save then comes after the critical moment. `a_result_that_could_not_even_be_noted_is_unknown` passed 3 of 3 after it (30 ms).
