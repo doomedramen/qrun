@@ -44,6 +44,8 @@ struct Process {
     family: Option<u64>,
     /// In a unit of the platform's own, the same as in `Record`.
     start: Option<u64>,
+    /// macOS: it runs nothing any more and takes no signal, but still holds what it had open, such as a port.
+    ending: bool,
 }
 
 /// What a job wrote down before it started.
@@ -123,7 +125,7 @@ fn exists(number: i32) -> bool {
     r == 0 || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
 }
 
-/// The live processes of a process group.
+/// The processes of a process group, without those of which only the exit code is left.
 fn group(pgid: i32) -> io::Result<Vec<Process>> {
     if pgid <= 1 {
         return Err(io::ErrorKind::InvalidInput.into());
@@ -422,6 +424,8 @@ impl Stays {
 #[derive(Debug, PartialEq)]
 enum Whose {
     Gone,
+    /// Only processes that are ending are left.
+    Ending,
     /// All its processes are those of the recorded job.
     Job,
     /// The number was given out again.
@@ -438,11 +442,17 @@ fn whose(record: &Record, family: Option<u64>, group: &[Process]) -> Whose {
     }
     let foreign = |p: &Process| family.is_some() && p.family.is_some() && p.family != family;
     let newer = |p: &Process| p.pid == record.pgid && p.start.is_some_and(|s| s > record.start);
-    if !may_end(record.pgid) || group.iter().any(newer) || group.iter().all(foreign) {
+    // The system does not tell the family of one that is ending.
+    let living: Vec<&Process> = group.iter().filter(|p| !p.ending).collect();
+    let all_foreign = !living.is_empty() && living.iter().all(|p| foreign(p));
+    if !may_end(record.pgid) || group.iter().any(newer) || all_foreign {
         return Whose::Other;
     }
+    if living.is_empty() {
+        return Whose::Ending;
+    }
     let own = |p: &Process| family.is_some() && p.family == family && p.start.is_some();
-    if group.iter().all(own) {
+    if living.iter().all(|p| own(p)) {
         Whose::Job
     } else {
         Whose::Unknown
@@ -460,12 +470,17 @@ fn end(record: &Record, family: Option<u64>, hold: bool, deadline: Instant) -> R
     let mut outside = None;
     loop {
         let known = match look() {
-            Ok((Whose::Gone | Whose::Other, _)) => {
+            // Mostly some milliseconds. One that hangs there cannot be helped, and runs nothing.
+            Ok((Whose::Ending, _)) if Instant::now() <= deadline => {
+                std::thread::sleep(POLL);
+                continue;
+            }
+            Ok((Whose::Gone | Whose::Other | Whose::Ending, _)) => {
                 // Without `hold`, what it was found by is gone by now.
                 return outside.filter(|_| !hold).map_or(Ok(first), Err);
             }
             Ok((Whose::Job, group)) => {
-                first |= group.iter().any(|p| p.pid == pgid);
+                first |= group.iter().any(|p| p.pid == pgid && !p.ending);
                 // The group last: without it nobody can tell any more what the job has started.
                 match tree::end_rest(pgid, |_| is_job(), hold, deadline) {
                     Ok(Some(p)) if p.group != pgid => {
@@ -775,6 +790,9 @@ mod platform {
     }
 
     /// `None` if it has ended. Of another user's process we learn the family only.
+    ///
+    /// `proc_pidinfo` finds a process no more as soon as it begins to end, up to some 40 ms before its files are closed.
+    /// `sysctl` shows it until then.
     pub fn process(pid: i32) -> Option<Process> {
         // Before the other call, which then shows that the process still lived.
         let family = family(pid);
@@ -786,13 +804,23 @@ mod platform {
             let got = libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, to, size);
             (info, got, size)
         };
-        let (start, gone) = if got == size {
-            (Some(info.pbi_start_tvsec), info.pbi_status == libc::SZOMB)
+        let (start, ending) = if got == size {
+            if info.pbi_status == libc::SZOMB {
+                return None;
+            }
+            (Some(info.pbi_start_tvsec), false)
+        } else if io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
+            let still = tree::look(pid).filter(|p| p.state != tree::State::Ended)?;
+            (Some(still.start / 1_000_000), true)
         } else {
-            let gone = io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
-            (start_of_setuid(pid), gone)
+            (start_of_setuid(pid), false)
         };
-        (!gone).then_some(Process { pid, family, start })
+        Some(Process {
+            pid,
+            family,
+            start,
+            ending,
+        })
     }
 
     /// The start of a process that the call above does not show although we may end it: one that runs a
@@ -880,6 +908,7 @@ mod platform {
                 pid,
                 family: family(pid),
                 start: None,
+                ending: false,
             };
             (pgid > 0).then_some((pgid, Some(process)))
         };
@@ -895,6 +924,7 @@ mod platform {
             pid,
             family: number(3),
             start: start(&fields),
+            ending: false,
         };
         let ended = tree::state(pid, &fields) == Some(tree::State::Ended);
         Some((pgid as i32, (!ended).then_some(process)))
@@ -959,6 +989,7 @@ mod tests {
             pid,
             family: Some(family),
             start: Some(start),
+            ending: false,
         }
     }
 
@@ -1204,6 +1235,53 @@ mod tests {
     }
 
     #[test]
+    fn a_process_that_is_ending_does_not_say_whose_the_group_is() {
+        let r = record(100, "g", "0", 50);
+        let is = |group: &[Process]| whose(&r, Some(7), group);
+        let ending = |pid, start| Process {
+            family: None,
+            ending: true,
+            ..process(pid, 7, start)
+        };
+        assert_eq!(is(&[ending(100, 50), ending(101, 60)]), Whose::Ending);
+        assert_eq!(is(&[ending(100, 50), process(101, 7, 60)]), Whose::Job);
+        assert_eq!(is(&[ending(101, 60), process(102, 8, 60)]), Whose::Other);
+        // The number was given out again.
+        assert_eq!(is(&[ending(100, 51)]), Whose::Other);
+    }
+
+    /// `proc_pidinfo` finds it no more as soon as it begins to end, but it still holds its files then.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_process_that_is_ending_is_waited_for() {
+        use std::os::unix::process::CommandExt;
+        let family = platform::family(std::process::id() as i32);
+        let has_ended = |pid| tree::look(pid).is_some_and(|p| p.state == tree::State::Ended);
+        // In each round it is only very likely that the process is seen in this state.
+        for round in 0..20 {
+            let mut child = Command::new("sleep");
+            let mut child = child.arg("60").process_group(0).spawn().unwrap();
+            let pid = child.id() as i32;
+            let record = Record {
+                start: u64::MAX,
+                ..record(pid, "g", "0", 50)
+            };
+            child.kill().unwrap();
+            while group(pid).unwrap().iter().any(|p| !p.ending) {}
+            // Not waited for, so it stays as a zombie.
+            let is_gone = group(pid).unwrap().is_empty();
+            let ended = has_ended(pid);
+            let result = end(&record, family, false, Instant::now() + END_LIMIT);
+            let ended_after = has_ended(pid);
+            child.wait().unwrap();
+
+            assert!(!is_gone || ended, "round {round}");
+            assert_eq!(result, Ok(false), "round {round}");
+            assert!(ended_after, "round {round}");
+        }
+    }
+
+    #[test]
     fn a_group_that_cannot_be_read_is_not_the_job() {
         let r = record(100, "g", "0", 50);
         let job = process(100, 7, 50);
@@ -1211,6 +1289,7 @@ mod tests {
             pid: 101,
             family,
             start,
+            ending: false,
         };
         for unread in [
             without(None, None),

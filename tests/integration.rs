@@ -2239,7 +2239,9 @@ fn the_daemon_runs_in_the_foreground() {
     assert_eq!(daemon.output().status.code(), Some(0));
 }
 
-/// The process group of a job. What is left of it at the end of the test is ended.
+/// The process group of a job. What is left of it is ended when this is dropped, so a test keeps it as long as the job
+/// is to run.
+#[must_use = "the job is killed when this is dropped"]
 struct JobGroup(String);
 
 impl JobGroup {
@@ -3111,7 +3113,7 @@ fn the_next_job_starts_once_nothing_is_left_of_the_one_before_it() {
         let first = e.submit("test", &e.leaves(&name, &until_there(&end)));
         let check = [name.clone(), format!("{name}-own")].map(|n| e.check_alone(&n));
         let next = e.submit("test", &check.join("; "));
-        e.job_group(&format!("{name}-own"));
+        let _own = e.job_group(&format!("{name}-own"));
         std::fs::write(&end, "x").unwrap();
         e.assert_wait(&next, 0, "\nalone\nalone\n");
         e.assert_wait(&first, 0, "\nprinted\n");
@@ -3179,7 +3181,8 @@ fn a_job_can_leave_something_running_on_purpose() {
     for how in ["-KILL", "-TERM"] {
         let running = e.submit("test", &format!("{}; sleep 60", e.note_group("a")));
         let next = e.submit("test", "echo next");
-        e.job_group("a");
+        // Until the daemon has ended: one that sees the job end before that starts the next one.
+        let _group = e.job_group("a");
         e.end_job(&running, how);
         e.assert_wait(&next, 0, "\nnext\n");
         e.assert_wait(&running, 137, KILLED);

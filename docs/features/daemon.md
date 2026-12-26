@@ -183,6 +183,11 @@ disturb the next job, so it is ended with the job.
 - The next job that takes the place of this one in its group does not start before they are gone.
   (`the_next_job_starts_once_nothing_is_left_of_the_one_before_it`) A job that runs beside it is not touched.
   (`the_job_beside_a_finished_one_is_not_touched`)
+  - Gone means that a process holds nothing any more, such as a port or a lock. On macOS, one that is ending runs nothing
+    more but holds these for some milliseconds longer, and the next job waits for that too, also after a crash. One
+    that is still ending after 3 seconds holds nothing up.
+    ([Decision](../decisions/2026-12-26-a-process-that-is-ending-is-waited-for.md);
+    `a_process_that_is_ending_is_waited_for`)
 - The result of the job is that of its first process. Nothing is printed about what was ended.
 - A process that has left the process group, and whose parent has ended, is not ended and holds nothing up, also
   when the daemon ends, however it ends. A job that starts something
