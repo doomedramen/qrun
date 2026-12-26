@@ -100,3 +100,4 @@ the group, and forgets the code. pueue logs `Child 0 failed with io::Error`. Wha
     `the_next_job_starts_once_nothing_is_left_of_the_one_before_it` failed. Before that rebase macOS gave exit 101 once
     (`a_job_can_leave_something_running_on_purpose`) and exit 0 once (213). Both tests also fail now and then with the code of `main`:
     filed as `2026-12-25-two-tests-fail-now-and-then-on-macos`.
+  - Once more on macOS, for the reason above and with nothing changed but ticket files: `cargo test` exit 0 (216).
