@@ -21,10 +21,10 @@ Evidence: `docs/research/2026-12-26-a-day-with-only-the-readme.md`, part 3.
 
 ## Acceptance criteria
 
-- [ ] A command that begins with `-` is run as a command of that name: one line, `-g: command not found` or what the shell says, exit
+- [x] A command that begins with `-` is run as a command of that name: one line, `-g: command not found` or what the shell says, exit
       127. Every other command runs as before.
-- [ ] A test that failed before, on macOS and Linux.
-- [ ] The `/bin/sh` of macOS and `dash` are both checked.
+- [x] A test that failed before, on macOS and Linux.
+- [x] The `/bin/sh` of macOS and `dash` are both checked.
 
 ## Notes
 
@@ -35,3 +35,15 @@ is a new rule that no doc calls for.
 ## Log
 
 - 2026-12-26: filed from the research turn on using qrun as an agent.
+- 2026-12-26: `shell_command` in `src/jobs.rs` puts `--` before a command that begins with `-` or `+` (a shell reads `+x` as options
+  too, which the ticket did not name). Not before every command, as the notes had it: `ps` would show
+  `/bin/sh -c -- ...`, and `a_job_does_not_notice_that_it_is_recorded` compares that with what pueue does by itself.
+  - `a_command_that_begins_with_a_dash_is_a_command` (new) failed before the change on macOS: exit 2 and the usage of the shell.
+    It also runs programs named `-c`, `--` and `+x` with their arguments.
+  - By hand, as jobs of a daemon of its own: `-g gpu true`, `+x`, `- a`, `-- a` each gave one line and exit 127 with `/bin/sh` of macOS
+    (`/bin/sh: -g: command not found`), dash (`ubuntu:24.04`, `/bin/sh: 1: -g: not found`) and busybox 1.38.0 of Alpine as the
+    `/bin/sh` of `ubuntu:24.04` (`/bin/sh: line 0: -g: not found`). `echo hi`, `A=1 sh -c ...`, exit codes 3, 4 and 5 and an
+    unknown program came out as they should, and the command line of an ordinary job was `/bin/sh -c LINE`, without `--`.
+- 2026-12-26: checks, all on the code of 52f795b. macOS: `scripts/q run -g heavy -- cargo test`, task 676, exit 0 (108 unit, 220 integration,
+  2 docs, 4 q). Linux (`qrun-linux`, where `/bin/sh` is dash): `scripts/q run -g heavy -- orb -m qrun-linux bash -lc 'cd ~/dsh && cargo test'`,
+  task 677, exit 0 (107, 218, 2, 4). `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
