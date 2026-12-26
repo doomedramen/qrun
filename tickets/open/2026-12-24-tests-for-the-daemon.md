@@ -69,3 +69,5 @@ of launching, and has no "Works when" section. The milestone asks for a named te
   `docs/features/daemon.md`: (1) "Errors": if only the socket file is deleted, the line is still `no answer in 10s from
   process N`, without the advice to `kill`; narrow the sentence or add the advice. (2) The macOS test
   `a_running_daemon_is_never_stopped` is not named.
+- 2026-12-26 (orchestrator): `2026-12-26-each-job-gets-its-share-of-the-time` changes how the 3 seconds are shared, and brings
+  its own tests. If it is not done yet, leave those statements to it and say so in the log.
