@@ -1,13 +1,13 @@
 ---
 title: Show Gemini CLI a sign of life while waiting, and the "do not poll" line
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: cli
 created: 2026-12-24
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-gemini-cli-wait-and-status
 rejections: 0
 ---
 
