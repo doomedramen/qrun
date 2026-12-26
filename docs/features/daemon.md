@@ -201,10 +201,12 @@ disturb the next job, so it is ended with the job.
 - What cannot be ended within 3 seconds, such as a program that runs as another user, is left alone and
   holds nothing up. One line in the daemon's log names its process group. The other processes of the job are ended all the
   same. In these 3 seconds the daemon starts no job in any group and answers no command. They are the limit for all jobs
-  that end together, not for each one.
-  ([Decision](../decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md);
+  that end together, not for each one: each gets its share, and those that were late get what the others did not need.
+  Only when the queue cannot be saved do the 3 seconds count again for each of these jobs. The daemon ends then anyway.
+  ([Decision](../decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md),
+  [the time that is left](../decisions/2026-12-26-late-jobs-get-the-time-that-is-left.md);
   `what_cannot_be_ended_of_a_finished_job_is_given_up`, `the_job_of_a_process_that_cannot_be_ended_is_ended`,
-  `jobs_that_end_together_share_the_time`)
+  `jobs_that_end_together_share_the_time`, `what_hangs_while_it_ends_is_waited_for_in_all_of_the_time`)
 - ([How](../decisions/2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md).)
 
 ## Sandboxed agents
@@ -325,8 +327,11 @@ Queued jobs are kept, as above.
 - A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that
   runs a program as another user (`sudo`) is a case for that line: the rest of the job is ended, and that program is not.
   ([Decision](../decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md).)
-- Of several jobs that were running each gets its share of the 3 seconds, so one that takes long, or hangs while it ends,
-  does not use up the time of the others. (`a_job_that_hangs_leaves_the_others_their_time`)
+- Several jobs that were running have the 3 seconds together, shared in the same way. So one that takes long, hangs while
+  it ends, or cannot be ended does not use up the time of the others, and these are ended in the same try. What finished jobs
+  have left can take 3 seconds more.
+  ([Decision](../decisions/2026-12-26-late-jobs-get-the-time-that-is-left.md);
+  `a_job_that_hangs_leaves_the_others_their_time`, `a_job_that_cannot_be_ended_leaves_the_others_their_time`)
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
   daemon's directory is full or its `jobs/` was deleted, does not run: it is `not started`, exit 125, and
   the line with the reason gives the shell's own error and says what to do. If the disk has no room

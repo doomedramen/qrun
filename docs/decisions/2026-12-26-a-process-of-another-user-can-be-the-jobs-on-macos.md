@@ -5,7 +5,7 @@
 | Date | 2026-12-26 |
 | Made by | agent |
 | Ticket | 2026-12-25-group-with-a-process-of-another-user.md |
-| Status | to review |
+| Status | to review; that there is no second try after a crash (point 4) is overturned by 2026-12-26-late-jobs-get-the-time-that-is-left.md |
 
 ## Decision
 

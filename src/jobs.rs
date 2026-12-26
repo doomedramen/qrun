@@ -302,11 +302,23 @@ impl Left {
         })
     }
 
-    /// End a job that may still run, or with `hold` unset what is left of one that has ended. True if its first
-    /// process was there, so that it is killed now.
-    fn end(&self, record: &Record, hold: bool, deadline: Instant) -> Result<bool, Stays> {
-        self.family
-            .map_or(Ok(false), |family| end(record, family, hold, deadline))
+    fn end(&self, job: &mut Job, deadline: Instant) -> bool {
+        self.family.is_none_or(|family| end(job, family, deadline))
+    }
+
+    /// End jobs that may still run, and with `hold` unset what is left of those that have ended. The error is about the
+    /// first one that no job can start beside.
+    fn end_jobs(&self, jobs: &mut [Job], deadline: Instant) -> Result<(), String> {
+        end_all(jobs, deadline, |job, deadline| self.end(job, deadline));
+        let mut result = Ok(());
+        for job in jobs.iter() {
+            match job.stays {
+                Some(stays) if job.hold => result = result.and(Err(stays.blocks())),
+                Some(stays) => stays.is_left(),
+                None => (),
+            }
+        }
+        result
     }
 
     /// End the jobs that are left, and see to it that none of them runs again and that the queue has
@@ -316,11 +328,8 @@ impl Left {
     fn settle(&self, killed: bool, state_file: &Path, deadline: Instant) -> Result<(), String> {
         let Some((mut state, saved)) = saved_state(state_file) else {
             // Nobody knows which of them were running.
-            let count = self.records.len();
-            return self.records.iter().enumerate().try_for_each(|(done, r)| {
-                let ended = self.end(r, true, share(deadline, count - done));
-                ended.map(|_| ()).map_err(|stays| stays.blocks())
-            });
+            let mut all: Vec<Job> = self.records.iter().map(|r| Job::new(r, true)).collect();
+            return self.end_jobs(&mut all, deadline);
         };
         let (running, unsaved) = unfinished(&self.records, &state, saved);
         // By the task that each record is of.
@@ -337,18 +346,12 @@ impl Left {
             jobs.push((id, record));
         }
         let noted = |id: &usize| self.results.get(id).filter(|e| e.time >= saved).cloned();
-        let mut ended = vec![];
-        let count = jobs.len();
-        for (done, (id, record)) in jobs.into_iter().enumerate() {
-            // The daemon saw this one end, so nobody waits for what it has left.
-            let finished = id.is_some_and(|id| noted(&id).is_some());
-            match self.end(record, !finished, share(deadline, count - done)) {
-                Ok(true) => ended.push(record),
-                Ok(false) => (),
-                Err(stays) if finished => stays.is_left(),
-                Err(stays) => return Err(stays.blocks()),
-            }
-        }
+        // If the daemon saw one end, nobody waits for what it has left.
+        let finished = |id: Option<usize>| id.is_some_and(|id| noted(&id).is_some());
+        let jobs = jobs.into_iter().map(|(id, r)| Job::new(r, !finished(id)));
+        let mut jobs: Vec<Job> = jobs.collect();
+        self.end_jobs(&mut jobs, deadline)?;
+        let ended: Vec<&Record> = jobs.iter().filter(|j| j.first).map(|j| j.record).collect();
         self.end_finished(&running, &unsaved);
         let mut changed = !unsaved.is_empty();
         for (id, record) in started {
@@ -389,12 +392,12 @@ impl Left {
         let is_other =
             |r: &&Record| !unsaved.contains(r) && !running.iter().any(|(_, known)| known == r);
         let others: Vec<&Record> = self.records.iter().filter(is_other).collect();
-        end_all_left(&others, |r, deadline| self.end(r, false, deadline));
+        end_all_left(&others, |job, deadline| self.end(job, deadline));
     }
 }
 
 /// What could not be ended of a job.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Stays {
     /// It has left the process group of the job.
     Process(i32),
@@ -485,15 +488,35 @@ fn whose(record: &Record, family: Option<u64>, group: &[Process]) -> Whose {
     }
 }
 
-/// End a job the way `cancel` does, and wait until its processes are gone. True if its first process
-/// was among them. With `hold`, what is needed to find a process again that cannot be ended is left, stopped.
-fn end(record: &Record, family: Option<u64>, hold: bool, deadline: Instant) -> Result<bool, Stays> {
+/// A job that is to be ended, and what the tries so far have come to.
+struct Job<'a> {
+    record: &'a Record,
+    /// Whether what is needed to find a process again that cannot be ended is left, stopped.
+    hold: bool,
+    /// Its first process was there, so that it is killed now.
+    first: bool,
+    /// What could not be ended so far.
+    stays: Option<Stays>,
+}
+
+impl Job<'_> {
+    fn new(record: &Record, hold: bool) -> Job<'_> {
+        Job {
+            record,
+            hold,
+            first: false,
+            stays: None,
+        }
+    }
+}
+
+/// End a job the way `cancel` does, and wait until its processes are gone. False if the time was up before that and
+/// another try can do more.
+fn end(job: &mut Job, family: Option<u64>, deadline: Instant) -> bool {
+    let (record, hold) = (job.record, job.hold);
     let pgid = record.pgid;
     let look = || group(pgid).map(|g| (whose(record, family, &g), g));
     let is_job = || matches!(look(), Ok((Whose::Job, _)));
-    let mut first = false;
-    // One that has left the group, and cannot be ended.
-    let mut outside = None;
     loop {
         let known = match look() {
             // Mostly some milliseconds. One that hangs there cannot be helped, and runs nothing.
@@ -501,39 +524,43 @@ fn end(record: &Record, family: Option<u64>, hold: bool, deadline: Instant) -> R
                 std::thread::sleep(POLL);
                 continue;
             }
-            Ok((Whose::Gone | Whose::Other | Whose::Ending, _)) => {
+            Ok((whose @ (Whose::Gone | Whose::Other | Whose::Ending), _)) => {
                 // Without `hold`, what it was found by is gone by now.
-                return outside.filter(|_| !hold).map_or(Ok(first), Err);
+                let outside = |s: &Stays| !hold && matches!(s, Stays::Process(_));
+                job.stays = job.stays.filter(outside);
+                return whose != Whose::Ending;
             }
             Ok((Whose::Job, group)) => {
-                first |= group.iter().any(|p| p.pid == pgid && !p.ending);
+                job.first |= group.iter().any(|p| p.pid == pgid && !p.ending);
                 // The group last: without it nobody can tell any more what the job has started.
                 match tree::end_rest(pgid, |_| is_job(), hold, deadline) {
                     Ok(Some(p)) if p.group != pgid => {
-                        outside = Some(Stays::Process(p.pid));
+                        job.stays = Some(Stays::Process(p.pid));
                         if !hold && is_job() {
                             kill_group(pgid);
                         }
                     }
                     Ok(_) if is_job() => {
-                        outside = None;
+                        job.stays = None;
                         kill_group(pgid);
                     }
-                    _ => outside = None,
+                    _ => job.stays = None,
                 }
                 true
             }
             Ok((Whose::Unknown, _)) | Err(_) => {
-                outside = None;
+                job.stays = None;
                 false
             }
         };
         if Instant::now() > deadline {
-            return Err(outside.unwrap_or(if known {
+            let stays = job.stays.get_or_insert(if known {
                 Stays::Group(pgid)
             } else {
                 Stays::Unknown(pgid)
-            }));
+            });
+            // Without `hold`, nothing is left by which another try could find a process outside the group.
+            return !hold && matches!(stays, Stays::Process(_));
         }
         std::thread::sleep(POLL);
     }
@@ -546,27 +573,29 @@ fn share(deadline: Instant, left: usize) -> Instant {
     now + deadline.saturating_duration_since(now) / left as u32
 }
 
-/// End what finished jobs have left running, by `end`, which gets a deadline. They have the time limit together. What
-/// cannot be ended in its share gets the time that the others did not need, and is then named in the log.
-fn end_all_left(records: &[&Record], end: impl Fn(&Record, Instant) -> Result<bool, Stays>) {
-    let deadline = Instant::now() + END_LIMIT;
-    let mut late = vec![];
-    for (done, record) in records.iter().enumerate() {
-        match end(record, share(deadline, records.len() - done)) {
-            Ok(_) => (),
-            // Nothing is left by which another try could find it.
-            Err(stays @ Stays::Process(_)) => stays.is_left(),
-            Err(stays) => late.push((record, stays)),
+/// End these jobs by `end`, which gets a deadline and returns false for one that was late. They have until `deadline`
+/// together. Each gets its share, and those that were late share what the others did not need.
+fn end_all(jobs: &mut [Job], deadline: Instant, end: impl Fn(&mut Job, Instant) -> bool) {
+    let mut late: Vec<&mut Job> = jobs.iter_mut().collect();
+    loop {
+        let mut left = late.len();
+        late.retain_mut(|job| {
+            let until = share(deadline, left);
+            left -= 1;
+            !end(job, until)
+        });
+        if late.is_empty() || Instant::now() >= deadline {
+            return;
         }
     }
-    let count = late.len();
-    for (done, (record, stays)) in late.into_iter().enumerate() {
-        let again = Instant::now() < deadline;
-        let last = again.then(|| end(record, share(deadline, count - done)));
-        if let Err(stays) = last.unwrap_or(Err(stays)) {
-            stays.is_left();
-        }
-    }
+}
+
+/// End what finished jobs have left running, by `end` as in `end_all`. What cannot be ended is named in the log.
+fn end_all_left(records: &[&Record], end: impl Fn(&mut Job, Instant) -> bool) {
+    let mut jobs: Vec<Job> = records.iter().map(|r| Job::new(r, false)).collect();
+    end_all(&mut jobs, Instant::now() + END_LIMIT, end);
+    let stay = jobs.iter().filter_map(|j| j.stays);
+    stay.for_each(|stays| stays.is_left());
 }
 
 /// Whether the first process of a job of this daemon has ended, also if its exit code was not read yet. When in
@@ -619,7 +648,7 @@ pub fn end_left(dir: &Path, note: impl Fn(), is_saved: impl Fn(SystemTime) -> bo
     if records.iter().any(|r| exists(-r.pgid)) {
         note();
     }
-    end_all_left(&records, |r, deadline| end(r, family, false, deadline));
+    end_all_left(&records, |job, deadline| end(job, family, deadline));
     for (path, record) in &finished {
         if is_saved(record.time) {
             let _ = fs::remove_file(path);
@@ -1038,6 +1067,18 @@ mod tests {
         }
     }
 
+    /// One try. True if the first process of the job was there.
+    fn end(
+        record: &Record,
+        family: Option<u64>,
+        hold: bool,
+        deadline: Instant,
+    ) -> Result<bool, Stays> {
+        let mut job = Job::new(record, hold);
+        super::end(&mut job, family, deadline);
+        job.stays.map_or(Ok(job.first), Err)
+    }
+
     /// Each try is what one command does after a crash.
     #[test]
     fn a_process_that_cannot_be_ended_is_named_in_every_try() {
@@ -1221,11 +1262,36 @@ mod tests {
         }
     }
 
-    /// After a crash. The process of the first job hangs while it ends, which `HANGS` says of it.
+    /// After a crash. The process of the first job hangs while it ends, which `HANGS` says of it. It is waited for
+    /// in the time that is left as well: the next job could meet its port.
     #[test]
     fn a_job_that_hangs_leaves_the_others_their_time() {
+        let limit = 2 * END_LIMIT;
+        let (pids, result, after, took) = settle_two("hangs", &tree::HANGS, limit);
+        assert_eq!(result, Ok(()), "{pids:?}");
+        assert_eq!(after, [true, false]);
+        assert!(took >= limit, "{took:?}");
+    }
+
+    /// After a crash. The first job cannot be ended, so no job starts, but the other one is ended in this try.
+    #[test]
+    fn a_job_that_cannot_be_ended_leaves_the_others_their_time() {
+        let (pids, result, after, _) = settle_two("stays", &tree::REFUSES, 2 * END_LIMIT);
+        let line = result.unwrap_err();
+        let start = format!("cannot end process group {}, ", pids[0]);
+        assert!(line.starts_with(&start), "{line}");
+        assert_eq!(after, [true, false]);
+    }
+
+    /// What the next daemon does with two jobs that were running, the first of which acts as `acts` says: their
+    /// processes, what `settle` returns, which of them live then, and how long it took.
+    fn settle_two(
+        name: &str,
+        acts: &'static std::thread::LocalKey<std::cell::Cell<i32>>,
+        limit: Duration,
+    ) -> ([i32; 2], Result<(), String>, [bool; 2], Duration) {
         use std::os::unix::process::CommandExt;
-        let dir = Dir::new("qrun-unit-hangs");
+        let dir = Dir::new(&format!("qrun-unit-{name}"));
         let mut jobs = [(); 2].map(|_| {
             let mut job = Command::new("sleep");
             job.arg("60").process_group(0).spawn().unwrap()
@@ -1249,42 +1315,108 @@ mod tests {
         let path = dir.0.join("state.json");
         fs::write(&path, serde_json::to_vec(&tasks).unwrap()).unwrap();
         // The records are older than the file, so both are found by their tasks, in this order.
-        tree::HANGS.set(pids[0]);
-        let result = left.settle(true, &path, Instant::now() + 2 * END_LIMIT);
-        tree::HANGS.set(0);
+        acts.set(pids[0]);
+        let begin = Instant::now();
+        let result = left.settle(true, &path, begin + limit);
+        let took = begin.elapsed();
+        acts.set(0);
         let after = pids.map(lives);
         for job in &mut jobs {
             let _ = job.kill();
             job.wait().unwrap();
         }
+        (pids, result, after, took)
+    }
 
-        assert_eq!(result, Ok(()));
+    /// Of two finished jobs, what the first one has left hangs while it ends. It is waited for in the time that the
+    /// other one did not need, too.
+    #[test]
+    fn what_hangs_while_it_ends_is_waited_for_in_all_of_the_time() {
+        let dir = Dir::new("qrun-unit-left-hangs");
+        let mut left = [(); 2].map(|_| left_by_a_job(&dir.0));
+        // In the order in which they are gone through.
+        let first = records(&dir.0).unwrap()[0].pgid;
+        left.sort_by_key(|(pgid, _)| *pgid != first);
+        let pids = left.map(|(_, pid)| pid);
+
+        tree::HANGS.set(pids[0]);
+        let begin = Instant::now();
+        end_left(&dir.0, || (), |_| true);
+        let took = begin.elapsed();
+        tree::HANGS.set(0);
+        let after = pids.map(lives);
+        tree::signal(&tree::look(pids[0]).unwrap(), libc::SIGKILL);
+
         assert_eq!(after, [true, false]);
+        assert!(took >= END_LIMIT, "{took:?}");
     }
 
     /// Two jobs that ended together, as `end` sees them. The one that cannot be ended takes only its share, and then
-    /// what the other one did not need.
+    /// what the other one did not need, as often as there is time.
     #[test]
     fn jobs_that_end_together_share_the_time() {
         let (a, b) = (record(100, "g", "0", 1), record(200, "g", "1", 1));
+        let mut jobs = [&a, &b].map(|r| Job::new(r, false));
         let tries = std::cell::RefCell::new(vec![]);
+        // Nothing here waits for a deadline, so the test does not either.
+        let limit = Duration::from_secs(3600);
         let begin = Instant::now();
-        end_all_left(&[&a, &b], |r, deadline| {
-            tries.borrow_mut().push((r.pgid, deadline - begin));
-            match r.pgid {
-                100 => Err(Stays::Group(100)),
-                _ => Ok(false),
-            }
+        end_all(&mut jobs, begin + limit, |job, deadline| {
+            let mut tries = tries.borrow_mut();
+            tries.push((job.record.pgid, deadline - begin));
+            job.record.pgid == 200 || tries.len() == 4
         });
         let tries = tries.into_inner();
         let pgids: Vec<i32> = tries.iter().map(|t| t.0).collect();
-        // Nothing here waits for a deadline, so the test does not either.
-        assert_eq!(pgids, [100, 200, 100]);
-        assert!(tries[0].1 < END_LIMIT * 3 / 4, "{tries:?}");
-        assert!(tries.iter().all(|t| t.1 <= END_LIMIT + begin.elapsed()));
+        assert_eq!(pgids, [100, 200, 100, 100]);
+        assert!(tries[0].1 < limit * 3 / 4, "{tries:?}");
+        assert!(tries[1..].iter().all(|t| t.1 == limit), "{tries:?}");
+        // Each one is tried once, also when the time is up.
+        let tries = std::cell::Cell::new(0);
+        end_all(&mut jobs, begin, |_, _| {
+            tries.set(tries.get() + 1);
+            false
+        });
+        assert_eq!(tries.get(), 2);
         // With no time left there is no share either.
         let now = Instant::now();
         assert!(share(now, 3) >= now && share(now, 3) <= Instant::now());
+    }
+
+    /// The share of a job is over at once: it cannot be ended then, or hangs while it ends. The next try goes on with it.
+    #[test]
+    fn a_job_that_was_late_is_tried_again() {
+        use std::os::unix::process::CommandExt;
+        let family = platform::family(std::process::id() as i32);
+        for (acts, was_there) in [(&tree::REFUSES, true), (&tree::HANGS, false)] {
+            let mut child = Command::new("sleep");
+            let child = child.arg("60").process_group(0).spawn().unwrap();
+            let record = Record {
+                start: u64::MAX,
+                ..record(child.id() as i32, "g", "0", 50)
+            };
+            let child = std::cell::RefCell::new(child);
+            let tries = std::cell::Cell::new(0);
+            let mut jobs = [Job::new(&record, true)];
+            acts.set(record.pgid);
+            let limit = Instant::now() + Duration::from_secs(60);
+            end_all(&mut jobs, limit, |job, deadline| {
+                tries.set(tries.get() + 1);
+                if tries.get() == 1 {
+                    return super::end(job, family, Instant::now());
+                }
+                acts.set(0);
+                child.borrow_mut().kill().unwrap();
+                child.borrow_mut().wait().unwrap();
+                super::end(job, family, deadline)
+            });
+            acts.set(0);
+            let _ = child.borrow_mut().kill();
+            let _ = child.borrow_mut().wait();
+
+            assert_eq!(tries.get(), 2, "{was_there}");
+            assert_eq!((jobs[0].first, jobs[0].stays), (was_there, None));
+        }
     }
 
     /// The daemon died while it was ending what the job had left, or before that. Only if it is known that the
