@@ -1,6 +1,6 @@
 ---
 title: Ship the licence notices of the crates compiled into qrun
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: release
