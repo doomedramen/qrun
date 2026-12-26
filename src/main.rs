@@ -1,3 +1,4 @@
+use clap::error::{ContextKind, ContextValue};
 use clap::{Parser, Subcommand};
 use qrun::pueue::Error;
 use qrun::{cmd, config, daemon, out};
@@ -6,6 +7,7 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(
     name = "qrun",
+    bin_name = "qrun",
     version,
     about = "Queue heavy jobs on one machine, with little output. Backed by pueue."
 )]
@@ -70,8 +72,34 @@ enum Command {
     DetachDaemon,
 }
 
+/// Keeps a usage error short, whatever the arguments are, and true (docs/features/run.md, "Errors").
+fn short_usage_error(e: &mut clap::Error) {
+    let context: Vec<_> = e.context().map(|(k, v)| (k, v.clone())).collect();
+    for (kind, value) in context {
+        let value = match value {
+            // An argument, as it was given. A code for the terminal could hide what comes after it.
+            ContextValue::String(s) => {
+                let s = s.replace(char::is_control, " ");
+                ContextValue::String(cmd::short_command(&s))
+            }
+            // After `--` stands a command or an id, never an option, so this tip leads to a wrong job.
+            ContextValue::StyledStrs(mut tips) if kind == ContextKind::Suggested => {
+                tips.retain(|t| !t.to_string().starts_with("to pass "));
+                if tips.is_empty() {
+                    e.remove(kind);
+                    continue;
+                }
+                ContextValue::StyledStrs(tips)
+            }
+            _ => continue,
+        };
+        e.insert(kind, value);
+    }
+}
+
 fn main() {
-    let cli = Cli::try_parse().unwrap_or_else(|e| {
+    let cli = Cli::try_parse().unwrap_or_else(|mut e| {
+        short_usage_error(&mut e);
         // The text of --help and --version counts as an error here, but goes to stdout.
         let code = if e.use_stderr() { Error::QRUN } else { 0 };
         let _ = e.print();

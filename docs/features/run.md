@@ -22,7 +22,7 @@ job's exit code. This is the main command.
    How long the line can be: "A command that is too long".
 3. To stderr: `qrun: queued task ID in group GROUP, N ahead`. `N` is the number of unfinished jobs of the
    group, running or queued, that come before this one. Without `, N ahead` the job starts at once: there
-   are fewer such jobs than the group's limit.
+   are fewer such jobs than the group's limit. `GROUP` is on one line and cut to 60 characters.
    ([Decision](../decisions/2026-12-24-details-of-the-notes.md).)
 4. It blocks until the job is done, queue time included, and returns within 1 second of
    its end.
@@ -232,11 +232,17 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
 
 - A usage error, such as a missing `--` or an unknown option: the reason on stderr, exit 125.
   This holds for every command. `--help` and `--version` exit 0.
+  - It has at most 500 bytes, whatever the arguments are. An argument that it repeats is cut to 60 characters, as
+    commands are in `status`, and a newline or another control character in it is shown as a space. (`qrun` alone
+    prints its help, which is a little longer and always the same.)
+  - The usage line shows where the `--` belongs. No tip says to put an unknown option after the `--`: what stands
+    there is the command or the id, so the job would be a wrong one. A tip that names a similar option stays.
 - An empty group name (`-g ''`): `qrun: -g needs the name of a group`, exit 125, and nothing is queued.
 - The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)). If it had been given the job already:
   exit 125 (there, "When the queue cannot be saved").
 - Bad directory (missing, not a directory, or one that may not be entered) or bad config: one line,
-  exit 125, and nothing is queued.
+  exit 125, and nothing is queued. The directory is cut to 1,024 characters, the longest path of macOS, and not to
+  60: the end of a path is what tells two worktrees apart.
 - An error answer from the daemon: one line, exit 125. If the daemon cannot save its queue, nothing is
   queued ([daemon](daemon.md), "When the queue cannot be saved").
 - The job cannot be recorded ([daemon](daemon.md), "After a crash") when its turn comes: as in the next point,
@@ -330,7 +336,9 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 
 "A command that is too long": `a_command_that_is_too_long_is_not_started`.
 
-"Errors": `a_usage_error_exits_125`, `a_group_without_a_name_is_never_used`,
+"Errors": `a_usage_error_exits_125`, `a_usage_error_is_short_whatever_the_arguments_are`,
+`a_usage_error_does_not_say_to_put_an_option_after_the_dashes`, `a_long_group_or_directory_is_cut`,
+`a_group_without_a_name_is_never_used`,
 `a_daemon_that_cannot_be_started_is_one_line`,
 `a_refused_job_may_have_run_if_no_daemon_can_be_started`,
 `a_bad_directory_is_one_line_and_queues_nothing`, `a_bad_config_stops_only_the_commands_that_queue`,

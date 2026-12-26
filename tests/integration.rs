@@ -428,6 +428,111 @@ fn a_usage_error_exits_125() {
     assert!(!e.home.join("daemon").exists());
 }
 
+/// The argument that is wrong is repeated, and it can be a whole script.
+#[test]
+fn a_usage_error_is_short_whatever_the_arguments_are() {
+    let e = Env::new("usagelen");
+    let run = "Usage: qrun run [OPTIONS] -- <CMD>...";
+    let wait = "Usage: qrun wait [OPTIONS] <ID>";
+    let all = "Usage: qrun <COMMAND>";
+    let start = |s: &str| s.chars().take(59).collect::<String>();
+    // The last one is not ASCII, and four bytes long.
+    for unit in ["word ", "a\nb\r\n", "\u{1f600}"] {
+        let long = unit.repeat(4000);
+        let shown = start(&long.replace(['\n', '\r'], " "));
+        let option = format!("--{long}");
+        for (args, usage) in [
+            (&["run", &long][..], run),
+            (
+                &["submit", &long],
+                "Usage: qrun submit [OPTIONS] -- <CMD>...",
+            ),
+            (&["wait", &long], ""),
+            (&["wait", "3", &long], wait),
+            (&["run", "--tail", &long, "--", "true"], ""),
+            (&[&long], all),
+            (&["help", &long], all),
+        ] {
+            let o = e.qrun(args);
+            assert_short_usage_error(&o, usage);
+            let quoted = format!("'{shown}…'");
+            assert!(err(&o).contains(&quoted), "{}: {}", args[0], err(&o));
+        }
+        let o = e.qrun(&["run", &option, "--", "true"]);
+        assert_short_usage_error(&o, run);
+        let json = format!("--json={long}");
+        assert_short_usage_error(&e.qrun(&["status", &json]), "Usage: qrun status --json");
+    }
+    // An ESC ] without an end hides all that follows it. What is not UTF-8 is replaced or refused.
+    let o = e.qrun(&["run", "a\u{1b}]0;b\tc\u{9b}d"]);
+    assert_short_usage_error(&o, run);
+    assert!(err(&o).contains("'a ]0;b c d'"), "{}", err(&o));
+    let bytes = b"\xff\n".repeat(4000);
+    let bytes = OsStr::from_bytes(&bytes);
+    for before in [&["run"][..], &["run", "--"], &["run", "-g"]] {
+        let o = e.command().args(before).arg(bytes).output().unwrap();
+        assert_short_usage_error(&o, run);
+    }
+    // The name the program was called by is in the usage line too.
+    let o = e.command().arg0("x".repeat(4000)).arg("run").output();
+    assert_short_usage_error(&o.unwrap(), "Usage: qrun run");
+    assert!(!e.home.join("daemon").exists());
+}
+
+fn assert_short_usage_error(o: &Output, usage: &str) {
+    let err = err(o);
+    assert_eq!(o.status.code(), Some(125), "{err}");
+    assert_eq!(out(o), "");
+    assert!(err.len() <= 500, "{} bytes: {err}", err.len());
+    assert!(err.lines().count() <= 7, "{err}");
+    assert!(err.starts_with("error: "), "{err}");
+    assert!(err.contains(usage), "{err}");
+}
+
+/// After `--` stands a command or an id. The tips that are right stay.
+#[test]
+fn a_usage_error_does_not_say_to_put_an_option_after_the_dashes() {
+    let e = Env::new("usagetip");
+    for (args, tip) in [
+        (&["submit", "--tail", "5", "--", "true"][..], None),
+        (&["run", "--timeout", "5", "--", "true"], None),
+        (&["wait", "--timeout", "5", "3"], None),
+        (&["run", "-x", "--", "true"], None),
+        (
+            &["run", "--tial", "5", "--", "true"],
+            Some("tip: a similar argument exists: '--tail'"),
+        ),
+        (&["--tail", "5", "run"], Some("tip: 'run --tail' exists")),
+        (&["--", "run"], Some("tip: subcommand 'run' exists")),
+    ] {
+        let o = e.qrun(args);
+        assert_short_usage_error(&o, "Usage: qrun ");
+        let tips: Vec<_> = err(&o)
+            .lines()
+            .filter(|l| l.contains("tip:"))
+            .map(String::from)
+            .collect();
+        assert_eq!(tips.len(), usize::from(tip.is_some()), "{}", err(&o));
+        assert!(err(&o).contains(tip.unwrap_or("")), "{}", err(&o));
+        assert!(!err(&o).contains("'-- "), "{}", err(&o));
+    }
+}
+
+#[test]
+fn a_long_group_or_directory_is_cut() {
+    let e = Env::new("longname");
+    let long = "x\n".repeat(1500);
+    let shown = |n: usize| "x ".repeat(n).chars().take(n - 1).collect::<String>() + "…";
+    let o = e.qrun(&["submit", "-g", &long, "--", "true"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let note = format!("qrun: queued task 0 in group {}\n", shown(60));
+    assert_eq!(err(&o), note);
+    let o = e.qrun(&["submit", "-C", &long, "--", "true"]);
+    assert_one_error_line(&o, 125);
+    let line = format!("qrun: bad directory {}: ", shown(1024));
+    assert!(err(&o).starts_with(&line), "{}", err(&o));
+}
+
 #[test]
 fn a_group_without_a_name_is_never_used() {
     let e = Env::new("noname");

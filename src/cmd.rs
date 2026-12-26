@@ -35,6 +35,8 @@ const POLL: Duration = Duration::from_millis(250);
 const RECORD_LIMIT: Duration = Duration::from_millis(500);
 /// How many characters of a command are shown.
 const COMMAND_WIDTH: usize = 60;
+/// How many characters of a bad directory are shown: the longest path of macOS, so one that can exist is whole.
+const DIR_WIDTH: usize = 1024;
 /// The result of a task that was cancelled before it ran: its word and its exit code.
 const CANCELLED: (&str, i32) = ("cancelled", 130);
 const _: () = assert!(POLL.as_millis() >= 250, "waiting must stay cheap");
@@ -376,7 +378,7 @@ fn saved_without_daemon(id: u64, created: Option<DateTime<Utc>>, e: Error) -> Re
 }
 
 /// The start of a command, on one line.
-fn short_command(command: &str) -> String {
+pub fn short_command(command: &str) -> String {
     fmt::cell(command, COMMAND_WIDTH)
 }
 
@@ -727,7 +729,8 @@ fn note(t: &Task, attached: bool, now: &Snapshot) -> String {
             format!("qrun: identical command already queued, attached to task {id}{ahead}\n")
         }
         _ => {
-            let mut note = format!("qrun: queued task {id} in group {}{ahead}\n", t.group);
+            let group = fmt::cell(&t.group, COMMAND_WIDTH);
+            let mut note = format!("qrun: queued task {id} in group {group}{ahead}\n");
             if let Some(Task { id, end, .. }) = unread(t, now) {
                 note += &format!(
                     "qrun: task {id}, the same command, finished {} ago; qrun wait {id} prints its \
@@ -766,7 +769,7 @@ fn check_in_job(
         (None, None) => None,
     };
     let place = |t: &Task, whose: &str| {
-        let Task { id, group, .. } = t;
+        let (id, group) = (t.id, fmt::cell(&t.group, COMMAND_WIDTH));
         format!("task {id}, {whose}, already holds a place in group {group}")
     };
     let (why, instead) = match (circle, holder) {
@@ -816,7 +819,10 @@ fn queue(
         None => std::env::current_dir()
             .map_err(|e| Error::fail(format!("qrun: no current directory: {e}")))?,
     };
-    let bad = |e| Error::fail(format!("qrun: bad directory {}: {e}", dir.display()));
+    let bad = |e| {
+        let dir = fmt::cell(&dir.to_string_lossy(), DIR_WIDTH);
+        Error::fail(format!("qrun: bad directory {dir}: {e}"))
+    };
     // The `.` can be looked up only in a directory that may be entered.
     fs::metadata(dir.join(".")).map_err(bad)?;
     let dir = dir.canonicalize().map_err(bad)?;
