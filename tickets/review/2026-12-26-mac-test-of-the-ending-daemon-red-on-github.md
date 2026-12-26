@@ -77,3 +77,4 @@ got `Directory not empty`. A likely reason, by reading only: the daemon wrote a 
 - 2026-12-26: run 51956493469, the integration tests four times one after the other on GitHub's Mac: 224 passed each time, in 234 to
   253 s, with 9 to 15 hits and 18 to 24 daemons. No test ran for more than 60 s. The temporary branch `ci-mac-ending-daemon` is
   deleted, after three runs. The last criterion stays open until the CI has run on `main`.
+- 2026-12-26: `scripts/q run -g heavy -- cargo test` on this Mac: task 728 ok (exit 0), ran 1m22s; 116, 3, 224 and 4 passed, none failed.
