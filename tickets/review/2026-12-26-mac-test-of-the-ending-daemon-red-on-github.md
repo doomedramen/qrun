@@ -74,3 +74,6 @@ got `Directory not empty`. A likely reason, by reading only: the daemon wrote a 
   was too wide).
 - 2026-12-26: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass. The CI of this state on the
   temporary branch, run 51956516348, is green in all four jobs (macOS: 224 passed in 255 s).
+- 2026-12-26: run 51956493469, the integration tests four times one after the other on GitHub's Mac: 224 passed each time, in 234 to
+  253 s, with 9 to 15 hits and 18 to 24 daemons. No test ran for more than 60 s. The temporary branch `ci-mac-ending-daemon` is
+  deleted, after three runs. The last criterion stays open until the CI has run on `main`.
