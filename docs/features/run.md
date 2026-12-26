@@ -353,6 +353,7 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.
 
 "After the job": `submit_then_wait_and_dedupe`, `a_result_says_how_long_the_job_has_waited_and_run`.
+What it leaves running: `what_a_finished_job_leaves_is_ended_with_it`.
 
 Not tested:
 
@@ -364,5 +365,4 @@ Not tested:
   that is longer in any case.
 - The circles that are not noticed, and the calls that are refused although both jobs would have ended: these are
   limits of what qrun can see, not promises.
-- That what a job leaves running is ended with it: not built yet, `2026-12-24-end-what-a-finished-job-leaves.md`.
-- "Under Gemini CLI": not built yet either.
+- "Under Gemini CLI": not built yet.

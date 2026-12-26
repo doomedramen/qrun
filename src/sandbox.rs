@@ -226,6 +226,8 @@ mod tests {
             assert_eq!(decide(code, None, Some(code)), Blame::Other);
         }
         assert_eq!(decide(EROFS, None, Some(EROFS)), Blame::Unclear);
+        let start = "why; do not run the job without qrun; if this command runs in a sandbox, qrun has to be";
+        assert!(explain("why", Blame::Unclear).starts_with(start));
     }
 
     fn command_line(args: &[&str]) -> Vec<u8> {

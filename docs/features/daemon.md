@@ -74,12 +74,11 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   ([Decision](../decisions/2026-12-24-systemd-unit-leaves-processes-alone.md).)
   - The detached daemon is no descendant of the command that started it, also not of a blocked `run` or `wait` that
     starts it again. Some agent harnesses stop a command together with all its descendants, and the daemon and all jobs go
-    on then. (`a_harness_that_ends_a_command_with_all_its_descendants_ends_no_job`)
+    on then.
     - Only while the daemon starts, before it answers, is it below that command, with `qrun detach-daemon` between them,
       which `--help` does not list. No job runs before that process has ended. If the command is stopped in that moment,
       the next one starts the daemon again.
     - A daemon that ends while it starts is reported at once, also if it has logged no reason.
-      (`a_detached_daemon_that_ends_without_a_word_is_noticed_at_once`)
     - ([Decision](../decisions/2026-12-25-a-parent-for-a-daemon-that-starts.md).)
   - Where qrun uses systemd, it needs systemd 243 or newer.
   - Some sandboxes kill everything in them when their command ends, also a detached daemon and its jobs. Those that Claude
@@ -88,19 +87,18 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     - Where qrun is certain that the daemon would be killed when this command ends, it starts none: one line, exit 2
       (see "Errors"). That is so when qrun itself is the command that bubblewrap (`bwrap`) runs with the options
       `--die-with-parent` and `--unshare-pid` (or `--unshare-all`), or when it is process 1 and the kernel kills it when
-      its parent ends. (`no_daemon_is_started_in_a_sandbox_that_would_kill_it`)
+      its parent ends.
     - Where such a `bwrap` is further up, qrun cannot tell a whole session in one sandbox, in which all works, from a shell
       around this one command. It starts the daemon, and prints one line on stderr: `qrun: the daemon runs inside
       this sandbox, and is killed with its jobs when the sandbox ends; if that is when this command ends, qrun has to be
       allowed to run outside the sandbox (ask the user if you cannot do that)`. Commands that find the daemon running do
-      not repeat it. (`a_session_in_a_sandbox_starts_a_daemon_and_says_that_it_ends_with_it`)
+      not repeat it.
     - An ordinary container, a CI job, WSL or a login over SSH has no such sign, and the daemon is started without a word.
       But when process 1 of a container ends, everything in it is killed. So a `submit` that is itself process 1
       (`docker run IMAGE qrun submit ...`, also through a shell that replaces itself with the command, as `bash -c` does with
       a single one, and `sh -c 'exec qrun submit ...'`) starts none: one line, exit 2, that
       tells to use `qrun run`. `run` works there, because its job has ended when it does, and so do the
       other commands. With a shell, an init program or a harness as process 1 nothing is refused or said.
-      (`a_submit_that_would_take_the_daemon_with_it_is_refused`)
     - Not recognised, so that **`submit` prints an id and the job is lost**: Codex with a `/proc` of its own, if qrun is
       not the whole command (`cd DIR; qrun submit`, `2>&1`, a pipe or `timeout`); bubblewrap with its options in a file
       (`--args`); a sandbox made without bubblewrap. It takes a sandbox that can write to qrun's folder. Let qrun run
@@ -127,7 +125,6 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   ([Decision](../decisions/2026-12-24-launch-details.md).)
   - On macOS launchd knows that process. On Linux, with systemd and without, qrun looks for it in `/proc`: a process of
     the same user that is a `qrun daemon`, was started for this directory, and sees the same folder there.
-    (`a_daemon_whose_directory_is_gone_gets_no_second_one`, `a_lost_daemon_of_another_container_is_in_nobodys_way`)
   - **On Linux it is not found, and a second daemon starts**, where the command cannot see the process or may not look
     at it: from another container or a sandbox with process ids of its own, from a sandbox with a user namespace of its own,
     or if the daemon has privileges that the command lacks. Also if the program was renamed to something
@@ -163,12 +160,6 @@ a daemon. ([Decision](../decisions/2026-12-24-which-processes-belong-to-a-job.md
 While it is ended, nothing of the job goes on, and its first process ends last, or on macOS together with what is left
 of its process group. ([Decision](../decisions/2026-12-25-a-job-is-ended-from-the-outside-in.md).)
 
-Shown by `a_job_is_ended_with_what_has_a_process_group_of_its_own`, `a_job_does_not_go_on_while_it_is_ended`,
-`a_job_whose_processes_start_the_next_one_and_end_is_ended`,
-`the_leader_of_a_session_or_group_can_have_ended_before_the_job_is_ended` and
-`what_is_not_part_of_a_job_is_not_ended_with_it`, each for `cancel` and for a daemon that ends by SIGTERM and by
-SIGKILL.
-
 ## What a job leaves running
 
 A job is over when its first process ends. A server or a watcher that it started and left running would
@@ -179,10 +170,8 @@ disturb the next job, so it is ended with the job.
 - As soon as the first process has ended, whatever its exit code, what is left of the
   [processes of the job](#the-processes-of-a-job) is killed (SIGKILL), as `cancel` does: its process group, and
   what that has started. This also happens when no other job waits.
-  (`what_a_finished_job_leaves_is_ended_with_it`)
-- The next job that takes the place of this one in its group does not start before they are gone.
-  (`the_next_job_starts_once_nothing_is_left_of_the_one_before_it`) A job that runs beside it is not touched.
-  (`the_job_beside_a_finished_one_is_not_touched`)
+- The next job that takes the place of this one in its group does not start before they are gone. A job that runs
+  beside it is not touched.
   - Gone means that a process holds nothing any more, such as a port or a lock. On macOS, one that is ending runs nothing
     more but holds these for some milliseconds longer, and the next job waits for that too, also after a crash. One
     that is still ending after 3 seconds holds nothing up.
@@ -193,7 +182,6 @@ disturb the next job, so it is ended with the job.
   when the daemon ends, however it ends. A job that starts something
   on purpose that outlives it detaches it this way: with `setsid -w sh -c 'CMD &'` on Linux, or with
   `set -m; CMD &` in a script for `sh` on macOS. `nohup` or `&` alone is not enough.
-  (`a_job_can_leave_something_running_on_purpose`)
   - On Linux, `setsid CMD &` works only if the job goes on for a moment. If it ends before `setsid` has made the
     session, `CMD` is killed with it.
   - If the job is cancelled or killed while the shell that ran `set -m; CMD &` lives, `CMD` is ended with it:
@@ -270,25 +258,7 @@ The daemon saves its queue at every change. If it cannot, because the disk is fu
 - **A log or a result that cannot be saved** when a job is collected: `run` and `wait` print one line, exit
   125. The task stays in the daemon, and a `wait` once there is room gives its own result.
 
-([Decision](../decisions/2026-12-24-results-the-queue-file-lacks.md).) Shown by
-`a_job_that_was_refused_never_runs`, `a_job_that_started_although_it_was_refused_counts_as_queued`,
-`a_job_that_started_before_its_removal_counts_as_queued`,
-`a_job_that_ended_before_its_removal_counts_as_queued`,
-`a_job_whose_removal_is_refused_counts_as_queued`,
-`a_removal_without_an_answer_is_not_taken_for_refused`,
-`a_refused_job_that_is_lost_with_the_daemon_may_have_run`,
-`a_refused_job_may_have_run_if_no_daemon_can_be_started`,
-`a_job_that_was_lost_with_the_daemon_is_not_called_not_queued`,
-`a_job_whose_group_cannot_be_saved_is_not_queued`, `only_a_job_that_is_saved_is_attached_to`,
-`a_command_that_dies_while_it_takes_a_job_back_leaves_none_that_never_starts`,
-`a_cancel_that_the_queue_cannot_save_leaves_the_task_queued`,
-`a_job_that_ended_while_the_queue_could_not_be_saved_keeps_its_result`,
-`a_result_that_could_not_even_be_noted_is_unknown`,
-`a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon`,
-`a_task_that_comes_back_after_it_was_collected_keeps_its_log`, and in `src/jobs.rs` and `src/results.rs`
-`a_job_that_the_queue_calls_running_gets_the_result_that_is_known` and
-`only_results_that_are_not_saved_are_noted`. The tests block a file. A disk that is really full was tried by
-hand, as an image of 24 MB with APFS and with HFS+.
+([Decision](../decisions/2026-12-24-results-the-queue-file-lacks.md).)
 
 ## After a crash
 
@@ -308,8 +278,6 @@ Queued jobs are kept, as above.
 - What a job that had already ended left running was ended with it. If the daemon died just before it did
   that, the next daemon does it, as for the job that was running. If the dead daemon had begun with it, the job
   keeps its own result. What had left its process group, or could not be ended, is not touched and holds nothing up.
-  (`what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon`,
-  `only_a_job_that_may_still_run_holds_up_the_next_daemon`)
 - A process that has nothing to do with qrun is never ended, also when it has been given a
   process id that an old job had.
 - The job is reported as killed also when the first start after the crash ends it and then fails.
@@ -322,8 +290,6 @@ Queued jobs are kept, as above.
   another group, the line names that process: `ps -p N`, then `kill -s KILL N`. Until it is gone, every command that
   needs the queue prints the line, and what the process was found through stays stopped, with all of the job's own
   process group.
-  (`a_process_that_cannot_be_ended_is_named_in_every_try`,
-  `a_process_that_cannot_be_ended_is_found_by_a_leader_that_has_ended`)
 - A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that
   runs a program as another user (`sudo`) is a case for that line: the rest of the job is ended, and that program is not.
   ([Decision](../decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md).)
@@ -378,12 +344,11 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   daemon's log, exit 2.
   - `wait` and `log` need no daemon for a job that was collected before: they print its saved result as ever, whatever
     the reason. For a task that was cancelled before it ran they give the error: it may still be in the queue.
-    (`a_collected_job_needs_no_daemon`)
 - The daemon is alive but does not answer (frozen): a command gives up on an answer after 5
   seconds, tries again for 10 more, and then ends as above, after about 20 seconds in all.
   It never starts a second daemon beside one that is alive, and never deletes or empties that one's log.
   Every try leaves a warning in the log, so the pauses between them grow to a second: less than 10 KB for
-  one command. (`a_command_leaves_the_log_of_a_living_daemon_alone`)
+  one command.
   ([Decision](../decisions/2026-12-24-client-time-limit-and-lock.md).)
 - The daemon is alive but its socket is gone, because its directory or the files in it were deleted or moved: as above,
   after 10 seconds, and the line names the process and the `kill` that ends it (see "How it is launched").
@@ -403,3 +368,166 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   - ([Decision](../decisions/2026-12-24-how-qrun-tells-a-sandbox.md).)
 - The path of the socket is too long for the system (about 100 characters; it lies in
   `QRUN_HOME`): one line, exit 125.
+
+## Works when
+
+The tests are in `tests/integration.rs`, or in the file named before them. A test runs on macOS and on Linux, unless one of the
+two stands behind it. The CI runs those of Linux with and without a systemd user manager.
+
+"Starting", the daemon and its command: `every_command_starts_the_daemon`, `ten_runs_at_once_start_one_daemon_and_never_overlap`,
+`a_second_daemon_gives_up` (after 5 seconds, and it has not touched the job of the first one),
+`a_leftover_pid_file_does_not_stop_the_daemon`, `daemon_is_hidden_from_help` (also `detach-daemon`),
+`the_daemon_runs_in_the_foreground` (also SIGTERM and `pueue.pid`), `qrun_home_holds_everything`, `the_pueue_program_is_not_used`. In
+`src/daemon.rs`: `every_path_of_the_daemon_is_in_its_directory`.
+
+"Starting", whose queue it is: `each_home_has_its_own_daemon`,
+`a_command_with_the_home_of_another_user_says_that_jobs_can_overlap`,
+`a_closed_home_folder_is_a_daemon_that_cannot_be_reached`. In `src/config.rs`: `another_home_is_the_same_queue`,
+`the_user_database_is_read`, `home_counts_only_without_a_folder_in_the_user_database`,
+`home_counts_where_the_folder_is_neither_owned_nor_writable`, `root_with_the_home_of_a_user_is_told_of_the_other_queue`,
+`default_places_and_those_of_qrun_home`.
+
+"Starting", what it has of the command: `a_job_sees_nothing_of_the_command_that_started_the_daemon`,
+`the_daemon_keeps_no_file_of_the_caller_open`, `a_job_has_usual_limits_whatever_started_the_daemon`,
+`a_job_has_full_priority_whatever_started_the_daemon` (macOS), `each_home_has_its_own_daemon` (the session and the directory:
+Linux). In `src/launch.rs`: `a_detached_process_has_the_usual_umask_and_signals`.
+
+"Starting", its end: `an_idle_daemon_ends_itself_and_keeps_the_results` (also not long before the limit),
+`an_unfinished_task_keeps_the_daemon_alive` (also that the usual limit is not one of seconds),
+`a_daemon_that_ends_itself_keeps_the_commands_out`, `no_job_is_lost_or_run_twice_when_the_daemon_ends_itself`.
+
+"How it is launched", macOS only: `a_job_has_full_priority_whatever_started_the_daemon`,
+`a_sandboxed_command_starts_only_a_daemon_that_launchd_knows`, `each_home_has_its_own_daemon` (also that nothing is in
+`~/Library/LaunchAgents`), `only_a_daemon_that_has_ended_is_replaced`, `a_refused_definition_leaves_the_old_one_usable`. In
+`src/launch.rs`, on both: `macos_always_uses_launchd_and_linux_systemd_if_it_answers`,
+`the_user_domain_is_used_without_a_graphical_login`, `each_directory_has_its_own_label_that_never_changes`,
+`the_definition_escapes_paths_and_asks_for_full_priority`.
+
+"How it is launched", Linux only: `each_home_has_its_own_daemon` (a unit of its own, or a session),
+`a_harness_that_ends_a_command_with_all_its_descendants_ends_no_job`,
+`a_command_that_is_ended_while_the_daemon_starts_is_no_matter_for_the_next_one`,
+`a_detached_daemon_that_ends_without_a_word_is_noticed_at_once`, `no_daemon_is_started_in_a_sandbox_that_would_kill_it`,
+`a_session_in_a_sandbox_starts_a_daemon_and_says_that_it_ends_with_it`,
+`a_submit_that_would_take_the_daemon_with_it_is_refused`. On both: `what_has_left_its_job_outlives_the_daemon`. In `src/launch.rs`, on
+both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and for a lack of memory),
+`the_end_of_a_detached_daemon_is_told_from_the_end_of_its_parent`, `no_daemon_is_started_where_the_sandbox_would_kill_it`. In
+`src/sandbox.rs`, on both: `what_the_command_of_bubblewrap_leaves_is_killed`,
+`a_session_in_bubblewrap_may_go_on_after_the_command`, `an_ordinary_container_kills_nothing`,
+`a_command_that_is_the_first_process_takes_all_with_it`; Linux only: `linux_shows_the_processes_above`.
+
+"How it is launched", a daemon that cannot be reached: `a_blocked_socket_is_no_daemon_that_does_not_run`,
+`a_socket_in_a_closed_folder_is_no_sandbox`, `the_daemon_to_end_by_hand_is_named` (only its socket is gone),
+`a_running_daemon_is_never_stopped` (macOS), `a_daemon_whose_directory_is_gone_gets_no_second_one` (Linux),
+`a_lost_daemon_of_another_container_is_in_nobodys_way` (Linux). In `src/lost.rs`: `only_the_daemon_itself_is_taken_for_one`,
+`a_variable_is_found_by_its_whole_name`.
+
+"Jobs": `a_job_sees_nothing_of_the_command_that_started_the_daemon`, `caller_environment_reaches_the_job`,
+`a_job_has_full_priority_whatever_started_the_daemon` (macOS), `a_job_has_usual_limits_whatever_started_the_daemon`.
+
+"The processes of a job", each for `cancel` and for a daemon that ends by SIGTERM and by SIGKILL:
+`a_job_is_ended_with_what_has_a_process_group_of_its_own`, `a_job_does_not_go_on_while_it_is_ended`,
+`a_job_whose_processes_start_the_next_one_and_end_is_ended`,
+`the_leader_of_a_session_or_group_can_have_ended_before_the_job_is_ended`,
+`what_is_not_part_of_a_job_is_not_ended_with_it`. For `cancel` alone:
+`what_has_left_the_group_of_a_job_is_ended_before_the_rest`. In `src/tree.rs`:
+`a_job_is_its_group_and_what_that_has_started`, `what_does_not_come_from_the_job_is_not_part_of_it`.
+
+"What a job leaves running": `what_a_finished_job_leaves_is_ended_with_it`,
+`the_next_job_starts_once_nothing_is_left_of_the_one_before_it`,
+`the_next_job_does_not_start_while_the_one_before_it_is_cleaned_up`, `the_job_beside_a_finished_one_is_not_touched`,
+`a_job_can_leave_something_running_on_purpose`, `what_is_not_part_of_a_job_is_not_ended_with_it` (`set -m; (CMD &)`),
+`a_job_is_ended_with_what_has_a_process_group_of_its_own` (`set -m; CMD &` in a job that is cancelled). In `src/jobs.rs`:
+`a_process_that_is_ending_is_waited_for` (macOS), `what_cannot_be_ended_of_a_finished_job_is_given_up`,
+`the_job_of_a_process_that_cannot_be_ended_is_ended`, `jobs_that_end_together_share_the_time`,
+`the_log_names_what_a_finished_job_has_left_running`.
+
+"Sandboxed agents": `a_job_is_outside_the_sandbox_that_started_the_daemon` (macOS),
+`a_blocked_socket_is_no_daemon_that_does_not_run`, `files_closed_by_a_sandbox_are_said_before_a_job_is_queued` (macOS; also that
+`status` works), `a_new_daemon_directory_is_private_and_an_existing_one_is_not_changed`.
+
+"When the daemon goes away": `the_queue_goes_on_after_the_daemon_was_stopped`,
+`every_command_sets_the_limit_before_queued_jobs_go_on`, `commands_do_not_fail_while_the_daemon_stops`,
+`a_blocked_run_survives_a_stopped_daemon` (also a `wait`), and the tests of "The processes of a job".
+
+"When the queue cannot be saved": `a_job_that_was_refused_never_runs`,
+`a_job_that_started_although_it_was_refused_counts_as_queued`, `a_job_that_started_before_its_removal_counts_as_queued`,
+`a_job_that_ended_before_its_removal_counts_as_queued`, `a_job_whose_removal_is_refused_counts_as_queued`,
+`a_removal_without_an_answer_is_not_taken_for_refused`, `a_refused_job_that_is_lost_with_the_daemon_may_have_run`,
+`a_refused_job_may_have_run_if_no_daemon_can_be_started`,
+`a_job_that_was_lost_with_the_daemon_is_not_called_not_queued`, `a_job_whose_group_cannot_be_saved_is_not_queued`,
+`only_a_job_that_is_saved_is_attached_to`,
+`a_command_that_dies_while_it_takes_a_job_back_leaves_none_that_never_starts`,
+`a_cancel_that_the_queue_cannot_save_leaves_the_task_queued`,
+`a_job_that_ended_while_the_queue_could_not_be_saved_keeps_its_result`,
+`a_result_that_could_not_even_be_noted_is_unknown`, `a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon`,
+`a_task_that_comes_back_after_it_was_collected_keeps_its_log`. In `src/jobs.rs`:
+`a_job_that_the_queue_calls_running_gets_the_result_that_is_known`. In `src/results.rs`:
+`only_results_that_are_not_saved_are_noted`.
+
+"After a crash", the jobs: `a_job_is_ended_before_the_next_one_starts_after_a_crash`,
+`the_next_command_ends_what_a_crash_left`, `a_job_is_ended_after_a_panic_of_the_daemon`,
+`a_job_that_had_started_does_not_run_again_after_a_crash`, `a_job_is_killed_also_when_the_start_after_the_crash_fails`,
+`what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon`, `a_process_of_somebody_else_is_never_ended`,
+`a_group_that_may_be_a_job_is_named_with_what_to_do`,
+`a_setuid_program_that_we_may_end_does_not_hold_up_the_next_daemon` (macOS), and the tests of "The processes of a job". In
+`src/jobs.rs`: `only_a_job_that_may_still_run_holds_up_the_next_daemon`,
+`a_process_that_cannot_be_ended_is_named_in_every_try`,
+`a_process_that_cannot_be_ended_is_found_by_a_leader_that_has_ended`,
+`the_job_of_a_process_that_cannot_be_ended_is_ended`, `a_job_that_hangs_leaves_the_others_their_time`,
+`a_job_that_the_queue_calls_running_gets_the_result_that_is_known` (an unknown result),
+`only_the_processes_of_the_job_count_as_the_job`, `a_group_that_cannot_be_read_is_not_the_job`,
+`no_record_names_a_group_that_must_not_be_ended`.
+
+"After a crash", how a job is recorded: `a_job_does_not_notice_that_it_is_recorded`,
+`a_job_does_not_run_when_the_records_were_deleted`. In `src/jobs.rs`: `a_job_that_cannot_record_itself_does_not_run`,
+`a_job_that_could_not_be_recorded_is_known_by_its_output`.
+
+"After an upgrade": `a_command_uses_the_daemon_of_another_build_and_leaves_it_alone`,
+`only_a_daemon_that_has_ended_is_replaced` (macOS), `an_idle_daemon_ends_itself_and_keeps_the_results`,
+`a_daemon_whose_directory_was_moved_does_not_end_under_its_job`,
+`what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon`, `a_daemon_with_an_unknown_version_is_told_nothing`,
+`a_queue_file_that_cannot_be_read_is_kept_and_named_once`, `a_kept_queue_file_is_named_although_the_daemon_fails`,
+`a_missing_queue_file_is_not_an_error`. In `src/pueue.rs`: `only_a_daemon_with_a_known_version_is_spoken_to`. In `src/jobs.rs`:
+`only_a_queue_file_that_cannot_be_read_is_renamed`.
+
+"Errors": `a_daemon_that_cannot_be_started_is_one_line`, `a_daemon_that_fails_gives_its_reason`,
+`a_collected_job_needs_no_daemon` (Linux), `a_blocked_socket_is_no_daemon_that_does_not_run` (macOS: also a collected job),
+`a_frozen_daemon_does_not_block_for_ever`, `a_command_leaves_the_log_of_a_living_daemon_alone`,
+`a_new_daemon_starts_a_large_log_afresh`, `the_daemon_to_end_by_hand_is_named`,
+`an_error_answer_from_the_daemon_is_one_line`, `files_closed_by_a_sandbox_are_said_before_a_job_is_queued` (macOS),
+`a_file_that_is_closed_to_everybody_is_no_sandbox` (macOS), `a_socket_in_a_closed_folder_is_no_sandbox`,
+`a_lock_of_somebody_else_in_a_sticky_folder_is_no_sandbox` (Linux, and only as root, so not in the CI),
+`a_socket_path_that_is_too_long_is_one_line`. In `src/sandbox.rs`: `a_dead_daemon_is_no_sandbox`,
+`macos_says_whether_there_is_a_sandbox`, `on_linux_a_sandbox_is_what_access_does_not_explain`,
+`a_folder_that_is_closed_by_its_mode_is_no_sandbox`; macOS only: `this_macos_can_be_asked`.
+
+Not tested:
+
+- That the daemon ends after 10 minutes and not after 5: a test would have to wait that long. The tests give it another limit.
+- A logout from Linux with systemd, with and without `enable-linger`: it takes a user who logs in and out. By hand in
+  [this ticket](../../tickets/done/2026-12/2026-12-24-linux-daemon-outlives-its-caller.md). A logout from macOS, a shutdown
+  and a restart of the machine: they would end the tests too, and were not tried.
+- Another user and `sudo`: the tests have one user and no password. By hand in a container, with root under a `sudo` that keeps
+  `HOME` and with `qrun run -- sudo CMD`, in
+  [this ticket](../../tickets/done/2026-12/2026-12-24-another-home-is-another-queue.md). What cannot be ended because it runs as
+  another user is played by a process that takes no signal. `fakeroot` and a shared home folder are only in the
+  [decision](../decisions/2026-12-24-the-user-names-the-queue.md).
+- What macOS asks before a program reads in Documents and the like: only the user can answer it. By hand in the
+  [finding](../research/2026-12-24-macos-protected-folders.md).
+- The sandboxes of Claude Code and Codex themselves: they are not on every machine. The tests block the same calls, and give a
+  process the name and the options of bubblewrap. By hand with bubblewrap in
+  [this ticket](../../tickets/done/2026-12/2026-12-24-linux-daemon-outlives-its-caller.md) and
+  [this one](../../tickets/done/2026-12/2026-12-24-say-when-a-sandbox-blocks-qrun.md). On macOS in the
+  [finding](../research/2026-12-24-agent-sandboxes.md).
+- Containers: `docker exec`, `--init`, `qrun daemon` as process 1, and Debian's `sh`. The tests need no Docker. By hand in
+  [this ticket](../../tickets/done/2026-12/2026-12-24-suite-passes-on-linux.md) and
+  [this one](../../tickets/done/2026-12/2026-12-25-submit-as-the-first-process-of-a-container.md). The latter also has the cases
+  under "Not recognised", which are limits and not promises.
+- That the kernel ends a job for lack of memory and the others go on: a test would press the whole machine. By hand in
+  [this ticket](../../tickets/done/2026-12/2026-12-24-suite-passes-on-linux.md); a test looks at the option for systemd.
+- That systemd 243 is enough: only 255 was at hand.
+- Cases in which a lost daemon is not found on Linux, and `setsid CMD &` in a job that ends too early: limits, not promises.
+- A disk that is really full: the tests block a file. By hand, as an image of 24 MB with APFS and with HFS+, in
+  [this ticket](../../tickets/done/2026-12/2026-12-24-queue-file-cannot-be-saved.md).
+- A daemon or a command of an older qrun: the tests have only this one, at another path. Two versions were tried by hand in
+  [this ticket](../../tickets/done/2026-12/2026-12-24-end-what-a-finished-job-leaves.md).

@@ -2026,7 +2026,8 @@ fn the_queue_goes_on_after_the_daemon_was_stopped() {
     }
 }
 
-/// The two `run` and the `wait` are blocked when the daemon stops: they start it again and go on waiting.
+/// The two `run` are blocked when the daemon stops: they start it again and go on waiting. So does a `wait`, also with
+/// nobody beside it who could do it.
 #[test]
 fn a_blocked_run_survives_a_stopped_daemon() {
     let e = Env::new("blocked");
@@ -2040,20 +2041,24 @@ fn a_blocked_run_survives_a_stopped_daemon() {
     assert!(within_10s(|| status().contains(" running ")));
     let queued = start("echo second");
     assert!(within_10s(|| status().contains(" queued ")));
-    let third = e.submit("test", "echo third; exit 3");
-    let mut wait = e.wait_beside(&third);
-    // It has asked the daemon by then. If not, this shows less, and does not fail.
-    std::thread::sleep(Duration::from_millis(500));
-    assert!(matches!(wait.0.as_mut().unwrap().try_wait(), Ok(None)));
     e.stop_daemon();
     let o = running.output();
     assert_eq!(o.status.code(), Some(137), "{}{}", out(&o), err(&o));
     let o = queued.output();
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     assert!(out(&o).contains("second\n"), "{}", out(&o));
+
+    let first = e.submit("test", "sleep 60");
+    let third = e.submit("test", "echo third; exit 3");
+    let mut wait = e.wait_beside(&third);
+    // It has asked the daemon by then. If not, this shows less, and does not fail.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(matches!(wait.0.as_mut().unwrap().try_wait(), Ok(None)));
+    e.stop_daemon();
     let o = wait.output();
     assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
     assert!(out(&o).contains("third\n"), "{}", out(&o));
+    e.assert_wait(&first, 137, KILLED);
 }
 
 /// A daemon that was told to stop answers for a moment longer. Commands that come in that moment
@@ -2088,7 +2093,7 @@ fn commands_do_not_fail_while_the_daemon_stops() {
 }
 
 /// A job gets the directory and environment of its own caller, not those of the command that started
-/// the daemon.
+/// the daemon. The daemon does not have them either.
 #[test]
 fn a_job_sees_nothing_of_the_command_that_started_the_daemon() {
     let e = Env::new("caller");
@@ -2100,6 +2105,14 @@ fn a_job_sees_nothing_of_the_command_that_started_the_daemon() {
         .output()
         .unwrap();
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    // The command line and the variables. They are not printed when this fails.
+    let pid = e.daemon_pid().expect("a running daemon");
+    let ps = Command::new("ps")
+        .args(["eww", "-o", "command=", "-p", &pid])
+        .output();
+    let daemon = out(&ps.unwrap());
+    assert!(daemon.contains("NO_COLOR=1"), "ps does not show them");
+    assert!(!daemon.contains("QRUN_TEST_STARTER"), "the daemon has it");
     let script = "echo \"[$QRUN_TEST_STARTER] $(pwd -P)\"";
     let o = e
         .command()
@@ -3579,12 +3592,12 @@ fn the_daemon_to_end_by_hand_is_named() {
     let daemon = e.qrun(&["daemon"]);
     signal(&pid, "-TERM");
     second.output();
-    assert_one_error_line(&status, 2);
-    let named = format!(" from process {pid}: ");
-    assert!(err(&status).contains(&named), "{}", err(&status));
+    assert_names_the_lost_daemon(&status, &pid);
     assert_one_error_line(&daemon, 125);
     let line = format!("qrun: another daemon is running (process {pid})\n");
     assert_eq!(err(&daemon), line);
+    // Ended as the line says, it is in nobody's way.
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
 }
 
 /// Two jobs are queued in a group when the daemon stops, and the limit is lowered from 2 to 1 before
@@ -4220,22 +4233,6 @@ fn assert_names_the_lost_daemon(o: &Output, pid: &str) {
     assert!(err(o).contains(&said), "{}", err(o));
 }
 
-/// Only the socket was deleted. The daemon has its lock, so its process is known on every system.
-#[test]
-fn a_daemon_without_its_socket_is_named_and_left_alone() {
-    let e = Env::new("nosocket");
-    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-    let pid = e.daemon_pid().unwrap();
-    std::fs::remove_file(e.daemon_file("socket")).unwrap();
-    assert_names_the_lost_daemon(&e.qrun(&["status"]), &pid);
-    assert_eq!(e.daemon_pid(), Some(pid.clone()));
-
-    // What the line says to do.
-    signal(&pid, "-TERM");
-    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-    assert_ne!(e.daemon_pid(), Some(pid));
-}
-
 /// What only the tests of pruning need.
 impl Env {
     /// Move every time of these tasks into the past, by this many hours. Stops the daemon for that,
@@ -4698,7 +4695,7 @@ impl Env {
 #[test]
 fn an_idle_daemon_ends_itself_and_keeps_the_results() {
     let e = Env::new("idle");
-    e.idle_limit(3000);
+    e.idle_limit(4000);
     // The job ends only once the process id is known. On a machine under load the end of `submit` and the look for
     // the id can take longer than the limit, and the daemon could otherwise have ended itself by then, and rightly.
     let go = e.home.join("go");
@@ -4713,7 +4710,7 @@ fn an_idle_daemon_ends_itself_and_keeps_the_results() {
     assert!(within_10s(|| process(&pid).is_none()), "it still runs");
     // Half of it, because the daemon counts from its last look at the job, which can be before this.
     let idle = go_at.elapsed();
-    assert!(idle > Duration::from_millis(1500), "only {idle:?}");
+    assert!(idle > Duration::from_millis(2000), "only {idle:?}");
     assert!(e.daemon_ended(), "it did not end as on SIGTERM");
     assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
     let o = e.qrun(&["wait", &id]);
@@ -5958,7 +5955,7 @@ mod linux {
         // `$0` is qrun.
         let script = r#"
             mount -t tmpfs tmpfs "$QRUN_HOME" && "$0" status >&2 && cat "$QRUN_HOME/daemon/daemon.lock" &&
-            rm -r "$QRUN_HOME/daemon""#;
+            rm -r "$QRUN_HOME/daemon" && mkdir "$QRUN_HOME/daemon""#;
         let mut program = vec![
             "env",
             "-u",
