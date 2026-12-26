@@ -31,6 +31,8 @@ Decided in `docs/decisions/2026-12-26-how-the-first-release-is-made.md`, 4 and 5
 - [ ] The Linux binaries run on a system without glibc (Alpine) and on an old one with it.
 - [ ] Shown before the merge, because nothing is pushed from a branch: a musl build in the Linux machine with the suite on it, and the steps of the workflow
       by hand on macOS. The first run on GitHub comes with the merge. The log says so, and `2026-12-26-rehearse-the-release.md` needs a green one.
+- [ ] The licence texts come from `scripts/licences TARGET`, run for each target with the toolchain of the build. `cargo-deny --locked check advisories`
+      passes before anything is built; until this workflow exists, that check runs only when `ci.yml` is started by hand.
 - [ ] `docs/architecture.md` ("CI") describes the workflow.
 
 ## Notes
@@ -52,3 +54,4 @@ Decided in `docs/decisions/2026-12-26-how-the-first-release-is-made.md`, 4 and 5
 - 2026-12-26: split while preparing milestone 3. The script and what the README says about installing went to
   `2026-12-26-install-script.md`, the steps of the human to `2026-12-26-rehearse-the-release.md`. The choice between `dist` and a workflow by
   hand is made. It no longer waits for the crate, which it does not need, but for the licence texts.
+- 2026-12-26: the criterion on `scripts/licences` and the advisories added, from the work on `2026-12-24-ship-dependency-licences.md`.
