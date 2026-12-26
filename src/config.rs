@@ -21,6 +21,11 @@ fn variable(name: &str) -> Option<OsString> {
     std::env::var_os(name).filter(|v| !v.is_empty())
 }
 
+/// Whether Gemini CLI has started this command. It sets the variable to this value for each one.
+pub fn gemini_cli() -> bool {
+    std::env::var_os("GEMINI_CLI").is_some_and(|v| v == "1")
+}
+
 /// The group to queue in: the one that was given, else `QRUN_GROUP`, else the default.
 pub fn group(given: Option<String>) -> Result<String, String> {
     match given {

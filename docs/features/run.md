@@ -197,8 +197,7 @@ already queued or running, end as under "Inside a job".
 
 ## Under Gemini CLI
 
-(To be built in milestone 3, `2026-12-24-gemini-cli-wait-and-status.md`.) Gemini CLI cancels a command that
-prints nothing for 5 minutes. So where `GEMINI_CLI` is `1`, `run` and [wait](submit-wait.md) print one line
+Gemini CLI cancels a command that prints nothing for 5 minutes. So where `GEMINI_CLI` is `1`, `run` and [wait](submit-wait.md) print one line
 on stderr after every 4 minutes of waiting:
 
 ```
@@ -206,8 +205,12 @@ qrun: task 12 still queued, 2 ahead
 qrun: task 12 still running, 4m10s
 ```
 
-`, 2 ahead` is as in "Behaviour"; the time is how long the job has been running. Everywhere else `run` and
-`wait` are silent until the job is done.
+`, 2 ahead` is as in "Behaviour"; the time is how long the job has been running. Everywhere else, also with
+another value of the variable, `run` and `wait` are silent until the job is done.
+
+The line never holds up or ends the wait, and changes neither stdout nor the exit code. If stderr takes nothing at that
+moment, such as a full pipe that nobody reads, the line comes once it does. If stderr is gone or cannot be written, nothing
+is said about that.
 (Human, 2026-12-24, [decision](../decisions/2026-12-24-gemini-cli-exceptions.md).)
 
 ## Options
@@ -352,6 +355,10 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 `a_run_that_is_killed_leaves_its_running_job_alone`. In `src/cmd.rs`:
 `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.
 
+"Under Gemini CLI": `under_gemini_cli_a_wait_says_where_its_job_stands`, `without_gemini_cli_a_wait_is_silent`,
+`a_sign_of_life_that_cannot_be_written_changes_no_wait`. In `src/cmd.rs`:
+`a_sign_of_life_is_due_after_every_four_minutes`, `a_sign_of_life_names_the_state_and_the_place_or_the_time`.
+
 "After the job": `submit_then_wait_and_dedupe`, `a_result_says_how_long_the_job_has_waited_and_run`.
 What it leaves running: `what_a_finished_job_leaves_is_ended_with_it`.
 
@@ -365,4 +372,4 @@ Not tested:
   that is longer in any case.
 - The circles that are not noticed, and the calls that are refused although both jobs would have ended: these are
   limits of what qrun can see, not promises.
-- "Under Gemini CLI": not built yet.
+- "Under Gemini CLI" in Gemini CLI itself. By hand in a pseudo-terminal with `GEMINI_CLI=1`, with a wait of 9 minutes.

@@ -59,7 +59,7 @@ or unreadable, the table is printed.
 
 ### Under Gemini CLI
 
-(To be built in milestone 3, `2026-12-24-gemini-cli-wait-and-status.md`.) Where `GEMINI_CLI` is `1`, a
+Where `GEMINI_CLI` is `1`, a
 terminal does not count as one for condition 1, because Gemini CLI runs its commands in a pseudo-terminal.
 All other conditions hold as they are.
 (Human, 2026-12-24, [decision](../decisions/2026-12-24-gemini-cli-exceptions.md).)
@@ -92,8 +92,9 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 `a_terminal_gets_the_table_every_time`, `the_other_commands_say_nothing_when_stdout_is_closed` (a table that nobody
 has seen), `a_status_without_a_daemon_says_nothing_about_the_queue` (the file is left alone). In
 `src/status_last.rs`: `a_terminal_always_gets_the_table`, `only_the_last_five_minutes_count`,
-`any_difference_in_the_tasks_counts`, `only_states_that_occur_are_counted_and_running_comes_first`. "Under Gemini
-CLI" is not built yet.
+`any_difference_in_the_tasks_counts`, `only_states_that_occur_are_counted_and_running_comes_first`.
+
+"Under Gemini CLI": `a_terminal_of_gemini_cli_gets_the_one_line_for_a_repeated_status`.
 
 "JSON": `the_table_has_a_line_for_each_task_and_the_json_all_of_it`, `submit_then_wait_and_dedupe` (the empty queue).
 

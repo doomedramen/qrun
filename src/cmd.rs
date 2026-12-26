@@ -39,6 +39,9 @@ const COMMAND_WIDTH: usize = 60;
 const DIR_WIDTH: usize = 1024;
 /// The result of a task that was cancelled before it ran: its word and its exit code.
 const CANCELLED: (&str, i32) = ("cancelled", 130);
+/// Under Gemini CLI, how long `run` and `wait` are silent before they say that they still wait. It ends a
+/// command that prints nothing for 5 minutes.
+const SILENCE: Duration = Duration::from_secs(4 * 60);
 const _: () = assert!(POLL.as_millis() >= 250, "waiting must stay cheap");
 
 /// A finished task, read from pueue or from the metadata file left behind.
@@ -422,10 +425,57 @@ fn ask_alone<T>(client: &Client, step: impl Fn() -> Result<T>) -> Result<T> {
     retry(|| daemon::ensure(client, &lock), step)
 }
 
+/// How long `run` and `wait` may be silent before they say that they still wait. `None`: for ever, because
+/// each line would make other agents look.
+pub fn silence() -> Option<Duration> {
+    config::gemini_cli().then_some(SILENCE)
+}
+
+/// Says from time to time that a wait goes on (docs/features/run.md, "Under Gemini CLI").
+struct SignOfLife {
+    every: Duration,
+    /// When the wait began, or the last line was written.
+    last: Instant,
+}
+
+impl SignOfLife {
+    fn new(every: Duration) -> SignOfLife {
+        let last = Instant::now();
+        SignOfLife { every, last }
+    }
+
+    fn due(&self, now: Instant) -> bool {
+        now.duration_since(self.last) >= self.every
+    }
+
+    /// Says where `t` stands, if that is due. If stderr takes nothing now, it stays due.
+    fn show(&mut self, t: &Task, now: &Snapshot) {
+        let at = Instant::now();
+        if self.due(at) && out::stderr_unless_blocked(&still(t, now, Utc::now())) {
+            self.last = at;
+        }
+    }
+}
+
+/// What a wait says about its unfinished task.
+fn still(t: &Task, now: &Snapshot, at: DateTime<Utc>) -> String {
+    let more = match t.start {
+        Some(_) => format!(", {}", fmt::duration(secs_between(t.start, Some(at)))),
+        None => ahead(t, now),
+    };
+    format!("qrun: task {} still {}{more}\n", t.id, t.state.word())
+}
+
 /// Block until the task is done and return its result. `created` is the creation time of the task, if
 /// it is known; it is filled in once the task has been seen in the daemon, so `None` afterwards means
-/// that the result is an older, saved one.
-fn wait_for(client: &Client, id: u64, created: &mut Option<DateTime<Utc>>) -> Result<Finished> {
+/// that the result is an older, saved one. Silent for as long as `silence` says.
+fn wait_for(
+    client: &Client,
+    id: u64,
+    created: &mut Option<DateTime<Utc>>,
+    silence: Option<Duration>,
+) -> Result<Finished> {
+    let mut sign = silence.map(SignOfLife::new);
     loop {
         // One question for each pause, so no `ask`: that would put another one before it.
         let now = match client.snapshot() {
@@ -435,7 +485,7 @@ fn wait_for(client: &Client, id: u64, created: &mut Option<DateTime<Utc>>) -> Re
         };
         match now? {
             now if !now.paused.is_empty() => daemon::ready(client)?,
-            now => match now.task(id) {
+            now => match now.tasks.iter().find(|t| t.id == id) {
                 Some(t) if created.is_none_or(|c| c == t.created_at) => {
                     if created.is_none() {
                         // Only `wait` has not had the lock yet, and could wait for nothing.
@@ -444,6 +494,9 @@ fn wait_for(client: &Client, id: u64, created: &mut Option<DateTime<Utc>>) -> Re
                     *created = Some(t.created_at);
                     if t.state.is_done() {
                         break;
+                    }
+                    if let Some(sign) = &mut sign {
+                        sign.show(t, &now);
                     }
                 }
                 _ => return saved_result(id, *created),
@@ -717,12 +770,17 @@ fn unread<'a>(t: &Task, now: &'a Snapshot) -> Option<&'a Task> {
     (!read).then_some(newest)
 }
 
+/// `, N ahead`, or nothing for a task that has started or starts at once.
+fn ahead(t: &Task, now: &Snapshot) -> String {
+    let ahead = now.ahead(t).map(|n| format!(", {n} ahead"));
+    ahead.unwrap_or_default()
+}
+
 /// What `run` and `submit` say about the task they have queued or attached to.
 fn note(t: &Task, attached: bool, now: &Snapshot) -> String {
     let since = |time| fmt::duration(secs_between(time, Some(Utc::now())));
     let id = t.id;
-    let ahead = now.ahead(t).map(|n| format!(", {n} ahead"));
-    let ahead = ahead.unwrap_or_default();
+    let ahead = ahead(t, now);
     match t.start {
         Some(_) if attached => format!(
             "qrun: identical command already running for {}, attached to task {id}; it does not see \
@@ -957,13 +1015,20 @@ fn queue(
     Ok(queued)
 }
 
-pub fn run(group: &str, tail: Option<usize>, dir: Option<&Path>, cmd: &[String]) -> Result<i32> {
+/// `silence` is for `wait_for`.
+pub fn run(
+    group: &str,
+    tail: Option<usize>,
+    dir: Option<&Path>,
+    cmd: &[String],
+    silence: Option<Duration>,
+) -> Result<i32> {
     let client = Client::new();
     let q = queue(&client, group, dir, cmd, true)?;
     if let Err(e) = out::stderr(&q.note) {
         out::error(&e);
     }
-    let fin = wait_for(&client, q.id, &mut Some(q.created_at))?;
+    let fin = wait_for(&client, q.id, &mut Some(q.created_at), silence)?;
     drop(q);
     Ok(report(String::new(), &fin, tail))
 }
@@ -993,10 +1058,12 @@ fn check_wait(client: &Client, id: u64) -> Result<Option<Wait>> {
     Ok(holders.job().and_then(|job| Wait::begin(job, id, &lock)))
 }
 
-pub fn wait(id: u64, tail: Option<usize>) -> Result<i32> {
+/// `silence` is for `wait_for`.
+pub fn wait(id: u64, tail: Option<usize>, silence: Option<Duration>) -> Result<i32> {
     let client = Client::new();
     let mut created = None;
-    let live = check_wait(&client, id).and_then(|_going_on| wait_for(&client, id, &mut created));
+    let live =
+        check_wait(&client, id).and_then(|_going_on| wait_for(&client, id, &mut created, silence));
     let fin = live.or_else(|e| saved_without_daemon(id, created, e))?;
     let first = match created {
         None => saved_line(&fin) + "\n",
@@ -1054,7 +1121,8 @@ pub fn status(json_out: bool) -> Result<i32> {
     }
     let last = status_last::path();
     let shown = Shown::new(&tasks, now);
-    let terminal = io::stdout().is_terminal();
+    // Gemini CLI gives a terminal to every command that its agent runs.
+    let terminal = io::stdout().is_terminal() && !config::gemini_cli();
     if let Some(ago) = shown.repeats(Shown::load(&last).as_ref(), terminal) {
         out::stdout(format!(
             "qrun: {}, no change since {} ago; do not poll, a wait returns when its task is done\n",
@@ -1336,7 +1404,7 @@ pub fn cancel(id: u64) -> Result<i32> {
     drop(lock);
     let mut so_far = so_far.into_inner();
     // Collects a task that was running. For one that was queued this finds the saved result.
-    let fin = match wait_for(&client, id, &mut so_far.created) {
+    let fin = match wait_for(&client, id, &mut so_far.created, None) {
         // Its log cannot be saved, for example. What else is known is said all the same.
         Err(e) if e.code != Error::DAEMON => {
             let Ok(tasks) = ask(&client, || client.status()) else {
@@ -1457,6 +1525,50 @@ mod tests {
         let later = name("2026-10-25T02:10:00.000001+01:00");
         assert_eq!(later, "20261025-011000.000001Z-7.log");
         assert!(earlier < later);
+    }
+
+    #[test]
+    fn a_sign_of_life_is_due_after_every_four_minutes() {
+        let mut sign = SignOfLife::new(SILENCE);
+        let began = sign.last;
+        let due = |sign: &SignOfLife, secs| sign.due(began + Duration::from_secs(secs));
+        assert!(!due(&sign, 0));
+        assert!(!due(&sign, 239));
+        assert!(due(&sign, 240));
+        assert!(due(&sign, 300), "it was not written yet");
+        sign.last = began + Duration::from_secs(241);
+        assert!(!due(&sign, 480));
+        assert!(due(&sign, 481));
+    }
+
+    #[test]
+    fn a_sign_of_life_names_the_state_and_the_place_or_the_time() {
+        let at = "2026-12-24T12:00:00Z";
+        let task = |id: usize, status: Value| {
+            json!({"id": id, "created_at": at, "original_command": "true", "command": "true",
+                   "path": "/tmp", "envs": {}, "group": "gpu", "dependencies": [], "priority": 0,
+                   "label": format!("{} qrun-1-1", id + 10), "status": status})
+        };
+        let queued = json!({"Queued": {"enqueued_at": at}});
+        let running = json!({"Running": {"enqueued_at": at, "start": at}});
+        let lines = |limit: usize| {
+            let state: pueue_lib::State = serde_json::from_value(json!({
+                "tasks": {"0": task(0, running.clone()), "1": task(1, queued.clone()),
+                          "2": task(2, queued.clone())},
+                "groups": {"gpu": {"status": "Running", "parallel_tasks": limit}}
+            }))
+            .unwrap();
+            let now = Snapshot::from(state);
+            let later = "2026-12-24T12:04:10Z".parse().unwrap();
+            let lines = now.tasks.iter().map(|t| still(t, &now, later));
+            lines.collect::<String>()
+        };
+        assert_eq!(
+            lines(1),
+            "qrun: task 10 still running, 4m10s\nqrun: task 11 still queued, 1 ahead\n\
+             qrun: task 12 still queued, 2 ahead\n"
+        );
+        assert!(lines(2).contains("\nqrun: task 11 still queued\n"));
     }
 
     #[test]

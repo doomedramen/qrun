@@ -13,6 +13,23 @@ pub fn stderr(text: impl AsRef<[u8]>) -> Result<bool> {
     write("stderr", io::stderr(), text.as_ref())
 }
 
+/// Write a short note that nothing may depend on: whether it can be written is not said, only whether it
+/// was tried. False if stderr takes nothing now, such as a full pipe that nobody reads: a write would block.
+pub fn stderr_unless_blocked(text: &str) -> bool {
+    let mut to = libc::pollfd {
+        fd: libc::STDERR_FILENO,
+        events: libc::POLLOUT,
+        revents: 0,
+    };
+    // SAFETY: one valid place, as the number says. It does not wait. Its answer also counts a stderr that
+    // is gone, where a write fails at once.
+    let answers = unsafe { libc::poll(&raw mut to, 1, 0) } == 1;
+    if answers {
+        let _ = stderr(text);
+    }
+    answers
+}
+
 /// Print an error. If that fails too, only the exit code is left to tell of it.
 pub fn error(e: &Error) {
     let _ = stderr(format!("{}\n", e.msg));

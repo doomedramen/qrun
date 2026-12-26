@@ -171,6 +171,8 @@ table of `status`, `~` is the caller's `HOME`, as in the caller's shell.
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,
 `status-last`, `lock`, and the daemon's files in `daemon/`. `QRUN_GROUP` sets the
 default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not set when it is empty.
+`GEMINI_CLI`, which Gemini CLI sets to `1`, changes what [run](features/run.md) and [status](features/status.md) print
+("Under Gemini CLI" there).
 
 ## Exit codes
 
@@ -190,7 +192,7 @@ default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not
   and `a_note_that_cannot_be_written_loses_no_answer`.
 - Every message of qrun starts with `qrun:`, except usage errors. Their text is clap's, with the
   arguments cut and one tip left out ([run](features/run.md), "Errors"). The bare answers do not: the id of `submit`, the
-  table and JSON of `status`, the path of `log`. Errors, the notes of `run` and
+  table and JSON of `status`, the path of `log`. Errors, the notes of `run`, `wait` and
   `submit`, and the line about a `HOME` of another user ([daemon](features/daemon.md), "Starting") go to stderr. What a command was asked for goes to stdout: the report of
   `run` and `wait`, the output of `status` (also `queue empty` and the repeat line),
   the path or log of `log`, and `cancelled task ID` or `had already ended`, with the jobs that are left.

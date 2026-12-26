@@ -148,6 +148,8 @@ Behaviour notes:
   the table was last printed, less than 5 minutes ago, it prints one line instead:
   `qrun: 1 running, 2 queued, no change since 20s ago; do not poll, a wait returns when its task is done`.
   `status --json` always prints everything.
+- Under Gemini CLI, which sets `GEMINI_CLI=1`, `run` and `wait` print a short line on stderr every 4 minutes, because it
+  cancels a command that is silent for 5, and a repeated `status` gets the one line at a terminal too.
 - Output has no colour unless stdout is a terminal (and `NO_COLOR` is unset).
 - `QRUN_GROUP` sets the default group; `QRUN_CONFIG` names another config file.
   `QRUN_HOME` names one directory for everything but the config file: logs and the

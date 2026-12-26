@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::os::fd::FromRawFd;
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -166,7 +166,9 @@ impl Env {
         own_files_only(&mut c);
         c.env("QRUN_HOME", &self.home)
             .env("QRUN_CONFIG", self.home.join("config.toml"))
-            .env("NO_COLOR", "1");
+            .env("NO_COLOR", "1")
+            // The tests may run under Gemini CLI themselves.
+            .env_remove("GEMINI_CLI");
         c
     }
 
@@ -1874,6 +1876,195 @@ fn a_terminal_gets_the_table_every_time() {
         "queue empty",
         "a call from a terminal is a previous call",
     );
+}
+
+/// Gemini CLI gives its commands a terminal.
+#[test]
+fn a_terminal_of_gemini_cli_gets_the_one_line_for_a_repeated_status() {
+    let e = Env::new("gemstat");
+    let status = |value: Option<&str>| {
+        let (code, text) = e.on_terminal(&["status"], |c| {
+            if let Some(value) = value {
+                c.env("GEMINI_CLI", value);
+            }
+        });
+        assert_eq!(code, Some(0));
+        text
+    };
+    assert_eq!(status(Some("1")), EMPTY, "first call");
+    let repeat = status(Some("1"));
+    let start = "qrun: queue empty, no change since ";
+    assert!(repeat.starts_with(start), "{repeat}");
+    assert!(repeat.contains("; do not poll, "), "{repeat}");
+    for other in [None, Some(""), Some("0"), Some("true")] {
+        assert_eq!(status(other), EMPTY, "{other:?}");
+    }
+}
+
+/// Holds what `waits_as_a_child` is to do.
+const CHILD: &str = "QRUN_TEST_WAIT";
+
+/// No test of its own. The tests below run this program again with only this one, which then is a `run` or a
+/// `wait` that says at each look, and not every 4 minutes, that it still waits. Its daemon has to run.
+#[test]
+fn waits_as_a_child() {
+    let Ok(what) = std::env::var(CHILD) else {
+        return;
+    };
+    let silence = qrun::cmd::silence();
+    assert!(silence.is_none_or(|s| s == Duration::from_secs(240)));
+    let silence = silence.map(|_| Duration::ZERO);
+    let code = match what.split_once(' ').unwrap() {
+        ("wait", id) => qrun::cmd::wait(id.parse().unwrap(), None, silence),
+        (_, script) => {
+            let cmd = ["sh", "-c", script].map(String::from);
+            qrun::cmd::run("test", None, None, &cmd, silence)
+        }
+    };
+    std::process::exit(code.unwrap());
+}
+
+/// What only the tests of the sign of life need.
+impl Env {
+    /// `what` is `wait ID` or `run SCRIPT`.
+    fn child(&self, what: &str, gemini: Option<&str>) -> Command {
+        let mut c = Command::new(std::env::current_exe().unwrap());
+        c.args(["--exact", "--nocapture", "waits_as_a_child"])
+            .env("QRUN_HOME", &self.home)
+            .env("QRUN_CONFIG", self.home.join("config.toml"))
+            .env("NO_COLOR", "1")
+            .env(CHILD, what)
+            .env_remove("GEMINI_CLI");
+        if let Some(value) = gemini {
+            c.env("GEMINI_CLI", value);
+        }
+        c
+    }
+}
+
+/// What qrun has printed in a child, after what the test harness says.
+fn child_report(o: &Output) -> String {
+    let text = out(o);
+    text[text.find("qrun: ").expect("a report")..].to_string()
+}
+
+#[test]
+fn under_gemini_cli_a_wait_says_where_its_job_stands() {
+    let e = Env::new("gemwait");
+    for command in ["run", "wait"] {
+        let [first, second] = ["first", "second"].map(|name| format!("{command}-{name}"));
+        let before = e.submit("test", &e.until(&first));
+        e.wait_for_state(&before, "Running");
+        let script = format!("{}; exit 3", e.until(&second));
+        let what = match command {
+            "run" => format!("run {script}"),
+            _ => format!("wait {}", e.submit("test", &script)),
+        };
+        let id = before.parse::<u64>().unwrap() + 1;
+        let said = e.home.join(command);
+        let mut c = e.child(&what, Some("1"));
+        own_files_only(&mut c);
+        c.stdout(Stdio::piped())
+            .stderr(File::create(&said).unwrap());
+        let child = Background(Some(c.spawn().unwrap()), what);
+        let said = || std::fs::read_to_string(&said).unwrap();
+
+        let queued = format!("qrun: task {id} still queued, 1 ahead\n");
+        assert!(within_10s(|| said().contains(&queued)), "{}", said());
+        e.make(&first);
+        let running = format!("qrun: task {id} still running, ");
+        assert!(within_10s(|| said().contains(&running)), "{}", said());
+        e.make(&second);
+        let o = child.output();
+        assert_eq!(o.status.code(), Some(3), "{}", said());
+        let report = child_report(&o);
+        let start = format!("qrun: no output\nqrun: task {id} failed (exit 3), ");
+        assert!(report.starts_with(&start), "{report}");
+        assert_eq!(report.lines().count(), 2, "{report}");
+        let note = format!("qrun: queued task {id} in group test, 1 ahead");
+        for line in said().lines() {
+            let known = line == note || line == queued.trim_end() || line.starts_with(&running);
+            // Between the two jobs nothing is ahead.
+            let next = line == format!("qrun: task {id} still queued");
+            assert!(known || next, "{line}");
+        }
+    }
+}
+
+#[test]
+fn without_gemini_cli_a_wait_is_silent() {
+    let e = Env::new("nogem");
+    for (n, other) in [None, Some(""), Some("0"), Some("true")].iter().enumerate() {
+        let go = format!("go{n}");
+        let id = e.submit("test", &e.until(&go));
+        let wait = Background::start(e.child(&format!("wait {id}"), *other));
+        // It has looked by then. If not, this shows less, and does not fail.
+        std::thread::sleep(Duration::from_millis(500));
+        e.make(&go);
+        let o = wait.output();
+        assert_eq!(
+            (o.status.code(), err(&o)),
+            (Some(0), "".into()),
+            "{other:?}"
+        );
+    }
+}
+
+/// The end of a pipe that takes no byte more, and the other end.
+fn full_pipe() -> (std::io::PipeReader, std::io::PipeWriter) {
+    let (reader, mut writer) = std::io::pipe().unwrap();
+    let blocks = |flag: libc::c_int| {
+        // SAFETY: the number is that of a file which is open.
+        let set = unsafe { libc::fcntl(writer.as_raw_fd(), libc::F_SETFL, flag) };
+        assert_eq!(set, 0);
+    };
+    blocks(libc::O_NONBLOCK);
+    for size in [4096, 1] {
+        let bytes = vec![b'x'; size];
+        while (&writer).write(&bytes).is_ok() {}
+    }
+    blocks(0);
+    writer.flush().unwrap();
+    (reader, writer)
+}
+
+/// Neither may it end the wait, nor hold it up.
+#[test]
+fn a_sign_of_life_that_cannot_be_written_changes_no_wait() {
+    let e = Env::new("gemfull");
+    let (_reader, writer) = full_pipe();
+    let mut writer = Some(writer);
+    for stderr in ["gone", "full pipe", "full disk"] {
+        let id = e.submit(
+            "test",
+            &format!("{}; exit 3", e.until(&stderr.replace(' ', "-"))),
+        );
+        let mut c = e.child(&format!("wait {id}"), Some("1"));
+        own_files_only(&mut c);
+        c.stdout(Stdio::piped());
+        match stderr {
+            "gone" => close_stderr(&mut c),
+            "full pipe" => {
+                c.stderr(writer.take().unwrap());
+            }
+            _ => {
+                let file = e.full_file(&mut c);
+                c.stderr(file);
+            }
+        }
+        let wait = Background(Some(c.spawn().unwrap()), stderr.into());
+        // It has tried by then. If not, this shows less, and does not fail.
+        std::thread::sleep(Duration::from_millis(500));
+        e.make(&stderr.replace(' ', "-"));
+        let o = wait.output();
+        assert_eq!(o.status.code(), Some(3), "{stderr}");
+        let start = format!("qrun: no output\nqrun: task {id} failed (exit 3), ");
+        assert!(
+            child_report(&o).starts_with(&start),
+            "{stderr}: {}",
+            out(&o)
+        );
+    }
 }
 
 /// What only the tests without a daemon need.
