@@ -134,9 +134,9 @@ Behaviour notes:
   from the saved result, and its first line then says which task that was:
   `qrun: saved result of task 12, created 2026-12-18 21:15:00: cargo test --release`.
   `log` says the same, on stderr unless `--print` is given.
-- If `run` is killed (for example by an agent harness timeout) the task stays queued or running; run the same
-  command again to re-attach, or `qrun cancel ID`. If the job has ended by then, the command is queued anew,
-  and a second note names the result that nobody has read:
+- If `run` is killed (for example by an agent harness timeout) the task stays queued or running, and `qrun wait ID` gives
+  its result, also after its end. `qrun cancel ID` ends it. The same command again attaches only while the task is
+  unfinished. After that it is queued anew, and a second note names the result that nobody has read:
   `qrun: task 12, the same command, finished 2m05s ago; qrun wait 12 prints its result`.
 - `log` of a task that has not ended gives the path of a copy of the output so far. That file does not grow; call `log` again
   for a newer copy.
@@ -178,7 +178,8 @@ outside the sandbox:
 
 - Claude Code, in `~/.claude/settings.json`: `{"sandbox": {"excludedCommands": ["qrun *"]}}`
 - Codex, in `~/.codex/rules/default.rules`: `prefix_rule(pattern = ["qrun"], decision = "allow")`, then restart Codex
-- Cursor: add `qrun` to the terminal allowlist.
+- Cursor: add `qrun` to the terminal allowlist. Its docs promise that allowlisted commands run outside the sandbox only in
+  Auto-review mode; in Allowlist mode with sandboxing on they can run inside it.
 
 This opens a lot: `qrun run -- ANYTHING` then runs anything with your full access, because the daemon
 and its jobs run outside every sandbox. In Codex, `decision = "prompt"` asks you each time.
@@ -198,9 +199,9 @@ The settings match only a plain call. Agents should write `qrun run -C DIR -- CM
 
 ## For agents
 
-Paste the block below into a project's `AGENTS.md`. Claude Code reads that file only where there is no `CLAUDE.md` or
-`CLAUDE.local.md` in the directory or above it (your own `~/.claude/CLAUDE.md` does not count). Where there is one, add a line
-`@AGENTS.md` to it, which imports the file.
+Paste the block below into a project's `AGENTS.md`. Claude Code reads that file from v2.1.277 on, and only where there is
+no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the directory or above it (your own `~/.claude/CLAUDE.md` does not
+count). Where there is one, or with an older version, import the file in `CLAUDE.md` with the line `@AGENTS.md`.
 
 What the block leaves out, for you:
 
@@ -218,26 +219,27 @@ Run anything heavy (tests, benches, GPU) through `qrun`: all agents here share o
 
 - `qrun run -- CMD...` queues CMD, waits, prints its last 60 lines and a result line:
   `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. `waited` is queue time, not slowness.
-- If it may outlast your harness's limit per command: `qrun submit -- CMD...` prints an ID, then `qrun wait ID`.
+- If queue and job may outlast your harness's limit per command: `qrun submit -- CMD...` prints an ID, then
+  `qrun wait ID`.
   - If you are woken when a background command ends (Claude Code, OpenCode, Copilot CLI), start the wait in the
-    background, then work on or end your turn.
-  - If not (Codex, Gemini CLI), or if unsure, stay in your turn: in Codex look at that one session with
-    `yield_time_ms` 300000, in Gemini CLI wait in the foreground.
-  - A subagent stays until its wait ends, unless its harness wakes it.
-- One wait per task, no polling: its output shows nothing new until the job has ended. Only if told it was stopped,
+    background and end your turn.
+  - If not (Codex, Gemini CLI) or unsure, stay in your turn and wait in the foreground; in Codex look at that one
+    session with `yield_time_ms` 300000.
+  - A subagent stays until its wait ends, unless it runs in the background and its harness wakes it.
+- One wait per task, no polling: its output shows nothing new until the job ends. Only if told it was stopped,
   start `qrun wait ID` again.
-- Stopping a `run` or `wait` does not stop the job. So never run CMD without `qrun` because the wait is long or was
+- Stopping a `run` or `wait` does not stop the job. Never run CMD without `qrun` because the wait is long or was
   stopped: it would run twice. `qrun cancel ID` stops the job, also for others who wait for it. The ID is in the first
-  line of output. After stopping another agent, look at `qrun status` once and cancel its jobs.
-- No result line: the exit code is not the job's. After 2 or 125 read the message, else `qrun wait ID` has the result.
-  `killed (exit 137)` may also be somebody's cancel.
+  output line. After stopping another agent, look at `qrun status` once and cancel its jobs.
+- Ended without a result line: the exit code is not the job's. After 2 or 125 read the message, else use `qrun wait ID`.
+  `killed (exit 137)` may be somebody's cancel.
 - The same command in the same directory and group attaches to the unfinished job, which may miss your latest edits.
   Environment is not compared: put what matters in the command, `qrun run -- MODE=new CMD`.
 - If it may hang: `qrun run -- timeout 600 CMD` ends with `failed (exit 124)`. Outside, `timeout` ends only the wait.
 - Compile outside the queue, same profile and target: `cargo test --release --no-run`, then
   `qrun run -- cargo test --release`.
-- Benchmarks: where results matter, queue builds too, in the same group. Compare versions in one job, not two.
-  Look at CPU time too: `/usr/bin/time -p CMD`.
+- Benchmarks: where results matter, queue builds too, in the same group. Compare versions in one job.
+  Check CPU time too: `qrun run -- /usr/bin/time -p CMD`.
 - One script for steps that belong together, without `qrun` in it.
 - Call it plainly, `qrun run -C DIR -- CMD`: `cd` or a redirection keeps it in your sandbox. If that blocks it, ask
   your user (never set it yourself: it lets out everything) for: Claude Code

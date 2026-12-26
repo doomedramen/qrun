@@ -149,3 +149,9 @@ Where the block can get shorter: `docs/research/2026-12-24-instructions-block-ag
     say `killed`, not `failed (exit 124)`. `/usr/bin/time` is missing in both Linux images; `bash -c 'time -p CMD'` works there.
 - 2026-12-26: checks: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass;
   `scripts/q run -g heavy -- cargo test`: `qrun: task 827 ok (exit 0), waited 9m22s, ran 1m21s`. After it only the README (one note moved) and this log changed.
+- 2026-12-26: changes from the review, all made. Block: a subagent leaves its wait only if it runs in the background and is
+  woken; "Ended without a result line", because a `run` moved to the background has none yet; queue time counts for the harness's limit;
+  how to stay when unsure; `/usr/bin/time` inside the job. README: `qrun wait ID` first where `run` was killed; `AGENTS.md` from
+  v2.1.277 and `.claude/CLAUDE.md` ([docs](https://code.claude.com/docs/en/memory#agents-md), read again); Cursor's promise holds for
+  Auto-review only ([docs](https://docs.grok.com/build/agents-window/agent/security/run-modes)). Tried: the same loop had `user 0.01` with
+  `/usr/bin/time -p qrun run -- ...` and `user 1.22` with `qrun run -- /usr/bin/time -p ...`. The block has 2516 characters.
