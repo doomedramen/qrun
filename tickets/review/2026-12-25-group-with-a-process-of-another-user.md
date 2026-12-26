@@ -77,3 +77,7 @@ other user's process stays (seen in a container with a program that is setuid ro
   - Without the fix both of these tests failed in 3 of 3 rounds (`cargo test --lib -- what_was_stopped a_job_that_hangs`).
   - `group` lists again if a listed process has ended (`list_again`). Test:
     `a_group_is_empty_only_if_a_second_list_shows_nothing_new`. The test gives it the lists: the moment itself cannot be provoked.
+  - Checks. macOS: `scripts/q run -g heavy -- cargo test`: exit 0 (task 670, ran 1m15s; 219 passed in the integration tests). Linux
+    (`qrun-linux`): `cargo test` through the queue, exit 0 (task 671). Both ran before the rebase onto `main` (67d5a3f), which
+    changed nothing in `src`, `tests` or `docs`. After it: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+    `cargo fmt --check` and `cargo test --test docs` pass. A few unit tests were also run by themselves, outside the queue.
