@@ -1,6 +1,6 @@
 ---
 title: Do not let the shell read a command that begins with a dash as its own options
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P3
 area: queue
