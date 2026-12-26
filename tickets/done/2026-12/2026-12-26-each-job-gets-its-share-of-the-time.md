@@ -1,6 +1,6 @@
 ---
 title: Give each job its share of the time when several must be ended, also after one that cannot be
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: daemon
@@ -60,3 +60,6 @@ Since `2026-12-25-group-with-a-process-of-another-user` the jobs that must be en
     `sh -c 'sleep 302; true'` in another, then `kill -9` of the daemon. The next `qrun status`: exit 2 after 3.05 s, it names the
     group of the first job, and only the `sleep 301` of root is left. The same again after 3.05 s. Once that was ended: exit 0, and
     both jobs are reported as killed (exit 137). No real `sudo` was tried on the Mac.
+- 2026-12-26 (merger): done, merged. Jobs that were late get the time that is left, also after a crash. Reviewer approved
+  `4c7f5ca`, no follow-ups. After the rebase onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check`, `cargo test --no-run`: exit 0. `scripts/q run -g heavy -- cargo test` (task 711): exit 0.
