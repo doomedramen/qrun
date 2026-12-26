@@ -1,6 +1,6 @@
 ---
 title: Make the agent instructions true in every harness they name, and in its sandbox
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: docs
