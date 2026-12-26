@@ -1,0 +1,45 @@
+---
+title: Find out why two tests fail now and then on macOS, one of which looks like an overlap
+status: in-progress
+milestone: 2. Hardened
+priority: P1
+area: queue
+created: 2026-12-25
+raised-by: agent
+owner: loop-implementer
+branch: 2026-12-25-two-tests-fail-now-and-then-on-macos
+rejections: 0
+blocked-by:
+---
+
+## Problem
+
+Two tests in `tests/integration.rs` each failed once in a full `cargo test` on macOS. Repeated alone, eight at a time, they
+also fail with the code of `main`.
+
+**`the_next_job_starts_once_nothing_is_left_of_the_one_before_it`**: the second job prints `alone` once and not twice. So
+it still saw a process of one of the two process groups that the first job had left. By the docs nothing of it is alive then, so
+this would be an overlap, which is on the "Must never happen" list. Or the test is wrong: `check_alone` leaves out only
+`Z` in the `stat` of `ps`, and a process that is just ending may be listed with another state. Not looked into.
+1 of 168 rounds failed on `main` (a494378), 1 of 176 on the branch
+`2026-12-25-submit-as-the-first-process-of-a-container`.
+
+**`a_job_can_leave_something_running_on_purpose`**: `echo next` gets `killed (exit 137)` in place of exit 0. This is a fault
+of the test, by its daemon log and by reading. `e.job_group("a");` drops the `JobGroup` at once, and its `Drop` kills the group. So
+the running job is dead before the daemon is. If the daemon notices that in time, it starts `echo next`, and is killed while that
+one runs. Then `killed` is the right answer. It comes in clusters, as the load changes: 14 of 288 rounds on e60431f, 0 of 312
+and 12 of 184 on a494378; on the branch above 25 of 288, 49 of 248, and 5 of 184 in turns with the 12 of 184.
+
+How to see it: start the test binary eight times at once with `--exact NAME`, through the queue, for 200 seconds.
+
+## Acceptance criteria
+
+- [ ] It is known which process the second job saw in the first test, and in which state. If it was alive, the overlap is
+      ended; if not, the test does not count it.
+- [ ] The second test keeps the `JobGroup` until the daemon has ended. Other tests that call `job_group` and drop what it
+      returns are looked at.
+- [ ] Both tests pass in 200 seconds of such rounds.
+
+## Log
+
+- 2026-12-25: found while the suite ran for `2026-12-25-submit-as-the-first-process-of-a-container`.
