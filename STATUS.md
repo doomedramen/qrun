@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- A usage error is short, its repeated arguments cut to one line, and no longer advises a command that would queue the wrong job.
 - `qrun submit` that is process 1 of a container and would take its daemon with it starts none and says to use `qrun run`; the line about a lost daemon says how to get past it.
 - A job that is cancelled, or ended by a daemon that stops or after a crash, is ended from the outside in, so that on macOS it does not go on and the next job of the group does not start early.
 - What a finished job leaves running in its process group is ended before the next job of the group starts; the README says how a job detaches something on purpose.

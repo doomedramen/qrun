@@ -1,6 +1,6 @@
 ---
 title: Keep a usage error short, and drop its tip that queues a wrong job
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: cli
@@ -62,3 +62,8 @@ The first line and the usage line are what helps an agent. Not looked at more cl
     passed. Then `cargo test` here: exit 0, 106 + 2 + 219 + 4 passed, none failed.
   - That run was before the rebase onto `a53e883`, which had no conflict. After it: `cargo build`, `cargo clippy --all-targets --
     -D warnings`, `cargo fmt --check` and `cargo test --no-run`, exit 0. The suite was not run again on the rebased code, nor on Linux.
+- 2026-12-26 (merger): the log above says the most seen was 351 bytes; the reviewer saw 418, or 484 with forced colour, within
+  the stated 500.
+- 2026-12-26 (merger): closed. A usage error is now short and no longer advises `-- --OPTION`. The reviewer approved `accc344`
+  without follow-ups. After the rebase onto `9b3ec43`: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check` and `cargo test --no-run`, exit 0; `scripts/q run -g heavy -- cargo test`, task 662, exit 0.
