@@ -32,11 +32,11 @@ got `Directory not empty`. A likely reason, by reading only: the daemon wrote a 
 
 ## Acceptance criteria
 
-- [ ] The log says what takes the time in the first test on GitHub's Mac, with evidence, and whether the program or the test is at
+- [x] The log says what takes the time in the first test on GitHub's Mac, with evidence, and whether the program or the test is at
       fault.
-- [ ] If it is the program, it is repaired, with a test that failed before. If it is the test, it still fails for a daemon that ends
+- [x] If it is the program, it is repaired, with a test that failed before. If it is the test, it still fails for a daemon that ends
       under its jobs, and does not depend on how fast the machine is.
-- [ ] The second test no longer fails when something writes into `jobs/` while the folder is removed.
+- [x] The second test no longer fails when something writes into `jobs/` while the folder is removed.
 - [ ] A run of the CI on `main` after the merge is green in all four jobs. The log names it.
 
 ## Notes
@@ -47,3 +47,30 @@ got `Directory not empty`. A likely reason, by reading only: the daemon wrote a 
 ## Log
 
 - 2026-12-26: filed while the review pack of milestone 2 was built.
+- 2026-12-26: **What took the time.** Run 51954629738 on GitHub, on a temporary branch (the human allowed it), with a trace of every
+  step of the commands and the daemon, and this test alone, twice. The first time single `wait`s took 22, 32 and 66 seconds, the
+  second time none did. In the 66 seconds two `wait`s for jobs that were done started 42 daemons, one after the other. Each time:
+  1. The `wait` finds no daemon, starts one, gets its answer, gives back the lock and pauses for 20 ms.
+  2. The daemon has nothing to do and ends itself after the 200 ms that the test gives it.
+  3. The `wait` looks at its task only now. In all 71 such cases this was 251 to 348 ms after the answer. So it starts the next one.
+
+  A start takes about 1.4 s, of which launchd holds back `kickstart` for 1.0 s (`ThrottleInterval` 1, longest seen 1.07 s). It is not
+  10 s, and no start failed.
+- 2026-12-26: **Whose fault.** Both. No job was lost: each result was in the queue file, and `ran` was right in the end. But nothing in
+  the program limited how often a `wait` could miss its look. With the 10 minutes that users have, it cannot happen in practice. The
+  test asked for 4 hits in a fixed time. Neither change named as a suspect is the cause: the green runs before took 131 and 147 s in
+  this test, and the time was only never limited. 2026-12-24-tests-for-the-daemon gave commands their 120 s, and so the second red run
+  shows as `still running`. That the two red runs had this cause is inferred from the same picture, as they had no trace.
+- 2026-12-26: **Program.** `wait_for` (`src/cmd.rs`) looks at the task with the lock held after it had to start the daemon, so that one
+  cannot end itself before. New test `a_slow_wait_does_not_start_one_daemon_after_the_other`, which stops the `wait` for 100 of every
+  110 ms: without the repair 4 of 4 failed (`5 daemons`), with it 8 of 8 passed.
+- 2026-12-26: **Test.** Its rounds go on until there were 4 hits and 8 daemons, at most 60 each. With a daemon that ends without a look
+  at the state of its tasks it fails (`still running after 120s: wait 0`). With one that ends although somebody else has the lock it
+  passes, and so did the old version (2 of 2): `a_daemon_that_ends_itself_keeps_the_commands_out` fails for that one.
+- 2026-12-26: **Second test.** `jobs/` is now renamed, in one step, once both jobs have written a file; `Running` comes before a job is
+  recorded there, which is the likely writer (not seen). With a thread that writes into the folder all the time the old version failed
+  3 of 3 with `Directory not empty`, the new one passed 3 of 3.
+- 2026-12-26: by mistake 66 tests instead of 2 ran directly, outside the queue, 8 times, for about 3 minutes (a filter that
+  was too wide).
+- 2026-12-26: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass. The CI of this state on the
+  temporary branch, run 51956516348, is green in all four jobs (macOS: 224 passed in 255 s).
