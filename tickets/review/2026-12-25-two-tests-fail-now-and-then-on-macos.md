@@ -34,11 +34,11 @@ How to see it: start the test binary eight times at once with `--exact NAME`, th
 
 ## Acceptance criteria
 
-- [ ] It is known which process the second job saw in the first test, and in which state. If it was alive, the overlap is
+- [x] It is known which process the second job saw in the first test, and in which state. If it was alive, the overlap is
       ended; if not, the test does not count it.
-- [ ] The second test keeps the `JobGroup` until the daemon has ended. Other tests that call `job_group` and drop what it
+- [x] The second test keeps the `JobGroup` until the daemon has ended. Other tests that call `job_group` and drop what it
       returns are looked at.
-- [ ] Both tests pass in 200 seconds of such rounds.
+- [x] Both tests pass in 200 seconds of such rounds.
 
 ## Log
 
@@ -59,3 +59,7 @@ How to see it: start the test binary eight times at once with `--exact NAME`, th
 - 2026-12-26: `a_job_can_leave_something_running_on_purpose` keeps the group until the daemon has ended. `JobGroup` is
   `#[must_use]` now, so clippy rejects a test that drops it at once. There is no other one: `assert_gone` uses it within one line, after the
   job is over.
+- 2026-12-26: rounds of both tests, eight at once for 200 s through the queue, with the fix: 152 of 152 and 152 of 152. After that
+  only the quoting in `check_alone` was changed: the first `cargo test` on macOS had failed in
+  `a_job_is_ended_before_the_next_one_starts_after_a_crash`, because `run_beside` takes no single quote.
+- 2026-12-26: Linux, `cargo test` in `qrun-linux` through the queue, with that change: 107, 2, 213 and 4 passed, 0 failed.
