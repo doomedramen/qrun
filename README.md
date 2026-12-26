@@ -239,7 +239,7 @@ Run anything heavy (tests, benches, GPU) through `qrun`: all agents here share o
 - Compile outside the queue, same profile and target: `cargo test --release --no-run`, then
   `qrun run -- cargo test --release`.
 - Benchmarks: where results matter, queue builds too, in the same group. Compare versions in one job.
-  Check CPU time too: `qrun run -- /usr/bin/time -p CMD`.
+  Check CPU time: `qrun run -- /usr/bin/time -p CMD`.
 - One script for steps that belong together, without `qrun` in it.
 - Call it plainly, `qrun run -C DIR -- CMD`: `cd` or a redirection keeps it in your sandbox. If that blocks it, ask
   your user (never set it yourself: it lets out everything) for: Claude Code

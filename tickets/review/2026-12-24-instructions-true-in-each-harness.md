@@ -154,4 +154,4 @@ Where the block can get shorter: `docs/research/2026-12-24-instructions-block-ag
   how to stay when unsure; `/usr/bin/time` inside the job. README: `qrun wait ID` first where `run` was killed; `AGENTS.md` from
   v2.1.277 and `.claude/CLAUDE.md` ([docs](https://code.claude.com/docs/en/memory#agents-md), read again); Cursor's promise holds for
   Auto-review only ([docs](https://docs.grok.com/build/agents-window/agent/security/run-modes)). Tried: the same loop had `user 0.01` with
-  `/usr/bin/time -p qrun run -- ...` and `user 1.22` with `qrun run -- /usr/bin/time -p ...`. The block has 2516 characters.
+  `/usr/bin/time -p qrun run -- ...` and `user 1.22` with `qrun run -- /usr/bin/time -p ...`. The block has 2512 characters.
