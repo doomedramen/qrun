@@ -50,6 +50,11 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   or the app that the command came from. So a job can fail there, or wait for the user's answer and hold
   up its group, although the same command works in the shell.
   ([Finding](../research/2026-12-24-macos-protected-folders.md).)
+- The same holds for screen recording, and very likely for input monitoring and accessibility: the system asks about `qrun`, and
+  once the user allows it, every job of every caller has the permission. Who does not want that denies it and runs the program outside the
+  queue; then the program or app that it is started from counts. OPEN: whether a job can ask to be counted as its own program
+  ([ticket](../../tickets/needs-input/2026-12-26-a-flag-for-the-jobs-own-permission.md),
+  [finding](../research/2026-12-26-permission-for-the-jobs-own-program.md)).
 
 ## How it is launched
 
@@ -517,8 +522,9 @@ Not tested:
   [this ticket](../../tickets/done/2026-12/2026-12-24-another-home-is-another-queue.md). What cannot be ended because it runs as
   another user is played by a process that takes no signal. `fakeroot` and a shared home folder are only in the
   [decision](../decisions/2026-12-24-the-user-names-the-queue.md).
-- What macOS asks before a program reads in Documents and the like: only the user can answer it. By hand in the
-  [finding](../research/2026-12-24-macos-protected-folders.md).
+- What macOS asks before a program reads in Documents, records the screen and the like: only the user can answer it. By hand,
+  without a dialog, in two findings: [folders](../research/2026-12-24-macos-protected-folders.md),
+  [the job's own program](../research/2026-12-26-permission-for-the-jobs-own-program.md).
 - The sandboxes of Claude Code and Codex themselves: they are not on every machine. The tests block the same calls, and give a
   process the name and the options of bubblewrap. By hand with bubblewrap in
   [this ticket](../../tickets/done/2026-12/2026-12-24-linux-daemon-outlives-its-caller.md) and

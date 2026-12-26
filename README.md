@@ -35,6 +35,10 @@ System Settings, Privacy & Security, under Files & Folders, or under Full Disk A
 there. Every job of qrun can then read there. macOS may ask again after an upgrade. A project in another
 folder needs none of this.
 
+The same goes for a job that records the screen, and very likely for one that watches the keyboard or controls other
+apps: macOS asks about `qrun`, not about the program that needs it, and a yes holds for every job of every agent. If you
+do not want that, answer no and run that program directly, outside the queue.
+
 A logout ends the daemon and kills the running jobs, on macOS and on Linux with systemd. On Linux that is about 10
 seconds after your last session has closed, so also when you run `qrun submit` over SSH and disconnect. To let
 jobs go on after a logout there, run `loginctl enable-linger` once.
