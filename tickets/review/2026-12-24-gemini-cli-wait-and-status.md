@@ -1,6 +1,6 @@
 ---
 title: Show Gemini CLI a sign of life while waiting, and the "do not poll" line
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: cli
