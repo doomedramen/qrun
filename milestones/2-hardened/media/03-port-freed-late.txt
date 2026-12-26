@@ -1,0 +1,8 @@
+A job's process that was ending still held its port when the next job started (macOS).
+TAKEN FROM THE TICKET, not run again: the moment lasts some milliseconds and needs a test program of its own.
+tickets/done/2026-12/2026-12-25-two-tests-fail-now-and-then-on-macos.md
+
+Before: "on macOS proc_pidinfo calls a process gone up to 36 ms before it lets go of its port (197 of 200 rounds).
+         The next job could start in that time."
+After:  "src/jobs.rs now waits for it. Without the fix a_process_that_is_ending_is_waited_for fails (round 1)."
+         With it: two tests of what a job leaves, eight at once for 200 s: 152 of 152 rounds each.

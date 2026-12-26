@@ -1,0 +1,12 @@
+A finished job on a Mac leaves processes, one of them started with sudo.
+TAKEN FROM THE TICKETS, not run again: agents may not use sudo on this Mac.
+tickets/done/2026-12/2026-12-25-group-with-a-process-of-another-user.md
+
+Before: "if one process of its group runs as another user, such as sudo CMD &, nothing of the group is ended: also not
+         the job's other processes, which run on beside the next job."
+After:  the job's other processes are ended; only the one of the other user goes on.
+         Tests: the_job_of_a_process_that_cannot_be_ended_is_ended,
+         a_process_of_another_user_is_known_by_its_family_and_start.
+         "Not tried: a real sudo on the Mac." In the tests a process that takes no signal plays that part.
+         On Linux it was tried in a container with a program that becomes root: three jobs, each left a sleep and such a
+         program; the three sleep were gone, the three of root were left, and the daemon's log named the three groups.

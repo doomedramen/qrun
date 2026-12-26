@@ -1,0 +1,33 @@
+Agent A's run had started the daemon; its harness stops that run and all processes below it.
+On Linux (ubuntu:24.04 container, no systemd). Before: commit 9b9859e, the end of milestone 1. After: fe3c68e. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+
+===== BEFORE =====
+
+A$ qrun run -- ./work.sh 0 20 &    # this command starts the daemon
+qrun: queued task 0 in group heavy
+B$ qrun submit -g other -- sh -c 'sleep 5; echo the tests of B passed'
+qrun: queued task 1 in group other
+1
+[exit 0]
+$ ./stop-tree.sh PID    # the harness of A stops that run and all below it
+[exit 0]
+B$ qrun wait 1
+qrun: no output
+qrun: task 1 killed (exit 137), waited 0.0s, ran 2.2s, log ~/.cache/qrun/logs/20261226-131825.772079Z-1.log
+[exit 137]
+
+===== AFTER =====
+
+A$ qrun run -- ./work.sh 0 20 &    # this command starts the daemon
+qrun: queued task 0 in group heavy
+B$ qrun submit -g other -- sh -c 'sleep 5; echo the tests of B passed'
+qrun: queued task 1 in group other
+1
+[exit 0]
+$ ./stop-tree.sh PID    # the harness of A stops that run and all below it
+[exit 0]
+B$ qrun wait 1
+qrun: 1 line
+the tests of B passed
+qrun: task 1 ok (exit 0), waited 0.0s, ran 5.2s, log ~/.cache/qrun/logs/20261226-131846.368174Z-1.log
+[exit 0]

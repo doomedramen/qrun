@@ -1,0 +1,36 @@
+The name in the errors of the shell, and the exit code of a usage error.
+On macOS 27.2 (Apple M2 Pro). Before: commit 9b9859e, the end of milestone 1. After: the installed qrun, built from fe3c68e. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+
+===== BEFORE =====
+
+$ qrun run -- nosuchprogram
+qrun: queued task 0 in group heavy
+qrun: 1 line
+sh: nosuchprogram: command not found
+qrun: task 0 failed (exit 127), waited 0.3s, ran 0.3s, log ~/q/logs/20261226-132110.370388Z-0.log
+[exit 127]
+$ qrun run
+error: the following required arguments were not provided:
+  <CMD>...
+
+Usage: qrun run -- <CMD>...
+
+For more information, try '--help'.
+[exit 2]
+
+===== AFTER =====
+
+$ qrun run -- nosuchprogram
+qrun: queued task 0 in group heavy
+qrun: 1 line
+/bin/sh: nosuchprogram: command not found
+qrun: task 0 failed (exit 127), waited 0.3s, ran 0.3s, log ~/q/logs/20261226-132112.283204Z-0.log
+[exit 127]
+$ qrun run
+error: the following required arguments were not provided:
+  <CMD>...
+
+Usage: qrun run -- <CMD>...
+
+For more information, try '--help'.
+[exit 125]

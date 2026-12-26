@@ -1,0 +1,33 @@
+A job left a server running, and it was still there for the next job.
+On macOS 27.2 (Apple M2 Pro). Before: commit 9b9859e, the end of milestone 1. After: the installed qrun, built from fe3c68e. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+
+===== BEFORE =====
+
+$ qrun run -- sh -c 'nc -lk 18080 & echo $! >server.pid; sleep 1; echo tests passed'
+qrun: queued task 0 in group heavy
+qrun: 1 line
+tests passed
+qrun: task 0 ok (exit 0), waited 0.3s, ran 1.2s, log ~/q/logs/20261226-131547.495361Z-0.log
+[exit 0]
+$ qrun run -- sh -c 'nc -z localhost 18080 && echo the server of the last job still runs || echo port 18080 is free'
+qrun: queued task 1 in group heavy
+qrun: 2 lines
+Connection to localhost port 18080 [tcp/*] succeeded!
+the server of the last job still runs
+qrun: task 1 ok (exit 0), waited 0.2s, ran 0.3s, log ~/q/logs/20261226-131549.082597Z-1.log
+[exit 0]
+
+===== AFTER =====
+
+$ qrun run -- sh -c 'nc -lk 18080 & echo $! >server.pid; sleep 1; echo tests passed'
+qrun: queued task 0 in group heavy
+qrun: 1 line
+tests passed
+qrun: task 0 ok (exit 0), waited 0.3s, ran 1.2s, log ~/q/logs/20261226-131645.094473Z-0.log
+[exit 0]
+$ qrun run -- sh -c 'nc -z localhost 18080 && echo the server of the last job still runs || echo port 18080 is free'
+qrun: queued task 1 in group heavy
+qrun: 1 line
+port 18080 is free
+qrun: task 1 ok (exit 0), waited 0.3s, ran 0.3s, log ~/q/logs/20261226-131646.639129Z-1.log
+[exit 0]

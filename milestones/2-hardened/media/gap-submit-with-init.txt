@@ -1,0 +1,10 @@
+Known gap: qrun submit below an init program (--init) as the only command of a container. The job is lost.
+On Linux (ubuntu:24.04 container, no systemd). Before: commit 9b9859e, the end of milestone 1. After: fe3c68e. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+
+$ docker run --rm --init -v ./out:/out IMAGE qrun submit -- sh -c 'sleep 2; echo passed >/out/result'
+0
+qrun: queued task 0 in group heavy
+[exit 0]
+$ cat out/result
+cat: out/result: No such file or directory
+[exit 1]

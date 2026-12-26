@@ -1,0 +1,60 @@
+A cleanup removes the folder of a running daemon; the next command started a second one.
+On Linux (ubuntu:24.04 container, no systemd). Before: commit 9b9859e, the end of milestone 1. After: fe3c68e. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+
+===== BEFORE =====
+
+$ qrun submit -- ./work.sh 0 14
+qrun: queued task 0 in group heavy
+0
+[exit 0]
+$ rm -r ~/.local/state/qrun    # somebody cleans up
+[exit 0]
+$ qrun submit -- ./work.sh 1 3
+qrun: queued task 0 in group heavy
+0
+[exit 0]
+$ cat times
+13:18:18 job 0 works
+13:18:19 job 0 works
+13:18:20 job 1 works
+13:18:20 job 0 works
+13:18:21 job 1 works
+13:18:21 job 0 works
+13:18:22 job 1 works
+13:18:22 job 0 works
+[exit 0]
+$ pgrep -af 'qrun daemon'
+10 /q/qrun daemon
+27 /q/qrun daemon
+[exit 0]
+
+===== AFTER =====
+
+$ qrun submit -- ./work.sh 0 14
+qrun: queued task 0 in group heavy
+0
+[exit 0]
+$ rm -r ~/.local/state/qrun    # somebody cleans up
+[exit 0]
+$ qrun submit -- ./work.sh 1 3
+qrun: the daemon is not available: process 11 still runs as the daemon, but cannot be reached: its files may be gone, or it is slow to start (try again; if that does not help, kill 11 ends it and its jobs, and the next command starts a new one), log ~/.local/state/qrun/daemon.log
+[exit 2]
+$ cat times
+13:18:29 job 0 works
+13:18:30 job 0 works
+13:18:31 job 0 works
+13:18:32 job 0 works
+13:18:33 job 0 works
+13:18:34 job 0 works
+13:18:35 job 0 works
+13:18:36 job 0 works
+13:18:37 job 0 works
+13:18:38 job 0 works
+13:18:39 job 0 works
+13:18:40 job 0 works
+13:18:41 job 0 works
+13:18:42 job 0 works
+[exit 0]
+$ pgrep -af 'qrun daemon'
+11 /q/qrun daemon
+[exit 0]

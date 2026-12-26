@@ -1,0 +1,44 @@
+One line of 2,000,000 characters, and a usage error with a long argument (the -- was forgotten).
+On macOS 27.2 (Apple M2 Pro). Before: commit 9b9859e, the end of milestone 1. After: the installed qrun, built from fe3c68e. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+
+===== BEFORE =====
+
+$ qrun run -- perl -e 'print "x" x 2000000' | wc -c
+qrun: queued task 0 in group heavy
+ 2000168
+[exit 0]
+$ wc -c <script.sh
+   20000
+[exit 0]
+$ qrun run "$(cat script.sh)" 2>&1 | wc -c
+   20111
+[exit 0]
+$ qrun submit --tail 5 -- true
+error: unexpected argument '--tail' found
+
+  tip: to pass '--tail' as a value, use '-- --tail'
+
+Usage: qrun submit [OPTIONS] -- <CMD>...
+
+For more information, try '--help'.
+[exit 2]
+
+===== AFTER =====
+
+$ qrun run -- perl -e 'print "x" x 2000000' | wc -c
+qrun: queued task 0 in group heavy
+     711
+[exit 0]
+$ wc -c <script.sh
+   20000
+[exit 0]
+$ qrun run "$(cat script.sh)" 2>&1 | wc -c
+     174
+[exit 0]
+$ qrun submit --tail 5 -- true
+error: unexpected argument '--tail' found
+
+Usage: qrun submit [OPTIONS] -- <CMD>...
+
+For more information, try '--help'.
+[exit 125]

@@ -1,0 +1,29 @@
+qrun submit as the only process of a container. IMAGE is ubuntu:24.04 with qrun in it.
+On Linux (ubuntu:24.04 container, no systemd). Before: commit 9b9859e, the end of milestone 1. After: fe3c68e. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+
+===== BEFORE =====
+
+$ docker run --rm -v ./out:/out IMAGE qrun submit -- sh -c 'sleep 2; echo passed >/out/result'
+qrun: queued task 0 in group heavy
+0
+[exit 0]
+$ cat out/result
+cat: out/result: No such file or directory
+[exit 1]
+
+===== AFTER =====
+
+$ docker run --rm -v ./out:/out IMAGE qrun submit -- sh -c 'sleep 2; echo passed >/out/result'
+qrun: the daemon is not available: qrun submit is process 1 of a container or sandbox here, so a daemon started now would be killed when this command ends, and the job with it; use qrun run, which waits for the job, log /root/.local/state/qrun/daemon.log
+[exit 2]
+$ cat out/result
+cat: out/result: No such file or directory
+[exit 1]
+$ docker run --rm -v ./out:/out IMAGE qrun run -- sh -c 'sleep 2; echo passed >/out/result'
+qrun: queued task 0 in group heavy
+qrun: no output
+qrun: task 0 ok (exit 0), waited 0.3s, ran 2.1s, log /root/.cache/qrun/logs/20261226-131941.127595Z-0.log
+[exit 0]
+$ cat out/result
+passed
+[exit 0]

@@ -1,0 +1,15 @@
+The overlap demo on macOS 27.2 (Apple M2 Pro, 10 cores): scripts/overlap-demo.sh of this project with the installed qrun.
+The script was told that there is one core, to keep the machine free for others. So two direct runs do not slow each other down here;
+what this shows is the order. The run with all 10 cores is in the pack of milestone 1: 5.9 s each directly, 3.0 s through qrun.
+Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+
+$ scripts/overlap-demo.sh qrun
+One run keeps all 1 cores busy. Alone it takes 2.6s.
+run       start         end           duration
+direct 1  13:19:53.478  13:19:56.087  2.6s
+direct 2  13:19:53.478  13:19:56.057  2.5s
+qrun 1    13:19:56.510  13:19:58.813  2.3s
+qrun 2    13:19:58.901  13:20:01.149  2.2s
+direct: the two runs overlapped
+qrun: the two runs did not overlap
+[exit 0]

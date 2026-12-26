@@ -1,0 +1,61 @@
+A cancelled job went on beside the next one. work.sh writes the time once a second.
+On macOS 27.2 (Apple M2 Pro). Before: commit 9b9859e, the end of milestone 1. After: the installed qrun, built from fe3c68e. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+
+===== BEFORE =====
+
+$ qrun submit -- sh -c 'timeout 12 ./work.sh 0 10; echo done'
+qrun: queued task 0 in group heavy
+0
+[exit 0]
+$ qrun submit -- ./work.sh 1 3
+qrun: queued task 1 in group heavy
+1
+[exit 0]
+$ date +%T; qrun cancel 0
+13:15:41
+qrun: cancelled task 0
+[exit 0]
+$ qrun wait 1
+qrun: no output
+qrun: task 1 ok (exit 0), waited 2.9s, ran 3.3s, log ~/q/logs/20261226-131538.721830Z-1.log
+[exit 0]
+$ cat times
+13:15:39 job 0 works
+13:15:40 job 0 works
+13:15:41 job 0 works
+13:15:41 job 1 works
+13:15:42 job 0 works
+13:15:42 job 1 works
+13:15:43 job 0 works
+13:15:43 job 1 works
+13:15:44 job 0 works
+13:15:45 job 0 works
+13:15:46 job 0 works
+[exit 0]
+
+===== AFTER =====
+
+$ qrun submit -- sh -c 'timeout 12 ./work.sh 0 10; echo done'
+qrun: queued task 0 in group heavy
+0
+[exit 0]
+$ qrun submit -- ./work.sh 1 3
+qrun: queued task 1 in group heavy, 1 ahead
+1
+[exit 0]
+$ date +%T; qrun cancel 0
+13:16:39
+qrun: cancelled task 0
+[exit 0]
+$ qrun wait 1
+qrun: no output
+qrun: task 1 ok (exit 0), waited 2.7s, ran 3.3s, log ~/q/logs/20261226-131636.559145Z-1.log
+[exit 0]
+$ cat times
+13:16:36 job 0 works
+13:16:37 job 0 works
+13:16:38 job 0 works
+13:16:39 job 1 works
+13:16:40 job 1 works
+13:16:41 job 1 works
+[exit 0]

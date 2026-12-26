@@ -1,0 +1,46 @@
+The daemon dies and its queue file is damaged.
+On macOS 27.2 (Apple M2 Pro). Before: commit 9b9859e, the end of milestone 1. After: the installed qrun, built from fe3c68e. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+
+===== BEFORE =====
+
+$ qrun submit -- ./work.sh 1 20
+qrun: queued task 1 in group heavy
+1
+[exit 0]
+$ qrun submit -- echo tests of agent B
+qrun: queued task 2 in group heavy
+2
+[exit 0]
+$ kill -9 $(cat ~/q/daemon/pueue.pid)
+[exit 0]
+$ : >~/q/daemon/state.json    # as a crash of the machine can leave it
+[exit 0]
+$ qrun status
+qrun: queue empty
+[exit 0]
+$ ls ~/q/daemon | grep state
+state.json
+[exit 0]
+
+===== AFTER =====
+
+$ qrun submit -- ./work.sh 1 20
+qrun: queued task 1 in group heavy
+1
+[exit 0]
+$ qrun submit -- echo tests of agent B
+qrun: queued task 2 in group heavy, 1 ahead
+2
+[exit 0]
+$ kill -9 $(cat ~/q/daemon/pueue.pid)
+[exit 0]
+$ : >~/q/daemon/state.json    # as a crash of the machine can leave it
+[exit 0]
+$ qrun status
+qrun: the queue could not be read and is empty now; the old file is kept as ~/q/daemon/state.json.unreadable-20261226-131705.300690Z
+qrun: queue empty
+[exit 0]
+$ ls ~/q/daemon | grep state
+state.json
+state.json.unreadable-20261226-131705.300690Z
+[exit 0]
