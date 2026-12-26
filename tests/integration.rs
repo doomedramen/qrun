@@ -4955,9 +4955,20 @@ fn a_daemon_that_ends_itself_keeps_the_commands_out() {
 /// Jobs are queued at the very moment the daemon ends itself: in every other round once it holds the
 /// lock of the commands, otherwise around the time at which it takes its last look. Each job has to
 /// run once, and end well.
+///
+/// How many rounds fit in a time, and how many of them meet such a moment, depends on the machine. So the rounds go on
+/// until enough have, in all homes together.
 #[test]
 fn no_job_is_lost_or_run_twice_when_the_daemon_ends_itself() {
     const LIMIT: u64 = 200;
+    let (hits, daemons) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let shown = || {
+        (
+            hits.load(Ordering::Relaxed),
+            daemons.load(Ordering::Relaxed),
+        )
+    };
+    let enough = || shown().0 >= 4 && shown().1 >= 8;
     let rounds = |worker: u64| {
         let e = Env::new(&format!("race{worker}"));
         e.idle_limit(LIMIT as u32);
@@ -4966,14 +4977,15 @@ fn no_job_is_lost_or_run_twice_when_the_daemon_ends_itself() {
         assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
         let lock = std::fs::File::open(e.home.join("lock")).unwrap();
         let ran = e.home.join("ran");
-        let (mut jobs, mut daemons, mut hits) = (vec![], std::collections::HashSet::new(), 0);
+        let (mut jobs, mut seen) = (vec![], std::collections::HashSet::new());
         let deadline = Instant::now() + Duration::from_secs(6);
-        for round in 0.. {
-            if Instant::now() > deadline {
+        for round in 0..60 {
+            if Instant::now() > deadline && enough() {
                 break;
             }
             if round % 2 == 0 {
-                hits += u32::from(sees_the_lock_taken(&e, &lock));
+                let hit = sees_the_lock_taken(&e, &lock);
+                hits.fetch_add(usize::from(hit), Ordering::Relaxed);
             } else {
                 let ms = (round * 37 + worker * 53) % LIMIT;
                 std::thread::sleep(Duration::from_millis(ms));
@@ -5000,22 +5012,25 @@ fn no_job_is_lost_or_run_twice_when_the_daemon_ends_itself() {
                 assert_eq!(o.status.code(), Some(0), "{name}: {}{}", out(&o), err(&o));
                 jobs.push(name);
             }
-            daemons.extend(e.daemon_pid());
+            if e.daemon_pid().is_some_and(|pid| seen.insert(pid)) {
+                daemons.fetch_add(1, Ordering::Relaxed);
+            }
         }
         let text = std::fs::read_to_string(&ran).unwrap();
         let mut ran: Vec<_> = text.lines().map(String::from).collect();
         ran.sort();
         jobs.sort();
         assert_eq!(ran, jobs);
-        (hits, daemons.len())
     };
-    let (hits, daemons) = std::thread::scope(|s| {
-        let workers: Vec<_> = (0..8).map(|w| s.spawn(move || rounds(w))).collect();
-        let done = workers.into_iter().map(|w| w.join().unwrap());
-        done.fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+    std::thread::scope(|s| {
+        for worker in 0..8 {
+            let rounds = &rounds;
+            s.spawn(move || rounds(worker));
+        }
     });
+    let (hits, daemons) = shown();
     println!("{hits} times while the daemon held the lock, {daemons} daemons");
-    assert!(hits >= 4 && daemons >= 8, "{hits} hits, {daemons} daemons");
+    assert!(enough(), "{hits} hits, {daemons} daemons");
 }
 
 /// After an upgrade the new qrun meets the daemon of the old one, with a job of another agent in it.

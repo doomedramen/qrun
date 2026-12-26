@@ -54,7 +54,8 @@ last `status` call showed.
    commands take it when the daemon has to be started or a group to be resumed, and while
    they collect or cancel a task or copy its output. A daemon that ends itself because it is idle
    takes it before its last look at its tasks and keeps it until its end, so that no job is queued
-   in between (`end_when_idle` in `src/daemon.rs`).
+   in between (`end_when_idle` in `src/daemon.rs`). A `run` or `wait` that had to start the daemon again keeps it until it has
+   looked at its task: the daemon could otherwise end itself before that look, and so could the next one.
 3. It starts the daemon if it is not running, waits until it answers, and resumes paused
    groups, each with its limit from the config.
 4. It gives the group the limit of the config, and creates it if missing (see

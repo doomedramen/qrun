@@ -395,7 +395,8 @@ Linux). In `src/launch.rs`: `a_detached_process_has_the_usual_umask_and_signals`
 
 "Starting", its end: `an_idle_daemon_ends_itself_and_keeps_the_results` (also not long before the limit),
 `an_unfinished_task_keeps_the_daemon_alive` (also that the usual limit is not one of seconds),
-`a_daemon_that_ends_itself_keeps_the_commands_out`, `no_job_is_lost_or_run_twice_when_the_daemon_ends_itself`.
+`a_daemon_that_ends_itself_keeps_the_commands_out`, `no_job_is_lost_or_run_twice_when_the_daemon_ends_itself`,
+`a_slow_wait_does_not_start_one_daemon_after_the_other`.
 
 "How it is launched", macOS only: `a_job_has_full_priority_whatever_started_the_daemon`,
 `a_sandboxed_command_starts_only_a_daemon_that_launchd_knows`, `each_home_has_its_own_daemon` (also that nothing is in
