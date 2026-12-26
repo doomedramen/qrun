@@ -1,13 +1,13 @@
 ---
 title: Name a test for every statement about the daemon
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: tests
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-tests-for-the-daemon
 rejections: 0
 blocked-by: 2026-12-24-tests-for-the-commands.md, 2026-12-24-job-reading-input-hangs.md, 2026-12-24-queue-file-cannot-be-saved.md, 2026-12-24-daemon-upgrade.md, 2026-12-24-unreadable-queue-file.md, 2026-12-24-say-when-a-sandbox-blocks-qrun.md, 2026-12-24-suite-passes-on-linux.md, 2026-12-24-linux-daemon-outlives-its-caller.md, 2026-12-24-end-what-a-finished-job-leaves.md, 2026-12-24-another-home-is-another-queue.md, 2026-12-24-linux-second-daemon-beside-a-lost-one.md, 2026-12-24-log-of-a-live-daemon-deleted.md, 2026-12-24-cancelled-job-goes-on.md, 2026-12-25-submit-as-the-first-process-of-a-container.md, 2026-12-25-macos-ends-a-stopped-job-early.md, 2026-12-25-group-with-a-process-of-another-user.md, 2026-12-25-two-tests-fail-now-and-then-on-macos.md
 ---

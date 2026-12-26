@@ -1,7 +1,7 @@
 ---
 title: Say in each decision record which of its points a later one has changed, and correct four stale remarks
 status: open
-milestone: 3. Released
+milestone: 2. Hardened
 priority: P2
 area: docs
 created: 2026-12-26
@@ -55,3 +55,4 @@ Only the `Status` of a record changes, not its text. What stands before the `;` 
 ## Log
 
 - 2026-12-26: filed by the research turn on docs against code.
+- 2026-12-26 (orchestrator): moved to milestone 2, so that the review pack asks for approval only of points that still hold.

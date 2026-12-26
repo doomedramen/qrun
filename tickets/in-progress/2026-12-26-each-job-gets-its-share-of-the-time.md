@@ -1,13 +1,13 @@
 ---
 title: Give each job its share of the time when several must be ended, also after one that cannot be
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: daemon
 created: 2026-12-26
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-each-job-gets-its-share-of-the-time
 rejections: 0
 blocked-by: 2026-12-25-group-with-a-process-of-another-user.md
 ---
