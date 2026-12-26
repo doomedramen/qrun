@@ -1,6 +1,6 @@
 ---
 title: On macOS, end the rest of a finished job also if a process of another user is among it
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: daemon
@@ -81,3 +81,9 @@ other user's process stays (seen in a container with a program that is setuid ro
     (`qrun-linux`): `cargo test` through the queue, exit 0 (task 671). Both ran before the rebase onto `main` (67d5a3f), which
     changed nothing in `src`, `tests` or `docs`. After it: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
     `cargo fmt --check` and `cargo test --test docs` pass. A few unit tests were also run by themselves, outside the queue.
+- 2026-12-26 (merger): merged. On macOS a process of another user is confirmed by its family and start, so the job's own
+  processes in such a group are ended; jobs that end together share the 3 seconds; smaller fixes in `end_rest`,
+  `Left::settle` and `platform::group`. Reviewer verdict on 696cb97: approve with changes; follow-ups are in
+  `tickets/open/2026-12-26-each-job-gets-its-share-of-the-time.md`. After a rebase onto a7f5a55: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo test --no-run` exit 0;
+  `scripts/q run -g heavy -- cargo test` exit 0 (task 683, ran 1m15s).

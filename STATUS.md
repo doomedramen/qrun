@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- On macOS, the rest of a finished job is ended also if a process of another user is among it, and jobs that end together share one time limit for that.
 - On macOS, the next job of a group no longer starts while a process of the one before it is still ending and holds its port; two tests no longer fail now and then.
 - A usage error is short, its repeated arguments cut to one line, and no longer advises a command that would queue the wrong job.
 - `qrun submit` that is process 1 of a container and would take its daemon with it starts none and says to use `qrun run`; the line about a lost daemon says how to get past it.
