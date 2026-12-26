@@ -1,6 +1,6 @@
 ---
 title: Find out why two tests fail now and then on macOS, one of which looks like an overlap
-status: review
+status: done
 milestone: 2. Hardened
 priority: P1
 area: queue
@@ -64,3 +64,8 @@ How to see it: start the test binary eight times at once with `--exact NAME`, th
   `a_job_is_ended_before_the_next_one_starts_after_a_crash`, because `run_beside` takes no single quote.
 - 2026-12-26: Linux, `cargo test` in `qrun-linux` through the queue, with that change: 107, 2, 213 and 4 passed, 0 failed.
 - 2026-12-26: macOS, `scripts/q run -g heavy -- cargo test`: 108, 2, 216 and 4 passed, 0 failed (task 654). `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
+- 2026-12-26: closed by the merger. `tests/integration.rs` keeps the `JobGroup`, and on macOS `src/jobs.rs` waits until a process
+  that is ending holds nothing any more. Reviewer: approve with changes (e030d9c); the follow-ups are in
+  `2026-12-25-group-with-a-process-of-another-user`. After the rebase on 78f19fa, `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run` exit 0, and
+  `scripts/q run -g heavy -- cargo test` exits 0 (task 669).
