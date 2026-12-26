@@ -560,6 +560,32 @@ fn arguments_survive_quoting() {
     assert!(out(&o).contains(&format!("[{tricky}]")), "{}", out(&o));
 }
 
+/// The shell that runs the line would read one that begins with `-` or `+` as options of its own.
+#[test]
+fn a_command_that_begins_with_a_dash_is_a_command() {
+    let e = Env::new("dash");
+    let o = e.run(&[], &["-g", "gpu", "true"]);
+    assert_eq!(o.status.code(), Some(127), "{}", out(&o));
+    let text = out(&o);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!((lines.len(), lines[0]), (3, "qrun: 1 line"), "{text}");
+    assert!(lines[1].contains("-g: "), "{text}");
+    assert!(lines[1].ends_with("not found"), "{text}");
+
+    let path = format!("{}:{}", e.home.display(), std::env::var("PATH").unwrap());
+    for name in ["-c", "--", "+x"] {
+        let program = e.home.join(name);
+        std::fs::write(&program, "#!/bin/sh\nprintf '[%s]' \"$@\"\nexit 3\n").unwrap();
+        std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+        let mut c = e.command();
+        c.env("PATH", &path);
+        c.args(["run", "-g", "test", "--", name, "-a", "b c"]);
+        let o = c.output().unwrap();
+        assert_eq!(o.status.code(), Some(3), "{name}: {}", out(&o));
+        assert!(out(&o).contains("\n[-a][b c]\n"), "{name}: {}", out(&o));
+    }
+}
+
 #[test]
 fn tail_limits_output_and_keeps_full_log() {
     let e = Env::new("tail");
