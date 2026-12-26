@@ -6952,12 +6952,16 @@ impl Drop for Blocked {
 /// that is queued. `before` is called once both run. Returns the environment and the three ids.
 fn end_unsaved(name: &str, code: i32, before: impl FnOnce(&Env)) -> (Env, [String; 3]) {
     let e = Env::new(name);
-    let ends = e.submit("test", &format!("echo end; {}; exit {code}", e.until("go")));
-    let runs = e.submit("other", "sleep 60; true");
+    // They say that they run themselves. The state `Running` comes before the job is recorded in the directory.
+    let began = ["began", "began2"].map(|name| e.home.join(name));
+    let [began_ends, began_runs] = began.each_ref().map(|f| format!(": >'{}'", f.display()));
+    let script = format!("echo end; {began_ends}; {}; exit {code}", e.until("go"));
+    let ends = e.submit("test", &script);
+    let runs = e.submit("other", &format!("{began_runs}; sleep 60; true"));
     let ran = e.home.join("ran");
     let queued = e.submit("test", &format!("echo x >>'{}'; exit 5", ran.display()));
-    e.wait_for_state(&ends, "Running");
-    e.wait_for_state(&runs, "Running");
+    let run = || began.iter().all(|f| f.exists());
+    assert!(within_10s(run), "the jobs do not run");
     before(&e);
     let blocked = e.block_queue();
     let pid = e.daemon_pid().unwrap();
@@ -6988,7 +6992,8 @@ fn a_job_that_ended_while_the_queue_could_not_be_saved_keeps_its_result() {
 
 #[test]
 fn a_result_that_could_not_even_be_noted_is_unknown() {
-    let forget = |e: &Env| std::fs::remove_dir_all(e.daemon_file("jobs")).unwrap();
+    // In one step, which a file that something writes there at the same moment cannot stop.
+    let forget = |e: &Env| std::fs::rename(e.daemon_file("jobs"), e.home.join("away")).unwrap();
     let (e, [ended, _, queued]) = end_unsaved("unnoted", 0, forget);
     let o = e.qrun(&["wait", &ended]);
     assert_eq!(o.status.code(), Some(125), "{}{}", out(&o), err(&o));
