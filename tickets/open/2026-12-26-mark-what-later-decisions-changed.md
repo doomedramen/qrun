@@ -1,0 +1,57 @@
+---
+title: Say in each decision record which of its points a later one has changed, and correct four stale remarks
+status: open
+milestone: 3. Released
+priority: P2
+area: docs
+created: 2026-12-26
+raised-by: agent
+owner: unassigned
+branch:
+rejections: 0
+---
+
+## Problem
+
+When a later decision changes a part of an older one, the older record says so in its `Status` (six do, for example
+`2026-12-24-which-processes-belong-to-a-job.md`). Nine records lack that. Seven of them wait for the human's review, who would
+accept points that no longer hold. The program and the feature docs follow the newer records.
+
+Evidence, with what each record says and what holds now:
+`docs/research/2026-12-26-decisions-to-review-against-the-program.md`.
+
+It is filed for milestone 3 because nothing in milestone 2 depends on it. It is most useful before the review pack of milestone 2
+is built.
+
+## Acceptance criteria
+
+Only the `Status` of a record changes, not its text. What stands before the `;` stays.
+
+- [ ] The `Status` of each of these says which point was changed, and by which record:
+
+  | Record | Point | Changed by |
+  |---|---|---|
+  | `2026-12-24-report-of-a-job-that-never-started.md` | 4, the word `error` | `2026-12-24-results-the-queue-file-lacks.md` |
+  | `2026-12-24-refuse-the-wait-that-closes-a-circle.md` | "Nobody is refused by a guess" and "may run without qrun" | `2026-12-24-what-a-refused-command-is-told.md` |
+  | `2026-12-24-how-a-finished-job-is-cleaned-up.md` | "What"; and "When the daemon dies" | `2026-12-24-which-processes-belong-to-a-job.md`; `2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md` |
+  | `2026-12-24-results-the-queue-file-lacks.md` | 5 | `2026-12-25-cancel-has-the-queue-saved-first.md` (3) and `2026-12-25-not-queued-only-when-certain.md` |
+  | `2026-12-24-how-a-cut-line-looks.md` | 2 | `2026-12-24-what-a-report-leaves-out.md` |
+  | `2026-12-24-limit-on-the-whole-report.md` | 3, the path in the header | `2026-12-24-details-of-the-notes.md` |
+  | `2026-12-24-milestone-2-details.md` | 2 | `2026-12-24-limit-on-the-whole-report.md` and `2026-12-24-how-a-cut-line-looks.md` |
+  | `2026-12-24-end-jobs-of-a-dead-daemon.md` | "A job that leaves its process group is not ended" (beside the two changes it names) | `2026-12-24-which-processes-belong-to-a-job.md` |
+  | `2026-12-24-cancelled-result-of-lost-daemon.md` | "The result is deleted only when the task is seen to be still there" | `2026-12-25-cancel-has-the-queue-saved-first.md` (2) and `2026-12-25-cancel-holds-a-queued-job-first.md` (2) |
+
+- [ ] `docs/decisions/README.md` says that a record of which only a part was changed keeps its status, followed by the part and
+      the newer record, and that whoever writes the newer record adds it.
+- [ ] `STATUS.md` no longer says "not yet looked at" (twice, milestone 2), "not yet run there" and "not yet run on Linux"
+      (milestone 1).
+- [ ] `docs/features/run.md`, "After the job", agrees with `docs/features/daemon.md`, "What a job leaves running": also what the
+      rest of the process group has started is ended. `docs/features/cancel.md` no longer says "an qrun error".
+
+## Notes
+
+- `2026-12-25-group-with-a-process-of-another-user.md` changes the status of two other records. Start after it is merged.
+
+## Log
+
+- 2026-12-26: filed by the research turn on docs against code.
