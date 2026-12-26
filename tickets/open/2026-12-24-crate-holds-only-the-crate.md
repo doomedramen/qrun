@@ -9,6 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
+blocked-by: 2026-12-24-instructions-true-in-each-harness.md
 ---
 
 ## Problem
@@ -38,3 +39,5 @@ crates.io.
 
 - 2026-12-24: filed by the research turn on CLI release practice.
 - 2026-12-25: number of files brought up to date.
+- 2026-12-26: blocked by `2026-12-24-instructions-true-in-each-harness.md`. The human wants that one first in milestone 3, and both
+  change the README.

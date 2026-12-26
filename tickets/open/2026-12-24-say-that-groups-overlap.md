@@ -32,7 +32,7 @@ Evidence: `docs/research/2026-12-24-benchmark-isolation.md`, part 1.
 
 ## Notes
 
-- Behaviour does not change. An exclusive group is an idea in `docs/knowledge.md` and not part of this.
+- Behaviour does not change. The human turned down an exclusive group on 2026-12-26 (`docs/knowledge.md`, "Rejected").
 - `2026-12-24-instructions-true-in-each-harness.md` edits the same block. Whichever comes second starts
   from the text of the first.
 

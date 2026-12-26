@@ -56,3 +56,9 @@ that, option 2 would be small.
 ## Log
 
 - 2026-12-24: filed from the research turn that did the study `2026-12-24-study-refusing-sandboxed-callers`.
+- 2026-12-26: still open. In the review of milestone 2 the human asked back: "is this related to a queued item wanting to use permissions
+  (like screen recording or keyboard watching, which on mac launches a prompt and requires giving blanket permissions to 'qrun' (not the
+  thing that is running via qrun". No, it is not. That is about what macOS lets a job do, and has its own ticket now,
+  `2026-12-26-study-permission-for-the-jobs-own-program.md`. The question here is about who may give qrun a job: an agent that its own
+  harness (such as Codex) keeps in a sandbox, with few rights, can hand qrun a command, and qrun runs it with all of the user's rights.
+  Should qrun turn such an agent away? The answer to one does not settle the other.

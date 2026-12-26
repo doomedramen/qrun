@@ -63,9 +63,20 @@ only the README says what to do. The human chose on 2026-12-24 that the block ex
 - [ ] The README says that `qrun log ID` of an unfinished job gives a copy of the output so far, which does not grow.
 - [ ] The block says that `killed (exit 137)` can mean that somebody cancelled the running job, not only that the job or the
       system ended it, and that others may be waiting for a job that you cancel: whoever ran the same command is attached to it.
+- [ ] The block tells agents to put a time limit into a command that may hang: `qrun run -- timeout 600 CMD`, which ends with
+      `failed (exit 124)`. The limit goes inside, after `--`: `timeout 600 qrun run ...` would end the wait and not the job. The log says
+      which supported systems have no `timeout`, and the README what to do there (macOS 27.2.1 has `/usr/bin/timeout`).
+- [ ] The block has three lines for benchmarks: where their results matter, queue builds too, in the same group; compare two versions in
+      one job, not in two; look at the CPU time beside the time on the clock (`/usr/bin/time -p CMD`). The advice to compile outside the
+      queue is narrowed to match.
 - [ ] The block is no longer than it is now, or the log says why it has to be.
 
 ## Notes
+
+**This is the first ticket of milestone 3** (the human, 2026-12-26,
+`docs/decisions/2026-12-26-answers-to-the-review-pack-of-milestone-2.md`): agents use the installed qrun already, and the block is wrong
+in places. The time limit and the lines for benchmarks come from the same answers; reasons and findings are in
+`docs/knowledge.md`, "Tell an agent, or a person, what they cannot see".
 
 A wording to start from, for the bullets on `run` and on one wait per task:
 
@@ -95,3 +106,5 @@ Where the block can get shorter: `docs/research/2026-12-24-instructions-block-ag
 - 2026-12-25: one criterion added, that a stop does not cancel, from the research topic on jobs that nobody waits for.
 - 2026-12-26: one criterion added, on 137 and on cancelling a shared job, from the research turn on using qrun as an agent
   (`docs/research/2026-12-26-a-day-with-only-the-readme.md`, part 4).
+- 2026-12-26: made the first ticket of milestone 3 by the human. Two criteria added from the ideas the human accepted: a time limit in
+  the command, and benchmarks.
