@@ -1,6 +1,6 @@
 ---
 title: Make the agent instructions true in every harness they name, and in its sandbox
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: docs
@@ -155,3 +155,7 @@ Where the block can get shorter: `docs/research/2026-12-24-instructions-block-ag
   v2.1.277 and `.claude/CLAUDE.md` ([docs](https://code.claude.com/docs/en/memory#agents-md), read again); Cursor's promise holds for
   Auto-review only ([docs](https://docs.grok.com/build/agents-window/agent/security/run-modes)). Tried: the same loop had `user 0.01` with
   `/usr/bin/time -p qrun run -- ...` and `user 1.22` with `qrun run -- /usr/bin/time -p ...`. The block has 2512 characters.
+- 2026-12-26: done, merged. The agent instructions block in the README and the text around it are rewritten to be true in each
+  harness; only the README changed. Review: approved with changes, all made. Checks on the branch rebased on main: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo test --no-run` exit 0; `scripts/q run -g heavy -- cargo test`:
+  `qrun: task 830 ok (exit 0), waited 1m29s, ran 1m18s`.

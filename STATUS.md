@@ -23,6 +23,10 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 <!-- One line per finished piece, grouped by milestone, newest milestone first. -->
 
+### 3. Released
+
+- The instructions for agents in the README are true in each harness they name, also in its sandbox, and say what to do when a wait is stopped.
+
 ### 2. Hardened
 
 - A `wait` that is slow no longer starts one daemon after the other; three kinds of tests no longer depend on how fast the machine is.
