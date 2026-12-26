@@ -1,13 +1,13 @@
 ---
 title: Say in each decision record which of its points a later one has changed, and correct four stale remarks
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: docs
 created: 2026-12-26
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-mark-what-later-decisions-changed
 rejections: 0
 ---
 

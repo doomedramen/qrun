@@ -1,6 +1,6 @@
 ---
 title: Give each job its share of the time when several must be ended, also after one that cannot be
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: daemon
