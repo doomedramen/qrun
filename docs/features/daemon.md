@@ -122,6 +122,10 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   daemon, but cannot be reached: its files may be gone, or it is slow to start (try again; if that does not help, kill 123
   ends it and its jobs, and the next command starts a new one)`. A daemon that has not taken its lock yet looks the
   same. To try again is enough for that one, and does no harm beside the other.
+  - The line has the number and the `kill` only if qrun knows that process as this daemon. One in another container that
+    shares the directory has another number there, and here that number is somebody else's. The line is then: `a daemon still runs,
+    but cannot be reached: its files may be gone, or it is slow to start (try again; if that does not help, it has to be ended
+    where it was started, perhaps in another container: its process is not known here)`.
   ([Decision](../decisions/2026-12-24-launch-details.md).)
   - On macOS launchd knows that process. On Linux, with systemd and without, qrun looks for it in `/proc`: a process of
     the same user that is a `qrun daemon`, was started for this directory, and sees the same folder there.
@@ -345,13 +349,14 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   - `wait` and `log` need no daemon for a job that was collected before: they print its saved result as ever, whatever
     the reason. For a task that was cancelled before it ran they give the error: it may still be in the queue.
 - The daemon is alive but does not answer (frozen): a command gives up on an answer after 5
-  seconds, tries again for 10 more, and then ends as above, after about 20 seconds in all.
+  seconds, tries again for 10 more, and then ends as above, after about 20 seconds in all. On macOS it is after 10 when so many
+  commands have asked (more than 100) that the system refuses the next connection.
   It never starts a second daemon beside one that is alive, and never deletes or empties that one's log.
   Every try leaves a warning in the log, so the pauses between them grow to a second: less than 10 KB for
   one command.
   ([Decision](../decisions/2026-12-24-client-time-limit-and-lock.md).)
 - The daemon is alive but its socket is gone, because its directory or the files in it were deleted or moved: as above,
-  after 10 seconds, and the line names the process and the `kill` that ends it (see "How it is launched").
+  after 10 seconds, and the line names the process and the `kill` that ends it, if it is known (see "How it is launched").
 - The daemon answers with an error: one line with its reason, exit 125.
 - A sandbox keeps the command from the daemon's socket or from qrun's files, or launchd refuses to start the
   daemon because of it: one line, exit 2, at once and before anything is queued.
@@ -418,7 +423,7 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 "How it is launched", a daemon that cannot be reached: `a_blocked_socket_is_no_daemon_that_does_not_run`,
 `a_socket_in_a_closed_folder_is_no_sandbox`, `the_daemon_to_end_by_hand_is_named` (only its socket is gone),
 `a_running_daemon_is_never_stopped` (macOS), `a_daemon_whose_directory_is_gone_gets_no_second_one` (Linux),
-`a_lost_daemon_of_another_container_is_in_nobodys_way` (Linux). In `src/lost.rs`: `only_the_daemon_itself_is_taken_for_one`,
+`a_lost_daemon_of_another_container_is_in_nobodys_way` (Linux), `a_number_from_another_container_is_not_named` (Linux). In `src/lost.rs`: `only_the_daemon_itself_is_taken_for_one`,
 `a_variable_is_found_by_its_whole_name`.
 
 "Jobs": `a_job_sees_nothing_of_the_command_that_started_the_daemon`, `caller_environment_reaches_the_job`,
@@ -492,7 +497,7 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 
 "Errors": `a_daemon_that_cannot_be_started_is_one_line`, `a_daemon_that_fails_gives_its_reason`,
 `a_collected_job_needs_no_daemon` (Linux), `a_blocked_socket_is_no_daemon_that_does_not_run` (macOS: also a collected job),
-`a_frozen_daemon_does_not_block_for_ever`, `a_command_leaves_the_log_of_a_living_daemon_alone`,
+`a_frozen_daemon_does_not_block_for_ever`, `a_frozen_daemon_that_refuses_connections_is_not_called_lost` (macOS), `a_command_leaves_the_log_of_a_living_daemon_alone`,
 `a_new_daemon_starts_a_large_log_afresh`, `the_daemon_to_end_by_hand_is_named`,
 `an_error_answer_from_the_daemon_is_one_line`, `files_closed_by_a_sandbox_are_said_before_a_job_is_queued` (macOS),
 `a_file_that_is_closed_to_everybody_is_no_sandbox` (macOS), `a_socket_in_a_closed_folder_is_no_sandbox`,
@@ -525,6 +530,8 @@ Not tested:
   under "Not recognised", which are limits and not promises.
 - That the kernel ends a job for lack of memory and the others go on: a test would press the whole machine. By hand in
   [this ticket](../../tickets/done/2026-12/2026-12-24-suite-passes-on-linux.md); a test looks at the option for systemd.
+- That a group has its limit *before* its queued jobs go on: `every_command_sets_the_limit_before_queued_jobs_go_on` shows that it
+  has the limit then. If it came just after, a job too many would start only if the daemon looked in the moment between.
 - That systemd 243 is enough: only 255 was at hand.
 - Cases in which a lost daemon is not found on Linux, and `setsid CMD &` in a job that ends too early: limits, not promises.
 - A disk that is really full: the tests block a file. By hand, as an image of 24 MB with APFS and with HFS+, in

@@ -120,3 +120,16 @@ of launching, and has no "Works when" section. The milestone asks for a named te
   Checks: the whole suite in the queue, on macOS 342 tests in 1 min 19 s, on Linux 340 in 1 min 26 s, all ok (both without the wait in the
   queue, about 55 minutes). The rebase after that brought only ticket files. `cargo clippy --all-targets -- -D warnings` on both, `cargo fmt --check`. CI: run 51927575890 (c5ff458),
   the newest on `main`, is green in all four jobs: macOS, Linux with and without a user manager, and the oldest Rust.
+- 2026-12-26, implementer: the follow-ups of the review.
+  1. The line for a daemon that cannot be reached has the number and the `kill` only if the process with that number is this daemon for
+     the caller too (`lost::is_daemon_for`, the check that finds a lost daemon). Otherwise it says that the daemon has to be ended where it
+     was started. `no answer in 10s from process N` leaves out an unknown number as well. Test:
+     `a_number_from_another_container_is_not_named` (Linux). Without the check it fails with `kill 1`.
+  2. Only a socket file that is not there counts as gone. A frozen daemon on macOS that refuses connections gets `no answer in 10s from
+     process N: cannot connect to ...`, after 10 seconds, and "Errors" says so. Test:
+     `a_frozen_daemon_that_refuses_connections_is_not_called_lost` (macOS). Without the change it fails with the `kill` line.
+  3. `only_a_daemon_that_has_ended_is_replaced` has the limit of 2 minutes for each command.
+  4. The order of limit and resume is under "Not tested": the wrong order shows only if the daemon looks in the moment between the two.
+
+  By hand on Linux: with a full queue (1025 connections) `qrun status` waits without end. Filed as
+  `2026-12-26-linux-full-queue-of-a-frozen-daemon.md`. Also filed: `2026-12-26-kill-advice-of-a-job-without-a-record.md`.

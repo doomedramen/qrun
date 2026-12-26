@@ -10,15 +10,22 @@ use std::path::{Path, PathBuf};
 /// The process id of a living daemon of this user that was started for `dir`, which has to exist by now.
 pub fn daemon(dir: &Path) -> Option<u32> {
     let dir = dir.canonicalize().ok()?;
-    let me = fs::metadata("/proc/self").ok()?.uid();
     fs::read_dir("/proc").ok()?.flatten().find_map(|entry| {
         let pid = entry.file_name().to_str()?.parse().ok()?;
-        let process = entry.path();
-        let found = entry.metadata().ok()?.uid() == me
-            && is_daemon(&fs::read(process.join("cmdline")).ok()?)
-            && has_dir(&process, &dir);
-        found.then_some(pid)
+        is_daemon_for(pid, &dir).then_some(pid)
     })
+}
+
+/// Whether the process that has this number here is a daemon of this user that was started for `dir`, a canonical path.
+/// In another container the same process has another number, and the same number is another process.
+pub fn is_daemon_for(pid: u32, dir: &Path) -> bool {
+    let process = Path::new("/proc").join(pid.to_string());
+    let owner = |path: &Path| fs::metadata(path).ok().map(|m| m.uid());
+    let me = owner(Path::new("/proc/self"));
+    me.is_some()
+        && owner(&process) == me
+        && fs::read(process.join("cmdline")).is_ok_and(|c| is_daemon(&c))
+        && has_dir(&process, dir)
 }
 
 /// Every version of qrun starts it with the path of its own program and `daemon`. The name has to be `qrun`, or

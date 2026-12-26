@@ -2,6 +2,7 @@
 use crate::config::{self, Config};
 use crate::jobs;
 use crate::launch::{self, Daemon, Launched, Starting};
+use crate::lost;
 use crate::out;
 use crate::pueue::{forbidden, Client, Error, Probe, Result};
 use crate::results;
@@ -218,18 +219,20 @@ fn launch_and_wait(
                 }
                 // It holds no lock at the path of its directory: its files are gone, or it is that slow to start.
                 Launched::Running(pid) if Instant::now() > deadline => {
-                    return Err(unreachable(pid))
+                    return Err(unreachable(Some(pid)))
                 }
                 Launched::Running(_) => {}
             }
         } else if Instant::now() > deadline {
             let secs = START_LIMIT.as_secs();
-            let holder = alive().then(holder).flatten();
-            // It holds its lock, but its socket is gone.
-            if let Some(pid) = holder.filter(|_| !silent.listens) {
-                return Err(unreachable(pid));
+            let alive = alive();
+            let known = holder().filter(|pid| alive && is_known(*pid));
+            // It holds its lock, but its socket is gone. One that is there and refuses is that of a daemon that has
+            // hung for so long that no more connections fit in its queue (macOS).
+            if alive && matches!(config::daemon_socket().try_exists(), Ok(false)) {
+                return Err(unreachable(known));
             }
-            let from = holder.map_or(String::new(), |pid| format!(" from process {pid}"));
+            let from = known.map_or(String::new(), |pid| format!(" from process {pid}"));
             return Err(Error::daemon(&format!(
                 "no answer in {secs}s{from}: {}",
                 silent.reason
@@ -244,11 +247,22 @@ fn launch_and_wait(
     }
 }
 
-/// For a daemon that lives, and that no command can ask anything.
-fn unreachable(pid: u32) -> Error {
+/// For a daemon that lives, and that no command can ask anything. `pid` is its number for whoever reads this, if it is
+/// known: `kill` with another one would end something else.
+fn unreachable(pid: Option<u32>) -> Error {
+    let (who, how) = match pid {
+        Some(pid) => (
+            format!("process {pid} still runs as the daemon"),
+            format!("kill {pid} ends it and its jobs, and the next command starts a new one"),
+        ),
+        None => (
+            "a daemon still runs".into(),
+            "it has to be ended where it was started, perhaps in another container: its process is not known here".into(),
+        ),
+    };
     Error::daemon(&format!(
-        "process {pid} still runs as the daemon, but cannot be reached: its files may be gone, or it is slow to start \
-         (try again; if that does not help, kill {pid} ends it and its jobs, and the next command starts a new one)"
+        "{who}, but cannot be reached: its files may be gone, or it is slow to start (try again; if that does not help, \
+         {how})"
     ))
 }
 
@@ -306,9 +320,15 @@ fn alive() -> bool {
         .is_ok_and(|f| matches!(f.try_lock(), Err(TryLockError::WouldBlock)))
 }
 
-/// The process id of the daemon that holds the lifetime lock.
+/// The process id of the daemon that holds the lifetime lock, as that daemon knows it.
 fn holder() -> Option<u32> {
     fs::read_to_string(file("daemon.lock")).ok()?.parse().ok()
+}
+
+/// Whether the number from `holder` means the daemon here too. It does on macOS, which has no containers.
+fn is_known(pid: u32) -> bool {
+    let dir = || config::daemon_dir().canonicalize();
+    cfg!(target_os = "macos") || dir().is_ok_and(|d| lost::is_daemon_for(pid, &d))
 }
 
 /// `jobs` is where the jobs record their process groups.

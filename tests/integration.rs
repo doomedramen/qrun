@@ -4592,6 +4592,28 @@ fn a_frozen_daemon_does_not_block_for_ever() {
     assert!(e.log_size() >= size, "the log was started afresh");
 }
 
+/// The socket is there, but the system refuses more connections than fit in its queue. That daemon has hung and is not lost.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_frozen_daemon_that_refuses_connections_is_not_called_lost() {
+    use std::os::unix::net::UnixStream;
+    let e = Env::new("full");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let pid = e.daemon_pid().unwrap();
+    signal(&pid, "-STOP");
+    let connect = || UnixStream::connect(e.daemon_file("socket"));
+    let open: Vec<_> = std::iter::from_fn(|| connect().ok()).take(2000).collect();
+    let refused = connect().map_err(|e| e.kind());
+    let o = e.qrun(&["status"]);
+    signal(&pid, "-CONT");
+    assert_eq!(refused.err(), Some(std::io::ErrorKind::ConnectionRefused));
+    drop(open);
+    assert_one_error_line(&o, 2);
+    let said = format!(": no answer in 10s from process {pid}: cannot connect to ");
+    assert!(err(&o).contains(&said), "{}", err(&o));
+    assert!(!err(&o).contains("kill"), "{}", err(&o));
+}
+
 /// What only the tests of the daemon's log need.
 impl Env {
     fn log_size(&self) -> u64 {
@@ -5348,7 +5370,7 @@ mod launchd {
             for (key, value) in e.command().get_envs() {
                 c.env(key, value.unwrap());
             }
-            let o = c.args(args).output().unwrap();
+            let o = c.args(args).output_in_time();
             assert_eq!(o.status.code(), Some(0), "{}", err(&o));
         };
         let command = || process(&e.daemon_pid().unwrap()).unwrap();
@@ -5889,6 +5911,44 @@ mod linux {
         } else {
             detaching(e, &["status"])
         }
+    }
+
+    /// The daemon has the number 1 in there. Here that is another process, and nobody must be told to end it.
+    #[test]
+    fn a_number_from_another_container_is_not_named() {
+        let mut unshare = vec!["unshare", "--user", "--map-root-user", "--pid", "--fork"];
+        unshare.push("--kill-child");
+        let mut c = Command::new(unshare[0]);
+        c.args(&unshare[1..]).arg("true");
+        if !c.output().is_ok_and(|o| o.status.success()) {
+            eprintln!("not tested: this user may not make a PID namespace");
+            return;
+        }
+        let e = Env::new("number");
+        let mut c = Command::new(unshare[0]);
+        c.args(&unshare[1..]).arg(e.command().get_program());
+        for (key, value) in e.command().get_envs() {
+            c.env(key, value.unwrap());
+        }
+        c.arg("daemon");
+        let mut daemon = Background::start(c);
+        assert!(within_10s(|| e.daemon_file("socket").exists()));
+        let number = std::fs::read_to_string(e.daemon_file("daemon.lock"));
+        assert_eq!(number.unwrap(), "1");
+        // It is in nobody's way as long as it answers.
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        std::fs::remove_file(e.daemon_file("socket")).unwrap();
+
+        let o = e.qrun(&["status"]);
+        let unshare = daemon.0.as_mut().unwrap();
+        assert!(matches!(unshare.try_wait(), Ok(None)), "the daemon ended");
+        unshare.kill().unwrap();
+        daemon.output();
+        assert_one_error_line(&o, 2);
+        let said = ": a daemon still runs, but cannot be reached: its files may be gone, or it is slow to start (try again; \
+                    if that does not help, it has to be ended where it was started, ";
+        assert!(err(&o).contains(said), "{}", err(&o));
+        assert!(!err(&o).contains("kill"), "{}", err(&o));
     }
 
     /// The daemon's directory was deleted or moved, or only the files in it are gone, so nobody can reach it. No
