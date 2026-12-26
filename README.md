@@ -120,12 +120,12 @@ Behaviour notes:
   about 128 KiB on Linux and 1 MB on macOS; a longer one is `not started` when its turn comes.
 - `killed (exit 137)` means a cancel or any signal, also a segfault of the job itself. On Linux such a segfault
   can be `failed (exit 139)` instead.
-- Dedupe: same command, directory and group while queued or running means attach to that task. The environment is
-  not compared: a call with another value of a variable gets the result of the first. Put a variable that matters into the
-  command: `qrun run -- MODE=new CMD`.
+- Dedupe: same command, directory and group while queued or running means attach to that task.
   A note on stderr says so: `qrun: identical command already queued, attached to task 12, 3 ahead`, or for a
   job that has started
   `qrun: identical command already running for 3m05s, attached to task 12; it does not see later changes`.
+  The environment is not compared: a call with another value of a variable gets the result of the first. Put a variable
+  that matters into the command: `qrun run -- MODE=new CMD`.
 - A task id is never given to another task, so `wait`, `log` and `cancel` cannot hit the wrong job.
 - Finished tasks are removed from the daemon once their result is read. Full logs stay in
   `~/.cache/qrun/logs/` (named `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log`, the creation time in UTC, plus a
