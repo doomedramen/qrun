@@ -15,7 +15,7 @@ What it does for an agent:
 ## Install
 
 ```sh
-cargo install --path .
+cargo install --path . --locked
 ```
 
 That is all: there is nothing else to install and no service to start. pueue's daemon is built into

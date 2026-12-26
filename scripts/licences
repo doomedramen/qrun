@@ -1,0 +1,209 @@
+#!/bin/sh
+# Writes the licence texts that have to go along with a qrun binary to stdout. Run it with the toolchain that
+# builds the binary. See "Licences" in docs/architecture.md.
+#
+#   scripts/licences TARGET > FILE        for example: scripts/licences aarch64-apple-darwin
+#
+# If the text for anything in the binary is missing, it says so on stderr, writes no file and exits with 1.
+# Needs cargo, jq and shasum.
+set -eu
+export LC_ALL=C
+
+if [ $# -ne 1 ]; then
+    echo "scripts/licences: usage: scripts/licences TARGET" >&2
+    exit 2
+fi
+target=$1
+unset CDPATH
+cd -- "$(dirname -- "$0")/.."
+own=scripts/licence-texts
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+failed=
+
+problem() {
+    echo "scripts/licences: $1" >&2
+    failed=1
+}
+
+# Crates that come without all of their licence texts. These are from their repositories, for exactly these
+# versions: with a new version, look there again.
+text_from_repository() {
+    case $1 in
+        # https://github.com/Nukesor/pueue/blob/v4.0.5/LICENSE.MIT
+        "pueue 4.0.5") echo "$own/pueue.txt" ;;
+        # https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt
+        # It was added after these versions, for all crates of the repository.
+        "block2 0.6.2" | "dispatch2 0.3.1" | "objc2 0.6.5" | "objc2-core-foundation 0.3.2" | \
+            "objc2-encode 4.1.0" | "objc2-system-configuration 0.3.2") echo "$own/objc2.txt" ;;
+        # https://github.com/bourumir-wyngs/granit-parser/tree/e9941f06f9a1c43dba847808af356ec383f874e3/.licenses
+        # Its own LICENSE asks for both and only points to them.
+        "granit-parser 1.3.0") printf '%s\n' "$own/granit-parser-ChenYuheng.txt" "$own/granit-parser-Ethiraric.txt" ;;
+    esac
+}
+
+# The licences whose texts are in the files given, by words that are only in the text itself and not in a
+# pointer to it. Some texts stand in comments. A licence that is not here counts as missing.
+licences_in() {
+    cat -- "$@" | tr -s '[:space:]/#*' ' ' | tr '[:upper:]' '[:lower:]' >"$tmp/words"
+    while IFS='|' read -r id words; do
+        if grep -qF -- "$words" "$tmp/words"; then printf '%s ' "$id"; fi
+    done <<'END'
+MIT|permission is hereby granted, free of charge, to any person obtaining a copy
+Apache-2.0|terms and conditions for use, reproduction, and distribution
+BSD-2-Clause|redistributions in binary form must reproduce the above copyright
+BSD-3-Clause|endorse or promote products derived from this software without specific prior written
+ISC|provided that the above copyright notice and this permission notice appear in all copies
+MPL-2.0|1.1. "contributor" means each individual or legal entity
+Unicode-3.0|unicode license v3 copyright and permission notice
+END
+}
+
+# Whether the licences $2 are enough for the licence expression $1: all of an AND, one of an OR.
+covers() {
+    sum=$(printf '%s\n' "$1" | awk -v have=" $2" '{
+        gsub("/", " OR "); gsub(/[()]/, " & ")
+        for (i = 1; i <= NF; i++)
+            if ($i == "OR") out = out "||"
+            else if ($i == "AND") out = out "&&"
+            else if ($i == "(" || $i == ")") out = out $i
+            # With an exception it is another licence, which the list does not have.
+            else if ($(i + 1) == "WITH") { out = out "0"; i += 2 }
+            else out = out (index(have, " " $i " ") ? 1 : 0)
+        print out
+    }')
+    [ "$(($sum))" -eq 1 ]
+}
+
+# Each different text is kept once, under a number. Prints the number of the text in file $1.
+number_of() {
+    sum=$(shasum -a 256 <"$1" | cut -d ' ' -f 1)
+    n=$(awk -v sum="$sum" '$1 == sum { print NR }' "$tmp/sums")
+    if [ -z "$n" ]; then
+        echo "$sum" >>"$tmp/sums"
+        n=$(wc -l <"$tmp/sums" | tr -d ' ')
+        cp -- "$1" "$tmp/text-$n"
+    fi
+    echo "$n"
+}
+
+# The crates of a build for the target, as "NAME VERSION". $1 says which.
+crates() {
+    cargo tree --locked --target "$target" --edges "$1" --prefix none --no-dedupe --format '{p}' >"$tmp/tree"
+    sed 's/^\([^ ]*\) v\([^ ]*\).*/\1 \2/' "$tmp/tree" | sort -u
+}
+
+# "cargo tree" takes the features of each crate as a build does, and "cargo metadata" knows where the crate is.
+# Macros write code that ends up in the binary, so they are listed too, and marked. They run on this machine,
+# so their crates are those for its system. Crates that only build scripts and tests use are left out.
+crates normal >"$tmp/names"
+crates normal,no-proc-macro >"$tmp/linked"
+host=$(rustc -vV | sed -n 's/^host: //p')
+cargo metadata --locked --format-version 1 --filter-platform "$target" --filter-platform "$host" >"$tmp/metadata"
+jq -r '.workspace_members as $own | .packages[] | select(.id | IN($own[]) | not)
+    | [.name + " " + .version, .license // "none named", (.source // "none" | startswith("registry+https://github.com/rust-lang/crates.io-index")),
+       (.manifest_path | rtrimstr("/Cargo.toml"))] | map(tostring) | join("|")' "$tmp/metadata" >"$tmp/packages"
+qrun=$(jq -r '.workspace_members as $own | .packages[] | select(.id | IN($own[])) | .name + " " + .version' "$tmp/metadata")
+
+: >"$tmp/sums"
+: >"$tmp/crates"
+: >"$tmp/macros"
+: >"$tmp/mpl"
+while read -r crate; do
+    [ "$crate" != "$qrun" ] || continue
+    awk -F '|' -v crate="$crate" '$1 == crate' "$tmp/packages" >"$tmp/package"
+    if [ ! -s "$tmp/package" ]; then
+        problem "cargo metadata does not know $crate"
+        continue
+    fi
+    IFS='|' read -r _ licence on_crates_io dir <"$tmp/package"
+
+    find "$dir" -type f \( -iname '*licen[sc]e*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname '*notice*' \) \
+        ! -name '*.rs' | sort >"$tmp/files"
+    text_from_repository "$crate" >>"$tmp/files"
+    set --
+    while read -r file; do set -- "$@" "$file"; done <"$tmp/files"
+    if [ $# -eq 0 ]; then
+        problem "$crate ($licence) comes without a licence text"
+        continue
+    fi
+    if ! covers "$licence" "$(licences_in "$@")"; then
+        problem "$crate: the text of its licence ($licence) is not among its files"
+        continue
+    fi
+
+    numbers=
+    for file in "$@"; do numbers="$numbers $(number_of "$file")"; done
+    if [ "$on_crates_io" != true ]; then
+        problem "$crate is not from crates.io, so where its source is has to be said by hand"
+        continue
+    fi
+    if grep -qxF -- "$crate" "$tmp/linked"; then list=crates; else list=macros; fi
+    echo "$crate ($licence): text$numbers" >>"$tmp/$list"
+    case $licence in
+        *MPL*) echo "$crate: https://static.crates.io/crates/${crate% *}/${crate% *}-${crate#* }.crate" >>"$tmp/mpl" ;;
+    esac
+done <"$tmp/names"
+
+# What every Rust program has in it besides its crates.
+sysroot=$(rustc --print sysroot)
+rust=$sysroot/share/doc/rust
+for file in "$rust/COPYRIGHT-library.html" "$rust/licenses/MIT.txt" "$rust/licenses/Unicode-3.0.txt"; do
+    [ -s "$file" ] || problem "the Rust toolchain has no $file"
+done
+musl=
+case $target in
+    *-musl*)
+        libc=$sysroot/lib/rustlib/$target/lib/self-contained/libc.a
+        if [ -s "$libc" ]; then
+            version=$(tr -c '0-9.' '\n' <"$libc" | grep -x '1\.[0-9]*\.[0-9]*' | sort -u)
+            musl=$own/musl-$version.txt
+            # https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v1.2.5
+            [ -s "$musl" ] || problem "the Rust toolchain has musl '$version', and there is no $musl"
+        else
+            problem "the Rust toolchain has no $libc (rustup target add $target)"
+        fi
+        ;;
+esac
+
+[ -z "$failed" ] || exit 1
+
+{
+    echo "What $qrun for $target is built from, and under which licences"
+    echo
+    echo "The licence of qrun itself is in the file LICENSE. Its binary also holds the work of others: crates,"
+    echo "${musl:+the C library musl, }and the standard library of Rust. Their texts are below, each one once."
+    if [ -s "$tmp/mpl" ]; then
+        echo
+        echo "These crates are under the Mozilla Public License 2.0 (MPL-2.0) and are used unchanged. Their source:"
+        echo
+        cat "$tmp/mpl"
+    fi
+    echo
+    echo "The crates in the binary. The source of each is at https://crates.io/crates/NAME/VERSION."
+    echo
+    cat "$tmp/crates"
+    echo
+    echo "Macros, and the crates that they use. They are not in the binary, but wrote parts of its code."
+    echo
+    cat "$tmp/macros"
+    n=0
+    while read -r _; do
+        n=$((n + 1))
+        printf '\n==================== Text %s ====================\n\n' "$n"
+        cat "$tmp/text-$n"
+    done <"$tmp/sums"
+    if [ -n "$musl" ]; then
+        printf '\n==================== musl %s ====================\n\n' "$version"
+        cat "$musl"
+    fi
+    printf '\n==================== The standard library of Rust ====================\n\n'
+    # The HTML has no other entities than these.
+    sed 's/<[^>]*>//g; s/&#34;/"/g; s/&#39;/'\''/g; s/&#60;/</g; s/&#62;/>/g; s/&#38;/\&/g' \
+        "$rust/COPYRIGHT-library.html" | cat -s
+    for file in MIT Unicode-3.0; do
+        printf '\n==================== The standard library of Rust: %s ====================\n\n' "$file"
+        cat "$rust/licenses/$file.txt"
+    done
+} >"$tmp/out"
+cat "$tmp/out"

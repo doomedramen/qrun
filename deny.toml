@@ -1,0 +1,32 @@
+# What cargo-deny checks. See "Licences" and "Known security holes" in docs/architecture.md.
+
+[graph]
+# The binaries that are handed out.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-musl",
+]
+
+[licenses]
+# Why these: docs/decisions/2026-12-26-licences-that-a-dependency-may-have.md. scripts/licences has to know each of them too.
+allow = [
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+]
+exceptions = [
+    # Its source has to be offered with each binary.
+    { crate = "option-ext", allow = ["MPL-2.0"] },
+    # Only a build script uses it: it is in no binary.
+    { crate = "ar_archive_writer", allow = ["Apache-2.0 WITH LLVM-exception"] },
+]
+
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, which is no hole. The times in pueue-lib's types are chrono's, so it goes when pueue leaves it." },
+]

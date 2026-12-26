@@ -44,6 +44,10 @@ last `status` call showed.
 | `scripts/q` | Queues the heavy commands of this project's own loop ([dogfooding](#dogfooding)). Not part of the tool. |
 | `tests/q.rs` | Tests of `scripts/q`. |
 | `scripts/overlap-demo.sh` | Shows what qrun is for: two benchmark runs at the same moment, first directly, where they overlap and take about twice as long, then through a qrun daemon of its own, where they do not. Evidence for the milestone reviews, not a test. It loads every core for about 20 seconds, so the loop runs it through `scripts/q`. |
+| `scripts/licences` | Writes the licence texts that go along with a binary ([licences](#licences)). |
+| `scripts/licence-texts/` | The texts that `scripts/licences` cannot find in the crates or in the Rust toolchain. |
+| `tests/licences.rs` | Tests of `scripts/licences`. |
+| `deny.toml` | The licences that a dependency may have, and the known notices about dependencies that are accepted. |
 | `.github/workflows/ci.yml` | The checks on GitHub ([CI](#ci)). |
 
 ## How a job flows
@@ -223,6 +227,9 @@ not make a mount namespace.
 - `Oldest supported Rust` runs `cargo check` on Linux with the `rust-version` of `Cargo.toml`. That
   the macOS code calls nothing newer in the standard library is checked by clippy
   (`incompatible_msrv`).
+- `Licences of the dependencies` runs `cargo-deny check licenses`, and `scripts/licences` for each of the
+  four targets ([licences](#licences)). Started by hand, it also looks for
+  [known security holes](#known-security-holes). cargo-deny is a download with a fixed version and checksum.
 
 The systems and the Rust of the other jobs are the newest that GitHub offers (`macos-latest`,
 `ubuntu-latest`), so a job can turn red without a change here. The queue is not used: each job has a
@@ -230,6 +237,41 @@ machine of its own.
 
 An agent reads the result with `gh run list --branch main`, and what failed with
 `gh run view ID --log-failed`.
+
+## Licences
+
+A qrun binary holds the work of others: some 160 crates, the standard library of Rust and, on Linux, the C library musl.
+Their licences ask for their texts to go along with it. Whoever hands out a binary makes the file with
+
+```sh
+scripts/licences TARGET > FILE
+```
+
+in the same checkout and with the same Rust toolchain as the build, and packs it next to the binary and `LICENSE`. It holds:
+
+- the crates in the binary for that target, and, listed apart, the macros that wrote parts of its code. What only build scripts
+  and tests use is left out;
+- for each crate under the MPL-2.0 the address of its source;
+- each text once: every file in a crate that is named like a licence or a notice, also in its subdirectories, the texts
+  for the standard library that come with the toolchain, and that of musl for a musl target.
+
+If a text is missing, it names each crate that lacks one, writes nothing to stdout and exits with 1. A file that only points to a licence
+does not count, and neither does a licence that the script does not know. A few crates come without their text. It is then
+in `scripts/licence-texts/`, taken from the repository of the crate, and the script names the versions it is for. With another
+version it fails until somebody has looked there again. It does the same for musl, whose version it reads from the
+toolchain.
+
+`deny.toml` lists the licences that a dependency may have
+([decision](decisions/2026-12-26-licences-that-a-dependency-may-have.md)), and the CI fails with any other.
+
+It needs `jq` and `shasum`, and so does `tests/licences.rs`.
+
+## Known security holes
+
+`cargo deny --locked check advisories` ([cargo-deny](https://github.com/EmbarkStudios/cargo-deny)) fails if the
+[RustSec database](https://rustsec.org) has a notice about a crate in `Cargo.lock`. It runs before each release, and not on a push,
+because a new notice would turn `main` red without a change here. On GitHub: `gh workflow run ci.yml`. A notice that is accepted
+stands in `deny.toml` with its reason.
 
 ## Dogfooding
 

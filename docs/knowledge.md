@@ -39,7 +39,7 @@ covered. CI on both arrives in milestone 2; install on both in milestone 3.
 
 ### One-command install
 
-Chosen 2026-12-24, for the release milestone. `cargo install qrun` from crates.io,
+Chosen 2026-12-24, for the release milestone. `cargo install --locked qrun` from crates.io,
 plus prebuilt binaries (a Homebrew tap or an install script), so that an agent or a
 person installs it in one step. It is an install script
 ([decision](decisions/2026-12-26-how-the-first-release-is-made.md)).
