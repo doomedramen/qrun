@@ -1,6 +1,6 @@
 ---
 title: Do not let the shell read a command that begins with a dash as its own options
-status: review
+status: done
 milestone: 2. Hardened
 priority: P3
 area: queue
@@ -47,3 +47,7 @@ is a new rule that no doc calls for.
 - 2026-12-26: checks, all on the code of 52f795b. macOS: `scripts/q run -g heavy -- cargo test`, task 676, exit 0 (108 unit, 220 integration,
   2 docs, 4 q). Linux (`qrun-linux`, where `/bin/sh` is dash): `scripts/q run -g heavy -- orb -m qrun-linux bash -lc 'cd ~/dsh && cargo test'`,
   task 677, exit 0 (107, 218, 2, 4). `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
+- 2026-12-26: closed. Review approved without follow-ups. A command that begins with `-` or `+` is now run as a command. Checked by
+  the merger on the branch as landed: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
+  `cargo test --no-run` exit 0; `scripts/q run -g heavy -- cargo test`, task 688, exit 0 (220 integration tests). Commits dd6843a,
+  f96247d, ffbd697.
