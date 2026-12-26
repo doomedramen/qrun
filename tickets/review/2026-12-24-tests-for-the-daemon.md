@@ -19,30 +19,30 @@ of launching, and has no "Works when" section. The milestone asks for a named te
 
 ## Acceptance criteria
 
-- [ ] `docs/features/daemon.md` ends with "Works when" in the form that `docs/README.md` ("Writing a doc")
+- [x] `docs/features/daemon.md` ends with "Works when" in the form that `docs/README.md` ("Writing a doc")
       describes: for each section the tests, and whether a test runs on macOS only, on Linux only or on
       both.
-- [ ] Every statement was looked at, and the test named for it fails if the statement is made false.
+- [x] Every statement was looked at, and the test named for it fails if the statement is made false.
       Statements without a test get one. The log lists the tests that were added.
-- [ ] What cannot be tested (a logout, a restart of the machine, the sandbox of a real agent) is listed as
+- [x] What cannot be tested (a logout, a restart of the machine, the sandbox of a real agent) is listed as
       not tested, with the reason and where it was shown by hand, if it was.
-- [ ] The check from `2026-12-24-tests-for-the-commands.md` covers `daemon.md` too.
-- [ ] The last run of the CI on `main` before this ticket is green on macOS and Linux (`gh run list --branch
+- [x] The check from `2026-12-24-tests-for-the-commands.md` covers `daemon.md` too.
+- [x] The last run of the CI on `main` before this ticket is green on macOS and Linux (`gh run list --branch
       main`). The log names the run.
-- [ ] The whole suite still takes less than 5 minutes in the queue (`.loop/local.md`). The log gives the
+- [x] The whole suite still takes less than 5 minutes in the queue (`.loop/local.md`). The log gives the
       time.
-- [ ] `a_daemon_that_ends_itself_keeps_the_commands_out` fails for a daemon that takes the lock in only some
+- [x] `a_daemon_that_ends_itself_keeps_the_commands_out` fails for a daemon that takes the lock in only some
       of its ends. It now allows 100 rounds (`round < 100`), so that a daemon that takes it in 1 of 8 ends would
       nearly always pass; about 20 rounds would do.
-- [ ] Every test that waits for a job has a limit after which it fails and says what it waited for. Seen:
+- [x] Every test that waits for a job has a limit after which it fails and says what it waited for. Seen:
       with a daemon that ends under its jobs, `no_job_is_lost_or_run_twice...` hung for more than 5 minutes
       instead of failing.
-- [ ] A test fails when the daemon ends itself long before its idle limit. None does now (tried with the
+- [x] A test fails when the daemon ends itself long before its idle limit. None does now (tried with the
       limit divided by 1000).
-- [ ] The comment in `an_idle_daemon_ends_itself_and_keeps_the_results` (`tests/integration.rs`) gives the
+- [x] The comment in `an_idle_daemon_ends_itself_and_keeps_the_results` (`tests/integration.rs`) gives the
       reason for the `go` file as it is now. It still says that `submit` can return seconds late because of an
       inherited pipe, which is out of date. The `go` file stays.
-- [ ] A test fails if the next job of the group can start before the cleanup of the finished one is over: with a cleanup
+- [x] A test fails if the next job of the group can start before the cleanup of the finished one is over: with a cleanup
       made slow on purpose.
 
 ## Notes
@@ -71,3 +71,52 @@ of launching, and has no "Works when" section. The milestone asks for a named te
   `a_running_daemon_is_never_stopped` is not named.
 - 2026-12-26 (orchestrator): `2026-12-26-each-job-gets-its-share-of-the-time` changes how the 3 seconds are shared, and brings
   its own tests. If it is not done yet, leave those statements to it and say so in the log.
+- 2026-12-26, implementer. Every statement of `docs/features/daemon.md` was compared with the tests. "Works when" goes section by
+  section and says macOS or Linux where a test runs on one only; "Not tested" gives the reason and the trial by hand. The names that
+  stood in the text have moved there, as in the other docs, but for three bullets on the 3 seconds, which
+  `2026-12-26-each-job-gets-its-share-of-the-time` changes. Those statements were left to that ticket.
+
+  Tests added in `tests/integration.rs`:
+  - `the_next_job_does_not_start_while_the_one_before_it_is_cleaned_up`: the daemon reads the records of its jobs for the cleanup, and
+    here one of them is a pipe that the test holds open. No timing: the test knows when the daemon is in the cleanup.
+  - `a_command_with_the_home_of_another_user_says_that_jobs_can_overlap`: only the pure function had a test.
+  - `a_command_that_is_ended_while_the_daemon_starts_is_no_matter_for_the_next_one` (Linux).
+
+  In `tests/docs.rs`: `a_test_that_does_not_run_is_no_test`. The check now refuses a named test with `#[ignore]` (also in
+  `cfg_attr`) or in a comment, and `daemon.md` needs the section like the others.
+
+  Tests that show more than before:
+  - `a_daemon_that_ends_itself_keeps_the_commands_out`: the test first holds the lock itself far beyond the idle limit. A daemon that
+    does not always take the lock ends then, in the first round. The limit of rounds is 20 instead of 100.
+  - `an_idle_daemon_ends_itself_and_keeps_the_results`: not before half of its limit. `an_unfinished_task_keeps_the_daemon_alive`: a
+    daemon with the usual limit is there after 3.5 s. The comment on the `go` file gives the reason as it is now.
+  - `a_second_daemon_gives_up`: after 5 s, names the process, and has not touched the job of the first one.
+    `a_blocked_run_survives_a_stopped_daemon`: also a `wait` with nobody beside it. `what_a_finished_job_leaves_is_ended_with_it`:
+    nothing is printed about it. `a_job_sees_nothing_of_the_command_that_started_the_daemon`: the daemon does not have the variables
+    either. `a_lost_daemon_of_another_container_is_in_nobodys_way`: there is another folder at the same path, not none.
+    `on_linux_a_sandbox_is_what_access_does_not_explain` in `src/sandbox.rs`: also the line.
+    `only_a_daemon_that_has_ended_is_replaced`: the other build also runs a job, as a daemon that was told to end is there for a moment.
+  - Each `run`, `wait` and other command that waits for a job has 2 minutes. Then it is ended and the test fails with
+    `still running after 120s: run -g test -- sh -c sleep 60` (seen below, with groups that stay paused).
+
+  The two corrections from the log above: (1) "Errors" was right and the code was not: a daemon that has only lost its socket now gets
+  the same line as any other that cannot be reached, with the `kill` (`unreachable` in `src/daemon.rs`;
+  `the_daemon_to_end_by_hand_is_named`). (2) `a_running_daemon_is_never_stopped` is named. Also corrected: `run.md` said that the end of
+  what a job leaves running was not built yet.
+
+  Trials: each test that `daemon.md` names for the first time, and each one added or changed, was run against code in which its
+  statement is false. In the end each one failed. For names that the doc had before, only some were tried again.
+  - The new criteria: a daemon that takes the lock in 1 of 8 ends fails in round 1 (`it ended without the lock`), and so does one that
+    decides that once when it starts; the limit divided by 1000 (`only 916ms`, and `the usual limit`); the cleanup in a thread of its own
+    (`it has started`). The older test on the cleanup, `the_next_job_starts_once_nothing_is_left_of_the_one_before_it`, still passes with
+    that one, as the criterion says. A daemon that ends under its jobs fails `no_job_is_lost_or_run_twice...` in 19 s.
+  - Five tests passed with their fault at first and were made stronger: the ones on the variables of the caller, on another folder at
+    the same path, on the text for read-only files, on a lone `wait`, and on the daemon of another build.
+  - Four trials were wrong, not the test: the fault was in code that is not reached, was undone by the next start, or belonged to
+    another statement. They were done again with a fault that fits.
+  - `a_lock_of_somebody_else_in_a_sticky_folder_is_no_sandbox` needs root and says `not tested` without it. It was run as root in the
+    Linux machine, where it passes, and fails with its fault. The CI does not run it as root.
+
+  Checks: the whole suite in the queue, on macOS 342 tests in 1 min 19 s, on Linux 340 in 1 min 26 s, all ok (both without the wait in the
+  queue, about 55 minutes). The rebase after that brought only ticket files. `cargo clippy --all-targets -- -D warnings` on both, `cargo fmt --check`. CI: run 51927575890 (c5ff458),
+  the newest on `main`, is green in all four jobs: macOS, Linux with and without a user manager, and the oldest Rust.
