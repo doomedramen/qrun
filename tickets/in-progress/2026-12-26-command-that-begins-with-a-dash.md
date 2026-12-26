@@ -1,13 +1,13 @@
 ---
 title: Do not let the shell read a command that begins with a dash as its own options
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P3
 area: queue
 created: 2026-12-26
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-command-that-begins-with-a-dash
 rejections: 0
 ---
 
