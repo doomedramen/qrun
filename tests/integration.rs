@@ -168,7 +168,7 @@ impl Env {
             .env("QRUN_CONFIG", self.home.join("config.toml"))
             .env("NO_COLOR", "1")
             // The tests may run under Gemini CLI themselves.
-            .env_remove("GEMINI_CLI");
+            .env("GEMINI_CLI", "0");
         c
     }
 
@@ -1884,9 +1884,10 @@ fn a_terminal_of_gemini_cli_gets_the_one_line_for_a_repeated_status() {
     let e = Env::new("gemstat");
     let status = |value: Option<&str>| {
         let (code, text) = e.on_terminal(&["status"], |c| {
-            if let Some(value) = value {
-                c.env("GEMINI_CLI", value);
-            }
+            match value {
+                Some(value) => c.env("GEMINI_CLI", value),
+                None => c.env_remove("GEMINI_CLI"),
+            };
         });
         assert_eq!(code, Some(0));
         text
