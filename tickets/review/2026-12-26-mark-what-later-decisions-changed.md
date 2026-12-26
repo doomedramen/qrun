@@ -27,7 +27,7 @@ is built.
 
 Only the `Status` of a record changes, not its text. What stands before the `;` stays.
 
-- [ ] The `Status` of each of these says which point was changed, and by which record:
+- [x] The `Status` of each of these says which point was changed, and by which record:
 
   | Record | Point | Changed by |
   |---|---|---|
@@ -41,11 +41,11 @@ Only the `Status` of a record changes, not its text. What stands before the `;` 
   | `2026-12-24-end-jobs-of-a-dead-daemon.md` | "A job that leaves its process group is not ended" (beside the two changes it names) | `2026-12-24-which-processes-belong-to-a-job.md` |
   | `2026-12-24-cancelled-result-of-lost-daemon.md` | "The result is deleted only when the task is seen to be still there" | `2026-12-25-cancel-has-the-queue-saved-first.md` (2) and `2026-12-25-cancel-holds-a-queued-job-first.md` (2) |
 
-- [ ] `docs/decisions/README.md` says that a record of which only a part was changed keeps its status, followed by the part and
+- [x] `docs/decisions/README.md` says that a record of which only a part was changed keeps its status, followed by the part and
       the newer record, and that whoever writes the newer record adds it.
-- [ ] `STATUS.md` no longer says "not yet looked at" (twice, milestone 2), "not yet run there" and "not yet run on Linux"
+- [x] `STATUS.md` no longer says "not yet looked at" (twice, milestone 2), "not yet run there" and "not yet run on Linux"
       (milestone 1).
-- [ ] `docs/features/run.md`, "After the job", agrees with `docs/features/daemon.md`, "What a job leaves running": also what the
+- [x] `docs/features/run.md`, "After the job", agrees with `docs/features/daemon.md`, "What a job leaves running": also what the
       rest of the process group has started is ended. `docs/features/cancel.md` no longer says "an qrun error".
 
 ## Notes
@@ -56,3 +56,16 @@ Only the `Status` of a record changes, not its text. What stands before the `;` 
 
 - 2026-12-26: filed by the research turn on docs against code.
 - 2026-12-26 (orchestrator): moved to milestone 2, so that the review pack asks for approval only of points that still hold.
+- 2026-12-26 (implementer): each row was checked against both records and the feature docs. All nine are right. Three were
+  not complete, and the status names these points too:
+  - `how-a-finished-job-is-cleaned-up`: that all that has left the process group goes on (`which-processes-belong-to-a-job`).
+  - `how-a-cut-line-looks`: point 3, for NUL bytes side by side (`what-a-report-leaves-out`, 3).
+  - `end-jobs-of-a-dead-daemon`: a job that ended just before the daemon died can keep its result
+    (`a-finished-job-is-cleaned-up-as-pueue-notes-its-end`), and on macOS a process of another user can be read
+    (`a-process-of-another-user-can-be-the-jobs-on-macos`, written after the table).
+  Evidence for `STATUS.md`: `gh run view 51927575890 --json jobs,conclusion,headSha` (`main` at `c5ff458`) says `success` for macOS,
+  Linux with and without a systemd user manager, and the oldest supported Rust. The crash tests, such as
+  `a_job_is_ended_before_the_next_one_starts_after_a_crash`, are not limited to macOS.
+  Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass; `cargo test --test docs`: 2 passed.
+  The whole suite was not run, as only docs changed; that is left to the merger.
+  Left as it is: "an qrun error" also stands in the text of `2026-12-24-cancelled-exit-130.md`, and the text of a record is not changed.

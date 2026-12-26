@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-two-jobs-wait-for-each-other.md |
-| Status | to review |
+| Status | to review; "Nobody is refused by a guess" and "The refused command may run without qrun" under "Why" are overturned by 2026-12-24-what-a-refused-command-is-told.md (a job can be refused although nobody would have waited for ever, and a command that is already a task is not to be run again) |
 
 ## Decision
 

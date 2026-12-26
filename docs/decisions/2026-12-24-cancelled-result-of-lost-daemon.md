@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-report-cancelled-queued-task.md |
-| Status | accepted |
+| Status | accepted; "The result is deleted only when the task is seen to be still there" is overturned by 2026-12-25-cancel-has-the-queue-saved-first.md, point 2, and 2026-12-25-cancel-holds-a-queued-job-first.md, point 2 (it is also deleted when the task is gone but that could not be saved, or when the task may have run) |
 
 ## Decision
 

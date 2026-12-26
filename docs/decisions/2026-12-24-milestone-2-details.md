@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | (plan of milestone 2) |
-| Status | to review |
+| Status | to review; point 2 is changed by 2026-12-24-limit-on-the-whole-report.md (without `--tail` the whole report has a limit too, of 25,000 characters) and by 2026-12-24-how-a-cut-line-looks.md (a cut line shows its start and its end) |
 
 ## Decision
 

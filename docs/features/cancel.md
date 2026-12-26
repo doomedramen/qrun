@@ -70,7 +70,7 @@ qrun: task 21, which it waited for, is still running (qrun cancel 21 ends it): .
 - Task was running: the `run` or `wait` prints the normal report with the task's
   result (killed) and its exit code.
 - Task was queued: the `run` or `wait` prints the header `qrun: no output` and the
-  result line below, and exits with 130. It is not an qrun error (not 125).
+  result line below, and exits with 130. It is not an error of qrun (not 125).
 
   ```
   qrun: task 12 cancelled (exit 130), waited 3m12s, ran 0s, no log

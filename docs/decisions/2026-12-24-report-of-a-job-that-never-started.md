@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-job-that-never-started.md |
-| Status | to review |
+| Status | to review; the word `error` in point 4 is overturned by 2026-12-24-results-the-queue-file-lacks.md (it is `result unknown`; exit 125 stays) |
 
 ## Decision
 

@@ -57,13 +57,13 @@ This file keeps no list, so that it cannot go stale. Look in:
 - `run` and `submit` say how many jobs are ahead, what a job was attached to and which result nobody has read; the header no longer names the log.
 - A test's command no longer waits for the children of other tests.
 - The "do not poll" line of a repeated `status` says what is in the queue.
-- The daemon and the test suite work on Linux, with and without a systemd user manager (CI run on `main` after this merge not yet looked at).
+- The daemon and the test suite work on Linux, with and without a systemd user manager (CI on `main` passes on both).
 - A job that never started is reported as that, not as a job that failed with exit 1.
 - Two tests of the idle daemon no longer fail because of the machine's load.
 - A daemon that has nothing to do ends itself, so that an upgraded qrun takes effect without a restart of the machine.
 - The loop's heavy commands are queued in qrun alone: `scripts/q` no longer puts them inside agentq's queue.
 - Every job has an empty input, so a job that reads it ends and no longer holds up its group.
-- A workflow on GitHub runs the checks on macOS and on Linux with and without a systemd user manager, and checks the oldest supported Rust (first run started by this merge; result not yet looked at).
+- A workflow on GitHub runs the checks on macOS and on Linux with and without a systemd user manager, and checks the oldest supported Rust (it passes on `main`).
 - A job that calls `run` or `wait` for a group it holds is refused (exit 125) instead of waiting for itself for ever.
 - A `run` or `wait` that would make jobs wait for each other's group for ever is refused (exit 125).
 - A reader of the output that goes away no longer makes qrun panic; `run` and `wait` still exit with the job's code.
@@ -79,7 +79,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - Proof that pueue's daemon can run inside our own binary: verdict go ([finding](docs/research/2026-12-24-built-in-daemon-proof.md)).
 - qrun runs jobs through its own private pueue daemon (`qrun daemon`), started by itself on first use.
 - qrun talks to its daemon through `pueue-lib`; the `pueue` program is no longer needed. Output is saved byte for byte, daemon errors are one line, and a frozen daemon no longer blocks a command for ever.
-- The daemon is launched by launchd (macOS) or a systemd user unit (Linux, not yet run there), at normal priority and limits, not inside the starter's sandbox.
+- The daemon is launched by launchd (macOS) or a systemd user unit (Linux), at normal priority and limits, not inside the starter's sandbox.
 - A cancelled queued task is reported as cancelled, exit 130, to `run` and `wait`, instead of as a gone task.
 - A `status` call that only repeats the last one is answered with one line.
 - `wait` and `log` say which task a saved result belongs to; saved results have unique names that do not depend on the time zone.
@@ -88,7 +88,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - The loop queues its heavy commands through `scripts/q`, which uses the `qrun` built from `main` (dogfooding).
 - Every task has a number of qrun's own that is never given to a second job.
 - `submit` writes the "queued" note on stderr; tasks added with a `pueue` client can no longer share an id with a job of qrun.
-- After a daemon crash (kill or panic), the next daemon ends the dead one's jobs before it starts any, so jobs do not overlap (macOS; not yet run on Linux).
+- After a daemon crash (kill or panic), the next daemon ends the dead one's jobs before it starts any, so jobs do not overlap (macOS and Linux).
 - `scripts/overlap-demo.sh` shows two jobs overlapping without qrun and not with it.
 
 ## Milestones

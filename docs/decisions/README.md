@@ -65,3 +65,8 @@ An agent-made record starts with status `to review`. The human reviews those at 
 milestone gate and sets them to `accepted`, or overturns them. A human-made record
 starts as `accepted`. A record is never edited to say something else: a change of mind
 is a new record that overturns the old one.
+
+When only a part of a record is changed, the record keeps its status, followed by the part and the newer record:
+`to review; point 2 is overturned by <file>`, with a few words on what holds now. The rest of it still holds, and only
+that is accepted at the gate. Whoever writes the newer record adds this to the older one, in the same branch. Nothing
+else in the older record changes.

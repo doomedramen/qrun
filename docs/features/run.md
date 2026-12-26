@@ -269,8 +269,8 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
 
 ## After the job
 
-The job is over when its first process ends. What it leaves running in its process group is ended with it
-([daemon](daemon.md), "What a job leaves running").
+The job is over when its first process ends. What it leaves running in its process group is ended with it, and so
+is what that has started ([daemon](daemon.md), "What a job leaves running").
 
 The finished task is removed from the daemon once its result is read. The full log and a
 JSON result file are kept (see [log](log.md)).

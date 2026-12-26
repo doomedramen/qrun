@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-daemon-crash-overlap.md |
-| Status | accepted; "What a job that had ended left behind" is overturned by 2026-12-24-review-pack-recommendations.md, and the last sentence on Linux under "Consequences" by 2026-12-24-systemd-unit-leaves-processes-alone.md |
+| Status | accepted; "What a job that had ended left behind" is overturned by 2026-12-24-review-pack-recommendations.md, and the last sentence on Linux under "Consequences" by 2026-12-24-systemd-unit-leaves-processes-alone.md; "A job that leaves its process group is not ended" under "Consequences" is overturned by 2026-12-24-which-processes-belong-to-a-job.md (what a process of the job has started is ended too, unless it has a session of its own); that a job is reported as killed if the daemon dies between its end and saving that, by 2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md (it keeps a result that was noted); and that on macOS a process of another user cannot be read, by 2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md (the rest of such a job is ended) |
 
 ## Decision
 

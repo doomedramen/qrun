@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-queue-file-cannot-be-saved.md |
-| Status | to review |
+| Status | to review; point 5 is overturned by 2026-12-25-cancel-has-the-queue-saved-first.md, point 3 (the job is stashed for 10 seconds only), and by 2026-12-25-not-queued-only-when-certain.md (it counts as queued only if that is saved, and the command can also end with `the job may have run, or may run later`) |
 
 ## Decision
 
