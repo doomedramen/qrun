@@ -1,6 +1,6 @@
 ---
 title: Find out why the test of a daemon that ends itself is red on GitHub's Mac
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: daemon
