@@ -1,6 +1,6 @@
 ---
 title: Lose no job without a word when qrun submit is process 1, and say how to get past a lost daemon
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: daemon
@@ -101,3 +101,7 @@ the group, and forgets the code. pueue logs `Child 0 failed with io::Error`. Wha
     (`a_job_can_leave_something_running_on_purpose`) and exit 0 once (213). Both tests also fail now and then with the code of `main`:
     filed as `2026-12-25-two-tests-fail-now-and-then-on-macos`.
   - Once more on macOS, for the reason above and with nothing changed but ticket files: `cargo test` exit 0 (216).
+- 2026-12-26 (merger): review approved d743523 ("approve with changes"; follow-ups are in `2026-12-24-tests-for-the-daemon`). `submit` as process 1
+  starts no daemon that would end with it, the line about a lost daemon says what to do, and the docs say what is not
+  recognised. Rebased onto 713d7a7. `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
+  `cargo test --no-run` exit 0. `scripts/q run -g heavy -- cargo test` (task 646): exit 0, 216 in `tests/integration.rs`, 4 more. Done.
