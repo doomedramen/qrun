@@ -26,19 +26,19 @@ other user's process stays (seen in a container with a program that is setuid ro
 
 ## Acceptance criteria
 
-- [ ] A decision says whether a process of another user can be confirmed as the job's on macOS, and by what.
-- [ ] If it can: the job's own processes in such a group are ended, when the job finishes and after a crash, and what
+- [x] A decision says whether a process of another user can be confirmed as the job's on macOS, and by what.
+- [x] If it can: the job's own processes in such a group are ended, when the job finishes and after a crash, and what
       cannot be ended is named as before. A unit test shows it without another user.
-- [ ] If it cannot, the reason is in the decision, and `docs/features/daemon.md` stays as it is.
-- [ ] The 3 seconds are a limit for all jobs that end together, as in `end_finished`, or `docs/features/daemon.md` says
+- [x] (does not apply: it can) If it cannot, the reason is in the decision, and `docs/features/daemon.md` stays as it is.
+- [x] The 3 seconds are a limit for all jobs that end together, as in `end_finished`, or `docs/features/daemon.md` says
       that they count per job.
-- [ ] `end_rest` in `src/tree.rs` leaves nothing of the job's own group stopped when something else ends the first process
+- [x] `end_rest` in `src/tree.rs` leaves nothing of the job's own group stopped when something else ends the first process
       while what is outside the group is being ended: what was already found of the group is ended all the same. A test.
-- [ ] The comment on `signal_group` in `src/tree.rs` no longer says that the job's first process always ends last.
-- [ ] After a crash one job whose process hangs while it ends does not use up the time of the others (`Left::settle` in
+- [x] The comment on `signal_group` in `src/tree.rs` no longer says that the job's first process always ends last.
+- [x] After a crash one job whose process hangs while it ends does not use up the time of the others (`Left::settle` in
       `src/jobs.rs`): each gets a share, as in `end_finished`. A test. "Holds nothing up" in `docs/features/daemon.md` and
       "also after a crash" in `docs/decisions/2026-12-26-a-process-that-is-ending-is-waited-for.md` are then true.
-- [ ] `platform::group` does not take a group for empty because a process forked and ended between the list of numbers and the
+- [x] `platform::group` does not take a group for empty because a process forked and ended between the list of numbers and the
       look at each: if a listed process is gone, it lists again, within the time limit. A test, or the reason why there is none.
 
 ## Notes
@@ -57,3 +57,23 @@ other user's process stays (seen in a container with a program that is setuid ro
 - 2026-12-26 (orchestrator): the last two criteria come from the review of
   `2026-12-25-two-tests-fail-now-and-then-on-macos`. The first was shown at the level of `end()` (5 of 5 rounds: no job starts,
   exit 2, a second try works). The second is by reading only, never seen.
+- 2026-12-26 (implementer): done, on top of `2026-12-25-two-tests-fail-now-and-then-on-macos`.
+  - It can be confirmed, by family and start: `docs/decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md`.
+    Seen with a small C program: for 199 of 199 processes of other users `proc_pidinfo` told the family and refused the
+    start, and `sysctl` told the start. `/usr/bin/top` keeps family and start when a shell becomes it. Read in the kernel's
+    published `proc_info.c`: the question for the family does not check the user, that for the start does. Not tried: a real
+    `sudo` on the Mac.
+  - `platform::process` takes the start from `sysctl`, whether or not qrun may signal the process. Tests:
+    `a_process_of_another_user_is_known_by_its_family_and_start` (launchd, no signal),
+    `the_job_of_a_process_that_cannot_be_ended_is_ended` (a finished job, and one after a crash).
+  - The 3 seconds are shared by the jobs that end together (`end_left`): pueue reads all exit codes before it tells of
+    the first. Test: `jobs_that_end_together_share_the_time`. Tried in a throwaway Ubuntu container, three groups, each job
+    leaves a `sleep` and a program that has become root: `status` was held up for 9.3 s and the `run` calls returned after
+    9.6 s with `main`; with this branch the `run` calls returned after 3.7 s. Each time the three `sleep` were gone, the three of root
+    were left, and the log named the three groups.
+  - `Left::settle` gives each job its share. Test: `a_job_that_hangs_leaves_the_others_their_time`.
+  - `tree::end_rest` keeps what it has stopped of the job's own group for the next round. Test:
+    `what_was_stopped_is_ended_also_if_the_first_process_ends_meanwhile`.
+  - Without the fix both of these tests failed in 3 of 3 rounds (`cargo test --lib -- what_was_stopped a_job_that_hangs`).
+  - `group` lists again if a listed process has ended (`list_again`). Test:
+    `a_group_is_empty_only_if_a_second_list_shows_nothing_new`. The test gives it the lists: the moment itself cannot be provoked.
