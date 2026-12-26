@@ -189,6 +189,9 @@ pub fn not_recorded(output: &str) -> Option<(&str, String)> {
 /// of the job's. If the record is not there afterwards the job must not run:
 /// nobody could end it, or a new daemon has already looked for such jobs.
 ///
+/// The shell would read a command that begins with `-` or `+` as its own options, so `--` stands before such a
+/// one. It does not stand before the others, because `ps` would show it.
+///
 /// The job's input is empty: pueue gives it a pipe that is never closed, and a job that reads that would
 /// never end.
 pub fn shell_command(dir: &Path) -> Vec<String> {
@@ -202,6 +205,7 @@ echo "{NOT_RECORDED}$2" >&2
 echo "{IF_DELETED}wait until no job runs and stop the daemon (kill {pid}); the next command starts a new one" >&2
 exit 125
 }}
+case $1 in [-+]*) exec /bin/sh -c -- "$1" </dev/null ;; esac
 exec /bin/sh -c "$1" </dev/null"#,
         stat = platform::READ_STAT,
         pid = std::process::id(),

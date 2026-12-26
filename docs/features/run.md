@@ -19,6 +19,8 @@ job's exit code. This is the main command.
 2. Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as
    written. The shell that runs the line is `/bin/sh`, whatever the caller's `PATH` holds. So
    `qrun run -- A=1 CMD` sets a variable for `CMD`, and the builtins of the shell work as commands.
+   A command that begins with `-` or `+` is a command of that name too, not options for the shell: `qrun run -- -g gpu true`
+   ends with a line like `-g: command not found`, exit 127.
    How long the line can be: "A command that is too long".
 3. To stderr: `qrun: queued task ID in group GROUP, N ahead`. `N` is the number of unfinished jobs of the
    group, running or queued, that come before this one. Without `, N ahead` the job starts at once: there
@@ -286,6 +288,7 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 `a_job_has_the_limits_of_the_daemon_and_not_those_of_the_caller`, `arguments_survive_quoting`,
 `a_job_starts_when_the_path_of_the_caller_holds_no_sh`,
 `a_job_can_begin_with_a_variable_or_be_a_builtin_of_the_shell`,
+`a_command_that_begins_with_a_dash_is_a_command`,
 `the_queued_note_says_how_many_are_ahead`, `run_reports_exit_codes`,
 `a_blocked_run_survives_a_stopped_daemon`, `run_and_wait_return_within_a_second_of_the_end`. In
 `src/pueue.rs`: `ahead_are_the_unfinished_jobs_of_the_group_that_come_first`. In `src/quote.rs`:
