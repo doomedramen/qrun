@@ -1,5 +1,5 @@
 ---
-title: Build release binaries, with an install that is safe while the daemon runs
+title: Build and test the four release binaries on GitHub, into a draft release
 status: open
 milestone: 3. Released
 priority: P1
@@ -9,58 +9,46 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-crate-holds-only-the-crate.md, 2026-12-25-static-build-does-not-know-every-user.md
+blocked-by: 2026-12-24-ship-dependency-licences.md, 2026-12-25-static-build-does-not-know-every-user.md
 ---
 
 ## Problem
 
-The milestone asks for prebuilt binaries that install in one command. Nothing builds them yet.
-
-One thing is special to qrun: its binary is nearly always running, as the daemon. On macOS, an install
-that writes over that file (`cp`) makes every later `qrun` command die at once with exit 137 and no
-message, until the file is replaced properly. An agent reads 137 as "my job was killed". Some usual
-install scripts do use `cp`.
-
-To see it: `cp target/release/qrun DIR/qrun`, then with a `QRUN_HOME` of your own
-`DIR/qrun submit -- sleep 5`. Make a second version with `cp target/release/qrun new` and
-`codesign -f -s - -i other new`. Then `cp new DIR/qrun; DIR/qrun --version; echo $?`. It prints 137.
+The milestone asks for prebuilt binaries that install in one command. Nothing builds them yet. What installs them is
+`2026-12-26-install-script.md`.
 
 ## Acceptance criteria
 
-- [ ] A version tag builds `aarch64` and `x86_64` for `apple-darwin` and `unknown-linux-musl`, each with
-      a checksum, into a draft release. A person publishes it.
-- [ ] Before that, each of the four binaries has run a job on a runner of its own kind, and at least one Linux and
+Decided in `docs/decisions/2026-12-26-how-the-first-release-is-made.md`, 4 and 5.
+
+- [ ] A workflow builds `aarch64` and `x86_64` for `apple-darwin` and `unknown-linux-musl`, each as an archive with the binary, `LICENSE`, the
+      licence texts of the dependencies and a checksum. The names of the archives have the version and the target.
+- [ ] On a tag `v*` it puts them into a draft release, and only then has a job the right to write to the repository. It fails if the tag is
+      not the version in `Cargo.toml`. It publishes nothing.
+- [ ] Started by hand, or by a push to `main` that changes it, it does the same without the draft and keeps the files with the run.
+- [ ] Before the draft is made, each of the four binaries has run a job on a runner of its own kind, and at least one Linux and
       one macOS binary has passed the overlap demo. The test suite has passed on a musl build.
-- [ ] One command installs qrun on macOS and on Linux (a tap, an install script, or both). It checks the
-      checksum and moves the new file into place. If it cannot check, it installs nothing and says why.
-- [ ] On Apple Silicon it installs the `aarch64` build, also when it is started under Rosetta
-      (`arch -x86_64 /bin/sh`).
-- [ ] Shown on macOS: the same command run again while the daemon runs a job. The job ends with its own
-      code, and `qrun wait ID` from the new binary returns it.
-- [ ] The README tells people who put a binary in place by hand to use `mv` or `install`, not `cp`, and
-      what exit 137 without any output means. It gives the cure:
-      `cp qrun fresh && mv fresh qrun` in that folder. Stopping the daemon does not help.
-- [ ] If there is a tap, the README gives the full name (`brew install OWNER/tap/qrun`).
-- [ ] The choice between `dist` and a hand-written workflow is recorded in `docs/decisions/`.
-- [ ] The steps only the human can do are written down in order: the first publish on crates.io, trusted
-      publishing after it, and the tap's repository and token.
+- [ ] The Linux binaries run on a system without glibc (Alpine) and on an old one with it.
+- [ ] Shown before the merge, because nothing is pushed from a branch: a musl build in the Linux machine with the suite on it, and the steps of the workflow
+      by hand on macOS. The first run on GitHub comes with the merge. The log says so, and `2026-12-26-rehearse-the-release.md` needs a green one.
+- [ ] `docs/architecture.md` ("CI") describes the workflow.
 
 ## Notes
 
-- Finding, with the trials and what other projects do: `docs/research/2026-12-24-release-path.md`. It
-  recommends `dist`.
-- `dist`'s script changes shell startup files by default, and its tap needs a token with the wide `repo`
-  scope. Weigh both in the decision.
-- Second finding: `docs/research/2026-12-25-released-build-against-the-tested-one.md`. It names a free runner for each
-  target (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-latest`, `macos-15-intel`), so nothing needs `cross` or emulation.
-- `dist`'s script skips the checksum, and goes on, where there is no `sha256sum`. It handles Rosetta; `just`'s does not.
+- Findings: `docs/research/2026-12-24-release-path.md`, part 3, and `docs/research/2026-12-25-released-build-against-the-tested-one.md`, part 2. The second
+  names a free runner for each target (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-latest`, `macos-15-intel`), so nothing needs `cross` or
+  emulation. Check that they still exist.
 - Build the Linux binaries on Linux: `ring` needs a C compiler for the target. `musl-tools` has `musl-gcc`; for `aarch64`
   it probably has to be named: `CC_aarch64_unknown_linux_musl=musl-gcc`.
-- The licence texts that go into each archive: `2026-12-24-ship-dependency-licences.md`.
-- An agent makes no account, no token and no public release.
+- With usual names for the archives, tools such as `mise` (`mise use github:OWNER/REPO`) and `cargo binstall` find them by themselves. Not tried.
+- Limits for the Linux machine: `.loop/local.md`.
+- An agent makes no account, no token, no tag and no public release.
 
 ## Log
 
 - 2026-12-24: filed by the research turn on CLI release practice.
 - 2026-12-25: sharpened by the second research turn on CLI release practice: runners, the suite on musl, the
   checksum, Rosetta, the cure for exit 137.
+- 2026-12-26: split while preparing milestone 3. The script and what the README says about installing went to
+  `2026-12-26-install-script.md`, the steps of the human to `2026-12-26-rehearse-the-release.md`. The choice between `dist` and a workflow by
+  hand is made. It no longer waits for the crate, which it does not need, but for the licence texts.

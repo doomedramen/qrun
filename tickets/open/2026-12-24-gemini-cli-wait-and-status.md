@@ -45,3 +45,4 @@ The behaviour is decided: "Under Gemini CLI" in `docs/features/run.md` and in `d
 ## Log
 
 - 2026-12-24: filed from the human's answer of the same day.
+- 2026-12-26: checked while preparing milestone 3: the functions are where the notes say, and `2026-12-24-notes-of-run-and-submit.md` is done.

@@ -88,5 +88,5 @@ milestone, or `unattended <date>` when the loop runs without the pause.
   - the README is written for someone who has never seen the project.
 - **Shown by**: a transcript of installing qrun and running a first job on a clean
   macOS machine and a clean Linux container; the overlap demo run from that install.
-- **Planned**: not yet
+- **Planned**: 2026-12-26
 - **Signed off**: not yet

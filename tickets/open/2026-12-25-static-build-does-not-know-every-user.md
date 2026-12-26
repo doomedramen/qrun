@@ -42,3 +42,5 @@ Found by reading (`docs/research/2026-12-25-released-build-against-the-tested-on
 ## Log
 
 - 2026-12-25: filed by the research turn on CLI release practice.
+- 2026-12-26: checked while preparing milestone 3: still so in `src/config.rs`. It is the first ticket that needs a musl build that links and
+  runs; what that takes goes into the log for `2026-12-24-release-binaries.md`.

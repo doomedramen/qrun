@@ -2,13 +2,14 @@
 title: Say in the docs that jobs of different groups run at the same time
 status: open
 milestone: 3. Released
-priority: P2
+priority: P1
 area: docs
 created: 2026-12-24
 raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
+blocked-by: 2026-12-24-instructions-true-in-each-harness.md
 ---
 
 ## Problem
@@ -33,9 +34,10 @@ Evidence: `docs/research/2026-12-24-benchmark-isolation.md`, part 1.
 ## Notes
 
 - Behaviour does not change. The human turned down an exclusive group on 2026-12-26 (`docs/knowledge.md`, "Rejected").
-- `2026-12-24-instructions-true-in-each-harness.md` edits the same block. Whichever comes second starts
-  from the text of the first.
+- `2026-12-24-instructions-true-in-each-harness.md` edits the same block and comes first.
 
 ## Log
 
 - 2026-12-24: filed from the research turn on benchmark isolation.
+- 2026-12-26: P1 while preparing milestone 3: the README is published with the crate and cannot be changed there, and this sentence is about what
+  qrun is for. It comes before `2026-12-26-print-the-instructions-block.md`, which moves the block into a file.

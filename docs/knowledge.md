@@ -41,7 +41,8 @@ covered. CI on both arrives in milestone 2; install on both in milestone 3.
 
 Chosen 2026-12-24, for the release milestone. `cargo install qrun` from crates.io,
 plus prebuilt binaries (a Homebrew tap or an install script), so that an agent or a
-person installs it in one step.
+person installs it in one step. It is an install script
+([decision](decisions/2026-12-26-how-the-first-release-is-made.md)).
 
 ### Built-in daemon
 
@@ -55,8 +56,8 @@ of pueue", which was planned for the release milestone. Detail in
 ### Harness-neutral instructions
 
 Chosen 2026-12-24, for the release milestone. The agent instructions are not tied to
-Claude Code: a command (for example `qrun instructions`) prints the block for
-`AGENTS.md`, and the docs cover Claude Code, Codex, Cursor and others.
+Claude Code: a command, `qrun instructions`, prints the block for
+`AGENTS.md` ([decision](decisions/2026-12-26-qrun-instructions-prints-the-block.md)), and the docs cover Claude Code, Codex, Cursor and others.
 
 The block also explains how to let qrun out of the sandbox of Claude Code, Codex and Cursor, and tells
 agents to call `qrun run -C DIR -- CMD` as a plain command, because a `cd` or a redirection in the same
@@ -237,6 +238,13 @@ jobs, if it is given qrun's queue with `-c`; that is not supported.
 ([Finding](research/2026-12-24-what-names-the-queue.md), part 3.)
 
 ## Ideas
+
+### PROPOSED: a Homebrew tap beside the install script
+
+`brew install OWNER/tap/qrun` for people on a Mac who install everything that way, with `brew upgrade` for later versions. It needs a second
+repository, `homebrew-tap`, made by the human, and at each release either a change there by hand or a token that can write to it. Not needed for
+milestone 3 ([decision](decisions/2026-12-26-how-the-first-release-is-made.md), 2).
+([Finding](research/2026-12-24-release-path.md), part 5.)
 
 ### A scheduler of our own in place of pueue
 

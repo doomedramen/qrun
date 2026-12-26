@@ -6,7 +6,7 @@ files point here.
 
 ## Now
 
-- **Current milestone**: 2. Hardened
+- **Current milestone**: 3. Released
 - **Spec**: signed off 2026-12-24
 
 ## Waiting on you
@@ -101,4 +101,4 @@ This file keeps no list, so that it cannot go stale. Look in:
 |---|---|---|
 | 1. Agreed behaviour | signed off | [milestones/1-agreed-behaviour](milestones/1-agreed-behaviour/REPORT.md) |
 | 2. Hardened | signed off | [milestones/2-hardened](milestones/2-hardened/REPORT.md) |
-| 3. Released | not started | |
+| 3. Released | in progress | |

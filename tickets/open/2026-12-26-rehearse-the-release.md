@@ -1,0 +1,48 @@
+---
+title: Rehearse the release from end to end, and write down the steps for the human
+status: open
+milestone: 3. Released
+priority: P1
+area: release
+created: 2026-12-26
+raised-by: agent
+owner: unassigned
+branch:
+rejections: 0
+blocked-by: 2026-12-24-crate-holds-only-the-crate.md, 2026-12-26-install-script.md, 2026-12-26-readme-for-a-newcomer.md, 2026-12-26-keep-the-name-qrun.md
+---
+
+## Problem
+
+A version on crates.io can never be replaced, and the human does the last steps alone. So everything before them has to have been done once, and the
+steps have to be written so that nobody has to think on the day.
+
+## Acceptance criteria
+
+- [ ] `docs/releasing.md` has the steps for a release, each with its command and what it should print, and says who does it. The human's:
+      1. push the tag `v0.2.0` on the commit that was rehearsed, and wait for the workflow;
+      2. in a fresh clone of that tag: `cargo publish --dry-run --locked`, make a token on crates.io that may publish new crates and nothing else and
+         ends soon, `cargo login`, `cargo publish --locked`, `cargo logout`, delete the token;
+      3. publish the draft release.
+- [ ] It says what to do when a step fails, for each of the three: what is public by then and what is not. A bad version is yanked and followed by a new
+      number, never replaced.
+- [ ] It says what a later version needs, and that crates.io can take later ones from the workflow without a token, if the human ever wants that.
+- [ ] The release workflow was run by hand on `main` and is green. Its files were installed with `install.sh` on a clean macOS runner and in a clean Linux
+      container, without Rust. In each, a first job ran, and `scripts/overlap-demo.sh` passed with the installed `qrun`.
+- [ ] The same on both from the packaged crate (`cargo package`), built with and without `--locked`.
+- [ ] A workflow that is started by hand does this again with the public addresses, for `2026-12-26-publish-the-first-release.md`.
+- [ ] The text of the draft release is written: what qrun is, how to install it, what it runs on. No list of commits.
+- [ ] The repository is public with the MIT licence, seen without a login. A search of what a visitor sees finds no private names or
+      home paths of a real person, and no secrets.
+- [ ] No tag was pushed, and nothing was published, by an agent.
+
+## Notes
+
+- `docs/decisions/2026-12-26-how-the-first-release-is-made.md`, 5, 6 and 8.
+- The demo keeps every core busy for about 20 seconds and brings its own daemon. On this Mac it is a heavy command.
+- On 2026-12-26 GitHub showed the repository as public, with the MIT licence and no release.
+- `docs/releasing.md` goes into the map in `docs/README.md`.
+
+## Log
+
+- 2026-12-26: filed while preparing milestone 3.

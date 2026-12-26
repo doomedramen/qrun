@@ -31,7 +31,7 @@ only the README says what to do. The human chose on 2026-12-24 that the block ex
 
 ## Acceptance criteria
 
-- [ ] The block (in the README, and printed by the planned command) says what to do where the harness
+- [ ] The block (in the README; `2026-12-26-print-the-instructions-block.md` moves it into a file and prints it) says what to do where the harness
       wakes the agent, and what to do where it does not: Codex, Gemini CLI.
 - [ ] It says that a job is not harmed when its `run` or `wait` is stopped, and that `qrun wait ID` is then
       started again. It still forbids a second wait beside one that runs.
@@ -108,3 +108,5 @@ Where the block can get shorter: `docs/research/2026-12-24-instructions-block-ag
   (`docs/research/2026-12-26-a-day-with-only-the-readme.md`, part 4).
 - 2026-12-26: made the first ticket of milestone 3 by the human. Two criteria added from the ideas the human accepted: a time limit in
   the command, and benchmarks.
+- 2026-12-26: checked while preparing milestone 3: every criterion still stands against the README of today. The table of harnesses and the
+  order of the README are `2026-12-26-readme-for-a-newcomer.md`, not this ticket.

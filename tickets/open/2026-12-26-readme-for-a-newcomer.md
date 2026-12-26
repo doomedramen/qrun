@@ -1,0 +1,52 @@
+---
+title: Write the README for someone who has never seen the project
+status: open
+milestone: 3. Released
+priority: P1
+area: docs
+created: 2026-12-26
+raised-by: agent
+owner: unassigned
+branch:
+rejections: 0
+blocked-by: 2026-12-26-print-the-instructions-block.md, 2026-12-26-install-script.md
+---
+
+## Problem
+
+The milestone asks for a README "written for someone who has never seen the project" (`ROADMAP.md`). Today's has grown with every ticket. It
+starts from pueue, installs from a checkout (`cargo install --path .`), explains macOS permissions, logouts and systemd before the first
+example, and has a section on the old name. It is also the page on crates.io, where a published version cannot be changed.
+
+## Acceptance criteria
+
+- [ ] The first screen says, without knowledge of pueue: the problem (several agents on one machine run benchmarks or test suites at the same time
+      and get wrong or slow results), what qrun does about it, and for whom. An example shows two callers and what each gets back.
+- [ ] Then, in this order: install in one command (the script, and `cargo install --locked qrun`), a first job with its output, giving it to your agents
+      (`qrun instructions`), the settings for sandboxes.
+- [ ] A table with a line for each harness (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot CLI): the file the block goes into, the sandbox
+      setting if there is one, and whether it wakes the agent when a wait ends. Each entry is from the current docs of the
+      harness or was tried; the log says which. What is not known is called that.
+- [ ] It says why an agent should wait and not poll, which is what the human's agents got wrong most.
+- [ ] The commands, groups and settings stay complete, in the README or in a page it links to. No fact is in two places, except the block for agents.
+      Nothing true today is lost: the log names where each section went.
+- [ ] The section "Renamed from agentq" is gone.
+- [ ] It says on which systems qrun is tested, how to upgrade, how to remove it (the binary, the daemon, its folders), and that `qrun` in an active
+      Python environment with Qlib is another program (`tickets/needs-input/2026-12-26-keep-the-name-qrun.md`, or where that ticket is now).
+- [ ] A short paragraph on when something else fits better, with pueue and task-spooler, and `qex`, which shares cores and memory
+      out among agents. Fair and checked against their own pages.
+- [ ] Every link works on crates.io: none is relative.
+- [ ] Every command and output in it was run with the build of the branch. The ones that need the release (the script's address, crates.io)
+      are listed in the log for `2026-12-26-rehearse-the-release.md`.
+- [ ] A fresh agent that gets only the README installs qrun from a local build, runs a job, waits for one and puts the block into a project.
+      Where it had to guess is mended. The log has its questions.
+
+## Notes
+
+- `docs/goals.md`, "What qrun is", "The goal", "Who uses it"; `docs/research/2026-12-26-a-day-with-only-the-readme.md`.
+- `src/instructions.md` holds the text of the block; its content is not changed here.
+- `qex`: https://github.com/stephenc/qex, first published in August 2026, aimed at the same people.
+
+## Log
+
+- 2026-12-26: filed while preparing milestone 3. No ticket covered the README as a whole.

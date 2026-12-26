@@ -2,14 +2,13 @@
 title: Ship the licence notices of the crates compiled into qrun
 status: open
 milestone: 3. Released
-priority: P2
+priority: P1
 area: release
 created: 2026-12-24
 raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-built-in-daemon.md
 ---
 
 ## Problem
@@ -21,11 +20,12 @@ hands out a binary has to say where its source can be found. Nothing does that t
 
 ## Acceptance criteria
 
-- [ ] Every released binary comes with the licence texts of the crates in it, and with a
-      line on where the source of each MPL-2.0 crate is.
-- [ ] A release check fails when a dependency has a licence outside an agreed list. The
+- [ ] One command makes a file with the licence texts of the crates in a binary, and with a line on where the source of each MPL-2.0
+      crate is. The release workflow will put it into each archive (`2026-12-24-release-binaries.md`).
+- [ ] A check in CI fails when a dependency has a licence outside an agreed list. The
       list is recorded in `docs/decisions/`.
-- [ ] The same check fails on a known security hole in a dependency (`cargo deny check advisories`). An
+- [ ] A check fails on a known security hole in a dependency (`cargo deny check advisories`), before a release and not on each push: a
+      new notice would turn `main` red without a change here. An
       exception is written down with its reason. One is needed from the start: `chrono` is unmaintained
       (RUSTSEC-2026-0543), and pueue's own types are built on it.
 - [ ] Every install instruction for `cargo install` says `--locked`, so that people get the versions that
@@ -43,3 +43,5 @@ without a config file.
 
 - 2026-12-24: filed while proving the built-in daemon.
 - 2026-12-24: criteria on security holes and `--locked` added by the research turn on the pueue boundary.
+- 2026-12-26: checked while preparing milestone 3: P1, because no binary may be handed out without the notices, and `2026-12-24-release-binaries.md`
+  waits for it. `2026-12-24-built-in-daemon.md` is done. The file is made here and packed there.
