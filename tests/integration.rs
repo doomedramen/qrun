@@ -2309,10 +2309,12 @@ impl Env {
         assert!(within_10s(|| process(&pid).is_none()), "still running");
     }
 
-    /// A script that prints `alone` if nothing is left of the process group noted under `name`.
+    /// A script that prints `alone` if nothing is left of the process group noted under `name`, and otherwise what
+    /// it saw: group, process, parent, state, flags and command.
     fn check_alone(&self, name: &str) -> String {
         format!(
-            "ps -A -o pgid=,stat= | grep -v Z | grep -q \"^ *$(cat {}/{name}) \" || echo alone",
+            "ps -A -o pgid=,pid=,ppid=,stat=,flags=,command= | awk -v g=\"$(cat {}/{name})\" \
+             '$1 == g && $4 !~ /^Z/ {{ print \"left of {name}:\", $0; n = 1 }} END {{ if (!n) print \"alone\" }}'",
             self.home.display()
         )
     }
