@@ -179,8 +179,7 @@ disturb the next job, so it is ended with the job.
   - Gone means that a process holds nothing any more, such as a port or a lock. On macOS, one that is ending runs nothing
     more but holds these for some milliseconds longer, and the next job waits for that too, also after a crash. One
     that is still ending after 3 seconds holds nothing up.
-    ([Decision](../decisions/2026-12-26-a-process-that-is-ending-is-waited-for.md);
-    `a_process_that_is_ending_is_waited_for`)
+    ([Decision](../decisions/2026-12-26-a-process-that-is-ending-is-waited-for.md).)
 - The result of the job is that of its first process. Nothing is printed about what was ended.
 - A process that has left the process group, and whose parent has ended, is not ended and holds nothing up, also
   when the daemon ends, however it ends. A job that starts something
@@ -196,9 +195,7 @@ disturb the next job, so it is ended with the job.
   that end together, not for each one: each gets its share, and those that were late get what the others did not need.
   Only when the queue cannot be saved do the 3 seconds count again for each of these jobs. The daemon ends then anyway.
   ([Decision](../decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md),
-  [the time that is left](../decisions/2026-12-26-late-jobs-get-the-time-that-is-left.md);
-  `what_cannot_be_ended_of_a_finished_job_is_given_up`, `the_job_of_a_process_that_cannot_be_ended_is_ended`,
-  `jobs_that_end_together_share_the_time`, `what_hangs_while_it_ends_is_waited_for_in_all_of_the_time`)
+  [the time that is left](../decisions/2026-12-26-late-jobs-get-the-time-that-is-left.md).)
 - ([How](../decisions/2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md).)
 
 ## Sandboxed agents
@@ -300,8 +297,7 @@ Queued jobs are kept, as above.
 - Several jobs that were running have the 3 seconds together, shared in the same way. So one that takes long, hangs while
   it ends, or cannot be ended does not use up the time of the others, and these are ended in the same try. What finished jobs
   have left can take 3 seconds more.
-  ([Decision](../decisions/2026-12-26-late-jobs-get-the-time-that-is-left.md);
-  `a_job_that_hangs_leaves_the_others_their_time`, `a_job_that_cannot_be_ended_leaves_the_others_their_time`)
+  ([Decision](../decisions/2026-12-26-late-jobs-get-the-time-that-is-left.md).)
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
   daemon's directory is full or its `jobs/` was deleted, does not run: it is `not started`, exit 125, and
   the line with the reason gives the shell's own error and says what to do. If the disk has no room
@@ -444,6 +440,7 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `a_job_is_ended_with_what_has_a_process_group_of_its_own` (`set -m; CMD &` in a job that is cancelled). In `src/jobs.rs`:
 `a_process_that_is_ending_is_waited_for` (macOS), `what_cannot_be_ended_of_a_finished_job_is_given_up`,
 `the_job_of_a_process_that_cannot_be_ended_is_ended`, `jobs_that_end_together_share_the_time`,
+`what_hangs_while_it_ends_is_waited_for_in_all_of_the_time`,
 `the_log_names_what_a_finished_job_has_left_running`.
 
 "Sandboxed agents": `a_job_is_outside_the_sandbox_that_started_the_daemon` (macOS),
@@ -479,6 +476,7 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `a_process_that_cannot_be_ended_is_named_in_every_try`,
 `a_process_that_cannot_be_ended_is_found_by_a_leader_that_has_ended`,
 `the_job_of_a_process_that_cannot_be_ended_is_ended`, `a_job_that_hangs_leaves_the_others_their_time`,
+`a_job_that_cannot_be_ended_leaves_the_others_their_time`,
 `a_job_that_the_queue_calls_running_gets_the_result_that_is_known` (an unknown result),
 `only_the_processes_of_the_job_count_as_the_job`, `a_group_that_cannot_be_read_is_not_the_job`,
 `no_record_names_a_group_that_must_not_be_ended`.
@@ -497,7 +495,8 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 
 "Errors": `a_daemon_that_cannot_be_started_is_one_line`, `a_daemon_that_fails_gives_its_reason`,
 `a_collected_job_needs_no_daemon` (Linux), `a_blocked_socket_is_no_daemon_that_does_not_run` (macOS: also a collected job),
-`a_frozen_daemon_does_not_block_for_ever`, `a_frozen_daemon_that_refuses_connections_is_not_called_lost` (macOS), `a_command_leaves_the_log_of_a_living_daemon_alone`,
+`a_frozen_daemon_does_not_block_for_ever`, `a_frozen_daemon_that_refuses_connections_is_not_called_lost` (macOS),
+`a_command_leaves_the_log_of_a_living_daemon_alone`,
 `a_new_daemon_starts_a_large_log_afresh`, `the_daemon_to_end_by_hand_is_named`,
 `an_error_answer_from_the_daemon_is_one_line`, `files_closed_by_a_sandbox_are_said_before_a_job_is_queued` (macOS),
 `a_file_that_is_closed_to_everybody_is_no_sandbox` (macOS), `a_socket_in_a_closed_folder_is_no_sandbox`,
@@ -532,6 +531,7 @@ Not tested:
   [this ticket](../../tickets/done/2026-12/2026-12-24-suite-passes-on-linux.md); a test looks at the option for systemd.
 - That a group has its limit *before* its queued jobs go on: `every_command_sets_the_limit_before_queued_jobs_go_on` shows that it
   has the limit then. If it came just after, a job too many would start only if the daemon looked in the moment between.
+- That the 3 seconds count again for each finished job when the queue cannot be saved: a limit, not a promise.
 - That systemd 243 is enough: only 255 was at hand.
 - Cases in which a lost daemon is not found on Linux, and `setsid CMD &` in a job that ends too early: limits, not promises.
 - A disk that is really full: the tests block a file. By hand, as an image of 24 MB with APFS and with HFS+, in
