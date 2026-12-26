@@ -37,7 +37,7 @@ got `Directory not empty`. A likely reason, by reading only: the daemon wrote a 
 - [x] If it is the program, it is repaired, with a test that failed before. If it is the test, it still fails for a daemon that ends
       under its jobs, and does not depend on how fast the machine is.
 - [x] The second test no longer fails when something writes into `jobs/` while the folder is removed.
-- [ ] A run of the CI on `main` after the merge is green in all four jobs. The log names it.
+- [x] A run of the CI on `main` after the merge is green in all four jobs. The log names it.
 
 ## Notes
 
@@ -97,3 +97,5 @@ got `Directory not empty`. A likely reason, by reading only: the daemon wrote a 
   `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run` exit 0;
   `scripts/q run -g heavy -- cargo test` exit 0 (task 751); clippy and `cargo test` on Linux in OrbStack exit 0 (task 752).
   The last criterion can only be met after the push: the orchestrator checks it when the review pack is brought up to date.
+- 2026-12-26: the CI on `main` after the merge, run 51965106988 (c531250), is green in all four jobs: macOS (224 passed in
+  `tests/integration.rs`, in 248 s), Linux with and without a user manager, and the oldest Rust. The last criterion is met.

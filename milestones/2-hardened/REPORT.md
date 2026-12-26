@@ -2,7 +2,7 @@
 
 The same pack as a page, easier on a phone: `index.html`.
 
-**May milestone 3 be built on this? Yes, after one repair.** All twelve faults shown below are fixed. But one test is red on GitHub's Mac, and nobody knows yet whether the test or qrun is at fault. My advice: sign off, and have the loop clear that up before it starts anything else.
+**May milestone 3 be built on this? Yes.** All twelve faults shown below are fixed, everything the roadmap asks for is met, and the tests pass on macOS and Linux. My advice: sign off.
 
 **Solid now**
 
@@ -14,7 +14,6 @@ The same pack as a page, easier on a phone: `index.html`.
 
 **Still open**
 
-- The red test on GitHub's Mac ([ticket](../../tickets/open/2026-12-26-mac-test-of-the-ending-daemon-red-on-github.md), filed today).
 - In a few unusual container and sandbox setups on Linux, `qrun submit` can still lose a job ([known gaps](#known-gaps)).
 - What runs under `sudo` cannot be ended, and goes on beside the next job.
 
@@ -22,7 +21,7 @@ The same pack as a page, easier on a phone: `index.html`.
 
 ## What was fixed
 
-Twelve cases that matter when several agents share a machine. "Before" is qrun at the end of milestone 1. Cases 3 and 4 are taken from their tickets, the other ten were run for this pack on 26 December 2026.
+Twelve cases that matter when several agents share a machine. "Before" is qrun at the end of milestone 1. Cases 3 and 4 are taken from their tickets, the other ten were run for this pack on 26 December 2026. "Now" is `fe3c68e`. Since then only the way `wait` starts a lost daemon has changed (`c531250`); case 8, which uses it, was run again with that.
 
 The names link to what was typed and printed.
 
@@ -57,9 +56,9 @@ So as not to disturb other work, the demo had one processor core on Linux, and u
 | Every statement in the feature docs has a named test | yes, with a list of exceptions | "Works when" at the end of each [feature doc](../../docs/features/daemon.md#works-when); a test checks that the named tests exist. Tried by hand only: logout, `sudo`, containers, the question macOS asks about Documents, a really full disk, an older qrun. The sandboxes of Claude Code and Codex were imitated on Linux, not used |
 | The audit's cases cannot cause a wrong exit code, a lost or doubled job, an overlap or endless output | yes | Table of all 14 cases in [this ticket](../../tickets/done/2026-12/2026-12-24-tests-for-the-commands.md). One stays by your choice: a repeated command attaches also if its environment differs |
 | The daemon works on Linux, with and without systemd, also after a crash | yes | Both Linux jobs pass in the newest CI run, crash tests included |
-| CI is green on macOS and Linux | **no** | Newest run in which all jobs ran: [51952484408](https://github.com/doomedramen/qrun/actions/runs/51952484408), of today's `main` (`fe3c68e`). Linux and the oldest Rust pass; macOS fails 2 of 223 integration tests |
+| CI is green on macOS and Linux | yes | [Run 51965106988](https://github.com/doomedramen/qrun/actions/runs/51965106988), of `main` at `c531250`: all four jobs pass, macOS, Linux with and without systemd, and the oldest Rust |
 
-About the red run: in one test, short jobs were still being waited for after two minutes. The same test also failed in the run before, in another way. The last green run was [51938456319](https://github.com/doomedramen/qrun/actions/runs/51938456319), two hours earlier. On the project's own Mac the whole suite passed (342 tests, [ticket](../../tickets/done/2026-12/2026-12-24-tests-for-the-daemon.md)). The second failure looks like a fault of the test itself. Two older red runs (51811827123 and 51882396313) say "The job was not acquired by Runner": they ran no test on macOS.
+Earlier today one test was red on GitHub's Mac, in three runs: a `wait` could start one daemon after the other when each ended within a fraction of a second, which only that test makes them do. No job was lost, and it is repaired; that this was the cause of the red runs is inferred, because they kept no trace ([ticket](../../tickets/done/2026-12/2026-12-26-mac-test-of-the-ending-daemon-red-on-github.md)). Two older red runs (51811827123 and 51882396313) say "The job was not acquired by Runner": they ran no test on macOS. On the project's own Mac the whole suite passes too (347 tests).
 
 ## What you will notice
 
@@ -177,7 +176,7 @@ Ten tickets are written, among them the binaries, the licences and the crate, an
 
 </details>
 
-<details><summary>Closed in this milestone: 53 tickets, and the docs that changed</summary>
+<details><summary>Closed in this milestone: 54 tickets, and the docs that changed</summary>
 
 No ticket waits in `tickets/review/`. Changed since milestone 1: the [README](../../README.md), all seven [feature docs](../../docs/README.md), [architecture](../../docs/architecture.md), [knowledge](../../docs/knowledge.md), and new [decisions](../../docs/decisions/README.md) and [research](../../docs/research/README.md).
 
@@ -232,6 +231,7 @@ No ticket waits in `tickets/review/`. Changed since milestone 1: the [README](..
 - [Say what may have happened to a job when the queue stays unsavable and the daemon does not come back](../../tickets/done/2026-12/2026-12-25-unsaved-job-when-the-daemon-stays-away.md)
 - [Do not let the shell read a command that begins with a dash as its own options](../../tickets/done/2026-12/2026-12-26-command-that-begins-with-a-dash.md)
 - [Give each job its share of the time when several must be ended, also after one that cannot be](../../tickets/done/2026-12/2026-12-26-each-job-gets-its-share-of-the-time.md)
+- [Find out why the test of a daemon that ends itself is red on GitHub's Mac](../../tickets/done/2026-12/2026-12-26-mac-test-of-the-ending-daemon-red-on-github.md)
 - [Say in each decision record which of its points a later one has changed, and correct four stale remarks](../../tickets/done/2026-12/2026-12-26-mark-what-later-decisions-changed.md)
 - [Keep a usage error short, and drop its tip that queues a wrong job](../../tickets/done/2026-12/2026-12-26-usage-errors-long-and-misleading.md)
 
@@ -239,7 +239,7 @@ No ticket waits in `tickets/review/`. Changed since milestone 1: the [README](..
 
 ## Your answers
 
-1. **Is milestone 2 signed off?** Advice: **yes**, with the red test on GitHub's Mac cleared up before other work. It also accepts the 32 decisions above. If you would rather see it green first, answer "wait".
+1. **Is milestone 2 signed off?** Advice: **yes**. It also accepts the 32 decisions above.
 2. **Should qrun refuse callers inside a sandbox?** Advice: **no**, leave it. An agent in Codex with network access can get out of its sandbox through qrun, as it can through Docker, and the README says so. Closing that works on the Mac only, and puts new code where a mistake can lose jobs. ([The question in full](../../tickets/needs-input/2026-12-24-refuse-sandboxed-callers-or-not.md))
 3. **Should the text that agents get about qrun be corrected first in milestone 3?** Advice: **yes**. Agents use the installed qrun already, and the text is wrong in places: it promises a wake-up that Codex does not give. ([ticket](../../tickets/open/2026-12-24-instructions-true-in-each-harness.md))
 4. **Do you take the advice on the 15 ideas?** Advice: **yes**.

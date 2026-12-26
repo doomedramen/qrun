@@ -1,5 +1,5 @@
 The queue cannot be saved for a moment, as on a full disk (a file is blocked to play that). First: the result of a job that ends then. Second: a submit that fails then.
-On macOS 27.2 (Apple M2 Pro). Before: commit 9b9859e, the end of milestone 1. After: the installed qrun, built from fe3c68e. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
+On macOS 27.2 (Apple M2 Pro). Before: commit 9b9859e, the end of milestone 1. After: the installed qrun, built from c531250. Real output, 26 December 2026. [exit N] is the exit code of the command above it. Home and test folders are written as ~.
 
 ===== BEFORE =====
 
@@ -45,12 +45,12 @@ $ rm -f ~/q/daemon/state.json.partial    # there is room again
 $ qrun wait 1
 qrun: 1 line
 all tests passed
-qrun: task 1 ok (exit 0), waited 0.1s, ran 3.3s, log ~/q/logs/20261226-131707.289252Z-1.log
+qrun: task 1 ok (exit 0), waited 0.1s, ran 3.3s, log ~/q/logs/20261226-150257.584456Z-1.log
 [exit 0]
 
 $ qrun submit -- sleep 4
-qrun: queued task 3 in group heavy
-3
+qrun: queued task 2 in group heavy
+2
 [exit 0]
 $ touch ~/q/daemon/state.json.partial; chmod 000 ~/q/daemon/state.json.partial    # the queue cannot be saved
 [exit 0]
