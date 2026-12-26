@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 2. Hardened
 
+- `docs/features/daemon.md` names a test for each statement or says why it has none, and the line about a daemon that cannot be reached advises `kill` only for a process known to be that daemon.
 - When several jobs must be ended, one that cannot be or is late no longer takes the others' time; a late one is tried again in what is left.
 - A command that begins with `-` or `+` is run as a command; the shell no longer reads it as its own options.
 - On macOS, the rest of a finished job is ended also if a process of another user is among it, and jobs that end together share one time limit for that.

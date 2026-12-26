@@ -1,6 +1,6 @@
 ---
 title: Name a test for every statement about the daemon
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: tests
@@ -138,3 +138,9 @@ of launching, and has no "Works when" section. The milestone asks for a named te
   the branch was rebased onto `2026-12-26-each-job-gets-its-share-of-the-time` without a conflict. Its test names moved into "Works
   when", as they do in the other docs. On that state, on both systems: `clippy`, all unit tests, and six integration tests on lost daemons, crashes
   and the cleanup. The whole suite did not run on it. The doc check and `cargo fmt --check` ran on the Mac.
+- 2026-12-26 (merger): closed. Changed: `docs/features/daemon.md` has "Works when" and "Not tested", with tests added or made
+  stronger for them; `tests/docs.rs` refuses a named test that does not run; the line about a daemon that cannot be reached
+  names a process only if it is this daemon for the caller. Review: approved at `9c3df52`. On that commit, already on top of
+  `main` (`8994bd0`): `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo test --no-run`:
+  exit 0. `scripts/q run -g heavy -- cargo test` (task 722): exit 0, 346 tests in 1 min 27 s. Linux:
+  `scripts/q run -g heavy -- orb -m qrun-linux bash -lc 'cd ~/mtfd && cargo test'` (task 721): exit 0, 344 tests in 1 min 55 s.

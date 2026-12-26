@@ -1,7 +1,7 @@
 ---
 title: Do not name a process of another container in the advice of a job without a record
 status: open
-milestone: 2. Hardened
+milestone: 3. Released
 priority: P3
 area: daemon
 created: 2026-12-26
@@ -27,3 +27,4 @@ a `kill`. Found by reading the code, not tried.
 ## Log
 
 - 2026-12-26: raised in the follow-ups of `2026-12-24-tests-for-the-daemon.md`.
+- 2026-12-26 (orchestrator): moved to milestone 3, because it is too rare to hold up the review of milestone 2; the review pack names it.
