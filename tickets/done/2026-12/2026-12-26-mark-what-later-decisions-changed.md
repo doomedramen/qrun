@@ -1,6 +1,6 @@
 ---
 title: Say in each decision record which of its points a later one has changed, and correct four stale remarks
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: docs
@@ -70,3 +70,8 @@ Only the `Status` of a record changes, not its text. What stands before the `;` 
   The whole suite was not run, as only docs changed; that is left to the merger.
   Left as it is: "an qrun error" also stands in the text of `2026-12-24-cancelled-exit-130.md`, and the text of a record is not changed.
 - 2026-12-26 (implementer): added the reviewer's follow-ups, each checked against both records: the status of `how-qrun-tells-a-sandbox`, `how-a-cut-line-looks` (3) and both records on a finished job (the 3 seconds). `cargo test --test docs`: 2 passed.
+- 2026-12-26 (merger): merged. The status of the decision records now names the points later ones changed, the decisions README says who
+  adds that, and stale remarks in `STATUS.md`, `run.md` and `cancel.md` are corrected. Review: approve with changes (2df3024); the
+  follow-ups (5130d26) change only `Status` lines and this log. Rebased on `main` at 59969f5: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run` exit 0;
+  `scripts/q run -g heavy -- cargo test` exit 0 (task 705).

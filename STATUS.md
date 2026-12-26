@@ -64,6 +64,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 - The loop's heavy commands are queued in qrun alone: `scripts/q` no longer puts them inside agentq's queue.
 - Every job has an empty input, so a job that reads it ends and no longer holds up its group.
 - A workflow on GitHub runs the checks on macOS and on Linux with and without a systemd user manager, and checks the oldest supported Rust (it passes on `main`).
+- The status of each decision record names the points a later record has changed.
 - A job that calls `run` or `wait` for a group it holds is refused (exit 125) instead of waiting for itself for ever.
 - A `run` or `wait` that would make jobs wait for each other's group for ever is refused (exit 125).
 - A reader of the output that goes away no longer makes qrun panic; `run` and `wait` still exit with the job's code.
