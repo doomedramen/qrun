@@ -13,7 +13,7 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::fd::FromRawFd;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -71,27 +71,63 @@ fn own_files_only(c: &mut Command) -> &mut Command {
     }
 }
 
+/// How long a command may take. Every job here ends long before that, also on a machine under load.
+const COMMAND_LIMIT: Duration = Duration::from_secs(120);
+
+/// What a command of qrun has printed, once it has ended. Fails if that takes too long: a `run` or a `wait` goes on for
+/// as long as its job does not end. `what` says which one it is.
+fn ended_in_time(c: Child, what: &str) -> Output {
+    let pid = c.id().to_string();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(c.wait_with_output().unwrap()));
+    rx.recv_timeout(COMMAND_LIMIT).unwrap_or_else(|_| {
+        // Otherwise it would start the daemon again once that is stopped.
+        let _ = Command::new("kill").args(["-KILL", &pid]).status();
+        panic!("still running after {COMMAND_LIMIT:?}: {what}")
+    })
+}
+
+/// The arguments of a command.
+fn named(c: &Command) -> String {
+    let args: Vec<_> = c.get_args().map(OsStr::to_string_lossy).collect();
+    args.join(" ")
+}
+
+trait InTime {
+    /// `output` for a command that queues a job or waits for one.
+    fn output_in_time(&mut self) -> Output;
+}
+
+impl InTime for Command {
+    fn output_in_time(&mut self) -> Output {
+        self.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        ended_in_time(self.spawn().unwrap(), &named(self))
+    }
+}
+
 /// A command that runs beside the test. When the test fails it has ended before `Env` stops the
 /// daemon (locals are dropped in reverse order); otherwise it would start the daemon again. It gets
 /// time to end by itself, because one that is killed may leave a daemon that is still starting.
-struct Background(Option<Child>);
+struct Background(Option<Child>, String);
 
 impl Background {
     fn start(mut c: Command) -> Background {
         own_files_only(&mut c);
         c.stdout(Stdio::piped()).stderr(Stdio::piped());
-        Background(Some(c.spawn().unwrap()))
+        Background(Some(c.spawn().unwrap()), named(&c))
     }
 
     fn output(mut self) -> Output {
-        self.0.take().unwrap().wait_with_output().unwrap()
+        ended_in_time(self.0.take().unwrap(), &self.1)
     }
 
     /// Fails if the command does not end by itself. Its input stays open until then.
     fn output_within_10s(mut self) -> Output {
         let c = self.0.as_mut().unwrap();
         let ended = within_10s(|| matches!(c.try_wait(), Ok(Some(_))));
-        assert!(ended, "the command still runs");
+        assert!(ended, "still running after 10s: {}", self.1);
         self.output()
     }
 }
@@ -135,7 +171,7 @@ impl Env {
     }
 
     fn qrun(&self, args: &[&str]) -> Output {
-        self.command().args(args).output().unwrap()
+        self.command().args(args).output_in_time()
     }
 
     /// `qrun run -g GROUP [extra] -- cmd`
@@ -544,7 +580,7 @@ fn a_group_without_a_name_is_never_used() {
     for (variable, group) in [("", "heavy"), ("test", "test")] {
         let mut c = e.command();
         c.env("QRUN_GROUP", variable).args(["run", "--", "true"]);
-        let o = c.output().unwrap();
+        let o = c.output_in_time();
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
         let note = format!(" in group {group}\n");
         assert!(err(&o).contains(&note), "{}", err(&o));
@@ -580,7 +616,7 @@ fn a_command_that_begins_with_a_dash_is_a_command() {
         let mut c = e.command();
         c.env("PATH", &path);
         c.args(["run", "-g", "test", "--", name, "-a", "b c"]);
-        let o = c.output().unwrap();
+        let o = c.output_in_time();
         assert_eq!(o.status.code(), Some(3), "{name}: {}", out(&o));
         assert!(out(&o).contains("\n[-a][b c]\n"), "{name}: {}", out(&o));
     }
@@ -613,7 +649,7 @@ fn a_job_runs_in_the_directory_that_was_named() {
     let run = |dir: &str| {
         let mut c = e.command();
         c.args(["run", "-g", "test", "-C", dir, "--", "pwd", "-P"]);
-        out(&c.current_dir("/usr").output().unwrap())
+        out(&c.current_dir("/usr").output_in_time())
     };
     for dir in ["/usr/bin", "bin"] {
         let text = run(dir);
@@ -1035,9 +1071,12 @@ impl Env {
     /// Runs qrun after `set` has given it a stdout or stderr. What is not set is captured.
     fn qrun_with(&self, args: &[&str], set: impl FnOnce(&mut Command)) -> Output {
         let mut c = self.command();
-        c.args(args);
+        c.args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         set(&mut c);
-        c.output().unwrap()
+        ended_in_time(c.spawn().unwrap(), &named(&c))
     }
 
     /// A file that `c` cannot write to, as on a full disk: it already has the size that `c` may give
@@ -1262,8 +1301,7 @@ fn caller_environment_reaches_the_job() {
         .env("QRUN_HOME", &e.home)
         .env("QRUN_CONFIG", e.home.join("config.toml"))
         .env("QRUN_TEST_VAR", "/some/where")
-        .output()
-        .unwrap();
+        .output_in_time();
     assert!(out(&o).contains("target=/some/where"), "{}", out(&o));
 }
 
@@ -1896,7 +1934,7 @@ fn a_command_of_a_test_keeps_no_pipe_of_another_test_open() {
     let mut c = e.command();
     c.args(["run", "-g", "test", "--", "sh", "-c"])
         .args(["sleep 2; [ -e \"$0\" ]", read.to_str().unwrap()]);
-    let mut long = c
+    let long = c
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -1904,7 +1942,7 @@ fn a_command_of_a_test_keeps_no_pipe_of_another_test_open() {
     drop(to);
     from.read_to_end(&mut Vec::new()).unwrap();
     File::create(read).unwrap();
-    let code = long.wait().unwrap().code();
+    let code = ended_in_time(long, &named(&c)).status.code();
     assert_eq!(code, Some(0), "the pipe was open until the command ended");
 }
 
@@ -1988,7 +2026,7 @@ fn the_queue_goes_on_after_the_daemon_was_stopped() {
     }
 }
 
-/// The two `run` are blocked when the daemon stops: they start it again and go on waiting.
+/// The two `run` and the `wait` are blocked when the daemon stops: they start it again and go on waiting.
 #[test]
 fn a_blocked_run_survives_a_stopped_daemon() {
     let e = Env::new("blocked");
@@ -2002,12 +2040,20 @@ fn a_blocked_run_survives_a_stopped_daemon() {
     assert!(within_10s(|| status().contains(" running ")));
     let queued = start("echo second");
     assert!(within_10s(|| status().contains(" queued ")));
+    let third = e.submit("test", "echo third; exit 3");
+    let mut wait = e.wait_beside(&third);
+    // It has asked the daemon by then. If not, this shows less, and does not fail.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(matches!(wait.0.as_mut().unwrap().try_wait(), Ok(None)));
     e.stop_daemon();
     let o = running.output();
     assert_eq!(o.status.code(), Some(137), "{}{}", out(&o), err(&o));
     let o = queued.output();
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     assert!(out(&o).contains("second\n"), "{}", out(&o));
+    let o = wait.output();
+    assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("third\n"), "{}", out(&o));
 }
 
 /// A daemon that was told to stop answers for a moment longer. Commands that come in that moment
@@ -2059,8 +2105,7 @@ fn a_job_sees_nothing_of_the_command_that_started_the_daemon() {
         .command()
         .args(["run", "--", "sh", "-c", script])
         .current_dir("/usr/bin")
-        .output()
-        .unwrap();
+        .output_in_time();
     assert!(out(&o).contains("[] /usr/bin\n"), "{}", out(&o));
 }
 
@@ -2087,8 +2132,7 @@ fn qrun_home_holds_everything() {
         .args(["run", "--", "echo", "hello"])
         .env("HOME", &user)
         .env_remove("XDG_CONFIG_HOME")
-        .output()
-        .unwrap();
+        .output_in_time();
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     assert!(out(&o).contains("qrun: 1 line\nhello\n"), "{}", out(&o));
     assert_eq!(files(), before);
@@ -2098,6 +2142,39 @@ fn qrun_home_holds_everything() {
         .collect();
     names.sort();
     assert_eq!(names, ["config.toml", "daemon", "lock", "logs", "user"]);
+}
+
+/// As root under a `sudo` that keeps `HOME`, only the other way round. The empty name of a group is refused before
+/// anything of the queue is touched, which without `QRUN_HOME` is that of whoever runs the tests.
+#[test]
+fn a_command_with_the_home_of_another_user_says_that_jobs_can_overlap() {
+    // SAFETY: geteuid has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        eprintln!("not tested: this is root, and the home of another user is not known");
+        return;
+    }
+    let root = if cfg!(target_os = "macos") {
+        "/var/root"
+    } else {
+        "/root"
+    };
+    let e = Env::new("otherhome");
+    let run = |c: &mut Command| {
+        let o = c.args(["run", "-g", "", "--", "true"]).env("HOME", root);
+        let o = o.output_in_time();
+        assert_eq!(o.status.code(), Some(125), "{}", err(&o));
+        err(&o)
+    };
+    let refused = "qrun: -g needs the name of a group\n";
+    let text = run(e.command().env_remove("QRUN_HOME"));
+    let start =
+        format!("qrun: HOME is {root}, the home of another user, but this is the queue in /");
+    assert!(text.starts_with(&start), "{text}");
+    let end = format!(": jobs of the two can overlap\n{refused}");
+    assert!(text.ends_with(&end), "{text}");
+    assert_eq!(text.lines().count(), 2, "{text}");
+    // This names the queue.
+    assert_eq!(run(&mut e.command()), refused);
 }
 
 fn mode(path: &Path) -> u32 {
@@ -2135,6 +2212,7 @@ fn assert_blames_the_sandbox(o: &Output, reason: &str) {
     ] {
         assert!(err(o).contains(part), "no {part:?}: {}", err(o));
     }
+    assert!(!err(o).contains("terminal"), "{}", err(o));
 }
 
 /// As the folder of somebody else: the reason is its mode, and starting another daemon would not help.
@@ -2224,14 +2302,23 @@ fn a_socket_path_that_is_too_long_is_one_line() {
 #[test]
 fn a_second_daemon_gives_up() {
     let e = Env::new("two");
-    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-    let first = e.daemon_pid();
+    // A new daemon ends the jobs of a dead one. This one is not dead.
+    let id = e.submit("test", &format!("{}; sleep 60; true", e.note_group("a")));
+    let group = e.job_group("a");
+    e.wait_for_state(&id, "Running");
+    let first = e.daemon_pid().unwrap();
+    let start = Instant::now();
     let o = e.qrun(&["daemon"]);
+    assert!(
+        start.elapsed() >= Duration::from_secs(5),
+        "it gave up early"
+    );
     assert_eq!(o.status.code(), Some(125));
-    let line = "qrun: another daemon is running (process ";
-    assert!(err(&o).starts_with(line), "{}", err(&o));
-    assert!(first.is_some());
-    assert_eq!(e.daemon_pid(), first);
+    let line = format!("qrun: another daemon is running (process {first})\n");
+    assert_eq!(err(&o), line);
+    assert_eq!(e.daemon_pid(), Some(first));
+    assert_eq!(e.task_state(&id).as_deref(), Some("Running"));
+    assert!(!group.processes().is_empty(), "its job was ended");
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
 }
 
@@ -3123,7 +3210,9 @@ fn what_a_finished_job_leaves_is_ended_with_it() {
         assert_eq!(o.status.code(), Some(code), "{}{}", out(&o), err(&o));
         assert!(out(&o).contains("\nprinted\n"), "{}", out(&o));
         assert!(out(&o).contains(result), "{}", out(&o));
-        assert!(!err(&o).contains("cannot"), "{}", err(&o));
+        // Only that it was queued.
+        assert!(err(&o).starts_with("qrun: queued task "), "{}", err(&o));
+        assert_eq!(err(&o).lines().count(), 1, "{}", err(&o));
     }
     let log = std::fs::read_to_string(e.daemon_file("daemon.log")).unwrap();
     assert!(!log.contains("finished job"), "{log}");
@@ -3145,6 +3234,48 @@ fn the_next_job_starts_once_nothing_is_left_of_the_one_before_it() {
         e.assert_wait(&next, 0, "\nalone\nalone\n");
         e.assert_wait(&first, 0, "\nprinted\n");
     }
+}
+
+/// The cleanup takes long here: for it the daemon reads the records of its jobs, and one of them is a pipe, which it can
+/// read to the end only once this test closes it.
+#[test]
+fn the_next_job_does_not_start_while_the_one_before_it_is_cleaned_up() {
+    let e = Env::new("slow");
+    let [end, began] = ["end", "began"].map(|name| e.home.join(name));
+    let first = e.submit("test", &e.leaves("a", &until_there(&end)));
+    let check = [e.check_alone("a"), e.check_alone("a-own")].join("; ");
+    let next = e.submit("test", &format!("echo >'{}'; {check}", began.display()));
+    let left = e.job_group("a-own");
+    let jobs = std::fs::read_dir(e.daemon_file("jobs")).unwrap();
+    let dirs: Vec<PathBuf> = jobs.map(|d| d.unwrap().path()).collect();
+    assert_eq!(dirs.len(), 1);
+    // Named as the record of a process group.
+    let record = dirs[0].join("999999999");
+    make_pipe(&record);
+    std::fs::write(&end, "x").unwrap();
+    let mut pipe = None;
+    let reads = within_10s(|| {
+        // Fails as long as nobody has opened it to read.
+        let mut open = OpenOptions::new();
+        let open = open.write(true).custom_flags(libc::O_NONBLOCK);
+        pipe = open.open(&record).ok();
+        pipe.is_some()
+    });
+    assert!(reads, "no cleanup");
+    // The cleanup after the next job is not to wait for it.
+    std::fs::remove_file(&record).unwrap();
+    // Long enough for pueue, which looks for jobs to start several times in a second.
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(!began.exists(), "it has started");
+    assert!(!left.processes().is_empty(), "the cleanup is over");
+    drop(pipe);
+    e.assert_wait(&next, 0, "\nalone\nalone\n");
+    e.assert_wait(&first, 0, "\nprinted\n");
+}
+
+fn make_pipe(path: &Path) {
+    let s = Command::new("mkfifo").arg(path).status().unwrap();
+    assert!(s.success());
 }
 
 /// The job beside it has something in the background, too, and its own first process waits for nothing.
@@ -3345,7 +3476,7 @@ fn a_job_that_reads_its_input_is_reported_as_it_was_given() {
     let submit = || {
         let mut c = e.command();
         c.args(["submit", "-g", "test", "--", "sh", "-c", script]);
-        c.current_dir(&e.home).output().unwrap()
+        c.current_dir(&e.home).output_in_time()
     };
     let first = submit();
     let id = out(&first).trim().to_string();
@@ -3507,8 +3638,7 @@ fn output_is_saved_byte_for_byte() {
         .command()
         .args(["submit", "--", "sh", "-c", script])
         .current_dir(&e.home)
-        .output()
-        .unwrap();
+        .output_in_time();
     let id = out(&o).trim().to_string();
     // `log` on a running job gives what it has printed so far.
     let so_far = || {
@@ -3931,7 +4061,7 @@ fn wait_and_log_say_which_task_a_saved_result_belongs_to() {
     let log = PathBuf::from(result["log"].as_str().unwrap());
     let path = format!("{}\n", log.display());
     for zone in ["UTC", "Asia/Tokyo"] {
-        let qrun = |args: &[&str]| e.command().env("TZ", zone).args(args).output().unwrap();
+        let qrun = |args: &[&str]| e.command().env("TZ", zone).args(args).output_in_time();
         let line = saved_line(result, zone, cut);
         let o = qrun(&["wait", &id]);
         assert_eq!(o.status.code(), Some(3), "{}", err(&o));
@@ -4088,6 +4218,22 @@ fn assert_names_the_lost_daemon(o: &Output, pid: &str) {
          start (try again; if that does not help, kill {pid} ends it and its jobs, and the next command starts"
     );
     assert!(err(o).contains(&said), "{}", err(o));
+}
+
+/// Only the socket was deleted. The daemon has its lock, so its process is known on every system.
+#[test]
+fn a_daemon_without_its_socket_is_named_and_left_alone() {
+    let e = Env::new("nosocket");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let pid = e.daemon_pid().unwrap();
+    std::fs::remove_file(e.daemon_file("socket")).unwrap();
+    assert_names_the_lost_daemon(&e.qrun(&["status"]), &pid);
+    assert_eq!(e.daemon_pid(), Some(pid.clone()));
+
+    // What the line says to do.
+    signal(&pid, "-TERM");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_ne!(e.daemon_pid(), Some(pid));
 }
 
 /// What only the tests of pruning need.
@@ -4396,8 +4542,7 @@ fn a_variable_that_is_not_utf8_is_left_out() {
         .env("QRUN_TEST_BAD", OsStr::from_bytes(b"a\xff"))
         .env(OsStr::from_bytes(b"QRUN_TEST_\xff"), "name")
         .env("QRUN_TEST_GOOD", "gr\u{fc}n")
-        .output()
-        .unwrap();
+        .output_in_time();
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert!(out(&o).contains("[unset] [gr\u{fc}n]\n"), "{}", out(&o));
 }
@@ -4420,8 +4565,7 @@ fn the_pueue_program_is_not_used() {
             .args(args)
             .env("PATH", &path)
             .env("QRUN_PUEUE", bin.join("pueue"))
-            .output()
-            .unwrap();
+            .output_in_time();
         assert_eq!(o.status.code(), Some(0), "{args:?}: {}", err(&o));
     }
     assert!(!called.exists());
@@ -4550,14 +4694,13 @@ impl Env {
 }
 
 /// The result of a job that nobody has collected does not keep the daemon alive, and is still there
-/// with the next one.
+/// with the next one. It does not end long before its limit.
 #[test]
 fn an_idle_daemon_ends_itself_and_keeps_the_results() {
     let e = Env::new("idle");
-    e.idle_limit(1000);
-    // The job ends only once the process id is known. `submit` can return seconds late here: on macOS
-    // a child that another test starts at the same moment can inherit its pipe and keep it open. The
-    // daemon could otherwise have ended itself by then, and rightly.
+    e.idle_limit(3000);
+    // The job ends only once the process id is known. On a machine under load the end of `submit` and the look for
+    // the id can take longer than the limit, and the daemon could otherwise have ended itself by then, and rightly.
     let go = e.home.join("go");
     let script = format!(
         "until [ -e '{}' ]; do sleep 0.05; done; echo kept; exit 7",
@@ -4565,8 +4708,12 @@ fn an_idle_daemon_ends_itself_and_keeps_the_results() {
     );
     let id = e.submit("test", &script);
     let pid = e.daemon_pid().expect("a running daemon");
+    let go_at = Instant::now();
     std::fs::write(go, "").unwrap();
     assert!(within_10s(|| process(&pid).is_none()), "it still runs");
+    // Half of it, because the daemon counts from its last look at the job, which can be before this.
+    let idle = go_at.elapsed();
+    assert!(idle > Duration::from_millis(1500), "only {idle:?}");
     assert!(e.daemon_ended(), "it did not end as on SIGTERM");
     assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
     let o = e.qrun(&["wait", &id]);
@@ -4574,7 +4721,8 @@ fn an_idle_daemon_ends_itself_and_keeps_the_results() {
     assert!(out(&o).contains("kept\n"), "{}", out(&o));
 }
 
-/// One test for each state, in one daemon each, so that no state hides behind another.
+/// One test for each state, in one daemon each, so that no state hides behind another. Beside them is a daemon that has
+/// no task, and the limit that users have.
 #[test]
 fn an_unfinished_task_keeps_the_daemon_alive() {
     let queued = |e: &Env| {
@@ -4600,6 +4748,13 @@ fn an_unfinished_task_keeps_the_daemon_alive() {
         ("Stashed", &stashed),
     ];
     std::thread::scope(|s| {
+        s.spawn(|| {
+            let e = Env::new("holdUsual");
+            assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+            let pid = e.daemon_pid().expect("a running daemon");
+            std::thread::sleep(Duration::from_millis(3500));
+            assert_eq!(e.daemon_pid(), Some(pid), "the usual limit");
+        });
         for (state, hold) in states {
             s.spawn(move || {
                 let e = Env::new(&format!("hold{state}"));
@@ -4712,19 +4867,32 @@ fn sees_the_lock_taken(e: &Env, lock: &std::fs::File) -> bool {
     taken
 }
 
-/// The daemon must keep the lock until its end, or a job could be queued after its last look and be
-/// killed with it. A round in which the lock was not seen taken shows nothing, and how many of those
-/// there are depends on the machine. So the rounds go on until enough have shown something.
+/// The daemon must take the lock and keep it until its end, or a job could be queued after its last look and be
+/// killed with it. While somebody else has the lock it tries many times and may not end, so one that does without the
+/// lock now and then is found in the first round. A round in which the lock was not seen taken after that says nothing
+/// of how long it is kept, and how many of those there are depends on the machine. So the rounds go on until enough
+/// have shown something.
 #[test]
 fn a_daemon_that_ends_itself_keeps_the_commands_out() {
     let e = Env::new("endlock");
     e.idle_limit(300);
     let (mut seen, mut round) = (0, 0);
     while seen < 4 {
-        assert!(round < 100, "seen only {seen} times");
+        assert!(round < 20, "seen only {seen} times");
         round += 1;
         assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
         let lock = std::fs::File::open(e.home.join("lock")).unwrap();
+        lock.lock().unwrap();
+        // On a very slow machine it can have ended before that.
+        if e.daemon_ended() {
+            continue;
+        }
+        std::thread::sleep(Duration::from_millis(900));
+        assert!(
+            !e.daemon_ended(),
+            "round {round}: it ended without the lock"
+        );
+        lock.unlock().unwrap();
         seen += u32::from(sees_the_lock_taken(&e, &lock));
         lock.lock().unwrap();
         assert!(e.daemon_ended(), "round {round}: the lock came too early");
@@ -4880,7 +5048,7 @@ impl Env {
             c.env(key, value.unwrap());
         }
         // When the tests run in a job of the queue, qrun would take its lock to look for that job.
-        c.env_remove("QRUN_HOLDERS").output().unwrap()
+        c.env_remove("QRUN_HOLDERS").output_in_time()
     }
 
     /// A job from an ordinary caller, which has to end well. Returns its report.
@@ -5551,7 +5719,14 @@ mod linux {
 
     /// What Claude Code and Gemini CLI do to a command that they stop. Fails if the daemon is below it, or
     /// a zombie.
-    fn end_with_descendants(mut command: Background, daemon: &str) {
+    fn end_with_descendants(command: Background, daemon: &str) {
+        let ends = end_all(command);
+        assert!(!ends.iter().any(|(pid, _)| pid == daemon), "{ends:?}");
+        assert!(!ends.iter().any(|(_, s)| s.starts_with('Z')), "{ends:?}");
+    }
+
+    /// Returns what has been ended.
+    fn end_all(mut command: Background) -> Vec<(String, String)> {
         let c = command.0.as_mut().unwrap();
         let mut ends = vec![(c.id().to_string(), String::new())];
         ends.extend(descendants(c.id()));
@@ -5566,8 +5741,31 @@ mod linux {
             std::thread::sleep(Duration::from_millis(200));
         }
         assert!(!c.wait().unwrap().success());
-        assert!(!ends.iter().any(|(pid, _)| pid == daemon), "{ends:?}");
-        assert!(!ends.iter().any(|(_, s)| s.starts_with('Z')), "{ends:?}");
+        ends
+    }
+
+    /// Only here the daemon is below the command, and ends with it. It starts for as long as the file that it writes its
+    /// config to is a pipe that nobody reads.
+    #[test]
+    fn a_command_that_is_ended_while_the_daemon_starts_is_no_matter_for_the_next_one() {
+        let e = Env::new("starting");
+        std::fs::create_dir(e.home.join("daemon")).unwrap();
+        let config = e.daemon_file("pueue.yml");
+        make_pipe(&config);
+        let command = Background::start(detaching(&e, &["status"]));
+        let mut daemon = String::new();
+        let starts = within_10s(|| {
+            daemon = std::fs::read_to_string(e.daemon_file("daemon.lock")).unwrap_or_default();
+            !daemon.is_empty()
+        });
+        assert!(starts, "no daemon");
+        let ends = end_all(command);
+        assert!(ends.iter().any(|(pid, _)| *pid == daemon), "{ends:?}");
+        assert!(process(&daemon).is_none(), "it goes on");
+        std::fs::remove_file(&config).unwrap();
+        let o = detaching(&e, &["status"]).output().unwrap();
+        assert_eq!((o.status.code(), err(&o)), (Some(0), String::new()));
+        assert!(e.daemon_pid().is_some());
     }
 
     #[test]
@@ -5807,7 +6005,7 @@ fn a_cancelled_queued_task_is_reported_as_cancelled() {
     let later = saved_line(result, "UTC", "sh -c 'echo hi'") + &s;
     let mut c = e.command();
     c.env("TZ", "UTC").args(["wait", &id]);
-    for (o, s) in [(wait.output(), s), (c.output().unwrap(), later)] {
+    for (o, s) in [(wait.output(), s), (c.output_in_time(), later)] {
         assert_eq!(o.status.code(), Some(130), "{}", err(&o));
         assert_eq!(out(&o), s);
     }
@@ -6608,8 +6806,11 @@ fn a_job_that_never_started_is_not_reported_as_failed() {
         assert_eq!(result["exit"], 125);
         assert_eq!(result["reason"], *reason);
         assert_eq!(result["log"], Value::Null);
-        let later = e.command().env("TZ", "UTC").args(["wait", id]).output();
-        let later = later.unwrap();
+        let later = e
+            .command()
+            .env("TZ", "UTC")
+            .args(["wait", id])
+            .output_in_time();
         assert_eq!(later.status.code(), Some(125), "{}", err(&later));
         assert_eq!(out(&later), saved_line(result, "UTC", "true") + &report);
     }
@@ -6625,7 +6826,7 @@ fn a_job_starts_when_the_path_of_the_caller_holds_no_sh() {
         let mut c = e.command();
         c.env("PATH", "/nonexistent")
             .args(["run", "-g", "test", "--"]);
-        c.args(cmd).output().unwrap()
+        c.args(cmd).output_in_time()
     };
     for (cmd, printed) in [
         (&["/bin/echo", "hi"][..], "hi"),

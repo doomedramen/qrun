@@ -218,17 +218,17 @@ fn launch_and_wait(
                 }
                 // It holds no lock at the path of its directory: its files are gone, or it is that slow to start.
                 Launched::Running(pid) if Instant::now() > deadline => {
-                    return Err(Error::daemon(&format!(
-                        "process {pid} still runs as the daemon, but cannot be reached: its files may be gone, or it \
-                         is slow to start (try again; if that does not help, kill {pid} ends it and its jobs, and \
-                         the next command starts a new one)"
-                    )));
+                    return Err(unreachable(pid))
                 }
                 Launched::Running(_) => {}
             }
         } else if Instant::now() > deadline {
             let secs = START_LIMIT.as_secs();
             let holder = alive().then(holder).flatten();
+            // It holds its lock, but its socket is gone.
+            if let Some(pid) = holder.filter(|_| !silent.listens) {
+                return Err(unreachable(pid));
+            }
             let from = holder.map_or(String::new(), |pid| format!(" from process {pid}"));
             return Err(Error::daemon(&format!(
                 "no answer in {secs}s{from}: {}",
@@ -242,6 +242,14 @@ fn launch_and_wait(
         }
         std::thread::sleep(POLL);
     }
+}
+
+/// For a daemon that lives, and that no command can ask anything.
+fn unreachable(pid: u32) -> Error {
+    Error::daemon(&format!(
+        "process {pid} still runs as the daemon, but cannot be reached: its files may be gone, or it is slow to start \
+         (try again; if that does not help, kill {pid} ends it and its jobs, and the next command starts a new one)"
+    ))
 }
 
 /// The reason a daemon gave for ending, from what it has logged since byte `from`.
