@@ -294,7 +294,23 @@ For a person, or a coordinator that has just stopped an agent and looks once: wh
 job that was only submitted gets no mark, and the mark does not count as a change for the "do not poll" line. The
 directory would be cut at its start, not at its end: agents in worktrees differ in the last part, which the table
 leaves out today. Agents are not told to look. Recommended after the one above; the second half can be had alone.
-([Finding](research/2026-12-25-a-job-nobody-waits-for.md), "Option 3 in detail".)
+([Finding](research/2026-12-25-a-job-nobody-waits-for.md), "Option 3 in detail". Seen again on 2026-12-26: the same
+command from two worktrees gave two lines that differ in the id only,
+[finding](research/2026-12-26-a-day-with-only-the-readme.md), part 6.)
+
+### PROPOSED: `log` says when it gives a copy of an unfinished job's output
+
+`qrun log ID` of a running job prints the path of a copy that never grows, so an agent that looks at it twice takes the job
+for hung. One line on stderr, as for a saved result: `qrun: task 44 is still running; this is a copy of its output so far`,
+and for a queued one `qrun: task 45 is still queued`, where `log --print` prints nothing today. It costs about 20 tokens, only
+where somebody looks. That the README says it is in a ticket already. Recommended.
+([Finding](research/2026-12-26-a-day-with-only-the-readme.md), part 5.)
+
+### PROPOSED: a name in the config file that qrun does not know is an error
+
+`[group]` in place of `[groups]` is ignored without a word, and the group runs with limit 1: safe, but not what was
+asked for. Against it: an older qrun would refuse a file written for a newer one.
+([Finding](research/2026-12-26-a-day-with-only-the-readme.md), part 7.)
 
 ### PROPOSED, advised against: end a job some time after its wait was stopped
 

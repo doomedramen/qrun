@@ -57,7 +57,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 - **Look at**: every command, run with real jobs the way an agent would. Count the
   output.
 - **Looking for**: anything wrong, confusing, or wordier than it needs to be.
-- **Last run**: 2026-12-24
+- **Last run**: 2026-12-26
 
 ### Races and identity
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-26, track use it as an agent: what does an agent that knows only the README get back, also for its wrong calls, that is wrong, misleading or too long? [Finding](2026-12-26-a-day-with-only-the-readme.md)
 - 2026-12-25, track benchmark isolation: how does an agent learn that the machine was not quiet while its benchmark ran, and which part of that is qrun's? [Finding](2026-12-25-telling-that-the-machine-was-busy.md)
 - 2026-12-25, topic: what should happen to a job when its `run` or `wait` was stopped and nobody waits for it any more? [Finding](2026-12-25-a-job-nobody-waits-for.md)
 - 2026-12-25, track CLI release practice: do the builds we plan to release behave as the one that CI tests? [Finding](2026-12-25-released-build-against-the-tested-one.md)
