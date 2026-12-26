@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-tests-for-the-commands.md, 2026-12-24-job-reading-input-hangs.md, 2026-12-24-queue-file-cannot-be-saved.md, 2026-12-24-daemon-upgrade.md, 2026-12-24-unreadable-queue-file.md, 2026-12-24-say-when-a-sandbox-blocks-qrun.md, 2026-12-24-suite-passes-on-linux.md, 2026-12-24-linux-daemon-outlives-its-caller.md, 2026-12-24-end-what-a-finished-job-leaves.md, 2026-12-24-another-home-is-another-queue.md, 2026-12-24-linux-second-daemon-beside-a-lost-one.md, 2026-12-24-log-of-a-live-daemon-deleted.md, 2026-12-24-cancelled-job-goes-on.md, 2026-12-25-submit-as-the-first-process-of-a-container.md, 2026-12-25-macos-ends-a-stopped-job-early.md, 2026-12-25-group-with-a-process-of-another-user.md
+blocked-by: 2026-12-24-tests-for-the-commands.md, 2026-12-24-job-reading-input-hangs.md, 2026-12-24-queue-file-cannot-be-saved.md, 2026-12-24-daemon-upgrade.md, 2026-12-24-unreadable-queue-file.md, 2026-12-24-say-when-a-sandbox-blocks-qrun.md, 2026-12-24-suite-passes-on-linux.md, 2026-12-24-linux-daemon-outlives-its-caller.md, 2026-12-24-end-what-a-finished-job-leaves.md, 2026-12-24-another-home-is-another-queue.md, 2026-12-24-linux-second-daemon-beside-a-lost-one.md, 2026-12-24-log-of-a-live-daemon-deleted.md, 2026-12-24-cancelled-job-goes-on.md, 2026-12-25-submit-as-the-first-process-of-a-container.md, 2026-12-25-macos-ends-a-stopped-job-early.md, 2026-12-25-group-with-a-process-of-another-user.md, 2026-12-25-two-tests-fail-now-and-then-on-macos.md
 ---
 
 ## Problem
@@ -65,3 +65,7 @@ of launching, and has no "Works when" section. The milestone asks for a named te
   4.0.5 logs the end under its lock, before it saves and starts), so this only bites at an update or a refactor. The record
   `docs/decisions/2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md` says that tests fail if the line changes:
   that holds for the words, not for the moment.
+- 2026-12-26 (orchestrator): from the review of `2026-12-25-submit-as-the-first-process-of-a-container`, both for
+  `docs/features/daemon.md`: (1) "Errors": if only the socket file is deleted, the line is still `no answer in 10s from
+  process N`, without the advice to `kill`; narrow the sentence or add the advice. (2) The macOS test
+  `a_running_daemon_is_never_stopped` is not named.

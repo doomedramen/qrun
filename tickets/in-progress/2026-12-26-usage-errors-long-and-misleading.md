@@ -1,13 +1,13 @@
 ---
 title: Keep a usage error short, and drop its tip that queues a wrong job
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P1
 area: cli
 created: 2026-12-26
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-usage-errors-long-and-misleading
 rejections: 0
 ---
 
