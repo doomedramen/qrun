@@ -147,3 +147,5 @@ Where the block can get shorter: `docs/research/2026-12-24-instructions-block-ag
     `shell_cmds-326` have none, so macOS 26 and older probably lack it; not run there. Ubuntu 24.04 and Debian stable have it, exit 124
     (`docker run --rm`). Alpine not run; by the source of BusyBox its `timeout` ends the command by a signal, so qrun would
     say `killed`, not `failed (exit 124)`. `/usr/bin/time` is missing in both Linux images; `bash -c 'time -p CMD'` works there.
+- 2026-12-26: checks: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass;
+  `scripts/q run -g heavy -- cargo test`: `qrun: task 827 ok (exit 0), waited 9m22s, ran 1m21s`. After it only the README (one note moved) and this log changed.
