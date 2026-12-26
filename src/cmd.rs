@@ -428,10 +428,14 @@ fn ask_alone<T>(client: &Client, step: impl Fn() -> Result<T>) -> Result<T> {
 fn wait_for(client: &Client, id: u64, created: &mut Option<DateTime<Utc>>) -> Result<Finished> {
     loop {
         // One question for each pause, so no `ask`: that would put another one before it.
-        match client.snapshot() {
-            Err(e) if e.code == Error::DAEMON => daemon::ready(client)?,
-            Ok(s) if !s.paused.is_empty() => daemon::ready(client)?,
-            s => match s?.task(id) {
+        let now = match client.snapshot() {
+            // With the lock, or an idle daemon could end itself before this look, and the next one again.
+            Err(e) if e.code == Error::DAEMON => ask_alone(client, || client.snapshot()),
+            now => now,
+        };
+        match now? {
+            now if !now.paused.is_empty() => daemon::ready(client)?,
+            now => match now.task(id) {
                 Some(t) if created.is_none_or(|c| c == t.created_at) => {
                     if created.is_none() {
                         // Only `wait` has not had the lock yet, and could wait for nothing.

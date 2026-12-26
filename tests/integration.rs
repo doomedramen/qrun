@@ -4740,6 +4740,40 @@ fn an_idle_daemon_ends_itself_and_keeps_the_results() {
     assert!(out(&o).contains("kept\n"), "{}", out(&o));
 }
 
+/// A `wait` that has to start the daemon looks at its task before that daemon can end itself, however short the limit
+/// is and however slow the machine. Otherwise it starts one after the other. The second one here is for the case that
+/// the first ends before the result is collected.
+///
+/// The `wait` is made slow: it is stopped nearly all of the time, and longer than an idle daemon lives here.
+#[test]
+fn a_slow_wait_does_not_start_one_daemon_after_the_other() {
+    let e = Env::new("slowwait");
+    e.idle_limit(0);
+    let id = e.submit("test", "echo kept; exit 7");
+    assert!(within_10s(|| e.daemon_ended()), "it still runs");
+    let starts = || {
+        let log = std::fs::read_to_string(e.daemon_file("daemon.log")).unwrap();
+        log.matches("Using unix socket at").count()
+    };
+    let before = starts();
+    assert!(before > 0, "no start in the log");
+    let mut wait = e.wait_beside(&id);
+    let pid = wait.0.as_ref().unwrap().id().to_string();
+    let mut ended = || matches!(wait.0.as_mut().unwrap().try_wait(), Ok(Some(_)));
+    while !ended() && starts() - before <= 2 {
+        // It is not collected before `ended`, so the number stays its own.
+        signal(&pid, "-STOP");
+        std::thread::sleep(Duration::from_millis(100));
+        signal(&pid, "-CONT");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let o = wait.output();
+    let more = starts() - before;
+    assert!((1..=2).contains(&more), "{more} daemons");
+    assert_eq!(o.status.code(), Some(7), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("kept\n"), "{}", out(&o));
+}
+
 /// One test for each state, in one daemon each, so that no state hides behind another. Beside them is a daemon that has
 /// no task, and the limit that users have.
 #[test]
