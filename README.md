@@ -7,7 +7,7 @@ accounting, dedupe, and log files.
 
 What it does for an agent:
 
-- Heavy jobs (test suites, benches, GPU runs) run one at a time (or as many as the group allows).
+- Heavy jobs (test suites, benches, GPU runs) run one at a time in each group (or as many as its limit allows).
 - The agent sees the last N lines of output, not thousands, and one result line.
 - Time spent waiting in the queue is reported separately from the job's run time.
 - An identical command already queued or running is attached to, not queued twice.
@@ -166,6 +166,9 @@ cpu = 2
 A missing group is created with its limit on first use. Groups not in the file get a
 limit of 1. The default group is `heavy` (limit 1).
 
+Groups do not hold each other up: a job in `gpu` runs at the same time as one in `heavy`. So jobs that must not
+disturb each other, such as a benchmark and anything else heavy, belong in the same group.
+
 The file wins: an edit takes effect on the next `run` or `submit` in that group, also when
 the group already exists. Lowering a limit does not stop running jobs. A limit is a whole
 number of 1 or more that fits in 32 bits; anything else is an error (exit 125) and nothing
@@ -215,7 +218,8 @@ What the block leaves out, for you:
 ```markdown
 ## Heavy jobs: use qrun
 
-Run anything heavy (tests, benches, GPU) through `qrun`: all agents here share one queue.
+Run anything heavy (tests, benches, GPU) through `qrun`: all agents here share one queue. `-g GROUP` is another queue
+that runs at the same time: jobs that must not disturb each other share a group, as they do without `-g`.
 
 - `qrun run -- CMD...` queues CMD, waits, prints its last 60 lines and a result line:
   `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. `waited` is queue time, not slowness.

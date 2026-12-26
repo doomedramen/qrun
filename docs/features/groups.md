@@ -18,6 +18,8 @@ cpu = 2
 - The default group is `heavy`, limit 1. `QRUN_GROUP` or `-g` picks another. An empty `QRUN_GROUP` counts
   as not set; `-g ''` is an error, exit 125 ([run](run.md), "Errors").
 - A group not in the file has a limit of 1.
+- Groups do not hold each other up: a limit counts only the jobs of its own group, so two groups with limit 1 run a job
+  each at the same time. Jobs that must not disturb each other belong in the same group.
 - A missing group is created, with its limit, on first use.
 - The jobs of a group start in the order in which they were queued. (One that `cancel` was taking back when it died can
   fall behind: [cancel](cancel.md), "Details".)
@@ -65,6 +67,9 @@ The group and its limit: `a_group_without_a_name_is_never_used`, `a_group_that_i
 with a limit of 2), `a_limit_is_set_before_a_paused_group_goes_on`,
 `a_limit_that_cannot_be_set_is_one_line_and_queues_nothing`,
 `ten_runs_at_once_start_one_daemon_and_never_overlap`.
+
+Two groups with limit 1 run a job each at the same time: `of_two_jobs_that_wait_for_each_others_group_the_second_is_refused`
+(the first job cannot end before the second one runs).
 
 The order: `jobs_start_in_the_order_in_which_they_were_queued`.
 
