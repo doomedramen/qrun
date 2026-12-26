@@ -63,3 +63,4 @@ How to see it: start the test binary eight times at once with `--exact NAME`, th
   only the quoting in `check_alone` was changed: the first `cargo test` on macOS had failed in
   `a_job_is_ended_before_the_next_one_starts_after_a_crash`, because `run_beside` takes no single quote.
 - 2026-12-26: Linux, `cargo test` in `qrun-linux` through the queue, with that change: 107, 2, 213 and 4 passed, 0 failed.
+- 2026-12-26: macOS, `scripts/q run -g heavy -- cargo test`: 108, 2, 216 and 4 passed, 0 failed (task 654). `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
