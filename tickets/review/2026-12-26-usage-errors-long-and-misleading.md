@@ -1,6 +1,6 @@
 ---
 title: Keep a usage error short, and drop its tip that queues a wrong job
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P1
 area: cli
