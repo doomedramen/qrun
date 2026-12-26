@@ -31,45 +31,47 @@ only the README says what to do. The human chose on 2026-12-24 that the block ex
 
 ## Acceptance criteria
 
-- [ ] The block (in the README; `2026-12-26-print-the-instructions-block.md` moves it into a file and prints it) says what to do where the harness
+- [x] The block (in the README; `2026-12-26-print-the-instructions-block.md` moves it into a file and prints it) says what to do where the harness
       wakes the agent, and what to do where it does not: Codex, Gemini CLI.
-- [ ] It says that a job is not harmed when its `run` or `wait` is stopped, and that `qrun wait ID` is then
+- [x] It says that a job is not harmed when its `run` or `wait` is stopped, and that `qrun wait ID` is then
       started again. It still forbids a second wait beside one that runs.
-- [ ] It warns a subagent not to end its turn while its wait runs, unless its harness wakes it.
-- [ ] It explains how qrun is let out of the sandbox of Claude Code, Codex and Cursor. The agent asks its
+- [x] It warns a subagent not to end its turn while its wait runs, unless its harness wakes it.
+- [x] It explains how qrun is let out of the sandbox of Claude Code, Codex and Cursor. The agent asks its
       user for that setting and does not change it itself, because it opens a lot
       (`docs/features/daemon.md`, "Sandboxed agents").
-- [ ] It says to call `qrun run -C DIR -- CMD` as a plain command, with no `cd` and no redirection in the same
+- [x] It says to call `qrun run -C DIR -- CMD` as a plain command, with no `cd` and no redirection in the same
       call, because those keep it in the sandbox.
-- [ ] The README says that Claude Code reads `AGENTS.md` only where there is no `CLAUDE.md`, and how to
+- [x] The README says that Claude Code reads `AGENTS.md` only where there is no `CLAUDE.md`, and how to
       import it.
-- [ ] Each statement about a harness was checked against its current docs, or by running it, and the
+- [x] Each statement about a harness was checked against its current docs, or by running it, and the
       ticket log says which. Cursor's behaviour was not documented on 2026-12-24.
-- [ ] The example for compiling outside the queue builds what the queued command needs: the same profile and
+- [x] The example for compiling outside the queue builds what the queued command needs: the same profile and
       target in both. Today `cargo test --no-run` comes before `cargo test --release`, so the job compiles again.
-- [ ] The block says that a command attaches only to one from the same directory and in the same group. The block
+- [x] The block says that a command attaches only to one from the same directory and in the same group. The block
       and the README's note on dedupe say that the environment is not compared, and that a variable that
       matters belongs in the command: `qrun run -- MODE=new CMD`.
-- [ ] The block covers exit code 2 (the daemon cannot be reached) and a `run` that the harness ended (143, 130 or
+- [x] The block covers exit code 2 (the daemon cannot be reached) and a `run` that the harness ended (143, 130 or
       137, which are also qrun's `cancelled` and `killed`), for example so: without a result line the exit code is not
       the job's. After 2 or 125 read the message; otherwise the job goes on, and `qrun wait ID` has its result.
-- [ ] The block says that stopping a `run` or `wait` does not stop the job, that `qrun cancel ID` does, and that the id is
+- [x] The block says that stopping a `run` or `wait` does not stop the job, that `qrun cancel ID` does, and that the id is
       in the first line of the output. Who stops another agent looks at `qrun status` once and cancels the jobs that
       agent left. Claude Code answers a stop with "Successfully stopped task" and the command, so its agent takes the job
       for ended (`docs/research/2026-12-25-a-job-nobody-waits-for.md`).
-- [ ] The block says that the output of a waiting `run` or `wait` shows nothing new until the job has ended, so that there
+- [x] The block says that the output of a waiting `run` or `wait` shows nothing new until the job has ended, so that there
       is nothing to look at in it. Agents poll the output file of a background command
       (`docs/research/2026-12-25-when-a-harness-stops-a-wait.md`, part 5).
-- [ ] The README says that `qrun log ID` of an unfinished job gives a copy of the output so far, which does not grow.
-- [ ] The block says that `killed (exit 137)` can mean that somebody cancelled the running job, not only that the job or the
+- [x] The README says that `qrun log ID` of an unfinished job gives a copy of the output so far, which does not grow.
+- [x] The block says that `killed (exit 137)` can mean that somebody cancelled the running job, not only that the job or the
       system ended it, and that others may be waiting for a job that you cancel: whoever ran the same command is attached to it.
-- [ ] The block tells agents to put a time limit into a command that may hang: `qrun run -- timeout 600 CMD`, which ends with
+- [x] The block tells agents to put a time limit into a command that may hang: `qrun run -- timeout 600 CMD`, which ends with
       `failed (exit 124)`. The limit goes inside, after `--`: `timeout 600 qrun run ...` would end the wait and not the job. The log says
       which supported systems have no `timeout`, and the README what to do there (macOS 27.2.1 has `/usr/bin/timeout`).
-- [ ] The block has three lines for benchmarks: where their results matter, queue builds too, in the same group; compare two versions in
+- [x] The block has three lines for benchmarks: where their results matter, queue builds too, in the same group; compare two versions in
       one job, not in two; look at the CPU time beside the time on the clock (`/usr/bin/time -p CMD`). The advice to compile outside the
       queue is narrowed to match.
-- [ ] The block is no longer than it is now, or the log says why it has to be.
+- [x] The block says never to run the command without qrun because the wait is long or was stopped: the job goes on, and the
+      command would run twice (added 2026-12-26 from `docs/research/2026-12-26-other-queues-for-agents.md`, part 3).
+- [x] The block is no longer than it is now, or the log says why it has to be.
 
 ## Notes
 
@@ -110,3 +112,38 @@ Where the block can get shorter: `docs/research/2026-12-24-instructions-block-ag
   the command, and benchmarks.
 - 2026-12-26: checked while preparing milestone 3: every criterion still stands against the README of today. The table of harnesses and the
   order of the README are `2026-12-26-readme-for-a-newcomer.md`, not this ticket.
+- 2026-12-26: criterion added on running the command without qrun, sent by the orchestrator from the research turn on other queues.
+  Checked: Block's [post](https://engineering.block.xyz/blog/the-missing-piece-for-local-ai-development) says it of its first
+  version (the time limit ended waiting commands, the agents then ran the build directly), and in the trials below the job went on.
+- 2026-12-26: done. The block in the README is rewritten; around it stand `AGENTS.md` and `CLAUDE.md`, `timeout`, `time` and
+  Cursor; the environment and the copy that `log` gives are in "Behaviour notes".
+  - **Length**: 2514 characters, before 2415. The rule against running CMD without qrun came last and costs the difference. All other
+    additions were paid for: gone are `N ahead`, the "do not poll" line of `status`, `-g` and `--tail`, and what the refusal
+    inside a job says by itself.
+  - **qrun, by running it** (installed `qrun`, macOS 27.2.1, a `QRUN_HOME` of its own): a `run` ended with TERM (143), KILL (137) and
+    INT went on as a job, and `qrun wait 3` gave its output and exit 4; `timeout 1 qrun run` left the job, too. `MODE=new` as part of
+    the command arrives; with `M=new` before `qrun` the call attached to the job without it. Another directory and another group made new
+    jobs. The file of a waiting `wait` had 0 bytes, that of a `run` its first line. A cancelled running job was
+    `killed (exit 137)` for the attached caller too, a queued one `cancelled (exit 130)`. No daemon: exit 2, a wrong directory: 125,
+    a sandbox of `sandbox-exec` that closes files and socket: 2, each with a message and no result line. `qrun run` inside a job of its group: refused.
+    `log` of a running job: a file that stayed at 2 lines. `cargo test --release --test sim --no-run`, then the same queued without
+    `--no-run`: nothing compiled in the job.
+  - **Harnesses, from their docs and sources of today; none was run**:
+    Claude Code: woken, a foreground subagent's commands stop with it, time limit in unattended sessions
+    ([tools](https://code.claude.com/docs/en/tools-reference#background-commands),
+    [interactive mode](https://code.claude.com/docs/en/interactive-mode#how-backgrounding-works)); a background subagent is notified
+    ([subagents](https://code.claude.com/docs/en/sub-agents)); `excludedCommands` does not cover a `cd` or a redirection
+    ([settings](https://code.claude.com/docs/en/settings-reference#sandbox-excludedcommands));
+    `AGENTS.md` ([memory](https://code.claude.com/docs/en/memory#agents-md)).
+    Codex: an empty look waits 5 to 300 s, the exit code comes with the next look (`unified_exec/mod.rs`, `process_manager.rs`); the rule, and
+    that a redirection escapes it ([rules](https://learn.chatgpt.com/docs/agent-configuration/rules)).
+    Gemini CLI: 300 s without output, `backgroundCompletionBehavior` is `silent` (`docs/reference/configuration.md`).
+    OpenCode: "notify the session when they finish" ([tools](https://opencode.ai/v2/docs/tools/)).
+    Copilot CLI: a turn starts when a background command ends (changelog, 1.0.129).
+    Cursor: the allowlist, and that allowlisted commands run outside the sandbox in Auto-review
+    ([run modes](https://docs.grok.com/build/agents-window/agent/security/run-modes)). Waking is only in a reply of its staff in the
+    forum (2026-09-18), so the block does not name Cursor there, and "if unsure, stay" holds.
+  - **`timeout`**: macOS 27.2.1 has it (its own manual page: from FreeBSD). Apple's published `shell_cmds-329` (April 2026) and
+    `shell_cmds-326` have none, so macOS 26 and older probably lack it; not run there. Ubuntu 24.04 and Debian stable have it, exit 124
+    (`docker run --rm`). Alpine not run; by the source of BusyBox its `timeout` ends the command by a signal, so qrun would
+    say `killed`, not `failed (exit 124)`. `/usr/bin/time` is missing in both Linux images; `bash -c 'time -p CMD'` works there.

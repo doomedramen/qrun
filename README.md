@@ -70,7 +70,7 @@ qrun run [-g GROUP] [--tail N] [-C DIR] -- CMD...   # queue, wait, print tail, e
 qrun submit [-g GROUP] [-C DIR] -- CMD...           # queue, print only the task id
 qrun wait ID [--tail N]                             # block until done; same output and exit code as run
 qrun status [--json]                                # queued/running: id, group, state, waited, ran, dir, command
-qrun log ID [--print]                               # path of the full log (or print it)
+qrun log ID [--print]                               # path of the log (or print it)
 qrun cancel ID                                      # cancel a queued or running task
 ```
 
@@ -120,7 +120,9 @@ Behaviour notes:
   about 128 KiB on Linux and 1 MB on macOS; a longer one is `not started` when its turn comes.
 - `killed (exit 137)` means a cancel or any signal, also a segfault of the job itself. On Linux such a segfault
   can be `failed (exit 139)` instead.
-- Dedupe: same command, directory and group while queued or running means attach to that task.
+- Dedupe: same command, directory and group while queued or running means attach to that task. The environment is
+  not compared: a call with another value of a variable gets the result of the first. Put a variable that matters into the
+  command: `qrun run -- MODE=new CMD`.
   A note on stderr says so: `qrun: identical command already queued, attached to task 12, 3 ahead`, or for a
   job that has started
   `qrun: identical command already running for 3m05s, attached to task 12; it does not see later changes`.
@@ -136,6 +138,8 @@ Behaviour notes:
   command again to re-attach, or `qrun cancel ID`. If the job has ended by then, the command is queued anew,
   and a second note names the result that nobody has read:
   `qrun: task 12, the same command, finished 2m05s ago; qrun wait 12 prints its result`.
+- `log` of a task that has not ended gives the path of a copy of the output so far. That file does not grow; call `log` again
+  for a newer copy.
 - `status` shows queued and running tasks. When stdout is not a terminal and nothing has changed since
   the table was last printed, less than 5 minutes ago, it prints one line instead:
   `qrun: 1 running, 2 queued, no change since 20s ago; do not poll, a wait returns when its task is done`.
@@ -173,7 +177,7 @@ The sandboxes of Claude Code and Codex keep qrun from its daemon. Let the comman
 outside the sandbox:
 
 - Claude Code, in `~/.claude/settings.json`: `{"sandbox": {"excludedCommands": ["qrun *"]}}`
-- Codex, in `~/.codex/rules/default.rules`: `prefix_rule(pattern = ["qrun"], decision = "allow")`
+- Codex, in `~/.codex/rules/default.rules`: `prefix_rule(pattern = ["qrun"], decision = "allow")`, then restart Codex
 - Cursor: add `qrun` to the terminal allowlist.
 
 This opens a lot: `qrun run -- ANYTHING` then runs anything with your full access, because the daemon
@@ -194,36 +198,49 @@ The settings match only a plain call. Agents should write `qrun run -C DIR -- CM
 
 ## For agents
 
-Paste this into a project's CLAUDE.md / AGENTS.md:
+Paste the block below into a project's `AGENTS.md`. Claude Code reads that file only where there is no `CLAUDE.md` or
+`CLAUDE.local.md` in the directory or above it (your own `~/.claude/CLAUDE.md` does not count). Where there is one, add a line
+`@AGENTS.md` to it, which imports the file.
+
+What the block leaves out, for you:
+
+- The settings it names are explained in [Sandboxed agents](#sandboxed-agents). Read there what they open.
+- `timeout`: macOS 27 and Linux have it. If your macOS says `timeout: command not found`, `brew install coreutils` installs it.
+- `/usr/bin/time`: macOS has it. On Ubuntu and Debian install the package `time`, or use `bash -c 'time -p CMD'`.
+- Cursor: its docs do not say whether it wakes the agent when a background command ends. Its staff
+  [say](https://forum.cursor.com/t/foreground-shell-commands-trigger-an-automatic-extra-agent-request-after-the-main-turn-finishes/172103)
+  that it does, once.
 
 ```markdown
 ## Heavy jobs: use qrun
 
-This machine is shared by several agents. Run anything heavy (test suites, benches, the game, GPU work)
-through `qrun` so jobs run one at a time and the output stays small.
+Run anything heavy (tests, benches, GPU) through `qrun`: all agents here share one queue.
 
-- Compile outside the queue (for example `cargo test --no-run`), then run the heavy part queued:
-  `qrun run -- cargo test --release --test sim`
-- `qrun run [-g GROUP] [--tail N] -- CMD...` waits in line, runs, prints the last 60 lines (long ones cut) and a final
-  line `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. Its exit code is the job's.
-  `cancelled (exit 130)` means that somebody cancelled the task before it ran; 125 is an error of qrun itself,
-  or a job that could not be started (`not started`).
-  Waiting time is queue time, not slowness of the job. Read the full log from PATH only if you need it.
-- `run` blocks until the job is done, queue time included. Use it only when the wait fits inside your
-  harness's limit for one command. For anything longer: `qrun submit -- CMD...` prints a task id; then
-  start `qrun wait ID` once, as a background command. You are notified when it finishes.
-  `N ahead` in the note of either: N jobs come before yours.
-- One wait per task. If a wait is moved to the background or seems to have gone quiet, it is still
-  running: do not start another, and do not poll with sleep loops or `qrun status`. Each extra wait
-  wakes you again for nothing. With nothing else to do, stop and let the one wait wake you.
-- Put steps that belong together in one script and queue it as one job, not one job per step.
-- A script or make target that you queue must not call `qrun run` or `qrun wait` itself: the job would wait for
-  its own place in the queue. qrun refuses that (`already holds a place in group ...`, exit 125) and says what
-  to do instead: run the inner command without qrun, or, for a task that is already queued, `qrun wait ID` once
-  the job has ended. Do not run that command a second time.
-- Running a command that is already queued or running attaches to that task instead of queueing a copy.
-  `does not see later changes`: the result is for the code before your latest edits.
-- `qrun status` shows the queue, `qrun cancel ID` removes a task. A `status` that answers
-  `qrun: 1 running, 2 queued, no change since 20s ago; do not poll, ...` says how busy the queue is, and
-  that nothing changed: do not ask again, let your wait wake you.
+- `qrun run -- CMD...` queues CMD, waits, prints its last 60 lines and a result line:
+  `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. `waited` is queue time, not slowness.
+- If it may outlast your harness's limit per command: `qrun submit -- CMD...` prints an ID, then `qrun wait ID`.
+  - If you are woken when a background command ends (Claude Code, OpenCode, Copilot CLI), start the wait in the
+    background, then work on or end your turn.
+  - If not (Codex, Gemini CLI), or if unsure, stay in your turn: in Codex look at that one session with
+    `yield_time_ms` 300000, in Gemini CLI wait in the foreground.
+  - A subagent stays until its wait ends, unless its harness wakes it.
+- One wait per task, no polling: its output shows nothing new until the job has ended. Only if told it was stopped,
+  start `qrun wait ID` again.
+- Stopping a `run` or `wait` does not stop the job. So never run CMD without `qrun` because the wait is long or was
+  stopped: it would run twice. `qrun cancel ID` stops the job, also for others who wait for it. The ID is in the first
+  line of output. After stopping another agent, look at `qrun status` once and cancel its jobs.
+- No result line: the exit code is not the job's. After 2 or 125 read the message, else `qrun wait ID` has the result.
+  `killed (exit 137)` may also be somebody's cancel.
+- The same command in the same directory and group attaches to the unfinished job, which may miss your latest edits.
+  Environment is not compared: put what matters in the command, `qrun run -- MODE=new CMD`.
+- If it may hang: `qrun run -- timeout 600 CMD` ends with `failed (exit 124)`. Outside, `timeout` ends only the wait.
+- Compile outside the queue, same profile and target: `cargo test --release --no-run`, then
+  `qrun run -- cargo test --release`.
+- Benchmarks: where results matter, queue builds too, in the same group. Compare versions in one job, not two.
+  Look at CPU time too: `/usr/bin/time -p CMD`.
+- One script for steps that belong together, without `qrun` in it.
+- Call it plainly, `qrun run -C DIR -- CMD`: `cd` or a redirection keeps it in your sandbox. If that blocks it, ask
+  your user (never set it yourself: it lets out everything) for: Claude Code
+  `sandbox.excludedCommands: ["qrun *"]`; Codex `prefix_rule(pattern = ["qrun"], decision = "allow")` in
+  `~/.codex/rules/default.rules`; Cursor `qrun` in its allowlist.
 ```
