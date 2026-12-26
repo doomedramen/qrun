@@ -46,7 +46,11 @@ example, and has a section on the old name. It is also the page on crates.io, wh
 - `docs/goals.md`, "What qrun is", "The goal", "Who uses it"; `docs/research/2026-12-26-a-day-with-only-the-readme.md`.
 - `src/instructions.md` holds the text of the block; its content is not changed here.
 - `qex`: https://github.com/stephenc/qex, first published in August 2026, aimed at the same people.
+- What sets the others apart is in `docs/research/2026-12-26-other-queues-for-agents.md`, part 1: `qex` and `busybee` share out cores and memory, so
+  builds overlap on purpose, and so do two benchmarks unless each claims the whole machine; in qrun one job runs at a time. The best known is probably Block's
+  `agent-task-queue` (an MCP server; agents ask again every 30 seconds). Check their pages again before the release.
 
 ## Log
 
 - 2026-12-26: filed while preparing milestone 3. No ticket covered the README as a whole.
+- 2026-12-26: facts on other tools for the paragraph "something else fits better" added to the notes, from the research turn on job queues.

@@ -246,6 +246,28 @@ repository, `homebrew-tap`, made by the human, and at each release either a chan
 milestone 3 ([decision](decisions/2026-12-26-how-the-first-release-is-made.md), 2).
 ([Finding](research/2026-12-24-release-path.md), part 5.)
 
+### PROPOSED: a `run` in the group that its own job holds just runs the command
+
+`qrun run -- make test` fails today if the target `test` calls `qrun run` itself, so a project cannot put qrun into its own `Makefile` and
+stay safe for agents that queue `make test`. qrun refuses the inner call and says to run the command without qrun. It could do that itself, as xq, incoda,
+busybee and lockout do. Only for the group of the job itself; every other refusal stays. The price: two such calls side by side in one job
+(`make -j2`) would overlap inside its place. Today both are refused.
+([Finding](research/2026-12-26-other-queues-for-agents.md), part 5.)
+
+### PROPOSED: a recipe for a hook that sends an agent to the queue
+
+Agents run a heavy command directly although the instructions say otherwise. Claude Code and Codex can run a hook before a shell command that
+refuses it with a reason: `queue this: qrun run -- cargo bench ...`. A project lists its heavy commands there. No change to qrun, only a few lines in the README;
+they cost an agent nothing until it makes the mistake. Not tried in a harness.
+([Finding](research/2026-12-26-other-queues-for-agents.md), part 4.)
+
+### PROPOSED: one line in `AGENTS.md` in place of the block
+
+The block is read in every session, also where nothing heavy is run, and is out of date after an upgrade until it is pasted again. The README could offer one
+line beside it: *before you run a test suite, a benchmark or anything else heavy, run `qrun instructions` and follow it*. Two other tools do so. The price: an
+agent that skips the call knows nothing. Which works better was not measured. It needs only `qrun instructions`, which milestone 3 builds.
+([Finding](research/2026-12-26-other-queues-for-agents.md), part 6.)
+
 ### A scheduler of our own in place of pueue
 
 The human, 2026-12-24: needed if the CPU priority problem could not be got around. It
