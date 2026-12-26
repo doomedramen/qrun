@@ -1,6 +1,6 @@
 ---
 title: Say in each decision record which of its points a later one has changed, and correct four stale remarks
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: docs
