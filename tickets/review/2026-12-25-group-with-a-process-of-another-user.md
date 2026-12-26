@@ -1,6 +1,6 @@
 ---
 title: On macOS, end the rest of a finished job also if a process of another user is among it
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: daemon
