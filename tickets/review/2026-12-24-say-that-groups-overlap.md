@@ -1,6 +1,6 @@
 ---
 title: Say in the docs that jobs of different groups run at the same time
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: docs
