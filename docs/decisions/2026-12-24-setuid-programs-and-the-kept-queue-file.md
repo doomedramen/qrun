@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-unreadable-queue-file.md |
-| Status | to review |
+| Status | to review; point 2 is overturned for macOS by 2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md |
 
 ## Decision
 

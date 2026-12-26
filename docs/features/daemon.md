@@ -199,10 +199,12 @@ disturb the next job, so it is ended with the job.
   - If the job is cancelled or killed while the shell that ran `set -m; CMD &` lives, `CMD` is ended with it:
     it looks just like what `timeout` does. `set -m; (CMD &)` detaches it from that, too.
 - What cannot be ended within 3 seconds, such as a program that runs as another user, is left alone and
-  holds nothing up. One line in the daemon's log names its process group. In these 3 seconds the daemon starts no
-  job in any group and answers no command. On macOS, one process of another user in the group is enough for the whole
-  group to be left alone, because qrun then cannot tell for certain that it is the job's.
-  (`what_cannot_be_ended_of_a_finished_job_is_given_up`)
+  holds nothing up. One line in the daemon's log names its process group. The other processes of the job are ended all the
+  same. In these 3 seconds the daemon starts no job in any group and answers no command. They are the limit for all jobs
+  that end together, not for each one.
+  ([Decision](../decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md);
+  `what_cannot_be_ended_of_a_finished_job_is_given_up`, `the_job_of_a_process_that_cannot_be_ended_is_ended`,
+  `jobs_that_end_together_share_the_time`)
 - ([How](../decisions/2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md).)
 
 ## Sandboxed agents
@@ -321,7 +323,10 @@ Queued jobs are kept, as above.
   (`a_process_that_cannot_be_ended_is_named_in_every_try`,
   `a_process_that_cannot_be_ended_is_found_by_a_leader_that_has_ended`)
 - A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that
-  runs a program as another user (`sudo`) is a case for that line.
+  runs a program as another user (`sudo`) is a case for that line: the rest of the job is ended, and that program is not.
+  ([Decision](../decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md).)
+- Of several jobs that were running each gets its share of the 3 seconds, so one that takes long, or hangs while it ends,
+  does not use up the time of the others. (`a_job_that_hangs_leaves_the_others_their_time`)
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
   daemon's directory is full or its `jobs/` was deleted, does not run: it is `not started`, exit 125, and
   the line with the reason gives the shell's own error and says what to do. If the disk has no room

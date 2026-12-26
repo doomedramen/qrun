@@ -130,12 +130,40 @@ fn group(pgid: i32) -> io::Result<Vec<Process>> {
     if pgid <= 1 {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let found = platform::group(pgid)?;
-    // The list is also empty when the system could not make it.
-    if found.is_none() && exists(-pgid) {
-        return Err(io::Error::other("the process group cannot be listed"));
+    let living = list_again(|| platform::group(pgid), || exists(-pgid));
+    #[cfg(test)]
+    let living = living.map(|mut all| {
+        let hangs = |p: &&mut Process| p.pid == tree::HANGS.get();
+        all.iter_mut().filter(hangs).for_each(|p| p.ending = true);
+        all
+    });
+    living
+}
+
+/// The live processes that `list` finds. It also returns the numbers of those that have ended by the time it looks at
+/// them. Such a one may have started another process after the list was made, so an empty group is one where a
+/// second list shows nothing new.
+fn list_again(
+    mut list: impl FnMut() -> io::Result<(Vec<Process>, Vec<i32>)>,
+    exists: impl Fn() -> bool,
+) -> io::Result<Vec<Process>> {
+    let mut before: Vec<i32> = vec![];
+    for _ in 0..10 {
+        let (living, ended) = list()?;
+        if !living.is_empty() {
+            return Ok(living);
+        }
+        // The list is also empty when the system could not make it.
+        if ended.is_empty() && exists() {
+            return Err(io::Error::other("the process group cannot be listed"));
+        }
+        if ended.iter().all(|pid| before.contains(pid)) {
+            return Ok(vec![]);
+        }
+        before = ended;
     }
-    Ok(found.unwrap_or_default())
+    // The callers try again until their time is up.
+    Err(io::Error::other("the process group changes all the time"))
 }
 
 /// The two lines that a job which could not be recorded prints, up to what differs. The commands know it by
@@ -284,8 +312,9 @@ impl Left {
     fn settle(&self, killed: bool, state_file: &Path, deadline: Instant) -> Result<(), String> {
         let Some((mut state, saved)) = saved_state(state_file) else {
             // Nobody knows which of them were running.
-            return self.records.iter().try_for_each(|r| {
-                let ended = self.end(r, true, deadline);
+            let count = self.records.len();
+            return self.records.iter().enumerate().try_for_each(|(done, r)| {
+                let ended = self.end(r, true, share(deadline, count - done));
                 ended.map(|_| ()).map_err(|stays| stays.blocks())
             });
         };
@@ -305,10 +334,11 @@ impl Left {
         }
         let noted = |id: &usize| self.results.get(id).filter(|e| e.time >= saved).cloned();
         let mut ended = vec![];
-        for (id, record) in jobs {
+        let count = jobs.len();
+        for (done, (id, record)) in jobs.into_iter().enumerate() {
             // The daemon saw this one end, so nobody waits for what it has left.
             let finished = id.is_some_and(|id| noted(&id).is_some());
-            match self.end(record, !finished, deadline) {
+            match self.end(record, !finished, share(deadline, count - done)) {
                 Ok(true) => ended.push(record),
                 Ok(false) => (),
                 Err(stays) if finished => stays.is_left(),
@@ -355,15 +385,7 @@ impl Left {
         let is_other =
             |r: &&Record| !unsaved.contains(r) && !running.iter().any(|(_, known)| known == r);
         let others: Vec<&Record> = self.records.iter().filter(is_other).collect();
-        let deadline = Instant::now() + END_LIMIT;
-        for (done, record) in others.iter().enumerate() {
-            // One that takes long leaves the others their share of the time.
-            let now = Instant::now();
-            let share = deadline.saturating_duration_since(now) / (others.len() - done) as u32;
-            if let Err(stays) = self.end(record, false, now + share) {
-                stays.is_left();
-            }
-        }
+        end_all_left(&others, |r, deadline| self.end(r, false, deadline));
     }
 }
 
@@ -513,6 +535,36 @@ fn end(record: &Record, family: Option<u64>, hold: bool, deadline: Instant) -> R
     }
 }
 
+/// Until when the next one of `left` jobs may take, which have until `deadline` together: one that takes long leaves the
+/// others their share of the time.
+fn share(deadline: Instant, left: usize) -> Instant {
+    let now = Instant::now();
+    now + deadline.saturating_duration_since(now) / left as u32
+}
+
+/// End what finished jobs have left running, by `end`, which gets a deadline. They have the time limit together. What
+/// cannot be ended in its share gets the time that the others did not need, and is then named in the log.
+fn end_all_left(records: &[&Record], end: impl Fn(&Record, Instant) -> Result<bool, Stays>) {
+    let deadline = Instant::now() + END_LIMIT;
+    let mut late = vec![];
+    for (done, record) in records.iter().enumerate() {
+        match end(record, share(deadline, records.len() - done)) {
+            Ok(_) => (),
+            // Nothing is left by which another try could find it.
+            Err(stays @ Stays::Process(_)) => stays.is_left(),
+            Err(stays) => late.push((record, stays)),
+        }
+    }
+    let count = late.len();
+    for (done, (record, stays)) in late.into_iter().enumerate() {
+        let again = Instant::now() < deadline;
+        let last = again.then(|| end(record, share(deadline, count - done)));
+        if let Err(stays) = last.unwrap_or(Err(stays)) {
+            stays.is_left();
+        }
+    }
+}
+
 /// Whether the first process of a job of this daemon has ended, also if its exit code was not read yet. When in
 /// doubt it has not: then the job may still run.
 fn has_ended(record: &Record, family: Option<u64>) -> bool {
@@ -534,6 +586,9 @@ fn has_ended(record: &Record, family: Option<u64>) -> bool {
 /// log, once it has read the exit code of a job and before anything else: it holds its lock, so nobody sees the
 /// result yet, and no job starts. `dir` is where the jobs record themselves.
 ///
+/// pueue tells of jobs that have ended together one by one, but has read the exit codes of all of them before. So the first
+/// call ends what all of these have left, within one time limit.
+///
 /// `note` is called before the first signal. `is_saved` says whether the queue was saved since this time, at which a job
 /// started. If not, the next daemon needs the record, or it would run that job again.
 pub fn end_left(dir: &Path, note: impl Fn(), is_saved: impl Fn(SystemTime) -> bool) {
@@ -548,24 +603,20 @@ pub fn end_left(dir: &Path, note: impl Fn(), is_saved: impl Fn(SystemTime) -> bo
         Ok(entries) => entries,
         Err(e) => return unread(e),
     };
+    let mut finished = vec![];
     for path in entries.flatten().map(|e| e.path()) {
-        let record = match Record::read(&path) {
-            Ok(Some(record)) => record,
-            Ok(None) => continue,
-            Err(e) => {
-                unread(e);
-                continue;
-            }
-        };
-        if !has_ended(&record, family) {
-            continue;
+        match Record::read(&path) {
+            Ok(Some(record)) if has_ended(&record, family) => finished.push((path, record)),
+            Ok(_) => (),
+            Err(e) => unread(e),
         }
-        if exists(-record.pgid) {
-            note();
-        }
-        if let Err(stays) = end(&record, family, false, Instant::now() + END_LIMIT) {
-            stays.is_left();
-        }
+    }
+    let records: Vec<&Record> = finished.iter().map(|(_, r)| r).collect();
+    if records.iter().any(|r| exists(-r.pgid)) {
+        note();
+    }
+    end_all_left(&records, |r, deadline| end(r, family, false, deadline));
+    for (path, record) in &finished {
         if is_saved(record.time) {
             let _ = fs::remove_file(path);
         }
@@ -592,7 +643,7 @@ impl Running {
         let mut records = records(&dir).ok()?;
         records.retain(|r| r.group == group && r.worker == worker);
         let record = records.into_iter().max_by_key(|r| r.time)?;
-        let mut first = platform::group(record.pgid).ok()??;
+        let mut first = self::group(record.pgid).ok()?;
         first.retain(|p| p.pid == record.pgid);
         let is_job = whose(&record, family, &first) == Whose::Job;
         let first = tree::look(record.pgid)?;
@@ -634,13 +685,9 @@ pub fn end_rest_of_all(dir: &Path) {
     let is_job = |p: &tree::Process| me != 1 || dir.join(p.pid.to_string()).exists();
     let mut jobs = tree::all().unwrap_or_default();
     jobs.retain(|p| p.parent == me && p.group == p.pid && is_job(p));
-    let mut others = jobs.len() as u32;
-    for first in jobs {
-        // One that takes long leaves the others their share of the time.
-        let now = Instant::now();
-        let share = deadline.saturating_duration_since(now) / others;
-        others -= 1;
-        let left = match end_rest(&first, now + share) {
+    let count = jobs.len();
+    for (done, first) in jobs.into_iter().enumerate() {
+        let left = match end_rest(&first, share(deadline, count - done)) {
             Ok(None) => continue,
             Ok(Some(p)) => format!("process {}, which a job has started", p.pid),
             Err(e) => format!("what a job has started: {e}"),
@@ -789,7 +836,11 @@ mod platform {
         (got == size && info[0] != 0).then_some(info[0])
     }
 
-    /// `None` if it has ended. Of another user's process we learn the family only.
+    /// `None` if it has ended.
+    ///
+    /// `proc_pidinfo` tells the family of every process, but of one that runs with the rights of another user, such as
+    /// `sudo` or `top`, not the start. `sysctl` tells that of every process
+    /// ([decision](../docs/decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md)).
     ///
     /// `proc_pidinfo` finds a process no more as soon as it begins to end, up to some 40 ms before its files are closed.
     /// `sysctl` shows it until then.
@@ -809,11 +860,14 @@ mod platform {
                 return None;
             }
             (Some(info.pbi_start_tvsec), false)
-        } else if io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
-            let still = tree::look(pid).filter(|p| p.state != tree::State::Ended)?;
-            (Some(still.start / 1_000_000), true)
         } else {
-            (start_of_setuid(pid), false)
+            let ending = io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+            match tree::look(pid) {
+                Some(p) if p.state == tree::State::Ended => return None,
+                None if ending => return None,
+                // Without a start nobody can tell whose it is.
+                found => (found.map(|p| p.start / 1_000_000), ending),
+            }
         };
         Some(Process {
             pid,
@@ -823,26 +877,8 @@ mod platform {
         })
     }
 
-    /// The start of a process that the call above does not show although we may end it: one that runs a
-    /// setuid program and is still ours, such as `top`. `None` for a process of another user.
-    fn start_of_setuid(pid: i32) -> Option<u64> {
-        // `struct kinfo_proc` of <sys/sysctl.h>, which `libc` does not have, is 648 bytes long. It begins
-        // with the start time in seconds.
-        let mut info = [0u64; 81];
-        let mut size = std::mem::size_of_val(&info);
-        let mut name = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
-        // SAFETY: signal 0 is not sent. The pointers are to locals, and `size` is the size of the buffer.
-        let read = unsafe {
-            let (name, to) = (name.as_mut_ptr(), info.as_mut_ptr().cast());
-            libc::kill(pid, 0) == 0
-                && libc::sysctl(name, 4, to, &mut size, std::ptr::null_mut(), 0) == 0
-        };
-        // Nothing is written if there is no such process.
-        (read && size == std::mem::size_of_val(&info)).then_some(info[0])
-    }
-
-    /// `None` if the system lists nothing, not even a process that has ended.
-    pub fn group(pgid: i32) -> io::Result<Option<Vec<Process>>> {
+    /// The processes that live, and the numbers of those that have ended.
+    pub fn group(pgid: i32) -> io::Result<(Vec<Process>, Vec<i32>)> {
         // <sys/proc_info.h>
         const PROC_PGRP_ONLY: u32 = 2;
         let mut pids = vec![0i32; 1024];
@@ -857,9 +893,14 @@ mod platform {
             }
             pids = vec![0; pids.len() * 2];
         }
-        pids.retain(|p| *p > 0);
-        let any = !pids.is_empty();
-        Ok(any.then(|| pids.into_iter().filter_map(process).collect()))
+        let (mut living, mut ended) = (vec![], vec![]);
+        for pid in pids.into_iter().filter(|p| *p > 0) {
+            match process(pid) {
+                Some(p) => living.push(p),
+                None => ended.push(pid),
+            }
+        }
+        Ok((living, ended))
     }
 }
 
@@ -930,20 +971,20 @@ mod platform {
         Some((pgid as i32, (!ended).then_some(process)))
     }
 
-    /// `None` if the system lists nothing, not even a process that has ended.
-    pub fn group(pgid: i32) -> io::Result<Option<Vec<Process>>> {
-        let mut found = None;
+    /// The processes that live, and the numbers of those that have ended.
+    pub fn group(pgid: i32) -> io::Result<(Vec<Process>, Vec<i32>)> {
+        let (mut living, mut ended) = (vec![], vec![]);
         for entry in fs::read_dir("/proc")? {
             let Some(pid) = entry?.file_name().to_str().and_then(|n| n.parse().ok()) else {
                 continue;
             };
-            if let Some((of, process)) = look(pid) {
-                if of == pgid {
-                    found.get_or_insert_with(Vec::new).extend(process);
-                }
+            match look(pid) {
+                Some((of, Some(process))) if of == pgid => living.push(process),
+                Some((of, None)) if of == pgid => ended.push(pid),
+                _ => (),
             }
         }
-        Ok(found)
+        Ok((living, ended))
     }
 }
 
@@ -1124,6 +1165,122 @@ mod tests {
         assert_eq!(again, (true, 1));
         assert_eq!(ended, (false, 2, 2));
         assert_eq!(beside, None);
+    }
+
+    /// One process of the group acts as one of another user. The others are ended all the same.
+    #[test]
+    fn the_job_of_a_process_that_cannot_be_ended_is_ended() {
+        use std::os::unix::process::CommandExt;
+        // What a finished job has left, and a job after a crash.
+        for (hold, script) in [
+            (
+                false,
+                "sleep 60 >&- 2>&- & echo $!; sleep 60 >&- 2>&- & echo $!",
+            ),
+            (
+                true,
+                "sleep 60 >&- 2>&- & echo $!; sleep 60 >&- 2>&- & echo $!; exec >&-; wait",
+            ),
+        ] {
+            let mut job = Command::new("sh");
+            let job = job.args(["-c", script]).process_group(0);
+            let mut job = job.stdout(std::process::Stdio::piped()).spawn().unwrap();
+            let pgid = job.id() as i32;
+            let text = io::read_to_string(job.stdout.take().unwrap()).unwrap();
+            let pids: Vec<i32> = text.lines().map(|l| l.parse().unwrap()).collect();
+            if !hold {
+                job.wait().unwrap();
+            }
+            let record = Record {
+                start: u64::MAX,
+                ..record(pgid, "g", "0", 50)
+            };
+            let family = platform::family(std::process::id() as i32);
+
+            tree::REFUSES.set(pids[0]);
+            let limit = Instant::now() + Duration::from_secs(1);
+            let result = end(&record, family, hold, limit);
+            tree::REFUSES.set(0);
+            // It has its SIGKILL.
+            let soon = Instant::now() + Duration::from_secs(10);
+            while lives(pids[1]) && Instant::now() < soon {
+                std::thread::sleep(POLL);
+            }
+            let after = [pids[0], pids[1]].map(lives);
+            let last = end(&record, family, hold, Instant::now() + END_LIMIT);
+            let _ = job.kill();
+            let _ = job.wait();
+
+            assert_eq!(result, Err(Stays::Group(pgid)), "{hold}");
+            assert_eq!(after, [true, false], "{hold}");
+            assert!(last.is_ok() && !lives(pids[0]), "{hold} {last:?}");
+        }
+    }
+
+    /// After a crash. The process of the first job hangs while it ends, which `HANGS` says of it.
+    #[test]
+    fn a_job_that_hangs_leaves_the_others_their_time() {
+        use std::os::unix::process::CommandExt;
+        let dir = Dir::new("qrun-unit-hangs");
+        let mut jobs = [(); 2].map(|_| {
+            let mut job = Command::new("sleep");
+            job.arg("60").process_group(0).spawn().unwrap()
+        });
+        let pids = [0, 1].map(|n: usize| jobs[n].id() as i32);
+        let of = |n: usize, group: &str| Record {
+            start: u64::MAX,
+            ..record(pids[n], group, "0", 20)
+        };
+        let left = Left {
+            records: vec![of(0, "a"), of(1, "b")],
+            results: BTreeMap::new(),
+            family: Some(platform::family(std::process::id() as i32)),
+        };
+        let now = Local::now();
+        let running = TaskStatus::Running {
+            enqueued_at: now,
+            start: now,
+        };
+        let tasks = state(vec![(running.clone(), "a", "0"), (running, "b", "0")]);
+        let path = dir.0.join("state.json");
+        fs::write(&path, serde_json::to_vec(&tasks).unwrap()).unwrap();
+        // The records are older than the file, so both are found by their tasks, in this order.
+        tree::HANGS.set(pids[0]);
+        let result = left.settle(true, &path, Instant::now() + 2 * END_LIMIT);
+        tree::HANGS.set(0);
+        let after = pids.map(lives);
+        for job in &mut jobs {
+            let _ = job.kill();
+            job.wait().unwrap();
+        }
+
+        assert_eq!(result, Ok(()));
+        assert_eq!(after, [true, false]);
+    }
+
+    /// Two jobs that ended together, as `end` sees them. The one that cannot be ended takes only its share, and then
+    /// what the other one did not need.
+    #[test]
+    fn jobs_that_end_together_share_the_time() {
+        let (a, b) = (record(100, "g", "0", 1), record(200, "g", "1", 1));
+        let tries = std::cell::RefCell::new(vec![]);
+        let begin = Instant::now();
+        end_all_left(&[&a, &b], |r, deadline| {
+            tries.borrow_mut().push((r.pgid, deadline - begin));
+            match r.pgid {
+                100 => Err(Stays::Group(100)),
+                _ => Ok(false),
+            }
+        });
+        let tries = tries.into_inner();
+        let pgids: Vec<i32> = tries.iter().map(|t| t.0).collect();
+        // Nothing here waits for a deadline, so the test does not either.
+        assert_eq!(pgids, [100, 200, 100]);
+        assert!(tries[0].1 < END_LIMIT * 3 / 4, "{tries:?}");
+        assert!(tries.iter().all(|t| t.1 <= END_LIMIT + begin.elapsed()));
+        // With no time left there is no share either.
+        let now = Instant::now();
+        assert!(share(now, 3) >= now && share(now, 3) <= Instant::now());
     }
 
     /// The daemon died while it was ending what the job had left, or before that. Only if it is known that the
@@ -1313,14 +1470,61 @@ mod tests {
         assert_eq!(whose(&r, None, &[process(100, 7, 51)]), Whose::Other);
     }
 
-    /// Another user's process, here launchd, tells its family and nothing else.
+    /// launchd stands for another user's process in the group of a job. Nothing is sent to it.
     #[cfg(target_os = "macos")]
     #[test]
-    fn a_process_that_cannot_be_read_is_not_taken_for_a_gone_one() {
+    fn a_process_of_another_user_is_known_by_its_family_and_start() {
         let launchd = platform::process(1).unwrap();
-        assert!(launchd.family.is_some());
-        // SAFETY: no pointers.
-        assert_eq!(launchd.start.is_some(), unsafe { libc::geteuid() } == 0);
+        let start = tree::look(1).unwrap().start / 1_000_000;
+        assert!(launchd.family.is_some() && !launchd.ending);
+        assert_eq!(launchd.start, Some(start));
+        let r = record(100, "g", "0", start);
+        let family = launchd.family.unwrap();
+        let is = |family| {
+            whose(
+                &r,
+                Some(family),
+                &[launchd.clone(), process(100, family, start)],
+            )
+        };
+        assert_eq!(is(family), Whose::Job);
+        assert_eq!(is(family + 1), Whose::Unknown);
+        // Of one of our own both calls tell the same.
+        let own = platform::process(std::process::id() as i32).unwrap();
+        let looked = tree::look(own.pid).unwrap();
+        assert_eq!(own.start, Some(looked.start / 1_000_000));
+    }
+
+    /// A process that has ended by the time it is looked at may have started another one after the list was made.
+    #[test]
+    fn a_group_is_empty_only_if_a_second_list_shows_nothing_new() {
+        type List = (Vec<i32>, Vec<i32>);
+        let found = |lists: &[List], exists: bool| {
+            let mut lists = lists.iter();
+            let next = || {
+                let (living, ended) = lists.next().expect("one list too many").clone();
+                let living = living.into_iter().map(|pid| process(pid, 7, 60));
+                Ok((living.collect(), ended))
+            };
+            let found = list_again(next, || exists).ok()?;
+            Some(found.iter().map(|p| p.pid).collect::<Vec<i32>>())
+        };
+        let ended = |pids: &[i32]| (vec![], pids.to_vec());
+        assert_eq!(found(&[(vec![5], vec![6])], true), Some(vec![5]));
+        assert_eq!(found(&[ended(&[])], false), Some(vec![]));
+        assert_eq!(
+            found(&[ended(&[5]), (vec![6], vec![5])], true),
+            Some(vec![6])
+        );
+        assert_eq!(found(&[ended(&[5]), ended(&[])], false), Some(vec![]));
+        // One whose exit code nobody has read stays in the list.
+        assert_eq!(found(&[ended(&[5]), ended(&[5])], true), Some(vec![]));
+        let two_more = [ended(&[5]), ended(&[5, 6]), (vec![7], vec![5])];
+        assert_eq!(found(&two_more, true), Some(vec![7]));
+        // Something is there, but not in the list.
+        assert_eq!(found(&[ended(&[])], true), None);
+        let new_each_time: Vec<List> = (0..10).map(|n| ended(&[n + 5])).collect();
+        assert_eq!(found(&new_each_time, true), None);
     }
 
     /// No signal is sent here: the numbers are refused before that.

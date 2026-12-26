@@ -56,6 +56,8 @@ pub use platform::{all, look};
 thread_local! {
     /// A process that acts as if it were another user's, and leads a process group.
     pub static REFUSES: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+    /// A process that `jobs` takes for one that is ending, for as long as it lives.
+    pub static HANGS: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
     /// How long it takes from the list of the processes to the first look at one of them.
     static SLOW: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
 }
@@ -116,7 +118,8 @@ pub fn signal(p: &Process, signal: i32) -> bool {
 
 /// Send a signal to the whole process group that this process leads, also to those in it that no list has shown:
 /// one that starts the next and ends, over and over, can be gone each time it is looked at. Not to the
-/// group of the job, whose first process ends last, and not to our own. Returns whether it was sent.
+/// group of the job, whose first process has to outlive what is found through it: `kill` ends that one only on macOS, and
+/// only together with what launchd has inherited. And not to our own. Returns whether it was sent.
 fn signal_group(leader: &Process, job: i32, signal: i32) -> bool {
     let group = leader.pid;
     // SAFETY: no preconditions.
@@ -400,8 +403,16 @@ pub fn end_rest(
     hold: bool,
     deadline: Instant,
 ) -> io::Result<Option<Process>> {
+    // What an earlier look has found of the job's own group, and stopped.
+    let mut found: Vec<Member> = vec![];
     loop {
-        let mut rest = stop(job, &is_job, deadline)?;
+        let mut rest = match stop(job, &is_job, deadline) {
+            Err(e) if found.is_empty() => return Err(e),
+            rest => rest.unwrap_or_default(),
+        };
+        // If something else has ended the first process meanwhile, this look may not show the rest any more.
+        let seen: BTreeSet<i32> = rest.iter().map(|m| m.process.pid).collect();
+        rest.extend(found.drain(..).filter(|m| !seen.contains(&m.process.pid)));
         let first = rest.iter().map(|m| m.process).find(|p| p.pid == job);
         rest.retain(|m| {
             let p = &m.process;
@@ -426,6 +437,8 @@ pub fn end_rest(
             if late {
                 return Ok(Some(one));
             }
+        } else {
+            found = own;
         }
         // Once more, for what came to be while they were stopped.
     }
@@ -1019,6 +1032,51 @@ mod tests {
         assert_eq!(left.map(|p| p.pid), Some(outside));
         assert_eq!((before, after), (2, 2));
         assert_eq!((last, at_last), (None, 1));
+    }
+
+    /// Something else ends the first process while the one outside the group is being ended.
+    #[test]
+    fn what_was_stopped_is_ended_also_if_the_first_process_ends_meanwhile() {
+        // Without the first process the system sends SIGHUP to a group that is stopped, and lets it go on.
+        let script = "trap '' HUP; sleep 60 & set -m; sleep 60 & echo $!; exec >&-; wait; true";
+        let mut job = Command::new("bash");
+        let job = job.args(["-c", script]).process_group(0);
+        let mut job = job.stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let group = job.id() as i32;
+        let mut line = String::new();
+        let mut from = io::BufReader::new(job.stdout.take().unwrap());
+        io::BufRead::read_line(&mut from, &mut line).unwrap();
+        let outside = look(line.trim().parse().unwrap()).unwrap();
+        let own = || {
+            let mut own = all().unwrap();
+            own.retain(|p| p.group == group && p.state != State::Ended);
+            own
+        };
+        let before = own();
+        let first = look(group).unwrap();
+
+        // Asked with each look.
+        let is_job = |g: &[Process]| {
+            if !lives(&outside) && lives(&first) {
+                signal(&first, libc::SIGKILL);
+                while lives(&first) {
+                    std::thread::sleep(POLL);
+                }
+                return false;
+            }
+            g.iter().any(|p| p.pid == group) && lives(&first)
+        };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let left = end_rest(group, is_job, false, deadline).unwrap();
+        let after = own();
+        for p in &after {
+            signal(p, libc::SIGKILL);
+        }
+        let _ = job.kill();
+        job.wait().unwrap();
+
+        assert_eq!(before.len(), 2);
+        assert_eq!((left, after), (None, vec![]));
     }
 
     #[test]
