@@ -100,5 +100,5 @@ This file keeps no list, so that it cannot go stale. Look in:
 | Milestone | State | Review pack |
 |---|---|---|
 | 1. Agreed behaviour | signed off | [milestones/1-agreed-behaviour](milestones/1-agreed-behaviour/REPORT.md) |
-| 2. Hardened | ready for review | [milestones/2-hardened](milestones/2-hardened/REPORT.md) |
+| 2. Hardened | signed off | [milestones/2-hardened](milestones/2-hardened/REPORT.md) |
 | 3. Released | not started | |

@@ -5,7 +5,7 @@
 | Date | 2026-12-25 |
 | Made by | agent |
 | Ticket | 2026-12-25-unsaved-job-when-the-daemon-stays-away.md |
-| Status | to review |
+| Status | accepted |
 
 ## Decision
 

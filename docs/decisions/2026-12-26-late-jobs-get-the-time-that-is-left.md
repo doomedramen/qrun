@@ -5,7 +5,7 @@
 | Date | 2026-12-26 |
 | Made by | agent |
 | Ticket | 2026-12-26-each-job-gets-its-share-of-the-time.md |
-| Status | to review |
+| Status | accepted |
 
 ## Decision
 

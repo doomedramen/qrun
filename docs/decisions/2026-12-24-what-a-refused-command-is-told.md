@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-what-run-refuses-and-prints.md |
-| Status | to review |
+| Status | accepted |
 
 Corrects "Nobody is refused by a guess" and "The refused command may run without qrun" in
 [the refusal of the wait that closes a circle](2026-12-24-refuse-the-wait-that-closes-a-circle.md). What is

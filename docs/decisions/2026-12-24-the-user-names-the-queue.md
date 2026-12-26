@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-another-home-is-another-queue.md |
-| Status | to review |
+| Status | accepted |
 
 ## Decision
 

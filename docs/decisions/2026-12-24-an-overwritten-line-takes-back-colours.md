@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-overwritten-line-loses-its-reset.md |
-| Status | to review |
+| Status | accepted |
 
 Extends point 1 of [what a report leaves out](2026-12-24-what-a-report-leaves-out.md) from cut lines to lines that
 were overwritten with `\r`.

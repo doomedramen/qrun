@@ -5,7 +5,7 @@
 | Date | 2026-12-25 |
 | Made by | agent |
 | Ticket | 2026-12-25-macos-ends-a-stopped-job-early.md |
-| Status | to review |
+| Status | accepted |
 
 ## Decision
 

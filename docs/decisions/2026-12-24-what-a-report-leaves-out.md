@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-what-run-refuses-and-prints.md |
-| Status | to review |
+| Status | accepted |
 
 Amends point 2 of [how a cut line looks](2026-12-24-how-a-cut-line-looks.md), which overlooks that a code left
 out of a cut line can be the one that ends a colour. The rest of that decision stays.

@@ -5,7 +5,7 @@
 | Date | 2026-12-25 |
 | Made by | agent |
 | Ticket | 2026-12-24-linux-second-daemon-beside-a-lost-one.md |
-| Status | to review |
+| Status | accepted |
 
 ## Decision
 

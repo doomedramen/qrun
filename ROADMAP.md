@@ -73,7 +73,7 @@ milestone, or `unattended <date>` when the loop runs without the pause.
 - **Shown by**: command transcripts of each fixed edge case, before and after; the
   overlap demo run on Linux as well as macOS.
 - **Planned**: 2026-12-24
-- **Signed off**: not yet
+- **Signed off**: 2026-12-26
 
 ### 3. Released
 
