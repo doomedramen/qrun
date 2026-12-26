@@ -133,3 +133,8 @@ of launching, and has no "Works when" section. The milestone asks for a named te
 
   By hand on Linux: with a full queue (1025 connections) `qrun status` waits without end. Filed as
   `2026-12-26-linux-full-queue-of-a-frozen-daemon.md`. Also filed: `2026-12-26-kill-advice-of-a-job-without-a-record.md`.
+
+  Checks of the follow-ups: the whole suite in the queue, on macOS 343 tests in 1 min 24 s, on Linux 341 in 1 min 13 s, all ok. After that
+  the branch was rebased onto `2026-12-26-each-job-gets-its-share-of-the-time` without a conflict. Its test names moved into "Works
+  when", as they do in the other docs. On that state, on both systems: `clippy`, all unit tests, and six integration tests on lost daemons, crashes
+  and the cleanup. The whole suite did not run on it. The doc check and `cargo fmt --check` ran on the Mac.
