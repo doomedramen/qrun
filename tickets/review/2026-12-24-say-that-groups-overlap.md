@@ -49,3 +49,7 @@ Evidence: `docs/research/2026-12-24-benchmark-isolation.md`, part 1.
   that jobs which must not disturb each other share a group. One line longer (32 to 33), 2512 to 2647 characters; no rule removed.
 - 2026-12-26: checks: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` exit 0;
   `scripts/q run -g heavy -- cargo test`: `qrun: task 840 ok (exit 0), waited 0.1s, ran 1m23s`. After it only this log changed.
+- 2026-12-26: both changes from the review made. README "Groups" and `docs/features/groups.md`: the same group, "one with a limit of 1", because
+  two jobs of `cpu = 2` run at once. Block: "as they do without `-g`" was cryptic; it now says that `-g GROUP` does not keep a benchmark
+  undisturbed, and to leave `-g` out for that. Still 33 lines, now 2639 characters. `cargo test --test docs`: exit 0, `test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s`.
+  The full suite was not run again; the merger runs it.

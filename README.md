@@ -167,7 +167,8 @@ A missing group is created with its limit on first use. Groups not in the file g
 limit of 1. The default group is `heavy` (limit 1).
 
 Groups do not hold each other up: a job in `gpu` runs at the same time as one in `heavy`. So jobs that must not
-disturb each other, such as a benchmark and anything else heavy, belong in the same group.
+disturb each other, such as a benchmark and anything else heavy, belong in the same group, one with a limit of 1
+(in `cpu` above, two jobs run at once).
 
 The file wins: an edit takes effect on the next `run` or `submit` in that group, also when
 the group already exists. Lowering a limit does not stop running jobs. A limit is a whole
@@ -219,7 +220,7 @@ What the block leaves out, for you:
 ## Heavy jobs: use qrun
 
 Run anything heavy (tests, benches, GPU) through `qrun`: all agents here share one queue. `-g GROUP` is another queue
-that runs at the same time: jobs that must not disturb each other share a group, as they do without `-g`.
+that runs at the same time, so it does not keep a benchmark undisturbed: leave `-g` out for that.
 
 - `qrun run -- CMD...` queues CMD, waits, prints its last 60 lines and a result line:
   `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. `waited` is queue time, not slowness.

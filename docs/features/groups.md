@@ -19,7 +19,7 @@ cpu = 2
   as not set; `-g ''` is an error, exit 125 ([run](run.md), "Errors").
 - A group not in the file has a limit of 1.
 - Groups do not hold each other up: a limit counts only the jobs of its own group, so two groups with limit 1 run a job
-  each at the same time. Jobs that must not disturb each other belong in the same group.
+  each at the same time. Jobs that must not disturb each other belong in the same group, one with a limit of 1.
 - A missing group is created, with its limit, on first use.
 - The jobs of a group start in the order in which they were queued. (One that `cancel` was taking back when it died can
   fall behind: [cancel](cancel.md), "Details".)
