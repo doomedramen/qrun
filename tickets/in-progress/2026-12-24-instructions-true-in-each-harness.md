@@ -1,13 +1,13 @@
 ---
 title: Make the agent instructions true in every harness they name, and in its sandbox
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: docs
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-instructions-true-in-each-harness
 rejections: 0
 ---
 
