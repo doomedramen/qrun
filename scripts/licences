@@ -94,7 +94,7 @@ crates() {
 }
 
 # "cargo tree" takes the features of each crate as a build does, and "cargo metadata" knows where the crate is.
-# Macros write code that ends up in the binary, so they are listed too, and marked. They run on this machine,
+# Macros write code that ends up in the binary, so they are listed too, apart. They run on this machine,
 # so their crates are those for its system. Crates that only build scripts and tests use are left out.
 crates normal >"$tmp/names"
 crates normal,no-proc-macro >"$tmp/linked"
