@@ -69,3 +69,4 @@ Only the `Status` of a record changes, not its text. What stands before the `;` 
   Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass; `cargo test --test docs`: 2 passed.
   The whole suite was not run, as only docs changed; that is left to the merger.
   Left as it is: "an qrun error" also stands in the text of `2026-12-24-cancelled-exit-130.md`, and the text of a record is not changed.
+- 2026-12-26 (implementer): added the reviewer's follow-ups, each checked against both records: the status of `how-qrun-tells-a-sandbox`, `how-a-cut-line-looks` (3) and both records on a finished job (the 3 seconds). `cargo test --test docs`: 2 passed.

@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-say-when-a-sandbox-blocks-qrun.md |
-| Status | to review |
+| Status | to review; in the first point, that every command ends at once is overturned by 2026-12-25-no-daemon-where-the-sandbox-kills-it.md (`wait` and `log` still answer for a job that was collected, from its saved files, unless it is saved as `cancelled`) |
 
 ## Decision
 

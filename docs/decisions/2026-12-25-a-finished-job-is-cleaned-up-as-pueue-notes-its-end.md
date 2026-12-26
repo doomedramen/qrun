@@ -5,7 +5,7 @@
 | Date | 2026-12-25 |
 | Made by | agent |
 | Ticket | 2026-12-24-end-what-a-finished-job-leaves.md |
-| Status | to review; that a group with a process of another user is left alone on macOS is overturned by 2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md |
+| Status | to review; that a group with a process of another user is left alone on macOS is overturned by 2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md; the 3 seconds under "What cannot be ended" are changed by 2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md, point 4 (jobs that end together share them) |
 
 ## Decision
 

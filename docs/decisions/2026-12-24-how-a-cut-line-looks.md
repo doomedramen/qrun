@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-cut-line-hides-its-end.md |
-| Status | to review; point 2 is changed by 2026-12-24-what-a-report-leaves-out.md (such a line can end with three codes that take a colour back, and more characters count as codes), and so is point 3 for a log with NUL bytes side by side (they are left out) |
+| Status | to review; point 2 is changed by 2026-12-24-what-a-report-leaves-out.md (such a line can end with three codes that take a colour back, and more characters count as codes), and so is point 3 for a log with NUL bytes side by side (they are left out); point 3 is also changed by 2026-12-24-an-overwritten-line-takes-back-colours.md (in a line that was overwritten with `\r`, codes that take a colour back can stand before the last text) |
 
 Amends point 2 of [the details of milestone 2](2026-12-24-milestone-2-details.md), after which only the
 start of a line was printed, and says what

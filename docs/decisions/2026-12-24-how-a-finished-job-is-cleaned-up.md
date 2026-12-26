@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-end-what-a-finished-job-leaves.md |
-| Status | to review; "What", and that all that has left the process group goes on, are overturned by 2026-12-24-which-processes-belong-to-a-job.md (what a live process of the group has started is ended too, unless it has a session of its own), and "When the daemon dies" by 2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md (a job whose result was noted keeps it, and what cannot be ended then holds up nothing) |
+| Status | to review; "What", and that all that has left the process group goes on, are overturned by 2026-12-24-which-processes-belong-to-a-job.md (what a live process of the group has started is ended too, unless it has a session of its own), and "When the daemon dies" by 2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md (a job whose result was noted keeps it, and what cannot be ended then holds up nothing); the 3 seconds under "What cannot be ended" are changed by 2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md, point 4 (jobs that end together share them) |
 
 ## Decision
 
