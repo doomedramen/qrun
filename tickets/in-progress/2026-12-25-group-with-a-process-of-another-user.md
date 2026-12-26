@@ -1,13 +1,13 @@
 ---
 title: On macOS, end the rest of a finished job also if a process of another user is among it
-status: open
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: daemon
 created: 2026-12-25
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-25-group-with-a-process-of-another-user
 rejections: 0
 ---
 
@@ -35,6 +35,11 @@ other user's process stays (seen in a container with a program that is setuid ro
 - [ ] `end_rest` in `src/tree.rs` leaves nothing of the job's own group stopped when something else ends the first process
       while what is outside the group is being ended: what was already found of the group is ended all the same. A test.
 - [ ] The comment on `signal_group` in `src/tree.rs` no longer says that the job's first process always ends last.
+- [ ] After a crash one job whose process hangs while it ends does not use up the time of the others (`Left::settle` in
+      `src/jobs.rs`): each gets a share, as in `end_finished`. A test. "Holds nothing up" in `docs/features/daemon.md` and
+      "also after a crash" in `docs/decisions/2026-12-26-a-process-that-is-ending-is-waited-for.md` are then true.
+- [ ] `platform::group` does not take a group for empty because a process forked and ended between the list of numbers and the
+      look at each: if a listed process is gone, it lists again, within the time limit. A test, or the reason why there is none.
 
 ## Notes
 
@@ -49,3 +54,6 @@ other user's process stays (seen in a container with a program that is setuid ro
 - 2026-12-25 (orchestrator): took in two follow-ups from the review of `2026-12-25-macos-ends-a-stopped-job-early`. The first
   is very rare: the second look with `is_job` finds the job gone, `end_rest` returns `Ok(None)`, and the rest stays stopped
   (shown with a unit probe). By reading, the daemon of this version cleans up through `end_left`; an older one does not.
+- 2026-12-26 (orchestrator): the last two criteria come from the review of
+  `2026-12-25-two-tests-fail-now-and-then-on-macos`. The first was shown at the level of `end()` (5 of 5 rounds: no job starts,
+  exit 2, a second try works). The second is by reading only, never seen.
