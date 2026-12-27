@@ -1,13 +1,13 @@
 ---
 title: Tell agents in Codex how to wait in one turn, and name the harnesses of today
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: docs
 created: 2026-12-27
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-27-block-for-the-harnesses-of-today
 rejections: 0
 ---
 
