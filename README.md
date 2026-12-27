@@ -120,6 +120,11 @@ Behaviour notes:
   leave something running on purpose, detach it in the job:
   - macOS: `qrun run -- sh -c 'set -m; CMD &'`
   - Linux: `qrun run -- setsid -w sh -c 'CMD &'`
+- `qrun cancel` does not stop a container: it works on beside the next job until you end it yourself, so start it with
+  `docker run --name NAME ...` and run `docker kill NAME` instead of the cancel, or after it.
+- `timeout 600 docker run ...` may not end a container either, because the first process in it ignores SIGTERM unless it
+  handles it. `timeout 600 docker run --init ...` ends it, unless the program itself ignores SIGTERM. Leave out `-k`:
+  it ends the job, but such a container goes on beside the next one.
 - On Linux, `> /dev/stderr` or `> /dev/stdout` in a job empties its log: what it printed before is lost, but
   the exit code stays right. Write `>&2` instead, which is safe. macOS is not affected.
 - Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as written. The whole command can have

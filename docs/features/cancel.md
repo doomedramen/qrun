@@ -15,6 +15,9 @@ unfinished job that the task was waiting for.
     cargo-nextest has put into a process group of its own. None of them is alive when the next job of the group
     starts. What the job has detached with `setsid` goes on.
   - A program that runs as another user (`sudo`) cannot be ended and goes on.
+  - A container goes on, and works beside the next job, although the line says `cancelled`: the job is only Docker's client
+    ([why](daemon.md#work-that-a-server-does-for-a-job)). Name it (`docker run --name NAME ...`) and end it with
+    `docker kill NAME`, instead of the `cancel` or after it.
   - Nothing of the job goes on in between, and a job that catches SIGHUP does not get one. macOS would send it, and let
     the job go on ([decision](../decisions/2026-12-25-a-job-is-ended-from-the-outside-in.md)).
   - The command does this itself, so it holds with the daemon of an older qrun, but not for the `cancel` of
@@ -151,6 +154,7 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 `a_job_that_ends_with_its_own_code_while_it_is_cancelled_keeps_it` (macOS). In `src/tree.rs`:
 `a_job_that_goes_on_while_it_is_stopped_is_stopped_again`. Not tested: a program that runs as another
 user, because the tests have no other user, and a daemon or a `cancel` of an older qrun, which the tests do not have.
+Nor a container, because the tests need no Docker ([by hand](../research/2026-12-27-where-two-jobs-still-overlap.md), part 1).
 
 "Jobs that the cancelled one waited for": `cancel_names_a_running_job_that_the_cancelled_one_waited_for`,
 `cancel_names_a_queued_job_that_the_cancelled_one_waited_for`,

@@ -166,8 +166,29 @@ that it has started.
 Not found is a process that has left the job's groups and whose parent has ended, as a program does that makes itself
 a daemon. ([Decision](../decisions/2026-12-24-which-processes-belong-to-a-job.md).)
 
+Nor is work that a server does for the job, such as a container: see
+[below](#work-that-a-server-does-for-a-job).
+
 While it is ended, nothing of the job goes on, and its first process ends last, or on macOS together with what is left
 of its process group. ([Decision](../decisions/2026-12-25-a-job-is-ended-from-the-outside-in.md).)
+
+### Work that a server does for a job
+
+The processes of a container are started by Docker's own daemon, not by the job. The job is only the client, `docker run` or
+`docker exec`. When the job is cancelled or killed, or qrun's daemon crashes, the client is ended and the container goes
+on, beside the next job, and for ever if it hangs. qrun cannot end it and does not mention it. `--init` does not change that. The
+same is to be expected of any other server that works for a job.
+
+- The way out: name the container, `qrun run -- docker run --name NAME ...`, and end it with `docker kill NAME`. While the job
+  runs, do that instead of the `cancel`: `docker run` ends with its container (`failed (exit 137)`), so the next job does not
+  start beside it. After a `cancel` or a crash it ends what was left.
+- A job that ends by itself is no problem: `docker run` without `-d` ends after its container.
+- `timeout 600 docker run ...` sends SIGTERM, which Docker passes on to the first process of the container. That one ignores
+  it unless it handles it. Then the job holds its place until the container ends by itself, and is `failed (exit 124)`.
+  - `timeout 600 docker run --init ...` ends the container in time, unless the program in it ignores SIGTERM on purpose.
+  - `timeout -k 10 600 docker run ...` ends such a job, but only the client: the container goes on beside the next job.
+
+([Finding](../research/2026-12-27-where-two-jobs-still-overlap.md), part 1.)
 
 ## What a job leaves running
 
@@ -281,6 +302,8 @@ Queued jobs are kept, as above.
 - All of [its processes](#the-processes-of-a-job) are ended, the same ones that `cancel` ends. One case cannot
   be promised: if the job's own process group has ended between the crash and the next command, what it
   had started in another group is not found any more, and goes on.
+- A container that the job had started goes on, beside the next job. End it with `docker kill NAME`
+  ([more](#work-that-a-server-does-for-a-job)).
 - What a job that had already ended left running was ended with it. If the daemon died just before it did
   that, the next daemon does it, as for the job that was running. If the dead daemon had begun with it, the job
   keeps its own result. What had left its process group, or could not be ended, is not touched and holds nothing up.
@@ -537,6 +560,9 @@ Not tested:
   [this ticket](../../tickets/done/2026-12/2026-12-24-suite-passes-on-linux.md) and
   [this one](../../tickets/done/2026-12/2026-12-25-submit-as-the-first-process-of-a-container.md). The latter also has the cases
   under "Not recognised", which are limits and not promises.
+- That a container goes on after a `cancel` or a crash, and what ends it: the tests need no Docker. By hand in the
+  [finding](../research/2026-12-27-where-two-jobs-still-overlap.md), part 1, and in
+  [this ticket](../../tickets/done/2026-12/2026-12-27-say-that-a-container-outlives-a-cancel.md).
 - That the kernel ends a job for lack of memory and the others go on: a test would press the whole machine. By hand in
   [this ticket](../../tickets/done/2026-12/2026-12-24-suite-passes-on-linux.md); a test looks at the option for systemd.
 - That a group has its limit *before* its queued jobs go on: `every_command_sets_the_limit_before_queued_jobs_go_on` shows that it
