@@ -351,7 +351,8 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
     the reason. For a task that was cancelled before it ran they give the error: it may still be in the queue.
 - The daemon is alive but does not answer (frozen): a command gives up on an answer after 5
   seconds, tries again for 10 more, and then ends as above, after about 20 seconds in all. On macOS it is after 10 when so many
-  commands have asked (more than 100) that the system refuses the next connection.
+  commands have asked (more than 100) that the system refuses the next connection. Linux lets a command wait for a free place
+  among those connections (from about 1000 on); it gives up on that after 5 seconds too, and then the same applies.
   It never starts a second daemon beside one that is alive, and never deletes or empties that one's log.
   Every try leaves a warning in the log, so the pauses between them grow to a second: less than 10 KB for
   one command.
@@ -496,12 +497,14 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `a_daemon_whose_directory_was_moved_does_not_end_under_its_job`,
 `what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon`, `a_daemon_with_an_unknown_version_is_told_nothing`,
 `a_queue_file_that_cannot_be_read_is_kept_and_named_once`, `a_kept_queue_file_is_named_although_the_daemon_fails`,
-`a_missing_queue_file_is_not_an_error`. In `src/pueue.rs`: `only_a_daemon_with_a_known_version_is_spoken_to`. In `src/jobs.rs`:
+`a_missing_queue_file_is_not_an_error`. In `src/pueue.rs`: `only_a_daemon_with_a_known_version_is_spoken_to`,
+`a_connection_blocks_and_is_not_inherited`. In `src/jobs.rs`:
 `only_a_queue_file_that_cannot_be_read_is_renamed`.
 
 "Errors": `a_daemon_that_cannot_be_started_is_one_line`, `a_daemon_that_fails_gives_its_reason`,
 `a_collected_job_needs_no_daemon` (Linux), `a_blocked_socket_is_no_daemon_that_does_not_run` (macOS: also a collected job),
 `a_frozen_daemon_does_not_block_for_ever`, `a_frozen_daemon_that_refuses_connections_is_not_called_lost` (macOS),
+`a_frozen_daemon_with_a_full_queue_does_not_block_for_ever` (Linux),
 `a_command_leaves_the_log_of_a_living_daemon_alone`,
 `a_new_daemon_starts_a_large_log_afresh`, `the_daemon_to_end_by_hand_is_named`,
 `an_error_answer_from_the_daemon_is_one_line`, `files_closed_by_a_sandbox_are_said_before_a_job_is_queued` (macOS),

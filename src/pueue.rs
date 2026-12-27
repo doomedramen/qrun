@@ -14,9 +14,11 @@ use pueue_lib::secret::read_shared_secret;
 use pueue_lib::{
     BlockingClient, GroupStatus, Request, Response, TaskResult, TaskStatus, PROTOCOL_VERSION,
 };
+use socket2::{Domain, SockAddr, Socket, Type};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, ErrorKind};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -316,12 +318,28 @@ pub struct Silence {
     pub listens: bool,
 }
 
+/// `UnixStream::connect` with a limit. Linux lets it wait for a free place when the queue of the socket is full, and that
+/// of a frozen daemon never gets one. The error is then `WouldBlock`. macOS refuses at once.
+fn connect(socket: &Path) -> io::Result<UnixStream> {
+    let address = SockAddr::unix(socket)?;
+    let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
+    // On Linux it is also the limit for `connect`.
+    socket.set_write_timeout(Some(ANSWER_LIMIT))?;
+    loop {
+        match socket.connect(&address) {
+            // With a limit Linux does not go on by itself after a signal, such as those of Ctrl-Z and `fg`.
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            connected => return connected.map(|()| OwnedFd::from(socket).into()),
+        }
+    }
+}
+
 /// A connection to the daemon and its secret. pueue logs a warning of several lines for each connection
 /// that ends without a request, so a failure is sorted here and not by connecting once more.
 fn reach() -> Result<std::result::Result<(UnixStream, Vec<u8>), Silence>> {
     let socket = config::daemon_socket();
     // In this order, because a new daemon has written the secret before it listens.
-    let stream = UnixStream::connect(&socket);
+    let stream = connect(&socket);
     let secret = read_shared_secret(&config::daemon_dir().join("shared_secret"));
     let unread = match &secret {
         Err(LibError::IoPath { source, .. }) => Some(source),
@@ -332,6 +350,11 @@ fn reach() -> Result<std::result::Result<(UnixStream, Vec<u8>), Silence>> {
     }
     Ok(match (stream, secret) {
         (Ok(stream), Ok(secret)) => Ok((stream, secret)),
+        // Its queue is full, so something listens.
+        (Err(e), _) if e.kind() == ErrorKind::WouldBlock => Err(Silence {
+            reason: silence(LibError::RawIo(e))?,
+            listens: true,
+        }),
         (Err(e), _) => Err(Silence {
             reason: format!("cannot connect to {}: {e}", socket.display()),
             listens: false,
@@ -360,7 +383,7 @@ fn greet(stream: UnixStream, secret: &[u8]) -> std::result::Result<BlockingClien
 /// What this process is not permitted to use of a daemon, whether one runs or not: its socket or its
 /// secret. Starting one would not help.
 pub fn forbidden() -> Option<(Blame, Error)> {
-    let connected = UnixStream::connect(config::daemon_socket()).err();
+    let connected = connect(&config::daemon_socket()).err();
     let read = File::open(config::daemon_dir().join("shared_secret")).err();
     denied(connected.as_ref(), read.as_ref())
 }
@@ -614,6 +637,22 @@ fn snapshot(answer: Response) -> Result<Snapshot> {
 mod tests {
     use super::*;
     use serde_json::{json, Value};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::net::UnixListener;
+
+    #[test]
+    fn a_connection_blocks_and_is_not_inherited() {
+        let path = std::env::temp_dir().join(format!("q-connect-{}", std::process::id()));
+        let listener = UnixListener::bind(&path).unwrap();
+        let stream = connect(&path);
+        std::fs::remove_file(&path).unwrap();
+        let fd = stream.as_ref().unwrap().as_raw_fd();
+        // SAFETY: it only reads the flags of an open file.
+        let flags = |of| unsafe { libc::fcntl(fd, of) };
+        assert_eq!(flags(libc::F_GETFD) & libc::FD_CLOEXEC, libc::FD_CLOEXEC);
+        assert_eq!(flags(libc::F_GETFL) & libc::O_NONBLOCK, 0);
+        drop(listener);
+    }
 
     fn task(id: u64, group: &str, command: &str, status: Value) -> Value {
         json!({"id": id, "created_at": "2026-12-18T20:00:00Z", "original_command": command,

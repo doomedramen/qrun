@@ -4937,6 +4937,44 @@ fn a_frozen_daemon_that_refuses_connections_is_not_called_lost() {
     assert!(!err(&o).contains("kill"), "{}", err(&o));
 }
 
+/// Linux lets `connect` wait for a free place in the queue of the socket instead, without a limit of its own.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_frozen_daemon_with_a_full_queue_does_not_block_for_ever() {
+    use socket2::{Domain, SockAddr, Socket, Type};
+    let e = Env::new("full");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let pid = e.daemon_pid().unwrap();
+    signal(&pid, "-STOP");
+    // Until all of its threads have stopped it may still accept, which makes room again.
+    let threads = PathBuf::from(format!("/proc/{pid}/task"));
+    let stopped = |thread: std::io::Result<std::fs::DirEntry>| {
+        let status = std::fs::read_to_string(thread.unwrap().path().join("status")).unwrap();
+        status.contains("\nState:\tT")
+    };
+    assert!(within_10s(|| {
+        std::fs::read_dir(&threads).unwrap().all(stopped)
+    }));
+    let address = SockAddr::unix(e.daemon_file("socket")).unwrap();
+    // A connection keeps its place in the queue after this end is closed.
+    let connect = || {
+        let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
+        socket.set_nonblocking(true)?;
+        socket.connect(&address)
+    };
+    let full = (0..100_000).find_map(|_| connect().err()).map(|e| e.kind());
+    let o = e.qrun(&["status"]);
+    signal(&pid, "-CONT");
+    assert_eq!(full, Some(std::io::ErrorKind::WouldBlock));
+    assert_one_error_line(&o, 2);
+    let said = format!(": no answer in 10s from process {pid}: no answer within 5s");
+    assert!(err(&o).contains(&said), "{}", err(&o));
+
+    // The same daemon is used again once it answers.
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_eq!(e.daemon_pid(), Some(pid));
+}
+
 /// What only the tests of the daemon's log need.
 impl Env {
     fn log_size(&self) -> u64 {

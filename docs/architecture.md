@@ -9,6 +9,7 @@
   and `pueue-lib` (its client and message types), both pinned to an exact version.
 - `tracing` and `tracing-subscriber`, in the versions that pueue uses, write the daemon's log and follow it.
 - `tokio` runs the daemon only. The commands use the blocking client.
+- `socket2` connects them to the daemon with a time limit, which the standard library cannot. tokio uses it too.
 
 ## Main idea
 

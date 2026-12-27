@@ -1539,6 +1539,7 @@ dependencies = [
  "pueue",
  "pueue-lib",
  "serde_json",
+ "socket2",
  "tokio",
  "toml 0.8.23",
  "tracing",

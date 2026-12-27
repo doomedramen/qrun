@@ -15,6 +15,8 @@ libc = "0.2"
 pueue = "=4.0.5"
 pueue-lib = "=0.32.0"
 serde_json = "1"
+# To give the connection to the daemon a time limit, which the standard library cannot. tokio uses it too.
+socket2 = "0.6"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 toml = "0.8"
 # To follow the log of pueue, in the versions that it uses.
