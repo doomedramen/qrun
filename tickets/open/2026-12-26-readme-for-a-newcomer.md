@@ -24,6 +24,8 @@ example, and has a section on the old name. It is also the page on crates.io, wh
       and get wrong or slow results), what qrun does about it, and for whom. An example shows two callers and what each gets back.
 - [ ] Then, in this order: install in one command (the script, and `cargo install --locked qrun`), a first job with its output, giving it to your agents
       (`qrun instructions`), the settings for sandboxes.
+- [ ] The step after the install command is `qrun --version`, on a line of its own, with what to do if it is not found. A download that fails prints an error, but
+      `curl ... | sh` still ends with exit 0, so an agent or a Dockerfile takes it for done.
 - [ ] A table with a line for each harness (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot CLI): the file the block goes into, the sandbox
       setting if there is one, and whether it wakes the agent when a wait ends. Each entry is from the current docs of the
       harness or was tried; the log says which. What is not known is called that.
@@ -54,3 +56,4 @@ example, and has a section on the old name. It is also the page on crates.io, wh
 
 - 2026-12-26: filed while preparing milestone 3. No ticket covered the README as a whole.
 - 2026-12-26: facts on other tools for the paragraph "something else fits better" added to the notes, from the research turn on job queues.
+- 2026-12-27: criterion on `qrun --version` after the install added by the research turn on CLI release practice (`docs/research/2026-12-27-a-strangers-first-install.md`, part 1).

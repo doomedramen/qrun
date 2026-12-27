@@ -248,6 +248,13 @@ repository, `homebrew-tap`, made by the human, and at each release either a chan
 milestone 3 ([decision](decisions/2026-12-26-how-the-first-release-is-made.md), 2).
 ([Finding](research/2026-12-24-release-path.md), part 5.)
 
+### PROPOSED: lock each published release on GitHub
+
+A setting of the repository, "immutable releases", that only the human can turn on. The files and the tag of a published release can then not be changed any more, by an
+intruder either, and GitHub signs a record of them that anyone can check with `gh release verify`. It fits the draft that is planned, and needs nothing in the workflow. The price: a
+release with a fault cannot be mended, and its tag never used again, only followed by a new number, which is the plan anyway. It has to be on before a release is published to count for it.
+([Finding](research/2026-12-27-a-strangers-first-install.md), part 4.)
+
 ### PROPOSED: a `run` in the group that its own job holds just runs the command
 
 `qrun run -- make test` fails today if the target `test` calls `qrun run` itself, so a project cannot put qrun into its own `Makefile` and

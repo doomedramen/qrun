@@ -38,7 +38,8 @@ Where the script lies, where it installs to and what it leaves alone is decided 
 - [ ] It moves the new file into place from the same folder (`mv`), and leaves nothing else behind, also when it is stopped half-way.
 - [ ] A download that is cut off runs nothing: everything is in a function that is called in the last line.
 - [ ] On Apple Silicon it installs the `aarch64` build, also when it is started under Rosetta (`arch -x86_64 /bin/sh`).
-- [ ] It ends with one or two lines: the version and the path, and the next step. It says so when the folder is not on `PATH` or another `qrun` is found first there.
+- [ ] It ends with one or two lines: the version and the path, and the next step. It says so when another `qrun` is found first on `PATH`. When the folder is not on
+      `PATH`, it prints the line to add and a file that the shell of an agent reads too, which `.zshrc` is not (note below).
 - [ ] It can take the files from another address, or a folder, so that it can be tried before anything is public.
 - [ ] Shown on macOS: the same command run again while the daemon runs a job. The job ends with its own code, and `qrun wait ID` from the new binary
       returns it.
@@ -52,9 +53,16 @@ Where the script lies, where it installs to and what it leaves alone is decided 
 - `docs/research/2026-12-24-release-path.md`, part 1; `docs/research/2026-12-25-released-build-against-the-tested-one.md`, parts 3 and 4: what the
   scripts of `just` and `dist` get right and wrong.
 - `sysctl -n hw.optional.arm64` tells Apple Silicon also under Rosetta.
-- Whether macOS stops a binary that was downloaded with a browser is not known. A trial must not open a dialog on the human's
-  screen. If it stays unknown, the README recommends the script and says nothing about it.
+- macOS and downloads (`docs/research/2026-12-27-a-strangers-first-install.md`, part 1): a file that `curl` fetched has no quarantine mark, so the script is not affected. A browser marks the
+  archive, `tar` passes the mark on to `qrun`, and `spctl --assess` rejects it. What the user then sees was not tried, because it can open a dialog on the
+  human's screen; a macOS runner can show it (`2026-12-26-rehearse-the-release.md`). The README sends people on a Mac to the script or to cargo.
+- `zsh -c` reads only `.zshenv`, `zsh -lc` also `.zprofile`; `.zshrc` is read only by an interactive shell. A harness that is running keeps its old `PATH`.
+- BusyBox (Alpine) knows `sha256sum -c`, not `--check`. Alpine has `wget` and no `curl`; `ubuntu:24.04` and `debian:stable-slim` have neither. All three have
+  `sha256sum`, `tar` and `gzip`, none has `shasum`.
+- The workflow can write the version and the four checksums into the script. Then there is one file less to fetch.
 
 ## Log
 
 - 2026-12-26: split off from `2026-12-24-release-binaries.md`, which was too much for one sitting. Its criteria on installing are here.
+- 2026-12-27: what the script prints about `PATH` made exact, the note on browser downloads replaced by what was tried, and notes on Alpine added, by the research
+  turn on CLI release practice.

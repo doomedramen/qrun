@@ -25,10 +25,13 @@ steps have to be written so that nobody has to think on the day.
          ends soon, `cargo login`, `cargo publish --locked`, `cargo logout`, delete the token;
       3. publish the draft release.
 - [ ] It says what to do when a step fails, for each of the three: what is public by then and what is not. A bad version is yanked and followed by a new
-      number, never replaced.
+      number, never replaced. The table in `docs/research/2026-12-27-a-strangers-first-install.md`, part 4, says what can be taken back.
+- [ ] Before the human publishes the draft, a command shows that it is the only one for the tag and has all its files.
 - [ ] It says what a later version needs, and that crates.io can take later ones from the workflow without a token, if the human ever wants that.
 - [ ] The release workflow was run by hand on `main` and is green. Its files were installed with `install.sh` on a clean macOS runner and in a clean Linux
       container, without Rust. In each, a first job ran, and `scripts/overlap-demo.sh` passed with the installed `qrun`.
+- [ ] On the macOS runner, a `qrun` with the quarantine mark of a browser download was started under a time limit, and the log says what happened. The README
+      agrees with it.
 - [ ] The same on both from the packaged crate (`cargo package`), built with and without `--locked`.
 - [ ] A workflow that is started by hand does this again with the public addresses, for `2026-12-26-publish-the-first-release.md`.
 - [ ] The text of the draft release is written: what qrun is, how to install it, what it runs on. No list of commits.
@@ -46,3 +49,4 @@ steps have to be written so that nobody has to think on the day.
 ## Log
 
 - 2026-12-26: filed while preparing milestone 3.
+- 2026-12-27: criteria on the draft's files and on a quarantined binary added by the research turn on CLI release practice.

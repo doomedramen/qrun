@@ -31,6 +31,10 @@ Decided in `docs/decisions/2026-12-26-how-the-first-release-is-made.md`, 4 and 5
 - [ ] The Linux binaries run on a system without glibc (Alpine) and on an old one with it.
 - [ ] Shown before the merge, because nothing is pushed from a branch: a musl build in the Linux machine with the suite on it, and the steps of the workflow
       by hand on macOS. The first run on GitHub comes with the merge. The log says so, and `2026-12-26-rehearse-the-release.md` needs a green one.
+- [ ] The version of Rust is written in the workflow, so that the run for the tag builds what the rehearsal built. Raising it is a change like any other.
+- [ ] The draft is made last, with all its files at once. A second run for the same tag, also after an upload that failed, leaves one complete draft. It never
+      touches a release that is published.
+- [ ] It uses only actions of GitHub itself, each named by its full commit, and no cache.
 - [ ] The licence texts come from `scripts/licences TARGET`, run for each target with the toolchain of the build. It needs `rustup component add rust-src`. `cargo-deny --locked check advisories`
       passes before anything is built; until this workflow exists, that check runs only when `ci.yml` is started by hand.
 - [ ] `docs/architecture.md` ("CI") describes the workflow.
@@ -40,8 +44,9 @@ Decided in `docs/decisions/2026-12-26-how-the-first-release-is-made.md`, 4 and 5
 - Findings: `docs/research/2026-12-24-release-path.md`, part 3, and `docs/research/2026-12-25-released-build-against-the-tested-one.md`, part 2. The second
   names a free runner for each target (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-latest`, `macos-15-intel`), so nothing needs `cross` or
   emulation. Check that they still exist.
-- Build the Linux binaries on Linux: `ring` needs a C compiler for the target. `musl-tools` has `musl-gcc`; for `aarch64`
-  it probably has to be named: `CC_aarch64_unknown_linux_musl=musl-gcc`.
+- Build the Linux binaries on Linux: `ring` needs a C compiler for the target. The ordinary `gcc` does, without `musl-tools`:
+  `CC_aarch64_unknown_linux_musl=gcc cargo build --release --locked --target aarch64-unknown-linux-musl` worked in the Linux machine. `x86_64` was not tried.
+- `gh release create --draft TAG FILES` does not look for an older draft, and leaves a half-filled one if an upload fails (`docs/research/2026-12-27-a-strangers-first-install.md`, part 3).
 - With usual names for the archives, tools such as `mise` (`mise use github:OWNER/REPO`) and `cargo binstall` find them by themselves. Not tried.
 - Limits for the Linux machine: `.loop/local.md`.
 - An agent makes no account, no token, no tag and no public release.
@@ -57,3 +62,6 @@ Decided in `docs/decisions/2026-12-26-how-the-first-release-is-made.md`, 4 and 5
 - 2026-12-26: the criterion on `scripts/licences` and the advisories added, from the work on `2026-12-24-ship-dependency-licences.md`.
 - 2026-12-27: `rust-src` added: `scripts/licences` reads the notices in the source of Rust itself. A new Rust release can make it stop until somebody has read
   its new notices; the message says what to do.
+- 2026-12-27: criteria on a fixed Rust, on one complete draft and on the actions added, and the note on `musl-gcc` corrected, by the research turn on CLI release practice
+  (`docs/research/2026-12-27-a-strangers-first-install.md`, parts 2 and 3). The suite passed on a static ARM build of 42af1a8 in the Linux machine:
+  363 tests, task 900.
