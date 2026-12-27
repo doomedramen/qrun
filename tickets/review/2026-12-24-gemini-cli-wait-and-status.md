@@ -65,3 +65,7 @@ The behaviour is decided: "Under Gemini CLI" in `docs/features/run.md` and in `d
   - `scripts/q run -g heavy -- cargo test`: first 12 failures (task 832), all in tests that copy the variables of the test helper,
     which had come to hold a removed one. Helper changed; then all passed (task 835): 118 unit, 229 integration, 3 + 4 others.
     `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: no findings. Not run on Linux.
+- 2026-12-27 (implementer): from the review: the child of the tests, `waits_as_a_child`, may start no process any more
+  (`RLIMIT_NPROC` 0), so that qrun cannot start the test program as the daemon there. Tried with a temporary test that stops the
+  daemon first (task 846): the child ended with `the daemon is not available`, and no daemon was started. Root is exempt.
+  The five touched tests pass (task 853); task 850 failed only because it ran a stale build with the temporary code.

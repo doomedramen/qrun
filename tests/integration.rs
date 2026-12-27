@@ -1906,12 +1906,22 @@ fn a_terminal_of_gemini_cli_gets_the_one_line_for_a_repeated_status() {
 const CHILD: &str = "QRUN_TEST_WAIT";
 
 /// No test of its own. The tests below run this program again with only this one, which then is a `run` or a
-/// `wait` that says at each look, and not every 4 minutes, that it still waits. Its daemon has to run.
+/// `wait` that says at each look, and not every 4 minutes, that it still waits.
+///
+/// Its daemon has to run: if it has ended, qrun starts this program as the daemon, and that runs every test with
+/// `daemon` in its name. So the child may start no process, and ends with an error instead. The limit does not
+/// hold for root.
 #[test]
 fn waits_as_a_child() {
     let Ok(what) = std::env::var(CHILD) else {
         return;
     };
+    let none = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: the limits are valid for the call.
+    assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NPROC, &none) }, 0);
     let silence = qrun::cmd::silence();
     assert!(silence.is_none_or(|s| s == Duration::from_secs(240)));
     let silence = silence.map(|_| Duration::ZERO);
