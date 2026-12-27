@@ -18,7 +18,7 @@ fail() {
 # Takes away the temporary folder, and after an error also the folders that were made for the program.
 clean_up() {
     [ -z "$tmp" ] || rm -rf "$tmp"
-    [ -z "$made" ] || find "$made" -depth -type d -exec rmdir {} \;
+    [ ! -d "$made" ] || find "$made" -depth -type d -exec rmdir {} \;
 }
 
 main() {

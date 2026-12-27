@@ -55,6 +55,15 @@ impl Trial {
         trial
     }
 
+    /// The same once more, in a directory of its own.
+    fn copy(&self, name: &str) -> Trial {
+        let copy = Trial {
+            dir: self.dir.with_extension(name),
+        };
+        self.sh("cp -R . \"$1\"", &[copy.dir.to_str().unwrap()]);
+        copy
+    }
+
     fn sh(&self, script: &str, args: &[&str]) -> String {
         let mut c = Command::new("sh");
         c.args(["-euc", &format!("{FAKE}{script}"), "sh"])
@@ -188,13 +197,14 @@ fn after_a_failure_all_is_as_before() {
     ] {
         cases.push((wrong.to_owned(), reason));
     }
+    let fresh = Trial::new("failure");
     for (number, (wrong, reason)) in cases.iter().enumerate() {
-        let t = Trial::new(&format!("failure-{number}"));
+        let t = fresh.copy(&number.to_string());
         t.sh(wrong, &[]);
         refuses(&t, &mut t.command(), reason);
     }
 
-    let t = Trial::new("call");
+    let t = fresh;
     refuses(&t, t.command().arg("--help"), "takes no arguments");
     refuses(&t, t.command().env_remove("HOME"), "HOME is not set");
     let relative = &mut t.command();
