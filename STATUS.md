@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- The docs say that a container goes on after a cancel and how to end it, and when `timeout` does not end a `docker run`.
 - The published crate holds only what the build needs and is version 0.2.0; the CI checks its files and its metadata. Publishing is for the human.
 - `qrun instructions` prints the block for agents, the same text as in the README.
 - The licence notices of the crates compiled into qrun can be written with `scripts/licences`, and a step on GitHub checks them.

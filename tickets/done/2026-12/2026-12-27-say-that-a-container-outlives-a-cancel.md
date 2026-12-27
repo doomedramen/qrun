@@ -1,6 +1,6 @@
 ---
 title: Say that a container goes on after a cancel, and how to end it
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: docs
@@ -71,3 +71,6 @@ change is text only.
   - The trial's daemon, its launchd job, its folder and all `qrun-trial-` containers are gone. OrbStack was left running.
   - `docs/features/daemon.md` links to this ticket in `tickets/done/2026-12/`, where the merger puts it.
 - 2026-12-27, implementer: wording as the review asked, in the README, `cancel.md` and `daemon.md`: a job that is still queued needs the `cancel`, and `--rm` frees the name (both found by the reviewer, not tried again here). `cargo test --test docs`: 5 passed.
+- 2026-12-27: review approved, the asked changes made. Merged: the docs and the README say that a container goes on after a cancel and how to end it.
+  Rebased on `42af1a8`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo test --no-run`: exit 0.
+  `scripts/q run -g heavy -- cargo test` on macOS: task 897 exit 0, 119 + 5 + 233 + 3 + 4 passed. No Linux run: only text changed.
