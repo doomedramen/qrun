@@ -429,7 +429,7 @@ two stands behind it. The CI runs those of Linux with and without a systemd user
 "Starting", whose queue it is: `each_home_has_its_own_daemon`,
 `a_command_with_the_home_of_another_user_says_that_jobs_can_overlap`,
 `a_closed_home_folder_is_a_daemon_that_cannot_be_reached`,
-`a_user_whom_the_database_forgot_keeps_the_queue` (Linux, where the user may make a user namespace). In `src/config.rs`: `another_home_is_the_same_queue`,
+`a_user_whom_the_database_forgot_keeps_the_queue` (Linux, where the user may make a user and a mount namespace). In `src/config.rs`: `another_home_is_the_same_queue`,
 `the_user_database_is_read`, `home_counts_only_without_a_folder_in_the_user_database`,
 `home_counts_where_the_folder_is_neither_owned_nor_writable`, `root_with_the_home_of_a_user_is_told_of_the_other_queue`,
 `default_places_and_those_of_qrun_home`, `the_answer_of_getent_is_read`, `getent_gets_nothing_of_the_caller`,
