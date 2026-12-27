@@ -30,6 +30,11 @@ steps have to be written so that nobody has to think on the day.
 - [ ] `docs/releasing.md` says: publish the draft only when no run of the release workflow for the tag is queued or running. (A run that lists and then deletes
       drafts would delete one that is published in that second.)
 - [ ] It says what a later version needs, and that crates.io can take later ones from the workflow without a token, if the human ever wants that.
+- [ ] For a later version it also has the steps, with commands, to try it against the last released binary in one `QRUN_HOME`, in both directions: a newer command with the older
+      daemon, an older command with the newer one, and a daemon of each that takes over a queue file of the other with a job in it. It says when to do that (at least when the
+      pin of pueue, a file in qrun's folders or a request to the daemon changes) and that `SPOKEN` in `src/pueue.rs` keeps the older versions that still fit.
+- [ ] "Two versions at once" in `docs/architecture.md` names all that a later version has to keep: also the eight rows of the table in
+      `docs/research/2026-12-27-what-0-2-0-fixes-for-good.md`, part 4, each checked against the code. `docs/releasing.md` links to it.
 - [ ] The release workflow was run by hand on `main` and is green. Its files were installed with `install.sh` on a clean macOS runner and in a clean Linux
       container, without Rust. In each, a first job ran, and `scripts/overlap-demo.sh` passed with the installed `qrun`.
 - [ ] On the macOS runner, a `qrun` with the quarantine mark of a browser download was started under a time limit, and the log says what happened. The README
@@ -52,3 +57,4 @@ steps have to be written so that nobody has to think on the day.
 
 - 2026-12-26: filed while preparing milestone 3.
 - 2026-12-27: criteria on the draft's files and on a quarantined binary added by the research turn on CLI release practice.
+- 2026-12-27: criteria on trying two versions and on what a later version has to keep added by the research turn on the pueue boundary.

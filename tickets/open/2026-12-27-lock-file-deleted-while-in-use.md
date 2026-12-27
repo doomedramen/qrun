@@ -45,7 +45,10 @@ release: later an older and a newer qrun have to agree on the lock.
 - To look at the file again once it is locked, and to open it anew if the path names another one, covers only the command that waits. For the one that
   holds it, the lock has to lie where no cache is cleared, such as the daemon's directory. Not tried.
 - `identity` in `src/daemon.rs` compares two files already.
+- The release does not have to wait for this. Afterwards a lock in another place is still possible if a newer command takes the old lock too, always in the same order: 0.2.0 knows only
+  `lock` in the cache (`docs/research/2026-12-27-what-0-2-0-fixes-for-good.md`, part 4). Not tried.
 
 ## Log
 
 - 2026-12-27: filed by the research turn on races and identity.
+- 2026-12-27: note on a change after the release added by the research turn on the pueue boundary.
