@@ -1,3 +1,6 @@
+//! The parts of the program `qrun`, as a library only so that they can be tested. It is no public interface:
+//! anything in it can change or go in any version, without notice. Use the program.
+
 pub mod cmd;
 pub mod config;
 pub mod daemon;

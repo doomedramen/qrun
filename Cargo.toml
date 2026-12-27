@@ -1,10 +1,16 @@
 [package]
 name = "qrun"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.89"
-description = "Queue heavy jobs on one machine with very little token use, on top of pueue"
+description = "A job queue for one machine, so that heavy jobs of AI coding agents (tests, benchmarks) run one at a time and print little"
 license = "MIT"
+repository = "https://github.com/doomedramen/qrun"
+keywords = ["queue", "jobs", "agents", "benchmark", "cli"]
+categories = ["command-line-utilities", "development-tools"]
+# What is published, which can never be replaced or deleted. The CI checks it ("The published crate" in
+# docs/architecture.md).
+include = ["/src/**/*.rs", "/src/instructions.md", "/README.md", "/LICENSE"]
 
 [dependencies]
 chrono = "0.4"

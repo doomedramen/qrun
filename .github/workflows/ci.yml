@@ -85,6 +85,22 @@ jobs:
           rustup toolchain install "$version" --profile minimal
           cargo "+$version" check
 
+  crate:
+    name: The published crate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # A published version can never be replaced. See "The published crate" in docs/architecture.md.
+      - name: Check that nothing else is in it
+        run: |
+          cargo package --locked --list > "$RUNNER_TEMP/files"
+          ! grep -vxE 'src/[a-z_]+\.rs|src/instructions\.md|README\.md|LICENSE|Cargo\.(lock|toml|toml\.orig)|\.cargo_vcs_info\.json' "$RUNNER_TEMP/files"
+      - name: Build it from its own files
+        run: cargo package --locked
+
   licences:
     name: Licences of the dependencies
     runs-on: ubuntu-latest

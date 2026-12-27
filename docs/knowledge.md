@@ -17,9 +17,9 @@ The human's goal (2026-12-24): qrun is what any AI agent reaches for to run a ta
 that must not overlap with another, such as a benchmark, whose results are wrong when
 two run at once.
 
-### What exists today (v0.1.0)
+### What exists today (v0.2.0)
 
-`run`, `submit`, `wait`, `status`, `log`, `cancel`, groups with limits, dedupe, saved
+`run`, `submit`, `wait`, `status`, `log`, `cancel`, `instructions`, groups with limits, dedupe, saved
 logs with 7-day pruning.
 
 ### Harden what exists

@@ -3,7 +3,8 @@
 ## Stack
 
 - Rust, edition 2021, Rust 1.89 or newer. One binary crate `qrun` with a library
-  (`src/lib.rs`) so the parts can be unit-tested.
+  (`src/lib.rs`) so the parts can be unit-tested. The library is no public interface, and its first doc comment
+  says so ([decision](decisions/2026-12-26-how-the-first-release-is-made.md), 7).
 - `clap` (CLI parsing, with `derive`), `serde_json`, `toml`, `chrono`.
 - [pueue](https://github.com/Nukesor/pueue), built in: the crates `pueue` (its daemon)
   and `pueue-lib` (its client and message types), both pinned to an exact version.
@@ -232,6 +233,8 @@ the packages are `jq` and `perl`.
 - `Oldest supported Rust` runs `cargo check` on Linux with the `rust-version` of `Cargo.toml`. That
   the macOS code calls nothing newer in the standard library is checked by clippy
   (`incompatible_msrv`).
+- `The published crate` lists the files of [the package](#the-published-crate), fails if one is not expected there,
+  and builds the package from its own files.
 - `Licences of the dependencies` runs `cargo-deny check licenses`, and `scripts/licences` for each of the
   four targets ([licences](#licences)), so a change of `Cargo.lock` that brings a new notice fails on the push with that change. On a push
   that is with a fixed version of Rust, whose own notices have been read. Started by hand, it takes the newest Rust, and also looks for
@@ -244,6 +247,15 @@ machine of its own.
 
 An agent reads the result with `gh run list --branch main`, and what failed with
 `gh run view ID --log-failed`.
+
+## The published crate
+
+`include` in `Cargo.toml` names what `cargo publish` uploads: the sources, `src/instructions.md`, `README.md` and `LICENSE`. cargo
+adds `Cargo.toml` (rewritten, and as it was), `Cargo.lock` and `.cargo_vcs_info.json`, which holds the commit. Nothing else belongs in it, because a
+published version can never be replaced or deleted. The tests stay out, so cargo warns that it ignores them.
+
+A new file that the build reads and that is no `.rs` file has to be added to `include`, and to the list in the CI. If it is forgotten, only the build of
+the package fails, not `cargo build` in the checkout. `cargo package --list` shows the files.
 
 ## Licences
 
