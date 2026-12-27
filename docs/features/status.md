@@ -6,13 +6,55 @@ Shows the tasks that are queued or running. Finished tasks are not shown.
 
 ## Table
 
-Columns: `ID GROUP STATE WAITED RAN DIR COMMAND`. Group is cut to 8
-characters, the directory to 28 columns (with the home directory shown as `~`), the command to
-60 characters. A directory that is too long loses its start and begins with `…`, because git worktrees differ in the last part:
-`…orktrees/fix-the-login-page`. A character that takes two columns counts as two. Each task has one line: a newline in a command is shown as a space. `RAN` is `-` for a task that has not started. `WAITED` for a queued task counts up
-to now.
+Columns: `ID GROUP STATE WAITED RAN PROJECT DIR COMMAND`:
+
+```
+  ID GROUP STATE   WAITED    RAN PROJECT DIR              COMMAND
+  12 heavy running   0.3s  4m10s shop    .                cargo test
+  13 heavy queued   3m02s      - shop    fix-login/src    cargo bench
+  14 heavy queued     12s      - -       ~/Downloads/data ./convert all.csv
+```
+
+Each task has one line: a newline is shown as a space. `RAN` is `-` for a task that has not started. `WAITED` for a queued task counts up
+to now. `PROJECT` and `DIR` say where the job runs ([The project](#the-project)).
+
+A column is as wide as what is in it, up to a limit, so that a person can read the table in a window of 80 columns. A character
+that takes two columns counts as two. What is cut has `…` there:
+
+- The group has at most 8 columns, the project 24 and the directory 40, and the command 60 characters.
+- The project and the directory give way until 20 columns are left for the command, not counting [the mark](#the-mark). The directory gives
+  way first, then the project, and neither to less than 10 columns. After that the command runs over the edge, where `--watch` cuts it.
+- The window is that of the terminal on stdout. Without a terminal, or if it does not know its size, it counts as 80 columns.
+- A group and a project lose their end. A directory loses its start, because git worktrees differ in the last part.
 
 Empty queue: `qrun: queue empty`.
+
+## The project
+
+(The human asked for the name, 2026-12-27; [details](../decisions/2026-12-27-how-status-names-the-project.md).)
+One queue serves all projects of the machine. `PROJECT` is the name of the git repository that the job's directory is in, and `DIR` the
+place in it:
+
+| The job runs in | `PROJECT` | `DIR` |
+|---|---|---|
+| `~/shop`, the folder of the repository | `shop` | `.` |
+| `~/shop/src/api` | `shop` | `./src/api` |
+| `~/shop/.claude/worktrees/fix-login`, a linked worktree | `shop` | `fix-login` |
+| `~/fix-login/src`, a linked worktree beside it | `shop` | `fix-login/src` |
+| `~/worktrees/ab12/shop`, a linked worktree with the name of the project | `shop` | `ab12/shop` |
+| `~/shop/libs/tls`, a submodule | `shop` | `./libs/tls` |
+| `~/fix-login`, a worktree of the bare repository `~/shop.git` or `~/shop/.bare` | `shop` | `fix-login` |
+| `~/Downloads`, in no repository | `-` | `~/Downloads` |
+
+- The name is that of the folder on the disk, not that of the remote, and the same for all worktrees of a repository.
+- In a directory that is too long, the part below the folder of the worktree goes first: `fix-login/…/core`, then `…x-login/…`.
+- Without a project, `PROJECT` is `-` and `DIR` the whole directory, with the home directory shown as `~`. That is so outside a
+  repository, where git's files cannot be read or lead nowhere, and for a job that qrun has not noted down: one of an older qrun, until a
+  `run` or `submit` attaches to it, or of somebody else's pueue.
+- The project is looked up when the job is queued. So it stays when the folder is deleted while the job waits, and
+  `status` never looks at the directory of a job, which could be on a network drive that does not answer. No `git` is started.
+
+How qrun knows is in [architecture](../architecture.md), "Which project a task belongs to".
 
 ## The mark
 
@@ -21,8 +63,8 @@ Empty queue: `qrun: queue empty`.
 A job goes on when the `run` or `wait` of its caller is stopped. Then `(nobody waits)` stands before its command:
 
 ```
-  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
-  12 heavy    running     0.3s   4m10s …orktrees/fix-the-login-page (nobody waits) cargo test
+  ID GROUP STATE   WAITED    RAN PROJECT DIR       COMMAND
+  12 heavy running   0.3s  4m10s shop    fix-login (nobody waits) cargo test
 ```
 
 - A queued or running job has it if somebody waited for it with `run` or `wait`, inside a job or not, each such wait was stopped by a signal,
@@ -106,7 +148,7 @@ and no cancelling.
   lines. A line that is too long is cut, with `…` at its end. Of tasks that do not fit, the last line says how many there are: `… 5 more`.
   A new size of the window counts from the next drawing on. An old table may stay among the lines that the terminal keeps
   when the window gets larger, so that nothing the shell has written is lost.
-- **Characters.** A control character in a command, a directory or a group is shown as a space, so that it cannot change the terminal. A character that
+- **Characters.** A control character in a command, a directory, a project or a group is shown as a space, so that it cannot change the terminal. A character that
   is not ASCII counts as two columns wide when a line is cut.
 - **Its end.** It changes nothing about the terminal: no setting, no second screen, no hidden cursor. So any signal ends it as
   it ends every program, and leaves the last table with the cursor on the line below. After Ctrl-Z and `fg` it begins again at
@@ -123,7 +165,7 @@ and no cancelling.
 ## JSON
 
 `--json` prints one array of objects: `id`, `group`, `state`, `waited_s`, `ran_s`,
-`dir`, `command`. Nothing is cut. [The mark](#the-mark) is not in it: a script that cancels every job with it would end some that
+`dir`, `command`. Nothing is cut. [The project](#the-project) is not in it: `dir` is whole there. [The mark](#the-mark) is not in it: a script that cancels every job with it would end some that
 their agents come back for. An empty queue prints `[]`.
 
 ## States
@@ -142,7 +184,15 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 "Table" and "States": `the_table_has_a_line_for_each_task_and_the_json_all_of_it`,
 `status_has_one_line_for_a_command_with_newlines`, `status_of_an_empty_queue_is_not_repeated` (the empty queue),
 `status_says_no_change_until_a_task_changes` (a finished task is not shown). In `src/fmt.rs`:
-`a_directory_loses_its_start_and_fills_its_columns`.
+`a_directory_loses_its_start_and_fills_its_columns`, `a_name_loses_its_end_and_fills_its_columns`. What gives way:
+`the_table_shows_the_command_and_the_mark_in_80_columns` (`--watch`, also in a wider window), and in `src/cmd.rs`:
+`the_directory_gives_way_before_the_project`.
+
+"The project": `the_table_names_the_project_of_a_job_wherever_it_runs` (each row of the list, and that `--json` is as before),
+`a_job_outside_a_project_shows_its_directory`, `a_job_keeps_its_project_when_the_folder_is_gone`,
+`a_job_of_an_older_qrun_gets_its_project_when_somebody_attaches`, `a_watch_reads_the_project_of_a_task_once`. In `src/fmt.rs`:
+`a_path_below_a_folder_gives_way_before_the_folder`. Not tested: a network drive that does not answer; that `status` does not look is
+shown by a folder that is gone.
 
 "The mark": `a_job_is_marked_once_each_wait_for_it_was_stopped` (also that a submitted job has none, and that a new `wait` or an attached
 `run` takes it away), `a_wait_inside_a_job_counts_like_any_other`, `a_job_of_which_nothing_is_known_gets_no_mark` (that of an

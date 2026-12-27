@@ -78,7 +78,7 @@ This tool was called `agentq` up to v0.1.0. To switch:
 qrun run [-g GROUP] [--tail N] [-C DIR] -- CMD...   # queue, wait, print tail, exit with the job's code
 qrun submit [-g GROUP] [-C DIR] -- CMD...           # queue, print only the task id
 qrun wait ID [--tail N]                             # block until done; same output and exit code as run
-qrun status [--json]                                # queued/running: id, group, state, waited, ran, dir, command
+qrun status [--json]                                # queued/running: id, group, state, waited, ran, project, dir, command
 qrun log ID [--print]                               # path of the log (or print it)
 qrun cancel ID                                      # cancel a queued or running task
 qrun instructions                                   # print the block for agents (see "For agents")
@@ -161,6 +161,7 @@ Behaviour notes:
   the table was last printed, less than 5 minutes ago, it prints one line instead:
   `qrun: 1 running, 2 queued, no change since 20s ago; do not poll, a wait returns when its task is done`.
   `status --json` always prints everything.
+  `PROJECT` is the folder of the git repository that the job runs in, and `DIR` the worktree or the folder in it (`.` is the project itself).
   `(nobody waits)` before a command means that each `run` or `wait` for that job was stopped. The job goes on, and its caller may still
   come back for the result.
 - `status --watch` is for a person at a terminal: the table, drawn again every second until Ctrl-C. An agent gets an error

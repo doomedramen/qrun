@@ -125,6 +125,8 @@ Chosen 2026-12-26, for milestone 3 ([decision](decisions/2026-12-26-answers-to-t
   "do not poll" line. It is for a person, or a coordinator that has just stopped an agent and looks once; agents are not told to
   look. ([Finding](research/2026-12-25-a-job-nobody-waits-for.md), "Option 3 in detail";
   [seen again](research/2026-12-26-a-day-with-only-the-readme.md), part 6.)
+- `status` names the project of each job, the folder of its git repository, beside the directory in it. One queue serves all projects
+  of a machine, and the human could not tell which ones had jobs in it (2026-12-27).
 - The instructions tell agents to put a time limit into a command that may hang: `qrun run -- timeout 600 CMD`, which ends with
   `failed (exit 124)`. A job that hangs holds its group until somebody cancels it, and the time limit of a harness ends only the
   `run`. qrun itself gets no time limit. ([Finding](research/2026-12-24-what-names-the-queue.md), part 4.)

@@ -5,7 +5,7 @@
 | Date | 2026-12-27 |
 | Made by | agent |
 | Ticket | 2026-12-26-status-tells-whose-job-was-left.md |
-| Status | to review |
+| Status | to review; point 5 is overturned by 2026-12-27-how-status-names-the-project.md: the directory has no fixed width, and is cut and counted as before |
 
 ## Decision
 
