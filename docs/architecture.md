@@ -42,6 +42,7 @@ last `status` call showed.
 | `src/out.rs` | Writes to stdout and stderr, where a reader that went away is not an error ("Exit codes" below). |
 | `src/quote.rs` | Shell-quotes an argument list into one command line. |
 | `src/stopped.rs` | The line of a `run` or `wait` that a signal stops, and its end by that signal ([run](features/run.md), "When it is stopped"). |
+| `src/watch.rs` | `status --watch`: who may, what fits into the window, and drawing it ([status](features/status.md), "Watching"). |
 | `src/status_last.rs` | What `status` showed last: its file, and whether a call only repeats it. |
 | `tests/integration.rs` | End-to-end tests. |
 | `scripts/q` | Queues the heavy commands of this project's own loop ([dogfooding](#dogfooding)). Not part of the tool. |

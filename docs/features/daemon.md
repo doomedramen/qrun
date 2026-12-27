@@ -8,7 +8,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
 
 - Every command that needs the queue (`run`, `submit`, `wait`, `status`, `log`,
   `cancel`) starts the daemon if it is not running, waits until it answers, and goes
-  on. Nothing is printed about it.
+  on. Nothing is printed about it. `status --watch` is the exception: it only looks whether one runs
+  ([status](status.md), "Watching").
 - A user has one daemon, and with it one queue, whatever `HOME` says: qrun takes the home folder from the
   user database. A command with another `HOME`, as in a test script or for an agent with a home of its
   own, waits in the same line as all others.

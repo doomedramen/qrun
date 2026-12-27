@@ -1,6 +1,6 @@
 # status
 
-`qrun status [--json]`
+`qrun status [--json]`, or `qrun status --watch` for a person at a terminal
 
 Shows the tasks that are queued or running. Finished tasks are not shown.
 
@@ -64,6 +64,34 @@ terminal does not count as one for condition 1, because Gemini CLI runs its comm
 All other conditions hold as they are.
 (Human, 2026-12-24, [decision](../decisions/2026-12-24-gemini-cli-exceptions.md).)
 
+## Watching
+
+(Human, 2026-12-26, [decision](../decisions/2026-12-26-status-has-a-live-view-for-people.md);
+[details](../decisions/2026-12-27-how-a-watch-draws-and-what-it-says.md).)
+`qrun status --watch` is for a person who wants to see the queue move. It shows the date and time and below it the
+[table](#table), and draws both again in place about once a second, until it is stopped with Ctrl-C. There are no keys, no scrolling
+and no cancelling.
+
+- **Who may.** If stdout is not a terminal, `GEMINI_CLI` is `1`, `TERM` is `dumb` (as in the terminals that Codex gives its
+  commands), or `--json` is given too, it prints only this line on stderr, exit 125:
+  `qrun: --watch is for a person at a terminal; to wait for a task: qrun wait ID`. `--help` says that it is for a person, and the
+  [instructions](instructions.md) for agents do not name it.
+- **The window.** The table is at the top of the window. What was there before is moved out at the top, where the terminal keeps old
+  lines. A line that is too long is cut, with `…` at its end. Of tasks that do not fit, the last line says how many there are: `… 5 more`.
+  A new size of the window counts from the next drawing on. An old table may stay among the lines that the terminal keeps
+  when the window gets larger, so that nothing the shell has written is lost.
+- **Characters.** A control character in a command, a directory or a group is shown as a space, so that it cannot change the terminal. A character that
+  is not ASCII counts as two columns wide when a line is cut.
+- **Its end.** It changes nothing about the terminal: no setting, no second screen, no hidden cursor. So any signal ends it as
+  it ends every program, and leaves the last table with the cursor on the line below. After Ctrl-Z and `fg` it begins again at
+  the top, and what the shell has written meanwhile stays among the old lines. It ends too when its window is closed.
+- **The daemon.** It neither starts a daemon nor keeps an idle one alive, takes no lock and writes no file. Without a daemon it shows
+  `qrun: queue empty (no daemon)`, and goes on when one starts. Jobs that a stopped daemon has left in the queue are not
+  shown before the next command starts one. If the daemon does not answer, it says so in the place of the
+  table, `qrun: the daemon does not answer: REASON`, and asks again. Any other error, such as a daemon of another version that it cannot talk to,
+  ends it with the error below the last table and the exit code of `status`.
+- **Other callers.** It is no previous call for [a repeated check](#a-repeated-check).
+
 ## JSON
 
 `--json` prints one array of objects: `id`, `group`, `state`, `waited_s`, `ran_s`,
@@ -76,7 +104,7 @@ All other conditions hold as they are.
 ## Errors
 
 The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)). `status` never says that the
-queue is empty then, because only the daemon knows.
+queue is empty then, because only the daemon knows. `--watch` is different ("Watching").
 
 ## Works when
 
@@ -95,6 +123,14 @@ has seen), `a_status_without_a_daemon_says_nothing_about_the_queue` (the file is
 `any_difference_in_the_tasks_counts`, `only_states_that_occur_are_counted_and_running_comes_first`.
 
 "Under Gemini CLI": `a_terminal_of_gemini_cli_gets_the_one_line_for_a_repeated_status`.
+
+"Watching": `a_watch_draws_the_table_of_status_again_in_place` (also keys and control characters), `a_watch_is_for_a_person_only`,
+`a_watch_fits_the_window_also_when_that_changes`, `a_watch_leaves_the_last_table_and_the_terminal_as_it_was`,
+`a_watch_that_goes_on_after_a_stop_keeps_what_the_shell_has_written`, `a_watch_neither_starts_a_daemon_nor_keeps_one_alive`,
+`a_watch_goes_on_when_the_daemon_does_not_answer_for_a_while`, `an_error_ends_a_watch_below_its_last_table`,
+`a_watch_is_no_previous_call_of_status`. In `src/watch.rs`: `a_line_takes_one_row_whatever_is_in_it`,
+`a_low_window_says_how_many_tasks_are_left_out`, `only_a_window_that_grows_can_show_old_lines_again`. Not tested: Ctrl-Z itself, because it needs
+a shell with job control; the test sends STOP and CONT, and it was tried by hand in one.
 
 "JSON": `the_table_has_a_line_for_each_task_and_the_json_all_of_it`, `submit_then_wait_and_dedupe` (the empty queue).
 

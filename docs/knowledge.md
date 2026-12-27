@@ -130,6 +130,12 @@ Chosen 2026-12-26, for milestone 3 ([decision](decisions/2026-12-26-answers-to-t
   clock and 0.7 to 0.9 s of CPU. ([Finding](research/2026-12-24-benchmark-isolation.md), part 2;
   [measured](research/2026-12-25-telling-that-the-machine-was-busy.md).)
 
+### A live table for a person
+
+Chosen 2026-12-26, for milestone 3 ([decision](decisions/2026-12-26-status-has-a-live-view-for-people.md)). `qrun status --watch` shows
+the table of `status` and draws it again in place every second. For people only: agents wait. It is nothing more than the table. Detail in
+[status](features/status.md), "Watching".
+
 ### Renamed to qrun
 
 Chosen 2026-12-24, for milestone 1. The crate name `agentq` is taken on crates.io by
