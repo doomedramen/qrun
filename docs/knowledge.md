@@ -268,6 +268,13 @@ line beside it: *before you run a test suite, a benchmark or anything else heavy
 agent that skips the call knows nothing. Which works better was not measured. It needs only `qrun instructions`, which milestone 3 builds.
 ([Finding](research/2026-12-26-other-queues-for-agents.md), part 6.)
 
+### PROPOSED: `cancel` says when a container may go on
+
+`qrun cancel` ends Docker's client, not the container, which then works beside the next job. `cancel` lists the processes of the job before it ends them, so it could
+see one called `docker` or `podman` and add one line: `qrun: the job used docker: its container may still run (docker ps)`. It costs nothing in all other cases,
+and reaches the agent at the moment it matters. The price: a list of names in the code, and a line that is sometimes wrong, as after a `docker ps`. Not tried.
+([Finding](research/2026-12-27-where-two-jobs-still-overlap.md), part 1.)
+
 ### A scheduler of our own in place of pueue
 
 The human, 2026-12-24: needed if the CPU priority problem could not be got around. It

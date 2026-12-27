@@ -66,7 +66,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
   killed `run`.
 - **Looking for**: any way a job can be lost, doubled, or reported with the wrong
   result (see "Must never happen" in `docs/goals.md`).
-- **Last run**: 2026-12-24
+- **Last run**: 2026-12-27
 
 ### The pueue boundary
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-27, track races and identity: after milestone 2, where can two jobs of one group still overlap, or one job run twice or get another's result? [Finding](2026-12-27-where-two-jobs-still-overlap.md)
 - 2026-12-26, topic (raised by the human): can a job on macOS be responsible for itself, so that a permission such as screen recording goes to its own program and not to `qrun`? [Finding](2026-12-26-permission-for-the-jobs-own-program.md)
 - 2026-12-26, track job queues: how do qex and the other new queues for agents solve what qrun solves: one wait, no overlap, a stopped wait, agents that must learn to use it? [Finding](2026-12-26-other-queues-for-agents.md)
 - 2026-12-26, track docs against code: do the decisions that wait for the human, the README and the docs of the commands still say what the program does? [Finding](2026-12-26-decisions-to-review-against-the-program.md)
