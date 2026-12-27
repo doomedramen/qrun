@@ -15,7 +15,8 @@ The human chose that `status` marks such a job and shows the end of a long direc
 1. **The words** are `(nobody waits)`, before the command: `(nobody waits) cargo test`.
 2. **`--json` does not have it.**
 3. **When qrun is not sure, there is no mark.** That is so for a job that an older qrun has queued, for one with a wait that ended with an
-   error (its caller was told), and whenever a file cannot be written, read or locked.
+   error (its caller was told), and whenever a file cannot be written, read or locked. A wait that cannot have the lock deletes the
+   file; where it may do neither, an older mark stays.
 4. **How it is known.** Each new task gets a file of its own, `waited/ID`, before the daemon has the task. A wait locks it, and then
    writes into it that there was one. `status` asks the system whether a lock is there, and takes none.
 5. **A cut directory** begins with `…` and fills its 28 columns, counted as a terminal shows them. The crate `unicode-width` knows how
@@ -24,8 +25,8 @@ The human chose that `status` marks such a job and shows the end of a long direc
 ## Why
 
 - 1: it is true word for word and needs no docs. It says what is so now, not what somebody wanted or what is to be done. Whoever wants to
-  cancel sees the directory beside it. In front of the command it is still seen in a narrow window, where the end of a line is cut, and
-  only a line with the mark gets longer (priority 2 in [goals](../goals.md), small output).
+  cancel sees the directory beside it. In front of the command, at least its start is still seen in a window of 80 columns,
+  where `--watch` cuts the end of a line, and only a line with the mark gets longer (priority 2 in [goals](../goals.md), small output).
 - 2: a field is an invitation to a script that cancels all that have it, and the job of an agent that comes back after a time limit is
   among them. A field can be added at any time, and not be taken away.
 - 3: a person may cancel a job because of the mark, so a wrong one can cost a job (priority 1, no lost job). A missing one costs a question.

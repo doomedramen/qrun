@@ -64,3 +64,5 @@ in the id only. And a job whose `run` or `wait` was stopped looks like any other
     `a_job_is_marked_once_each_wait_for_it_was_stopped`, `a_job_of_which_nothing_is_known_gets_no_mark`; 5
     `the_mark_is_no_change_for_a_repeated_status`; 6 `what_is_known_about_waits_goes_with_the_task`, and the tests of jobs that wait for each
     other as they were; 7 `src/instructions.md` and the block in the README are unchanged; 8 the docs, checked by `tests/docs.rs`.
+- 2026-12-27, implementer: three changes of wording from the review, in `status.md`, the decision record (points 3 and "Why" 1) and `architecture.md`;
+  no code. `scripts/q run -g heavy -- gtimeout 280 cargo test --offline --test docs`: exit 0.

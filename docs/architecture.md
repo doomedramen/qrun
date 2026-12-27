@@ -155,7 +155,7 @@ For [the mark](features/status.md#the-mark) in `status`, each task that `run` or
 - `run` and `submit` make it, empty, before the daemon gets the task. So a wait cannot come before it, and a task without a file
   is one of an older qrun, or one that qrun did not queue.
 - Each `run` and `wait` holds a shared lock of `fcntl` on it as long as it waits, and only then writes `waited` into it if it is empty. Where
-  it may only read, it still has the lock. If it cannot have the lock, it deletes the file.
+  it may only read, it still has the lock. If it cannot have the lock, it deletes the file; where it may do neither, an older mark stays.
 - The system ends the lock with the process, however that ends. A wait that ends by itself deletes the file: the task has
   ended, or the caller was told of an error.
 - So a file that is not empty and has no lock means that each wait was stopped. `status` looks after it has the

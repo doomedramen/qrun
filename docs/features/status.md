@@ -28,7 +28,8 @@ A job goes on when the `run` or `wait` of its caller is stopped. Then `(nobody w
 - A queued or running job has it if somebody waited for it with `run` or `wait`, inside a job or not, each such wait was stopped by a signal,
   also by KILL, and nobody waits now.
 - It says nothing about whether the job is still wanted: an agent that has reached a time limit may come back for the result.
-- A new `wait` takes it away, and so does the same command with `run`, which attaches.
+- A new `wait` takes it away, and so does the same command with `run`, which attaches. A `submit` that attaches does not: its
+  caller has the id, but does not wait yet.
 - No mark is no promise that somebody waits. A job that was only submitted has none, nor one of which qrun is not sure: a job
   that an older qrun has queued, one with a wait that ended with an error, or one of which nothing could be written down. A `wait` that may not
   write there, as in some sandboxes, is seen all the same.
