@@ -111,17 +111,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # A change of the version changes the checksum too: it is in the file of the same name with .sha256.
       - name: Install cargo-deny
-        env:
-          NAME: cargo-deny-0.22.3-x86_64-unknown-linux-musl
-          SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
         run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -O "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/$NAME.tar.gz"
-          echo "$SHA256  $NAME.tar.gz" | sha256sum --check
-          tar -xzf "$NAME.tar.gz"
-          echo "$RUNNER_TEMP/$NAME" >> "$GITHUB_PATH"
+          folder=$(scripts/install-cargo-deny "$RUNNER_TEMP")
+          echo "$folder" >> "$GITHUB_PATH"
       - name: Check the licences against the list in deny.toml
         run: cargo-deny --locked check licenses
       # So that a missing text or a notice that nobody has read shows with the change that brings it, and not when a

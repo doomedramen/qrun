@@ -1,0 +1,206 @@
+#!/bin/sh
+# The steps of .github/workflows/release.yml, which can be run by hand too, all but the last. See "The release
+# workflow" in docs/architecture.md.
+#
+#   scripts/release check-tag TAG            fails if TAG is not the version in Cargo.toml
+#   scripts/release build TARGET DIR         builds qrun and writes its archive and the checksum of that into DIR
+#   scripts/release try ARCHIVE [IMAGE]      runs a job with the qrun in the archive, or does so in a container of IMAGE
+#   scripts/release demo ARCHIVE             runs scripts/overlap-demo.sh with it (a heavy command)
+#   scripts/release suite TARGET             runs the test suite on a build for TARGET (a heavy command)
+#   scripts/release draft TAG DIR            makes the draft release on GitHub from the archives in DIR
+#
+# "try" runs in a container without cargo, bash and git, so it uses only what BusyBox has too.
+set -eu
+umask 022
+export LC_ALL=C
+
+targets="aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl"
+
+die() {
+    echo "scripts/release: $1" >&2
+    exit 1
+}
+
+usage() {
+    sed -n 's/^#   \(scripts.*\)/\1/p' "$self" >&2
+    exit 2
+}
+
+sha256() {
+    if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+}
+
+check_tag() {
+    [ "$1" = "v$version" ] || die "the tag is $1, and the version in Cargo.toml is $version"
+}
+
+# The C in `ring` needs a compiler for the target. For musl the ordinary one will do, which the build would not find
+# by itself.
+cargo_for() {
+    case $target in
+        *-linux-musl) export "CC_$(echo "$target" | tr - _)=gcc" ;;
+    esac
+    cargo "$@" --locked --target "$target"
+}
+
+build() {
+    name=qrun-$version-$target
+    cargo_for build --release
+    mkdir -p "$out" "$tmp/$name"
+    scripts/licences "$target" >"$tmp/$name/THIRD-PARTY-LICENSES.txt"
+    cp LICENSE "${CARGO_TARGET_DIR:-target}/$target/release/qrun" "$tmp/$name"
+    # Root's tar gives the files to the owner that is in the archive: not to whoever has the number of the user here.
+    case $(tar --version) in
+        *GNU*) owner="--owner=0 --group=0" ;;
+        *) owner="--uid 0 --gid 0" ;;
+    esac
+    # ustar and the variable: without what macOS adds to files, which other systems warn about or unpack as files.
+    COPYFILE_DISABLE=1 tar -C "$tmp" --format ustar $owner --numeric-owner -cf "$tmp/tar" "$name"
+    gzip -9n <"$tmp/tar" >"$out/$name.tar.gz"
+    (cd "$out" && sha256 "$name.tar.gz" >"$name.tar.gz.sha256")
+}
+
+# Checks the archive and unpacks it. Sets qrun.
+unpack() {
+    name=$(basename "$archive" .tar.gz)
+    (cd "$(dirname "$archive")" && sha256 -c "$name.tar.gz.sha256")
+    tar -xzf "$archive" -C "$tmp"
+    found=$(cd "$tmp" && find . -type f -size +0 | sort | tr '\n' ' ')
+    [ "$found" = "./$name/LICENSE ./$name/THIRD-PARTY-LICENSES.txt ./$name/qrun " ] || die "$archive has: $found"
+    qrun=$tmp/$name/qrun
+    [ "$("$qrun" --version)" = "qrun $version" ] || die "$archive has another version than $version"
+}
+
+# The daemon that `try` started, and what launchd keeps of it.
+stop_daemon() {
+    daemon=
+    read -r daemon 2>/dev/null <"$tmp/daemon/pueue.pid" || :
+    if [ -n "$daemon" ] && kill "$daemon" 2>/dev/null; then
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            kill -0 "$daemon" 2>/dev/null || break
+            sleep 1
+        done
+    fi
+    if [ -f "$tmp/daemon/launchd.plist" ]; then
+        label=$(sed -n 's:.*<key>Label</key><string>\(.*\)</string>.*:\1:p' "$tmp/daemon/launchd.plist")
+        for domain in gui user; do launchctl bootout "$domain/$(id -u)/$label" 2>/dev/null || :; done
+    fi
+}
+
+try() {
+    unpack
+    code=0
+    said=$(QRUN_HOME="$tmp" QRUN_CONFIG="$tmp/none" "$qrun" run -- sh -c 'echo "a job ran"; exit 7' 2>&1) || code=$?
+    stop_daemon
+    echo "$said"
+    [ $code -eq 7 ] || die "the job ended with 7, and qrun with $code"
+    case $said in
+        *"a job ran"*) ;;
+        *) die "the output of the job is missing" ;;
+    esac
+}
+
+try_in() {
+    dir=$(cd "$(dirname "$archive")" && pwd)
+    docker run --rm --init --network none --name "qrun-trial-$$" -v "$PWD:/checkout:ro" -v "$dir:/archives:ro" "$1" \
+        sh /checkout/scripts/release try "/archives/$(basename "$archive")"
+}
+
+# The ids of the releases of the tag that are drafts ($1 is true) or published (false).
+releases() {
+    gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$tag\" and .draft == $1) | .id"
+}
+
+delete_drafts() {
+    drafts=$(releases true) || return 1
+    for id in $drafts; do
+        gh api --method DELETE "repos/$GH_REPO/releases/$id" || return 1
+    done
+}
+
+# Whether there is one draft and it has these files and no others. GitHub can take a moment to say so.
+is_complete() {
+    for wait in 0 2 5 10; do
+        sleep "$wait"
+        found=$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$tag\")
+            | \"draft \(.draft)\", (.assets | sort_by(.name)[] | .name + \" \" + .digest)") || continue
+        [ "$found" != "$1" ] || return 0
+    done
+    echo "$found" >&2
+    return 1
+}
+
+draft() {
+    check_tag "$tag"
+    [ -n "${GH_REPO:-}" ] || die "GH_REPO is not set. Only the workflow makes a draft"
+    cd "$out"
+    set --
+    want="draft true"
+    for target in $(printf '%s\n' $targets | sort); do
+        name=qrun-$version-$target.tar.gz
+        sha256 -c "$name.sha256"
+        set -- "$@" "$name" "$name.sha256"
+        for file in "$name" "$name.sha256"; do
+            sum=$(sha256 "$file")
+            want="$want
+$file sha256:${sum%% *}"
+        done
+    done
+    # Another commit, if this is an old run that somebody started again.
+    there=$(gh api "repos/$GH_REPO/commits/tags/$tag" --jq .sha)
+    here=$(git rev-parse HEAD)
+    [ "$there" = "$here" ] || die "the tag $tag is at $there now, and these files are from $here"
+    published=$(releases false)
+    [ -z "$published" ] || die "$tag is published already. Nothing was changed"
+
+    # `gh release create --draft` neither looks for an older draft nor takes back one that it could not fill.
+    delete_drafts
+    if ! gh release create "$tag" "$@" --draft --verify-tag --title "$version" --notes "" || ! is_complete "$want"; then
+        delete_drafts || echo "scripts/release: could not delete the draft either" >&2
+        die "the draft could not be made with all its files"
+    fi
+}
+
+unset CDPATH
+self=$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")
+[ $# -ge 2 ] || usage
+command=$1
+shift
+# What the arguments name is seen from where the command was started.
+case $command/$# in
+    build/2 | draft/2)
+        mkdir -p "$2"
+        out=$(cd -- "$2" && pwd)
+        ;;
+    try/[12] | demo/1) archive=$(cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1") ;;
+    check-tag/1 | suite/1) ;;
+    *) usage ;;
+esac
+cd -- "$(dirname -- "$self")/.."
+version=$(sed -n 's/^version = "\([0-9A-Za-z.+-]*\)"$/\1/p' Cargo.toml)
+[ -n "$version" ] || die "found no version in Cargo.toml"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+
+# No `&&` here: a function in front of one goes on after an error.
+case $command in
+    check-tag) check_tag "$1" ;;
+    build)
+        target=$1
+        build
+        ;;
+    try) if [ $# -eq 2 ]; then try_in "$2"; else try; fi ;;
+    demo)
+        unpack
+        scripts/overlap-demo.sh "$qrun"
+        ;;
+    suite)
+        target=$1
+        cargo_for test --no-fail-fast
+        ;;
+    draft)
+        tag=$1
+        draft
+        ;;
+esac

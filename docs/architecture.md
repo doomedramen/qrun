@@ -244,7 +244,7 @@ blocks test nothing when they run inside a sandbox themselves, and say so. Nor d
 does not: run it in a container. Nor does `a_lost_daemon_of_another_container_is_in_nobodys_way` where the user may
 not make a mount namespace.
 
-`cargo test` needs `git` (`tests/q.rs`), and `jq` and `shasum` (`tests/licences.rs`). macOS and the runners of GitHub have them. On Ubuntu and Debian
+`cargo test` needs `git` (`tests/q.rs`, `tests/release.rs`), and `jq` and `shasum` (`tests/licences.rs`, `tests/release.rs`). macOS and the runners of GitHub have them. On Ubuntu and Debian
 the packages are `jq` and `perl`.
 
 ### CI
@@ -265,7 +265,7 @@ the packages are `jq` and `perl`.
   four targets ([licences](#licences)), so a change of `Cargo.lock` that brings a new notice fails on the push with that change. On a push
   that is with a fixed version of Rust, whose own notices have been read. Started by hand, it takes the newest Rust, and also looks for
   [known security holes](#known-security-holes): a new Rust or a new hole does not turn `main` red without a change here.
-  cargo-deny is a download with a fixed version and checksum.
+  cargo-deny is a download with a fixed version and checksum (`scripts/install-cargo-deny`).
 
 The systems and the Rust of the other jobs are the newest that GitHub offers (`macos-latest`,
 `ubuntu-latest`), so a job can turn red without a change here. The queue is not used: each job has a
@@ -273,6 +273,45 @@ machine of its own.
 
 An agent reads the result with `gh run list --branch main`, and what failed with
 `gh run view ID --log-failed`.
+
+### The release workflow
+
+`.github/workflows/release.yml` builds the four released binaries, tries them, and puts them into a draft release
+([decision](decisions/2026-12-26-how-the-first-release-is-made.md), 4 to 6). It publishes nothing and makes no tag.
+
+| Started by | Draft |
+|---|---|
+| a tag `v*` that somebody pushes | yes |
+| a push to `main` that changes the workflow or `scripts/release`; by hand (`gh workflow run release.yml`), also on a tag | no. The archives stay with the run: `gh run download ID` |
+
+Its jobs, each of which waits for the one before:
+
+1. `Before the build`: the tag is the version in `Cargo.toml`, and there is no [known security hole](#known-security-holes).
+2. One for each target, on a runner of that system and processor. It packs the archive, and with the `qrun` out of the
+   archive it runs a job and `scripts/overlap-demo.sh`; on Linux it also runs a job in a container of Alpine, which has no glibc, and in one of
+   Ubuntu 16.04, which has an old one. Then it keeps the archive with the run. On Linux the test suite follows, on a musl build of its own.
+3. `Draft release`, only for a pushed tag, with the archives of the run, which are not built again.
+
+**The archives** are what the install script and tools such as `mise` rely on, so their names and what is in them stay as they are. For each `TARGET`
+of `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`, a release has two files:
+
+- `qrun-VERSION-TARGET.tar.gz`, for example `qrun-0.2.0-aarch64-apple-darwin.tar.gz`. In it is one folder, `qrun-VERSION-TARGET`, with `qrun`,
+  `LICENSE` and `THIRD-PARTY-LICENSES.txt` ([licences](#licences)). The files belong to user 0, so that they are root's when root unpacks them;
+- the same name with `.sha256`: one line, for `sha256sum -c` or `shasum -a 256 -c` in the folder with the archive.
+
+`VERSION` is the one in `Cargo.toml`, without the `v` of the tag.
+
+**The draft** is made last, with all its files. Drafts of the same tag that are there already are deleted first, with any text that somebody
+wrote into them. If an upload fails, the new one is deleted too. At the end the names and checksums that GitHub shows have to be those of the archives. Nothing is
+changed if a release of the tag is published, if the tag has moved to another commit since the run began, or if an archive is missing or damaged. Two runs for one tag
+take turns. A run that is stopped while it uploads can leave an incomplete draft, which the next run for the tag deletes.
+
+**What it may do.** Only `Draft release` may write to the repository, and no secret is used but the token of the run. The actions are GitHub's own, each
+named by its full commit, with the version behind it. There is no cache. The version of Rust stands in the workflow (`RUSTUP_TOOLCHAIN`). To raise it, change it there
+and in `ci.yml`: the push runs both.
+
+The steps are in `scripts/release`, whose header lists them. All but `draft` can be run by hand. `build` needs what [`scripts/licences`](#licences) needs, and the target
+(`rustup target add TARGET`); build the Linux archives on Linux. `tests/release.rs` runs `draft` with a stand-in for `gh`.
 
 ## The published crate
 
@@ -336,7 +375,7 @@ The script needs `jq` and `shasum`, and names the one that is missing.
 
 `cargo deny --locked check advisories` ([cargo-deny](https://github.com/EmbarkStudios/cargo-deny)) fails if the
 [RustSec database](https://rustsec.org) has a notice about a crate in `Cargo.lock`. It runs before each release, and not on a push,
-because a new notice would turn `main` red without a change here. On GitHub: `gh workflow run ci.yml`. A notice that is accepted
+because a new notice would turn `main` red without a change here. The [release workflow](#the-release-workflow) starts with it; `gh workflow run ci.yml` runs it too. A notice that is accepted
 stands in `deny.toml` with its reason.
 
 ## Dogfooding
