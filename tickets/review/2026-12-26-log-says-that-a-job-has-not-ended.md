@@ -1,6 +1,6 @@
 ---
 title: Let `log` say when the job has not ended
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: logs
