@@ -201,8 +201,12 @@ outside the sandbox:
 
 - Claude Code, in `~/.claude/settings.json`: `{"sandbox": {"excludedCommands": ["qrun *"]}}`
 - Codex, in `~/.codex/rules/default.rules`: `prefix_rule(pattern = ["qrun"], decision = "allow")`, then restart Codex
-- Cursor: add `qrun` to the terminal allowlist. Its docs promise that allowlisted commands run outside the sandbox only in
-  Auto-review mode; in Allowlist mode with sandboxing on they can run inside it.
+- Antigravity CLI, in `~/.gemini/antigravity-cli/settings.json`: `{"permissions": {"allow": ["command(qrun)"]}}`, on a
+  business or enterprise account `unsandboxed(qrun)`. With `command(qrun)` the agent may run qrun outside the sandbox
+  without a question; the [docs](https://antigravity.google/docs/permissions) do not promise that it always does.
+- Grok Build, the desktop app that was called Cursor: add `qrun` to the terminal allowlist. Its
+  [docs](https://docs.grok.com/build/agents-window/agent/security/run-modes.md) promise that allowlisted commands run outside
+  the sandbox only in Auto-review mode; in Allowlist mode with sandboxing on they can run inside it.
 
 This opens a lot: `qrun run -- ANYTHING` then runs anything with your full access, because the daemon
 and its jobs run outside every sandbox. In Codex, `decision = "prompt"` asks you each time.
@@ -243,9 +247,10 @@ What the block leaves out, for you:
 - The settings it names are explained in [Sandboxed agents](#sandboxed-agents). Read there what they open.
 - `timeout`: macOS 27 and Linux have it. If your macOS says `timeout: command not found`, `brew install coreutils` installs it.
 - `/usr/bin/time`: macOS has it. On Ubuntu and Debian install the package `time`, or use `bash -c 'time -p CMD'`.
-- Cursor: its docs do not say whether it wakes the agent when a background command ends. Its staff
-  [say](https://forum.cursor.com/t/foreground-shell-commands-trigger-an-automatic-extra-agent-request-after-the-main-turn-finishes/172103)
-  that it does, once.
+- Codex: a message from you ends the long wait of the block early, one from a subagent does not.
+- Grok Build, the desktop app that was called Cursor: its docs do not say that it wakes the agent when a background
+  command ends. A user of its sister product Grok Bot [reports](https://forum.cursor.com/t/grok-bot-local-execution-background-shell-exits-but-agent-chat-often-not-woken-silent-miss/176625)
+  that this often fails, and that the app has the same fault. So the block has its agent wait in the foreground.
 
 ```markdown
 ## Heavy jobs: use qrun
@@ -255,12 +260,20 @@ that runs at the same time, so it does not keep a benchmark undisturbed: leave `
 
 - `qrun run -- CMD...` queues CMD, waits, prints its last 60 lines and a result line:
   `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. `waited` is queue time, not slowness.
-- If queue and job may outlast your harness's limit per command: `qrun submit -- CMD...` prints an ID, then
-  `qrun wait ID`.
-  - If you are woken when a background command ends (Claude Code, OpenCode, Copilot CLI), start the wait in the
-    background and end your turn.
-  - If not (Codex, Gemini CLI) or unsure, stay in your turn and wait in the foreground; in Codex look at that one
-    session with `yield_time_ms` 300000.
+- If queue and job may outlast your harness's limit per command (Codex: 30 seconds): `qrun submit -- CMD...` prints an
+  ID, then `qrun wait ID`. Your user asks you to wait until the job is done, however long that takes:
+  - If you are woken when a background command ends (Claude Code, OpenCode, Copilot CLI, Antigravity CLI), start the
+    wait in the background and end your turn.
+  - In Codex, wait in one `exec`:
+    ```js
+    // @exec: {"yield_time_ms": 43200000}
+    let r = await tools.exec_command({cmd: "qrun wait ID"});
+    while (r.session_id) r = await tools.write_stdin({session_id: r.session_id, yield_time_ms: 300000});
+    text(r);
+    ```
+    If it still comes back early, call `wait` with its `cell_id` and `yield_time_ms` 43200000. Without `exec`, call
+    `write_stdin` on the session with `yield_time_ms` 300000 until it ends.
+  - If not woken (Gemini CLI) or unsure (the Grok Build app, once Cursor), stay in your turn and wait in the foreground.
   - A subagent stays until its wait ends, unless it runs in the background and its harness wakes it.
 - One wait per task, no polling: its output shows nothing new until the job ends. Only if told it was stopped,
   start `qrun wait ID` again.
@@ -280,5 +293,6 @@ that runs at the same time, so it does not keep a benchmark undisturbed: leave `
 - Call it plainly, `qrun run -C DIR -- CMD`: `cd` or a redirection keeps it in your sandbox. If that blocks it, ask
   your user (never set it yourself: it lets out everything) for: Claude Code
   `sandbox.excludedCommands: ["qrun *"]`; Codex `prefix_rule(pattern = ["qrun"], decision = "allow")` in
-  `~/.codex/rules/default.rules`; Cursor `qrun` in its allowlist.
+  `~/.codex/rules/default.rules`; Antigravity CLI `command(qrun)` under `permissions.allow` in
+  `~/.gemini/antigravity-cli/settings.json`; Grok Build (once Cursor) `qrun` in its allowlist.
 ```

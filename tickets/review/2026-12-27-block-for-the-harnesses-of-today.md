@@ -25,17 +25,17 @@ Evidence, with links: `docs/research/2026-12-27-one-wait-in-one-turn.md`.
 
 ## Acceptance criteria
 
-- [ ] For Codex the block says how to wait in one turn: the limit of `exec` (`// @exec: {"yield_time_ms": ...}` as its first line) and a loop of `write_stdin` with
+- [x] For Codex the block says how to wait in one turn: the limit of `exec` (`// @exec: {"yield_time_ms": ...}` as its first line) and a loop of `write_stdin` with
       300000 inside it. It also covers `wait`, whose own limit is 10 seconds, for an `exec` that was handed back all the same.
-- [ ] It says that the user wants the agent to wait until the job is done, however long that takes. Codex tells most of its models to avoid waits over 60 seconds, and
+- [x] It says that the user wants the agent to wait until the job is done, however long that takes. Codex tells most of its models to avoid waits over 60 seconds, and
       the newest ones make an exception when the user asks for it.
-- [ ] The list of harnesses that wake the agent has Antigravity CLI. Gemini CLI stays in the other list. Where Cursor is named, Grok Build is too.
-- [ ] The settings for sandboxes, in the block or in the README's "Sandboxed agents", cover Antigravity CLI: `command(qrun)` under `permissions.allow` in
+- [x] The list of harnesses that wake the agent has Antigravity CLI. Gemini CLI stays in the other list. Where Cursor is named, Grok Build is too.
+- [x] The settings for sandboxes, in the block or in the README's "Sandboxed agents", cover Antigravity CLI: `command(qrun)` under `permissions.allow` in
       `~/.gemini/antigravity-cli/settings.json`, `unsandboxed(qrun)` for company accounts. The agent asks its user and never sets it itself, as for the others.
-- [ ] The README's note on Cursor under "For agents" is true for Grok Build: the docs of the desktop app do not say that it wakes the agent, and a user reports that it often fails to.
-- [ ] Each changed statement was checked against the source or docs of that day, and the log says which. If nobody could run the Codex snippet in Codex, the log says so.
-- [ ] The block does not get longer than it needs to: the log has its size before (2,639 bytes) and after.
-- [ ] README and `src/instructions.md` are the same (`tests/docs.rs`), and `docs/knowledge.md`, "Harness-neutral instructions", names the harnesses as they are called now.
+- [x] The README's note on Cursor under "For agents" is true for Grok Build: the docs of the desktop app do not say that it wakes the agent, and a user reports that it often fails to.
+- [x] Each changed statement was checked against the source or docs of that day, and the log says which. If nobody could run the Codex snippet in Codex, the log says so.
+- [x] The block does not get longer than it needs to: the log has its size before (2,639 bytes) and after.
+- [x] README and `src/instructions.md` are the same (`tests/docs.rs`), and `docs/knowledge.md`, "Harness-neutral instructions", names the harnesses as they are called now.
 
 ## Notes
 
@@ -46,3 +46,24 @@ Evidence, with links: `docs/research/2026-12-27-one-wait-in-one-turn.md`.
 ## Log
 
 - 2026-12-27: filed by the research turn on agent harness conventions.
+- 2026-12-27 (implementer): block, README ("Sandboxed agents", notes under "For agents") and `docs/knowledge.md` changed. Size of `src/instructions.md`: 2,639 bytes before,
+  3,306 after (`wc -c`). About 350 of the 667 more are the snippet and its fence, the rest is mostly the setting for Antigravity CLI and what to do when `exec` comes back early.
+  - **The snippet was not run in Codex, and Codex was not installed.** What was done: `node --check` on the text cut out of the block, and a run of it in node against
+    a mock of the two calls that rejects unknown fields: job over at once, in the third look, failed with exit 3, and 144 looks (12 hours). Each time one result came out, with the exit code.
+  - Checked in the source of Codex 0.180.0, the newest release (published 2026-12-23): first line `// @exec:` with JSON, only `yield_time_ms` and `max_output_tokens` allowed, no upper limit
+    but the largest safe integer (`code-mode-protocol/src/description.rs`); 30 s for `exec` (`core/src/config/mod.rs`); 10 s for `wait`, with `cell_id` and
+    `yield_time_ms` (`code-mode-protocol/src/runtime.rs`, `core/src/tools/code_mode/wait_handler.rs`); `exec_command` 10 s, 30 s at most, `write_stdin` without input 5 to 300 s
+    (`core/src/unified_exec/mod.rs`); `cmd`, `session_id` (`core/src/tools/handlers/shell_spec.rs`). A look ends when the process ends, not at its output, and `session_id` is left out of
+    the result then, which ends the loop (`core/src/unified_exec/process_manager.rs`, `core/src/tools/context.rs`).
+  - What the finding had left open: the signal `preempt` is sent when the user writes something (`core/src/session/step_context.rs`; the feature `instant_interrupt` is on by default). So a user can
+    interrupt the long wait. That a message from a subagent does not is from issue 64090, a report. Both are in the README.
+  - Checked in `models.json` of the same release: 13 of 15 models are told to avoid waits over 60 seconds. `gpt-6.3-astra`, `gpt-6.2-sol` and `gpt-6.2-astra` have the exception "When the user asks you to wait
+    or monitor through completion". The sentence in the block is close to those words. Whether models follow it was not tried.
+  - Antigravity CLI: its changelog (up to 1.6.4) speaks of background tasks that wake the agent (1.5.10, 1.5.15). Its docs on permissions have `command(...)`, which covers a command inside and outside
+    the sandbox, and `unsandboxed(...)` for business and enterprise accounts only. Not tried.
+  - Gemini CLI: `backgroundCompletionBehavior` is still `silent` by default (its configuration docs, today).
+  - Grok Build: the news of the new name, the docs on run modes and `permissions.json`, and the forum report were read today. For the desktop app the docs that were read say nothing of
+    waking the agent, so the block names it under "unsure". The terminal program is not named: its public guide says that it wakes the agent, but is from 2026-09-29, before Cursor's
+    harness went into it. An agent there goes by the condition itself, "if you are woken".
+  - `@exec` is no import for Claude Code and Gemini CLI: the docs of both say that fenced code is skipped.
+  - Claude Code, OpenCode, Copilot CLI: nothing changed in the block, not checked again after the finding of today.

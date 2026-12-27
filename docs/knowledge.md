@@ -57,9 +57,13 @@ of pueue", which was planned for the release milestone. Detail in
 
 Chosen 2026-12-24, for the release milestone. The agent instructions are not tied to
 Claude Code: a command, `qrun instructions`, prints the block for
-`AGENTS.md` ([decision](decisions/2026-12-26-qrun-instructions-prints-the-block.md)), and the docs cover Claude Code, Codex, Cursor and others.
+`AGENTS.md` ([decision](decisions/2026-12-26-qrun-instructions-prints-the-block.md)), and the docs cover Claude Code, Codex,
+Antigravity CLI, Gemini CLI, Grok Build (called Cursor until 2026-11-30) and others.
 
-The block also explains how to let qrun out of the sandbox of Claude Code, Codex and Cursor, and tells
+For Codex, which does not wake its agent, the block has the program that waits in one turn
+([finding](research/2026-12-27-one-wait-in-one-turn.md), part 1).
+
+The block also explains how to let qrun out of the sandbox of Claude Code, Codex, Antigravity CLI and Grok Build, and tells
 agents to call `qrun run -C DIR -- CMD` as a plain command, because a `cd` or a redirection in the same
 call keeps it in the sandbox. Chosen 2026-12-24
 ([decision](decisions/2026-12-24-review-pack-recommendations.md), 7;
