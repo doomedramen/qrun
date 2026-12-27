@@ -65,3 +65,5 @@ crates.io.
     client got exit 4 of its job from the 0.2.0 daemon. What a client checks is the version of `pueue-lib`, which is unchanged.
   - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: exit 0. `scripts/q run -g heavy -- cargo test`: task 886 ok
     (exit 0), 119 + 5 + 233 + 3 + 4 passed, none failed.
+- 2026-12-27: follow-up of the review: the CI step also fails without `LICENSE` in the package and on a warning about metadata. Its commands, taken from
+  `ci.yml` and run with `bash -e`: exit 0 as it is; exit 1 without `LICENSE`, without `repository`, and with an extra file. `cargo test --test docs`: 5 passed.
