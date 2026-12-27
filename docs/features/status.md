@@ -195,9 +195,9 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 
 "The project": `the_table_names_the_project_of_a_job_wherever_it_runs` (the other rows of the list, and that `--json` is as before),
 `a_job_outside_a_project_shows_its_directory`, `a_job_keeps_its_project_when_the_folder_is_gone`,
-`a_job_of_an_older_qrun_gets_its_project_when_somebody_attaches`, `a_watch_reads_the_project_of_a_task_once`. In `src/fmt.rs`:
-`a_path_below_a_folder_gives_way_before_the_folder`, `a_folder_gives_way_before_the_one_that_tells_it_from_another`. Two worktrees with the
-same folder name: `worktrees_with_the_same_folder_name_differ_in_the_table` (in 80 columns, also with the mark), and in `src/project.rs`:
+`a_job_of_an_older_qrun_gets_its_project_when_somebody_attaches`, `a_watch_reads_the_project_of_a_task_once`,
+`worktrees_with_the_same_folder_name_differ_in_the_table` (in 80 columns, also with the mark). In `src/fmt.rs`:
+`a_path_below_a_folder_gives_way_before_the_folder`, `a_folder_gives_way_before_the_one_that_tells_it_from_another`. In `src/project.rs`:
 `worktrees_with_folders_of_the_same_name_are_told_apart`. Not tested: a network drive that does not answer; that `status` does not look is
 shown by a folder that is gone.
 
