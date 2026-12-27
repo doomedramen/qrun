@@ -308,7 +308,7 @@ of `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl` a
 `VERSION` is the one in `Cargo.toml`, without the `v` of the tag.
 
 **The draft** is made last, with all its files. Drafts of the same tag that are there already are deleted first, with any text that somebody
-wrote into them. If an upload fails, the new one is deleted too. At the end the names and checksums that GitHub shows have to be those of the archives. Nothing is
+wrote into them. If an upload fails, the new one is deleted too. At the end the names and checksums that GitHub shows have to be those of the files. Nothing is
 changed if a release of the tag is published, if the tag has moved to another commit since the run began, if an archive is missing or damaged, or if
 `install.sh` is not the one for these archives. Two runs for one tag
 take turns. A run that is stopped while it uploads can leave an incomplete draft, which the next run for the tag deletes.

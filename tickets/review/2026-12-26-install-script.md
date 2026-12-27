@@ -30,21 +30,21 @@ To see it: `cp target/release/qrun DIR/qrun`, then with a `QRUN_HOME` of your ow
 Where the script lies, where it installs to and what it leaves alone is decided in
 `docs/decisions/2026-12-26-how-the-first-release-is-made.md`, 2 to 4.
 
-- [ ] `install.sh`, a POSIX `sh` script, installs the binary for this system on macOS and Linux, `aarch64` and `x86_64`, with `curl` or, if that is
+- [x] `install.sh`, a POSIX `sh` script, installs the binary for this system on macOS and Linux, `aarch64` and `x86_64`, with `curl` or, if that is
       missing, `wget`. The release workflow adds it to the draft.
-- [ ] It installs the version of the release that it is a file of, not one that came out in between.
-- [ ] It checks the checksum, with `sha256sum` or `shasum`, whichever there is. If it does not match or cannot be checked, it installs nothing, says why and
+- [x] It installs the version of the release that it is a file of, not one that came out in between.
+- [x] It checks the checksum, with `sha256sum` or `shasum`, whichever there is. If it does not match or cannot be checked, it installs nothing, says why and
       exits with an error. The same for another system or processor, where it points to `cargo install --locked qrun`.
-- [ ] It moves the new file into place from the same folder (`mv`), and leaves nothing else behind, also when it is stopped half-way.
-- [ ] A download that is cut off runs nothing: everything is in a function that is called in the last line.
-- [ ] On Apple Silicon it installs the `aarch64` build, also when it is started under Rosetta (`arch -x86_64 /bin/sh`).
-- [ ] It ends with one or two lines: the version and the path, and the next step. It says so when another `qrun` is found first on `PATH`. When the folder is not on
+- [x] It moves the new file into place from the same folder (`mv`), and leaves nothing else behind, also when it is stopped half-way.
+- [x] A download that is cut off runs nothing: everything is in a function that is called in the last line.
+- [x] On Apple Silicon it installs the `aarch64` build, also when it is started under Rosetta (`arch -x86_64 /bin/sh`).
+- [x] It ends with one or two lines: the version and the path, and the next step. It says so when another `qrun` is found first on `PATH`. When the folder is not on
       `PATH`, it prints the line to add and a file that the shell of an agent reads too, which `.zshrc` is not (note below).
-- [ ] It can take the files from another address, or a folder, so that it can be tried before anything is public.
-- [ ] Shown on macOS: the same command run again while the daemon runs a job. The job ends with its own code, and `qrun wait ID` from the new binary
+- [x] It can take the files from another address, or a folder, so that it can be tried before anything is public.
+- [x] Shown on macOS: the same command run again while the daemon runs a job. The job ends with its own code, and `qrun wait ID` from the new binary
       returns it.
-- [ ] CI runs it on macOS and in a Linux container with files of the same run, in the good case, with a wrong checksum and without a checksum program.
-- [ ] The README tells people who put a binary in place by hand to use `mv` or `install`, not `cp`, and
+- [x] CI runs it on macOS and in a Linux container with files of the same run, in the good case, with a wrong checksum and without a checksum program.
+- [x] The README tells people who put a binary in place by hand to use `mv` or `install`, not `cp`, and
       what exit 137 without any output means. It gives the cure:
       `cp qrun fresh && mv fresh qrun` in that folder. Stopping the daemon does not help.
 
@@ -68,3 +68,18 @@ Where the script lies, where it installs to and what it leaves alone is decided 
 - 2026-12-26: split off from `2026-12-24-release-binaries.md`, which was too much for one sitting. Its criteria on installing are here.
 - 2026-12-27: what the script prints about `PATH` made exact, the note on browser downloads replaced by what was tried, and notes on Alpine added, by the research
   turn on CLI release practice.
+- 2026-12-27: implemented. `scripts/install.sh` is the pattern; `scripts/release installer DIR` writes the version and the four checksums into it, and
+  `scripts/release try-installer DIR [IMAGE]` installs with it. The release workflow has a job for each of the four systems that does both, and the draft has nine files. Choices are in
+  `docs/decisions/2026-12-27-details-of-the-install-script.md`. What was run, with the archives of `scripts/release build` for `aarch64-apple-darwin` (this Mac) and
+  `aarch64-unknown-linux-musl` (`qrun-linux`), and stand-ins for the two `x86_64` archives:
+  - `scripts/release try-installer DIST` on macOS and with `alpine:3`, `ubuntu:24.04`, `debian:stable-slim`: exit 0 each. That is: install, install again while a job runs, `qrun wait` of the new
+    binary returns the job's 7, wrong checksum refused, no checksum program refused. With `cp` in the place of `mv` in `install.sh` it fails on macOS: `qrun wait with 137`.
+  - macOS, by hand: `curl -LsSf http://127.0.0.1:8765/install.sh | sh` over a `qrun` of another build (other signature) whose daemon ran a job: new checksum and inode, the job went on, `wait` gave 7.
+  - `arch -x86_64 /bin/sh`: `uname -m` said `x86_64`, and `file` says that the installed `qrun` is `arm64`.
+  - Alpine, `wget` over http from another container: installed, `qrun run -- echo hello` ran. Debian without `curl` and `wget`: refused, nothing left.
+  - Full disk (an image of 10 MB on macOS, a tmpfs of 8 MB in Alpine), a home that cannot be written, SIGINT to the process group while a server was silent, and the real address, which gives 404 until the
+    release is published: exit 1 with one reason, nothing left, and the old `qrun` still ran.
+  - `install` over a running `qrun` on macOS: works. `cp`: exit 137, and the cure in the README helps.
+  - `tests/install.rs` (stand-ins for the binaries): systems, every failure, each cut of the script, the last lines, `curl` and `wget`. `tests/release.rs`: `install.sh` in the draft.
+  - `shellcheck` 0.11.0 on `scripts/install.sh`: nothing. `actionlint` 1.7.12 on the workflow: nothing.
+- 2026-12-27: not run: anything on GitHub, so neither the new jobs of the workflow nor a real `x86_64` archive. The push of the merge starts the workflow, because it changes files in its `paths`.
