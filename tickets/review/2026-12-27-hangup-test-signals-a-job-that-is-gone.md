@@ -68,3 +68,5 @@ happened is inferred, not shown. The panic in the thread then leaves `ended` fal
   - Checks on d100b14, after which only this log changed: `scripts/q run -g heavy -- gtimeout 600 cargo test` on macOS, task 989, exit 0 (257
     integration tests); clippy and `cargo test` in `qrun-linux`, task 990, exit 0 (259). `cargo build`, `cargo clippy --all-targets -- -D warnings`
     and `cargo fmt --check` on macOS, exit 0.
+- 2026-12-27 (implementer): after the review, `a_line_that_comes_late_is_written_if_stderr_takes_it` takes the real ALRM back before it raises its own, so
+  a child that stalls for a second cannot fail it. `cargo test --lib stopped`, clippy and `cargo fmt --check` on macOS: exit 0.

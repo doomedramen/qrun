@@ -203,6 +203,8 @@ mod tests {
             limit();
             // SAFETY: the handler is there, and the text is valid.
             unsafe {
+                // The real one must not come as well on a slow machine: only one is forgiven.
+                libc::alarm(0);
                 libc::raise(libc::SIGALRM);
                 libc::write(libc::STDERR_FILENO, "a line\n".as_ptr().cast(), 7);
             }
