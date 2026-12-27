@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- The block for agents says how an agent in Codex waits for a job in one turn, and names the harnesses of today.
 - `status` marks a queued or running job whose `run` and `wait` calls were all stopped with `(nobody waits)`, and cuts a long directory at its start.
 - The static Linux build finds the home folder of users from a directory service with `getent`, so such a user has one queue whatever `HOME` says.
 - `qrun status --watch` shows a person the queue as a live table; it starts no daemon and does not count as a repeated check.

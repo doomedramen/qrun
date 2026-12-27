@@ -1,6 +1,6 @@
 ---
 title: Tell agents in Codex how to wait in one turn, and name the harnesses of today
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: docs
@@ -68,3 +68,6 @@ Evidence, with links: `docs/research/2026-12-27-one-wait-in-one-turn.md`.
   - `@exec` is no import for Claude Code and Gemini CLI: the docs of both say that fenced code is skipped.
   - Claude Code, OpenCode, Copilot CLI: nothing changed in the block, not checked again after the finding of today.
   - Checks: `cargo build` and `cargo clippy --all-targets -- -D warnings && cargo fmt --check` clean; `scripts/q run -g heavy -- gtimeout 600 cargo test`: `qrun: task 946 ok (exit 0), waited 8m25s, ran 1m26s`, in the output shown: 256 passed, 0 failed. `target/debug/qrun instructions` prints the file byte for byte (`cmp`).
+- 2026-12-27 (merger): closed. The review approved without changes. The block for agents (`src/instructions.md`, README) says how to wait in one turn in Codex, names Antigravity CLI and Grok Build,
+  and the README and `docs/knowledge.md` follow. Checks on macOS after the rebase onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo test --no-run`: exit 0;
+  `scripts/q run -g heavy -- gtimeout 600 cargo test`: task 966 ok (exit 0), 397 passed, 0 failed. No Linux run here (text only; the CI runs Linux).
