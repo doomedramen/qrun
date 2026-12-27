@@ -45,7 +45,9 @@ of the loop never replaces this file, and the human may edit it at any time.
 - Every role: no `sudo` on this Mac, not even to look.
 - Every role: a queued job holds up every other agent on the machine, so keep it under 5
   minutes. To show that a fault is gone, repeat the one test for as many rounds as fit in
-  that time, and prefer a test that provokes the fault directly over more rounds.
+  that time, and prefer a test that provokes the fault directly over more rounds. Give it a limit of its own, because a test that hangs ends by itself
+  never: on 2026-12-27 one held the queue for 7 hours. `scripts/q run -g heavy -- gtimeout 600 cargo test`, and on Linux
+  `timeout 600` inside the `bash -lc`.
 - Every role: to try qrun on Linux you may use OrbStack on this Mac (the human, 2026-12-24,
   [ticket](../tickets/done/2026-12/2026-12-24-how-agents-run-linux.md)), within these limits:
   - You may start OrbStack, create one Ubuntu machine named `qrun-linux`, download an Ubuntu image and
