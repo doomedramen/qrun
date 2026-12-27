@@ -179,9 +179,12 @@ The processes of a container are started by Docker's own daemon, not by the job.
 on, beside the next job, and for ever if it hangs. qrun cannot end it and does not mention it. `--init` does not change that. The
 same is to be expected of any other server that works for a job.
 
-- The way out: name the container, `qrun run -- docker run --name NAME ...`, and end it with `docker kill NAME`. While the job
-  runs, do that instead of the `cancel`: `docker run` ends with its container (`failed (exit 137)`), so the next job does not
-  start beside it. After a `cancel` or a crash it ends what was left.
+- The way out: name the container, `qrun run -- docker run --rm --name NAME ...`, and end it with `docker kill NAME`. Once the
+  container runs, do that instead of the `cancel`: `docker run` ends with its container (`failed (exit 137)`), so the next job
+  does not start beside it. After a `cancel` or a crash it ends what was left.
+  - A job that is still queued has no container yet and needs the `cancel`: `docker kill` says `No such container`, and the
+    job runs later.
+  - Without `--rm` the ended container keeps its name, and the same command fails with `Conflict` (exit 125).
 - A job that ends by itself is no problem: `docker run` without `-d` ends after its container.
 - `timeout 600 docker run ...` sends SIGTERM, which Docker passes on to the first process of the container. That one ignores
   it unless it handles it. Then the job holds its place until the container ends by itself, and is `failed (exit 124)`.

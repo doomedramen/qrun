@@ -70,3 +70,4 @@ change is text only.
   - Checks: `cargo test --test docs`: 5 passed. No others, as the brief says: only text changed.
   - The trial's daemon, its launchd job, its folder and all `qrun-trial-` containers are gone. OrbStack was left running.
   - `docs/features/daemon.md` links to this ticket in `tickets/done/2026-12/`, where the merger puts it.
+- 2026-12-27, implementer: wording as the review asked, in the README, `cancel.md` and `daemon.md`: a job that is still queued needs the `cancel`, and `--rm` frees the name (both found by the reviewer, not tried again here). `cargo test --test docs`: 5 passed.

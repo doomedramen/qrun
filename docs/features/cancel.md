@@ -16,8 +16,8 @@ unfinished job that the task was waiting for.
     starts. What the job has detached with `setsid` goes on.
   - A program that runs as another user (`sudo`) cannot be ended and goes on.
   - A container goes on, and works beside the next job, although the line says `cancelled`: the job is only Docker's client
-    ([why](daemon.md#work-that-a-server-does-for-a-job)). Name it (`docker run --name NAME ...`) and end it with
-    `docker kill NAME`, instead of the `cancel` or after it.
+    ([why](daemon.md#work-that-a-server-does-for-a-job)). Name it (`docker run --rm --name NAME ...`) and end it with
+    `docker kill NAME`: once it runs, instead of the `cancel`, or after it.
   - Nothing of the job goes on in between, and a job that catches SIGHUP does not get one. macOS would send it, and let
     the job go on ([decision](../decisions/2026-12-25-a-job-is-ended-from-the-outside-in.md)).
   - The command does this itself, so it holds with the daemon of an older qrun, but not for the `cancel` of
