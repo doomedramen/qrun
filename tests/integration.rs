@@ -1189,7 +1189,8 @@ fn the_other_commands_say_nothing_when_stdout_is_closed() {
     assert_eq!((o.status.code(), err(&o)), (Some(0), note.into()));
 
     wait_for_states(&e, &["running"]);
-    let rest: [&[&str]; 5] = [
+    let rest: [&[&str]; 6] = [
+        &["instructions"],
         &["status"],
         &["status", "--json"],
         &["log", "0"],
@@ -1252,7 +1253,8 @@ fn output_that_cannot_be_written_is_one_line() {
     let id = note.split(' ').nth(3).unwrap();
     wait_for_states(&e, &["running"]);
     for args in [
-        &["status"] as &[&str],
+        &["instructions"] as &[&str],
+        &["status"],
         &["status", "--json"],
         &["log", id],
         &["log", "--print", id],
@@ -2395,6 +2397,39 @@ fn a_command_with_the_home_of_another_user_says_that_jobs_can_overlap() {
     assert_eq!(text.lines().count(), 2, "{text}");
     // This names the queue.
     assert_eq!(run(&mut e.command()), refused);
+}
+
+const INSTRUCTIONS: &str = include_str!("../src/instructions.md");
+
+#[test]
+fn instructions_need_no_queue_and_no_config() {
+    let e = Env::new("instr");
+    std::fs::write(e.home.join("config.toml"), "[groups\n").unwrap();
+    let folder = |mode| std::fs::set_permissions(&e.home, PermissionsExt::from_mode(mode)).unwrap();
+    folder(0o500);
+    let o = e.qrun(&["instructions"]);
+    folder(0o700);
+    assert_eq!((o.status.code(), err(&o)), (Some(0), "".into()));
+    assert_eq!(out(&o), INSTRUCTIONS);
+    // Root can write there all the same.
+    let files = std::fs::read_dir(&e.home).unwrap();
+    let names: Vec<_> = files.map(|f| f.unwrap().file_name()).collect();
+    assert_eq!(names, ["config.toml"], "nothing was started or written");
+}
+
+#[test]
+fn instructions_leave_out_the_line_about_another_home() {
+    let root = if cfg!(target_os = "macos") {
+        "/var/root"
+    } else {
+        "/root"
+    };
+    let e = Env::new("instrhome");
+    let mut c = e.command();
+    c.arg("instructions").env_remove("QRUN_HOME");
+    let o = c.env("HOME", root).output_in_time();
+    assert_eq!((o.status.code(), err(&o)), (Some(0), "".into()));
+    assert_eq!(out(&o), INSTRUCTIONS);
 }
 
 fn mode(path: &Path) -> u32 {

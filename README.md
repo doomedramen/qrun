@@ -48,7 +48,8 @@ Without one, as in most containers, it is an ordinary background process.
 
 ### Upgrade
 
-Install the new version as above, nothing else, also while jobs run. A daemon that the old version
+Install the new version as above, also while jobs run; nothing has to be stopped. If a project has the block for agents in its
+`AGENTS.md`, replace the block there ([how](#for-agents)). A daemon that the old version
 started finishes the jobs it holds, and those that the new version gives it. It ends by itself after
 10 minutes without a job, and the next command starts the new one. No qrun command ever stops it, so
 no upgrade costs anybody a job.
@@ -76,6 +77,7 @@ qrun wait ID [--tail N]                             # block until done; same out
 qrun status [--json]                                # queued/running: id, group, state, waited, ran, dir, command
 qrun log ID [--print]                               # path of the log (or print it)
 qrun cancel ID                                      # cancel a queued or running task
+qrun instructions                                   # print the block for agents (see "For agents")
 ```
 
 `run` and `submit` first say on stderr where the job stands. Without `, 2 ahead` it starts at once:
@@ -209,7 +211,17 @@ The settings match only a plain call. Agents should write `qrun run -C DIR -- CM
 
 ## For agents
 
-Paste the block below into a project's `AGENTS.md`. Claude Code reads that file from v2.1.277 on, and only where there is
+This adds the block below to a project's `AGENTS.md`:
+
+```sh
+qrun instructions >> AGENTS.md
+```
+
+After an upgrade of qrun, replace the old block: first delete it from `AGENTS.md`, from the line `## Heavy jobs: use qrun` (`use agentq`
+in a very old one) to the next heading or the end of the file, then run the command again. If you only run the command again, the file
+holds two sets of rules that contradict each other.
+
+Claude Code reads `AGENTS.md` from v2.1.277 on, and only where there is
 no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the directory or above it (your own `~/.claude/CLAUDE.md` does not
 count). Where there is one, or with an older version, import the file in `CLAUDE.md` with the line `@AGENTS.md`.
 

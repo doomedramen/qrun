@@ -23,6 +23,7 @@ last `status` call showed.
 | File | Holds |
 |---|---|
 | `src/main.rs` | The clap CLI: parses arguments, calls one function in `cmd`, exits with its code. |
+| `src/instructions.md` | The block for agents that `qrun instructions` prints, built into the program ([instructions](features/instructions.md)). |
 | `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning, the printed report. |
 | `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, starting it on demand, and its end when it is idle ([daemon](features/daemon.md)). |
 | `src/jobs.rs` | The process group that each job records, ending what a finished job has left running before the next one starts, and ending the jobs that a dead daemon left running ([daemon](features/daemon.md), "What a job leaves running" and "After a crash"). Also keeps a queue file that cannot be read ("After an upgrade"). |
@@ -197,7 +198,7 @@ default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not
   `the_other_commands_say_nothing_when_stdout_is_closed`, `output_that_cannot_be_written_is_one_line`,
   `a_note_that_cannot_be_written_loses_no_answer` and `log_says_that_a_job_has_not_ended`.
 - Every message of qrun starts with `qrun:`, except usage errors. Their text is clap's, with the
-  arguments cut and one tip left out ([run](features/run.md), "Errors"). The bare answers do not: the id of `submit`, the
+  arguments cut and one tip left out ([run](features/run.md), "Errors"). The bare answers do not: the id of `submit`, the block of `instructions`, the
   table and JSON of `status`, the path of `log`. Errors, the notes of `run`, `wait` and
   `submit`, the line of `log` about a job that has not ended ([log](features/log.md)), and the line about a `HOME` of another user ([daemon](features/daemon.md), "Starting") go to stderr. What a command was asked for goes to stdout: the report of
   `run` and `wait`, the output of `status` (also `queue empty` and the repeat line),

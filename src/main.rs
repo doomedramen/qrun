@@ -4,6 +4,9 @@ use qrun::pueue::Error;
 use qrun::{cmd, config, daemon, out};
 use std::path::PathBuf;
 
+/// The README shows the same text, and `tests/docs.rs` compares them.
+const INSTRUCTIONS: &str = include_str!("instructions.md");
+
 #[derive(Parser)]
 #[command(
     name = "qrun",
@@ -64,6 +67,8 @@ enum Command {
     },
     /// Cancel a queued or running task
     Cancel { id: u64 },
+    /// Print instructions that teach AI agents to use qrun, for a project's AGENTS.md
+    Instructions,
     /// Run the daemon in the foreground until SIGTERM. The other commands start it by themselves
     #[command(hide = true)]
     Daemon,
@@ -105,7 +110,12 @@ fn main() {
         let _ = e.print();
         std::process::exit(code)
     });
-    if let Some(line) = config::other_users_home() {
+    let other_home = match cli.command {
+        // It has nothing to do with a queue.
+        Command::Instructions => None,
+        _ => config::other_users_home(),
+    };
+    if let Some(line) = other_home {
         let _ = out::stderr(line + "\n");
     }
     let group = |given| config::group(given).map_err(Error::fail);
@@ -125,6 +135,7 @@ fn main() {
         Command::Status { json } => cmd::status(json),
         Command::Log { id, print } => cmd::log(id, print),
         Command::Cancel { id } => cmd::cancel(id),
+        Command::Instructions => out::stdout(INSTRUCTIONS).map(|_| 0),
         Command::Daemon => daemon::run(),
         Command::DetachDaemon => daemon::detach(),
     };

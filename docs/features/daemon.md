@@ -17,7 +17,7 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     folder does not exist (as in some containers), or it is neither theirs nor writable for them (as for many
     system accounts, with `/` or `/dev`).
   - Another user is another queue, also root with the `HOME` of a user kept, as under some `sudo` settings: jobs
-    of the two can overlap. Where `HOME` is the home folder of another user, every command says so in one line on stderr:
+    of the two can overlap. Where `HOME` is the home folder of another user, every command but `instructions` says so in one line on stderr:
     `qrun: HOME is /home/me, the home of another user, but this is the queue in /root: jobs of the two can overlap`.
     With `QRUN_HOME` set it says nothing. `qrun run -- sudo CMD` waits in the user's own line, if `sudo` asks for no password.
   - `QRUN_HOME` is the way to a queue of one's own: there is one more daemon for each `QRUN_HOME`.

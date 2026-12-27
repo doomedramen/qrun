@@ -161,6 +161,7 @@ qrun neither uses nor changes it. See the built-in daemon above.
 - [status](features/status.md): what is queued and running.
 - [log](features/log.md): the full log of a task.
 - [cancel](features/cancel.md): remove a queued task or kill a running one.
+- [instructions](features/instructions.md): print the block that teaches agents to use qrun.
 - [groups](features/groups.md): named queues with parallel limits.
 - [daemon](features/daemon.md): the built-in daemon, started by itself.
 
@@ -202,8 +203,9 @@ daemon is launched so that this cannot happen ([daemon](features/daemon.md)).
 
 ### Agent instructions in the README
 
-A block to paste into a project's `AGENTS.md`, teaching agents to use qrun: one wait
-per task, no polling, compile outside the queue.
+A block for a project's `AGENTS.md`, teaching agents to use qrun: one wait
+per task, no polling, compile outside the queue. `qrun instructions` prints it
+([instructions](features/instructions.md)).
 
 ## After the release
 

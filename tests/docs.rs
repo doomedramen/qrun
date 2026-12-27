@@ -1,5 +1,5 @@
 //! Every feature doc ends with "Works when", and the tests named there exist. How it is written:
-//! `docs/README.md`, "Writing a doc".
+//! `docs/README.md`, "Writing a doc". And the README shows the text that `qrun instructions` prints.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -217,4 +217,65 @@ fn a_test_that_does_not_run_is_no_test() {
     "##;
     let names: Vec<_> = tests(source).into_iter().collect();
     assert_eq!(names, ["first", "last"]);
+}
+
+/// The block for agents in the README, without its fence.
+fn block(readme: &str) -> Option<&str> {
+    let (_, rest) = readme.split_once("\n```markdown\n")?;
+    let (block, _) = rest.split_once("\n```\n")?;
+    Some(block)
+}
+
+/// The first line in which the README and `src/instructions.md` differ. A missing line is `None`.
+fn difference(readme: &str, instructions: &str) -> Option<String> {
+    let Some(block) = block(readme) else {
+        return Some("README.md has no block that starts with ```markdown".into());
+    };
+    // The file ends with one newline, as every text file.
+    let (mut shown, mut printed) = (block.split('\n'), instructions.split('\n'));
+    if printed.next_back() != Some("") {
+        return Some("src/instructions.md does not end with a newline".into());
+    }
+    let mut number = 0;
+    loop {
+        number += 1;
+        match (shown.next(), printed.next()) {
+            (None, None) => return None,
+            (a, b) if a == b => {}
+            (a, b) => {
+                return Some(format!(
+                    "line {number} of the block differs\n README.md:           {a:?}\n src/instructions.md: {b:?}"
+                ))
+            }
+        }
+    }
+}
+
+#[test]
+fn the_readme_shows_the_instructions_that_qrun_prints() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |file: &str| std::fs::read_to_string(root.join(file)).unwrap();
+    let difference = difference(&read("README.md"), &read("src/instructions.md"));
+    assert!(difference.is_none(), "{}", difference.unwrap());
+}
+
+#[test]
+fn the_first_line_that_differs_is_named() {
+    let readme = "# a\n\n```sh\nqrun\n```\n\n```markdown\n## b\n\n- c\n```\nd\n";
+    let differs = |instructions: &str| difference(readme, instructions).unwrap_or_default();
+    assert_eq!(differs("## b\n\n- c\n"), "");
+    let changed = differs("## b\n\n- C\n");
+    assert!(
+        changed.starts_with("line 3 of the block differs\n"),
+        "{changed}"
+    );
+    assert!(
+        changed.contains("\"- c\"") && changed.contains("\"- C\""),
+        "{changed}"
+    );
+    assert!(differs("## b\n\n- c\n- d\n").starts_with("line 4 "));
+    assert!(differs("## b\n\n- c\n\n").starts_with("line 4 "));
+    assert!(differs("## b\n").starts_with("line 2 "));
+    assert!(differs("## b\n\n- c").contains("does not end with a newline"));
+    assert!(difference("# a\n", "## b\n").unwrap().contains("no block"));
 }
