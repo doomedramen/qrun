@@ -8,7 +8,7 @@ created: 2026-12-27
 raised-by: human
 owner: loop-implementer
 branch: 2026-12-27-status-names-the-project
-rejections: 0
+rejections: 1
 ---
 
 ## Problem
@@ -47,3 +47,4 @@ project stands at the start and is gone. One queue serves all projects of the ma
 ## Log
 
 - 2026-12-27 (orchestrator): filed at the human's request.
+- 2026-12-27: review: reject. Two worktrees of one project whose folders have the same name look alike (criterion 4). Back to a fresh implementer, with two small points: a `modules` folder in the path of a `.git` file, and a dead drive behind a `.git` file in `docs/architecture.md`.
