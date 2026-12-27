@@ -1,6 +1,6 @@
 ---
 title: Install a released binary with one command, safely while the daemon runs
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: release
