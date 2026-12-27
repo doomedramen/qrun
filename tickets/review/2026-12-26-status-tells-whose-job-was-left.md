@@ -1,6 +1,6 @@
 ---
 title: Let `status` tell whose a job is, and that its wait was stopped
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: cli
