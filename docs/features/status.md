@@ -184,8 +184,9 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 "Table" and "States": `the_table_has_a_line_for_each_task_and_the_json_all_of_it`,
 `status_has_one_line_for_a_command_with_newlines`, `status_of_an_empty_queue_is_not_repeated` (the empty queue),
 `status_says_no_change_until_a_task_changes` (a finished task is not shown). In `src/fmt.rs`:
-`a_directory_loses_its_start_and_fills_its_columns`, `a_name_loses_its_end_and_fills_its_columns`. What gives way:
-`the_table_shows_the_command_and_the_mark_in_80_columns` (`--watch`, also in a wider window), and in `src/cmd.rs`:
+`a_directory_loses_its_start_and_fills_its_columns`, `a_name_loses_its_end_and_fills_its_columns`.
+
+"Table", what gives way: `the_table_shows_the_command_and_the_mark_in_80_columns` (`--watch`, also in a wider window), and in `src/cmd.rs`:
 `the_directory_gives_way_before_the_project`.
 
 "The project": `the_table_names_the_project_of_a_job_wherever_it_runs` (each row of the list, and that `--json` is as before),
