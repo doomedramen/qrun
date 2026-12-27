@@ -385,9 +385,9 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 that has just ended), `a_line_that_cannot_be_written_keeps_no_stopped_wait`,
 `a_run_that_has_no_task_yet_is_stopped_without_a_word`,
 `a_run_that_is_stopped_while_it_prints_does_not_say_that_its_job_goes_on`, `a_signal_that_was_ignored_stops_no_run`,
-`a_run_that_is_process_1_is_not_stopped` (Linux), `the_daemon_and_the_jobs_of_a_waiting_run_are_stopped_as_usual`. In
-`src/stopped.rs`: `a_line_that_blocks_ends_the_process_all_the_same`,
-`a_program_that_is_started_meanwhile_is_stopped_as_usual`. SIGKILL: `a_run_that_is_killed_leaves_its_running_job_alone`.
+`a_run_that_is_process_1_is_not_stopped` (Linux), `the_daemon_and_the_jobs_of_a_waiting_run_are_stopped_as_usual`,
+`a_run_that_is_killed_leaves_its_running_job_alone` (SIGKILL). In `src/stopped.rs`: `a_line_that_blocks_ends_the_process_all_the_same`,
+`a_program_that_is_started_meanwhile_is_stopped_as_usual`.
 
 "Under Gemini CLI": `under_gemini_cli_a_wait_says_where_its_job_stands`, `without_gemini_cli_a_wait_is_silent`,
 `a_sign_of_life_that_cannot_be_written_changes_no_wait`. In `src/cmd.rs`:
