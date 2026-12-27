@@ -21,8 +21,10 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     LDAP or SSSD, it looks up with the system's `getent`. Where that hangs (it gets 5 seconds) or fails, the command ends with one line, exit 2 (see "Errors"). It
     does not go by `HOME`, because that could be a second queue. No `getent`, or a user that it does not know: no entry, as above.
     ([Decision](../decisions/2026-12-27-the-static-build-asks-getent.md).)
-  - Known fault: while a directory service is off or its server refuses, its users look like users without an entry, and `HOME` counts
-    (ticket `2026-12-27-a-dead-directory-server-looks-like-an-unknown-user.md`).
+  - While a directory service is off or its server refuses, its users look like users without an entry. On Linux a command then looks for a
+    daemon of the user that was started when the entry was there, and uses its queue. Nothing is printed.
+    ([Decision](../decisions/2026-12-27-a-daemon-remembers-the-users-home.md).) **`HOME` counts, and can lead to a second queue,** if no such daemon runs, if the command cannot see
+    its process (another container, some sandboxes), if an older qrun started it, and on macOS.
   - Another user is another queue, also root with the `HOME` of a user kept, as under some `sudo` settings: jobs
     of the two can overlap. Where `HOME` is the home folder of another user, every command but `instructions` says so in one line on stderr:
     `qrun: HOME is /home/me, the home of another user, but this is the queue in /root: jobs of the two can overlap`.
@@ -430,7 +432,9 @@ two stands behind it. The CI runs those of Linux with and without a systemd user
 `the_user_database_is_read`, `home_counts_only_without_a_folder_in_the_user_database`,
 `home_counts_where_the_folder_is_neither_owned_nor_writable`, `root_with_the_home_of_a_user_is_told_of_the_other_queue`,
 `default_places_and_those_of_qrun_home`, `the_answer_of_getent_is_read`, `getent_gets_nothing_of_the_caller`,
-`a_getent_that_hangs_is_ended`. These run in every build, although only the static one asks `getent`.
+`a_getent_that_hangs_is_ended`. These run in every build, although only the static one asks `getent`. While a directory service is off:
+`a_user_whom_the_database_forgot_keeps_the_queue` (Linux, where the user may make a user namespace) and, in `src/lost.rs`,
+`a_home_counts_only_if_the_user_database_named_it`.
 
 "Starting", what it has of the command: `a_job_sees_nothing_of_the_command_that_started_the_daemon`,
 `the_daemon_keeps_no_file_of_the_caller_open`, `a_job_has_usual_limits_whatever_started_the_daemon`,
@@ -565,6 +569,8 @@ Not tested:
   [decision](../decisions/2026-12-24-the-user-names-the-queue.md).
 - A user of a directory service in the static build, with a `getent` that hangs, fails or is missing: it takes such a user, and root to replace
   `getent`. The same goes for an `nscd` that never answers, whose socket only root can make, also with an empty `HOME`. By hand in a container in the ticket `2026-12-25-static-build-does-not-know-every-user.md`.
+- A real directory service that is off, or whose server refuses: it takes root and such a service. By hand in a container, in both builds, in the ticket
+  `2026-12-27-a-dead-directory-server-looks-like-an-unknown-user.md`.
 - What macOS asks before a program reads in Documents, records the screen and the like: only the user can answer it. By hand,
   without a dialog, in two findings: [folders](../research/2026-12-24-macos-protected-folders.md),
   [the job's own program](../research/2026-12-26-permission-for-the-jobs-own-program.md).

@@ -6,6 +6,7 @@
 //! cpu = 2
 //! ```
 use crate::fmt::one_line;
+use crate::lost;
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::io::{ErrorKind, Read};
@@ -125,19 +126,39 @@ pub fn home() -> PathBuf {
     .unwrap_or_default()
 }
 
-/// The home folder that holds the queue, the logs and the group limits. It is the one in the user
-/// database, whatever `HOME` says: another folder would be another queue, and the jobs of the two
-/// would overlap. An error if the database gave no answer: `HOME` could be such another folder.
-fn known_home() -> Result<PathBuf, String> {
-    static HOME: OnceLock<Result<PathBuf, String>> = OnceLock::new();
-    let look_up = || Ok(choose_home(database_home(uid())?, home(), uid()));
+/// The home folder that holds the queue, the logs and the group limits.
+#[derive(Clone)]
+struct QueueHome {
+    path: PathBuf,
+    /// Whether it is the folder in the user database, and not `HOME`.
+    of_user: bool,
+}
+
+/// It is the one in the user database, whatever `HOME` says: another folder would be another queue, and the
+/// jobs of the two would overlap. An error if the database gave no answer: `HOME` could be such another folder.
+///
+/// While a directory service is down, its users look like users without an entry. A daemon that was started
+/// before that still knows the folder.
+fn known_home() -> Result<QueueHome, String> {
+    static HOME: OnceLock<Result<QueueHome, String>> = OnceLock::new();
+    let look_up = || {
+        let entry = database_home(uid())?.or_else(lost::home_of_user);
+        let path = choose_home(entry.clone(), home(), uid());
+        let of_user = entry.as_ref() == Some(&path);
+        Ok(QueueHome { path, of_user })
+    };
     HOME.get_or_init(look_up).clone()
 }
 
 /// `known_home`. It is known in every command that has no `QRUN_HOME`, because `other_users_home` comes
 /// first and ends the others.
 pub fn user_home() -> PathBuf {
-    known_home().unwrap_or_else(|_| home())
+    known_home().map_or_else(|_| home(), |h| h.path)
+}
+
+/// Whether the queue lies in the folder that the user database names, which no `HOME` can change.
+pub fn is_home_of_user() -> bool {
+    qrun_home().is_none() && known_home().is_ok_and(|h| h.of_user)
 }
 
 /// `entry` is the folder in the user database of the user `me`. `HOME` counts only where that names no
@@ -167,7 +188,7 @@ pub fn other_users_home() -> Result<Option<String>, String> {
     if qrun_home().is_some() {
         return Ok(None);
     }
-    let queue = known_home()?;
+    let queue = known_home()?.path;
     let home = home();
     let Ok(owner) = std::fs::metadata(&home).map(|m| m.uid()) else {
         return Ok(None);
@@ -357,7 +378,7 @@ pub fn config_path() -> Result<PathBuf, String> {
     let named = variable("QRUN_CONFIG").map(PathBuf::from);
     let home = match named {
         Some(_) => PathBuf::new(),
-        None => known_home()?,
+        None => known_home()?.path,
     };
     Ok(places(named, None, &home).config)
 }

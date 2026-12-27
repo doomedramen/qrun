@@ -1,5 +1,7 @@
 //! Finding a daemon on Linux whose directory or files were deleted or moved while it runs. Its lock and its socket are
 //! gone from the path, and unlike launchd, nothing that qrun could ask knows its process.
+//!
+//! Also what a running daemon knows of its user and the user database does not say any more.
 use crate::config;
 use std::ffi::OsStr;
 use std::fs;
@@ -7,25 +9,59 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+/// Set for a daemon whose `HOME` is the folder that the user database names. Other versions of qrun read it too.
+pub const HOME_OF_USER: &str = "QRUN_HOME_OF_USER";
+
 /// The process id of a living daemon of this user that was started for `dir`, which has to exist by now.
 pub fn daemon(dir: &Path) -> Option<u32> {
     let dir = dir.canonicalize().ok()?;
-    fs::read_dir("/proc").ok()?.flatten().find_map(|entry| {
-        let pid = entry.file_name().to_str()?.parse().ok()?;
-        is_daemon_for(pid, &dir).then_some(pid)
+    let me = me()?;
+    processes().find(|pid| is_daemon_of(me, *pid, &dir))
+}
+
+/// The home folder of this user, if a daemon runs that was started when the user database named it.
+///
+/// Not the `HOME` of any other daemon: a user whom the database does not know has a queue for each `HOME`.
+pub fn home_of_user() -> Option<PathBuf> {
+    let me = me()?;
+    processes().find_map(|pid| {
+        let process = Path::new("/proc").join(pid.to_string());
+        let home = named_home(&environment(me, &process)?)?;
+        sees(&process, &home.canonicalize().ok()?).then_some(home)
     })
+}
+
+/// Empty on macOS, which has no `/proc`.
+fn processes() -> impl Iterator<Item = u32> {
+    let entries = fs::read_dir("/proc").into_iter().flatten().flatten();
+    entries.filter_map(|entry| entry.file_name().to_str()?.parse().ok())
 }
 
 /// Whether the process that has this number here is a daemon of this user that was started for `dir`, a canonical path.
 /// In another container the same process has another number, and the same number is another process.
 pub fn is_daemon_for(pid: u32, dir: &Path) -> bool {
+    me().is_some_and(|me| is_daemon_of(me, pid, dir))
+}
+
+fn is_daemon_of(me: u32, pid: u32, dir: &Path) -> bool {
     let process = Path::new("/proc").join(pid.to_string());
-    let owner = |path: &Path| fs::metadata(path).ok().map(|m| m.uid());
-    let me = owner(Path::new("/proc/self"));
-    me.is_some()
-        && owner(&process) == me
-        && fs::read(process.join("cmdline")).is_ok_and(|c| is_daemon(&c))
-        && has_dir(&process, dir)
+    environment(me, &process).is_some_and(|e| was_started_for(&e, dir)) && sees(&process, dir)
+}
+
+fn owner(path: &Path) -> Option<u32> {
+    fs::metadata(path).ok().map(|m| m.uid())
+}
+
+/// The owner of this process, as `/proc` has it for the others too.
+fn me() -> Option<u32> {
+    owner(Path::new("/proc/self"))
+}
+
+/// The variables of a process, if it is a daemon of the user `me`.
+fn environment(me: u32, process: &Path) -> Option<Vec<u8>> {
+    let is_own = owner(process) == Some(me)
+        && fs::read(process.join("cmdline")).is_ok_and(|c| is_daemon(&c));
+    is_own.then(|| fs::read(process.join("environ")).ok())?
 }
 
 /// Every version of qrun starts it with the path of its own program and `daemon`. The name has to be `qrun`, or
@@ -37,22 +73,31 @@ fn is_daemon(command_line: &[u8]) -> bool {
     (name == b"qrun" || name.starts_with(b"qrun-")) && args.eq([&b"daemon"[..], b""])
 }
 
-/// Whether a daemon was started for `dir`, a canonical path. A container can have another folder at the same path,
-/// so the process has to see the same one there.
-fn has_dir(process: &Path, dir: &Path) -> bool {
-    let Ok(environment) = fs::read(process.join("environ")) else {
-        return false;
-    };
-    let variable = |name| variable(&environment, name);
+/// Whether the daemon with these variables was started for `dir`, a canonical path.
+fn was_started_for(environment: &[u8], dir: &Path) -> bool {
+    let variable = |name| variable(environment, name);
     let home = variable("HOME").unwrap_or_default();
     let its_dir = config::daemon_dir_of(variable("QRUN_HOME"), &home);
+    its_dir.is_absolute() && its_dir.canonicalize().is_ok_and(|d| d == dir)
+}
+
+/// The home folder that the user database named for the daemon with these variables, if its queue lies there.
+fn named_home(environment: &[u8]) -> Option<PathBuf> {
+    let variable = |name| variable(environment, name);
+    if variable("QRUN_HOME").is_some() {
+        return None;
+    }
+    variable(HOME_OF_USER)?;
+    variable("HOME").filter(|home| home.is_absolute())
+}
+
+/// Whether the process sees the same folder at `dir`, a canonical path. A container can have another one there.
+fn sees(process: &Path, dir: &Path) -> bool {
     let there = process
         .join("root")
         .join(dir.strip_prefix("/").unwrap_or(dir));
     let identity = |path: &Path| fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
-    its_dir.is_absolute()
-        && its_dir.canonicalize().is_ok_and(|d| d == dir)
-        && identity(&there).is_some_and(|i| Some(i) == identity(dir))
+    identity(&there).is_some_and(|i| Some(i) == identity(dir))
 }
 
 /// A variable from `/proc/PID/environ`. An empty one counts as not set.
@@ -95,5 +140,21 @@ mod tests {
         assert_eq!(variable(environment, "QRUN_HOME"), Some("/c=d".into()));
         assert_eq!(variable(environment, "HOME"), None);
         assert_eq!(variable(environment, "PATH"), None);
+    }
+
+    #[test]
+    fn a_home_counts_only_if_the_user_database_named_it() {
+        let named = |environment: &str| named_home(environment.replace(' ', "\0").as_bytes());
+        let home = Some(PathBuf::from("/home/me"));
+        assert_eq!(named("HOME=/home/me QRUN_HOME_OF_USER=1 "), home);
+        for other in [
+            "HOME=/home/me ",
+            "HOME=/home/me QRUN_HOME_OF_USER= ",
+            "HOME=/home/me QRUN_HOME_OF_USER=1 QRUN_HOME=/q ",
+            "HOME=me QRUN_HOME_OF_USER=1 ",
+            "QRUN_HOME_OF_USER=1 ",
+        ] {
+            assert_eq!(named(other), None, "{other}");
+        }
     }
 }

@@ -33,7 +33,7 @@ last `status` call showed.
 | `src/deadlock.rs` | Which job waits for which task, and whether one more wait would close a circle ([inside a job](#inside-a-job)). |
 | `src/holders.rs` | The jobs that hold a place while a command runs inside them ([inside a job](#inside-a-job)). |
 | `src/launch.rs` | Launching the daemon through launchd, systemd or as a detached process, for which the hidden command `qrun detach-daemon` is the parent while it starts. |
-| `src/lost.rs` | Finding a daemon on Linux whose directory or files were deleted or moved while it runs ([daemon](features/daemon.md), "How it is launched"). |
+| `src/lost.rs` | Finding a daemon on Linux whose directory or files were deleted or moved while it runs ([daemon](features/daemon.md), "How it is launched"), or that still knows the home folder of a user whom the user database does not know any more ("Starting"). |
 | `src/sandbox.rs` | Whether a sandbox is the reason for a permission error, and the line that says so ([daemon](features/daemon.md), "Errors"). Whether a sandbox kills a daemon that is started in it, and when. |
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
 | `src/config.rs` | Group limits from the config file, and the paths. |
@@ -174,7 +174,7 @@ started it ([daemon](features/daemon.md), "After an upgrade"). So the things the
 their meaning from one version to the next: the lock file, `last-id`, `daemon.lock`, the form of a
 task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names, contents and locks of the files in `waited/`, the names and contents of the records in `jobs/` (`cancel`
 reads those of the running daemon, which removes the record of a job that has ended), the names and fields of the saved files, the launchd label, the command line `qrun daemon` with the `HOME` and
-`QRUN_HOME` that it is given (`src/lost.rs`), and the two
+`QRUN_HOME` that it is given and the mark `QRUN_HOME_OF_USER` (`src/lost.rs`), and the two
 lines by which a command knows a job that could not be recorded (`not_recorded` in `src/jobs.rs`). A new field or file
 must be one that an older qrun can ignore. A new pueue version must read the queue file of the one
 before it. A qrun from before 2026-12-24 finds the queue by `HOME`. It shares the daemon of a newer one
@@ -189,7 +189,8 @@ command of a user finds the same queue, lock, limits and results
 ([decision](decisions/2026-12-24-the-user-names-the-queue.md)). `HOME` counts only where the user has no
 entry there, or one whose folder does not exist or is neither owned by the user nor writable for them. `user_home` in `src/config.rs` makes that choice. The
 static Linux build reads `/etc/passwd` itself and asks the program `getent` for a user who is not in it, because its C library, musl, knows no directory service. Without an
-answer it does not go on ([decision](decisions/2026-12-27-the-static-build-asks-getent.md)). In the
+answer it does not go on ([decision](decisions/2026-12-27-the-static-build-asks-getent.md)). On Linux a running daemon stands in for an entry that
+is gone, as while a directory service is off ([decision](decisions/2026-12-27-a-daemon-remembers-the-users-home.md)). In the
 table of `status`, `~` is the caller's `HOME`, as in the caller's shell.
 
 | Path | Holds |

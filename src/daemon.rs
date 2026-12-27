@@ -306,6 +306,9 @@ fn definition() -> io::Result<Daemon> {
     if let Some(home) = config::qrun_home() {
         env.push(("QRUN_HOME", home.into_os_string()));
     }
+    if cfg!(target_os = "linux") && config::is_home_of_user() {
+        env.push((lost::HOME_OF_USER, "1".into()));
+    }
     Ok(Daemon {
         exe: std::env::current_exe()?,
         dir: config::daemon_dir(),

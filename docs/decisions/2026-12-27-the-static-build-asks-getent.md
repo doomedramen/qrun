@@ -5,7 +5,7 @@
 | Date | 2026-12-27 |
 | Made by | agent |
 | Ticket | 2026-12-25-static-build-does-not-know-every-user.md |
-| Status | to review |
+| Status | to review; the hole in the first point of "Consequences" is closed by 2026-12-27-a-daemon-remembers-the-users-home.md for as long as a daemon runs that was started before |
 
 ## Decision
 

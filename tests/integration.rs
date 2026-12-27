@@ -7368,6 +7368,64 @@ mod linux {
         }
     }
 
+    /// As while a directory service is down: nobody knows the user, but a daemon that was started before that still
+    /// knows the home folder. One that was started by `HOME` does not count, so such a user has a queue for each `HOME`.
+    #[test]
+    fn a_user_whom_the_database_forgot_keeps_the_queue() {
+        // A user who is not in the user database, in a namespace that has only this one.
+        let unshare = ["unshare", "--user", "--map-user=54321", "--map-group=54321"];
+        let forgotten = "! getent passwd 54321";
+        let mut c = Command::new(unshare[0]);
+        c.args(&unshare[1..]).args(["sh", "-c", forgotten]);
+        if !c.output().is_ok_and(|o| o.status.success()) {
+            eprintln!("not tested: this user may not make a user namespace");
+            return;
+        }
+        let e = Env::new("forgot");
+        // `$0` is qrun. Without `QRUN_HOME` the queue would be the real one for a user in the database.
+        let script = r#"
+            ! getent passwd 54321 >&2 || exit 9
+            cd "$QRUN_HOME" && mkdir named other third || exit 9
+            top=$PWD
+            unset QRUN_HOME QRUN_CONFIG
+            daemons=
+            trap 'kill $daemons' EXIT
+            daemon() {
+                "$0" daemon >&2 &
+                daemons="$daemons $!"
+                n=0
+                until [ -S "$HOME/.local/state/qrun/socket" ]; do
+                    n=$((n + 1))
+                    [ $n -lt 200 ] || exit 8
+                    sleep 0.05
+                done
+            }
+            export HOME="$top/other"
+            daemon
+            HOME="$top/third" "$0" submit -- true >&2 || exit 7
+            read -r pid <"$top/third/.local/state/qrun/daemon.lock" || [ -n "$pid" ] || exit 7
+            daemons="$daemons $pid"
+            [ -S "$top/third/.local/state/qrun/socket" ] || exit 6
+            export HOME="$top/named"
+            QRUN_HOME_OF_USER=1 daemon
+            for home in other third none; do
+                HOME="$top/$home" "$0" submit -- echo "$home" || exit 5
+            done
+            [ ! -e "$top/none" ] || exit 4"#;
+        let mut program = vec![
+            "env",
+            "-u",
+            "XDG_RUNTIME_DIR",
+            "-u",
+            "DBUS_SESSION_BUS_ADDRESS",
+        ];
+        program.extend(unshare);
+        program.extend(["sh", "-c", script]);
+        let o = e.qrun_under(&program, &[]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert_eq!(out(&o), "0\n1\n2\n", "{}", err(&o));
+    }
+
     /// The daemon has the number 1 in there. Here that is another process, and nobody must be told to end it.
     #[test]
     fn a_number_from_another_container_is_not_named() {
