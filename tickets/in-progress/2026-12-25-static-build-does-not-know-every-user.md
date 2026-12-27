@@ -1,13 +1,13 @@
 ---
 title: Find the home folder of users from a directory service in the static Linux build
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: release
 created: 2026-12-25
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-25-static-build-does-not-know-every-user
 rejections: 0
 ---
 
