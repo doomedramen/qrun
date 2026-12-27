@@ -1,6 +1,6 @@
 ---
 title: Add `qrun instructions`, which prints the block for agents
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: cli
