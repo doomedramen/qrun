@@ -6893,7 +6893,7 @@ fn inside_a_job_only_a_wait_for_itself_is_refused() {
         {there} {run} true >/dev/null 2>&1; echo \"home $?\"
         {there} {run} sh -c '{back}' 2>/dev/null | grep back
         {QRUN} status | grep -c running
-        {QRUN} log 0 | grep -c -- -0.log
+        {QRUN} log 0 2>/dev/null | grep -c -- -0.log
         {QRUN} submit -g test -- echo later 2>/dev/null
         QRUN_HOLDERS=x {QRUN} run -g gpu -- echo odd >/dev/null 2>&1; echo \"odd $?\""
     );
