@@ -1,13 +1,13 @@
 ---
 title: Install a released binary with one command, safely while the daemon runs
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: release
 created: 2026-12-26
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-install-script
 rejections: 0
 blocked-by: 2026-12-24-release-binaries.md
 ---
