@@ -1,6 +1,6 @@
 ---
 title: Do not take a user for unknown while the directory server is down
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: daemon
