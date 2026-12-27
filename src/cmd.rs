@@ -1204,8 +1204,8 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
         Ok((fin.log.clone().ok_or_else(none)?, Some(fin), None))
     })?;
     if let Some(t) = unfinished {
-        // The answer is what was asked for: no failure to write this changes the exit code.
-        let _ = out::stderr(unfinished_line(&t));
+        // What was asked for is the log: it comes with the same exit code when this cannot be written.
+        out::stderr_unless_blocked(&unfinished_line(&t));
     }
     let line = saved.map(|fin| saved_line(&fin) + "\n").unwrap_or_default();
     if print {

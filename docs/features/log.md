@@ -30,7 +30,8 @@ qrun: task 45 is still queued
 ```
 
 - The word is the state that `status` shows. A `paused` job gets the first line, a `stashed` one the second.
-- stdout and the exit code are the same as without the line, also when the line cannot be written.
+- stdout and the exit code are the same as without the line, also when the line cannot be written. If stderr is
+  a full pipe that nobody reads, the line is left out.
 - A job that has ended gets no such line, whether its result has been read or not.
 - `log` asks for the state after it has made the copy. If the job ended while the copy was made, `log` makes it
   once more, now with all of the output, and prints no line. Only a job that ends between that question and

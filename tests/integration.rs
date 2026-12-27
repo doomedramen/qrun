@@ -4246,10 +4246,15 @@ fn log_says_that_a_job_has_not_ended() {
     let both = std::fs::read_to_string(both).unwrap();
     assert_eq!(both, still_running(&running) + "one\n");
 
-    // It changes no exit code when it cannot be written.
+    // It changes no answer when it cannot be written, on a full disk or into a full pipe.
     let o = e.qrun_with(&["log", "--print", &running], |c| {
         let file = e.full_file(c);
         c.stderr(file);
+    });
+    assert_eq!((o.status.code(), out(&o)), (Some(0), "one\n".into()));
+    let (_reader, writer) = full_pipe();
+    let o = e.qrun_with(&["log", "--print", &running], |c| {
+        c.stderr(writer);
     });
     assert_eq!((o.status.code(), out(&o)), (Some(0), "one\n".into()));
 
