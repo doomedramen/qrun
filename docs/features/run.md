@@ -406,5 +406,6 @@ Not tested:
   that is longer in any case.
 - The circles that are not noticed, and the calls that are refused although both jobs would have ended: these are
   limits of what qrun can see, not promises.
-- "When it is stopped": a second signal, because it would have to come within the microseconds of the first one.
+- "When it is stopped": a second signal, because it would have to come within microseconds of the first one. By hand on
+  macOS with `timeout`, which sends its signal twice: the line came 40 times out of 40.
 - "Under Gemini CLI" in Gemini CLI itself. By hand in a pseudo-terminal with `GEMINI_CLI=1`, with a wait of 9 minutes.
