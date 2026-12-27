@@ -44,7 +44,8 @@ pub fn expect(id: u64) {
     let _ = File::create(path(id));
 }
 
-/// A wait that goes on. Dropped when it ends by itself, and not when a signal ends this process.
+/// A wait that goes on. Dropped when it ends by itself, and not when a signal ends this process. There is
+/// one at a time: the lock ends as soon as this process closes the same file, also if it had opened it twice.
 pub struct Waiting {
     id: u64,
     _file: File,
