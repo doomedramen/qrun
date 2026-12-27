@@ -234,7 +234,7 @@ the packages are `jq` and `perl`.
   the macOS code calls nothing newer in the standard library is checked by clippy
   (`incompatible_msrv`).
 - `The published crate` lists the files of [the package](#the-published-crate), fails if one is not expected there,
-  and builds the package from its own files.
+  if `LICENSE` is missing or if cargo warns about metadata, and builds the package from its own files.
 - `Licences of the dependencies` runs `cargo-deny check licenses`, and `scripts/licences` for each of the
   four targets ([licences](#licences)), so a change of `Cargo.lock` that brings a new notice fails on the push with that change. On a push
   that is with a fixed version of Rust, whose own notices have been read. Started by hand, it takes the newest Rust, and also looks for
@@ -255,7 +255,8 @@ adds `Cargo.toml` (rewritten, and as it was), `Cargo.lock` and `.cargo_vcs_info.
 published version can never be replaced or deleted. The tests stay out, so cargo warns that it ignores them.
 
 A new file that the build reads and that is no `.rs` file has to be added to `include`, and to the list in the CI. If it is forgotten, only the build of
-the package fails, not `cargo build` in the checkout. `cargo package --list` shows the files.
+the package fails, not `cargo build` in the checkout. The list in the CI also has to be changed for a `.rs` file in a subfolder of `src/`, or with a
+digit in its name. `cargo package --list` shows the files.
 
 ## Licences
 

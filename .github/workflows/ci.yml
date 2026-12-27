@@ -94,9 +94,11 @@ jobs:
         with:
           persist-credentials: false
       # A published version can never be replaced. See "The published crate" in docs/architecture.md.
-      - name: Check that nothing else is in it
+      - name: Check its files and its metadata
         run: |
-          cargo package --locked --list > "$RUNNER_TEMP/files"
+          cargo package --locked --list > "$RUNNER_TEMP/files" 2> "$RUNNER_TEMP/warnings" || { cat "$RUNNER_TEMP/warnings"; exit 1; }
+          if grep 'manifest has no' "$RUNNER_TEMP/warnings"; then exit 1; fi
+          grep -qxF LICENSE "$RUNNER_TEMP/files" || { echo "missing: LICENSE"; exit 1; }
           ! grep -vxE 'src/[a-z_]+\.rs|src/instructions\.md|README\.md|LICENSE|Cargo\.(lock|toml|toml\.orig)|\.cargo_vcs_info\.json' "$RUNNER_TEMP/files"
       - name: Build it from its own files
         run: cargo package --locked
