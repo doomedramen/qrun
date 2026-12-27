@@ -116,7 +116,11 @@ fn main() {
     let other_home = match cli.command {
         // It has nothing to do with a queue.
         Command::Instructions => None,
-        _ => config::other_users_home(),
+        _ => config::other_users_home().unwrap_or_else(|msg| {
+            let code = Error::DAEMON;
+            out::error(&Error { code, msg });
+            std::process::exit(code)
+        }),
     };
     if let Some(line) = other_home {
         let _ = out::stderr(line + "\n");

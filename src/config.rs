@@ -8,13 +8,17 @@
 use crate::fmt::one_line;
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, OsStr, OsString};
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::process::{Command, Stdio};
+use std::sync::{mpsc, OnceLock};
+use std::time::{Duration, Instant};
 
 pub const DEFAULT_GROUP: &str = "heavy";
+/// How long the static build waits for the user database, which can be a server that is gone.
+const LOOKUP_LIMIT: Duration = Duration::from_secs(10);
 
 /// An environment variable of qrun. An empty one counts as not set.
 fn variable(name: &str) -> Option<OsString> {
@@ -86,11 +90,11 @@ impl Config {
     }
 
     pub fn load() -> Result<Config, String> {
-        Config::read(&config_path())
+        Config::read(&config_path()?)
     }
 
     /// Only a missing file means "no config"; any other read error is a bad config.
-    fn read(path: &Path) -> Result<Config, String> {
+    pub fn read(path: &Path) -> Result<Config, String> {
         match std::fs::read_to_string(path) {
             Ok(t) => Config::parse(&t),
             Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
@@ -113,11 +117,17 @@ pub fn home() -> PathBuf {
 
 /// The home folder that holds the queue, the logs and the group limits. It is the one in the user
 /// database, whatever `HOME` says: another folder would be another queue, and the jobs of the two
-/// would overlap.
+/// would overlap. An error if the database gave no answer: `HOME` could be such another folder.
+fn known_home() -> Result<PathBuf, String> {
+    static HOME: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    let look_up = || Ok(choose_home(database_home(uid())?, home(), uid()));
+    HOME.get_or_init(look_up).clone()
+}
+
+/// `known_home`. It is known in every command that has no `QRUN_HOME`, because `other_users_home` comes
+/// first and ends the others.
 pub fn user_home() -> PathBuf {
-    static HOME: OnceLock<PathBuf> = OnceLock::new();
-    HOME.get_or_init(|| choose_home(database_home(uid()), home(), uid()))
-        .clone()
+    known_home().unwrap_or_else(|_| home())
 }
 
 /// `entry` is the folder in the user database of the user `me`. `HOME` counts only where that names no
@@ -142,34 +152,41 @@ fn writable(p: &Path) -> bool {
 
 /// A line for a command whose `HOME` is the home folder of another user, such as root's under a `sudo`
 /// that keeps `HOME`: it is not in the queue of that user, and the jobs of the two can overlap.
-pub fn other_users_home() -> Option<String> {
+/// An error if it cannot be told which queue is that of this user.
+pub fn other_users_home() -> Result<Option<String>, String> {
     if qrun_home().is_some() {
-        return None;
+        return Ok(None);
     }
-    let (home, queue) = (home(), user_home());
-    let owner = std::fs::metadata(&home).ok()?.uid();
-    is_other_users_home(&home, &queue, owner, uid(), database_home).then(|| {
+    let (home, queue) = (home(), known_home()?);
+    let Ok(owner) = std::fs::metadata(&home).map(|m| m.uid()) else {
+        return Ok(None);
+    };
+    let other = is_other_users_home(&home, &queue, owner, uid(), database_home);
+    Ok(other.then(|| {
         let line = format!(
             "qrun: HOME is {}, the home of another user, but this is the queue in {}: jobs of the two can overlap",
             home.display(),
             queue.display()
         );
         one_line(&line)
-    })
+    }))
 }
 
-/// `owner` owns `home`, and `entry` gives the folder of a user in the user database.
+/// `owner` owns `home`, and `entry` gives the folder of a user in the user database. Without an answer it
+/// counts as the home of its owner: better a line too many than an overlap that nobody hears of.
 fn is_other_users_home(
     home: &Path,
     queue: &Path,
     owner: u32,
     me: u32,
-    entry: impl Fn(u32) -> Option<PathBuf>,
+    entry: impl Fn(u32) -> Result<Option<PathBuf>, String>,
 ) -> bool {
     let same = |a: &Path, b: &Path| {
         a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
     };
-    owner != me && !same(home, queue) && entry(owner).is_some_and(|e| same(&e, home))
+    owner != me
+        && !same(home, queue)
+        && entry(owner).map_or(true, |e| e.is_some_and(|e| same(&e, home)))
 }
 
 fn uid() -> u32 {
@@ -177,8 +194,105 @@ fn uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
-/// The home folder of a user in the user database, if there is an entry.
-fn database_home(uid: u32) -> Option<PathBuf> {
+/// The home folder of a user in the user database, if there is an entry. An error is one line.
+///
+/// The C library of the static build, musl, reads only `/etc/passwd` and asks `nscd`. It does not know a
+/// user from another source in `/etc/nsswitch.conf`, such as a directory server. The system's own `getent` does.
+fn database_home(uid: u32) -> Result<Option<PathBuf>, String> {
+    if !cfg!(target_env = "musl") {
+        return Ok(passwd_home(uid));
+    }
+    let end = Instant::now() + LOOKUP_LIMIT;
+    // In time too, because `nscd` can hang.
+    match in_time(end, move || passwd_home(uid)) {
+        Ok(None) => {
+            let mut getent = Command::new("/usr/bin/getent");
+            getent.args(["passwd", &uid.to_string()]);
+            ask_getent(getent.stderr(Stdio::null()), uid, end)
+        }
+        found => found,
+    }
+    .map_err(|e| {
+        one_line(&format!(
+            "qrun: cannot look up the home folder of user {uid}: {e}"
+        ))
+    })
+}
+
+/// The home folder in the answer of `getent`. `None` if there is no such program or no such user.
+///
+/// The program gets nothing from the caller, whose `LD_PRELOAD` could lead to another answer than the next
+/// command gets, and so to a second queue.
+fn ask_getent(getent: &mut Command, uid: u32, end: Instant) -> Result<Option<PathBuf>, String> {
+    let program = getent.get_program().to_string_lossy().into_owned();
+    let failed = |e: String| format!("{program}: {e}");
+    let child = getent
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn();
+    let mut child = match child {
+        Ok(c) => c,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(failed(e.to_string())),
+    };
+    let pid = child.id();
+    let answer = in_time(end, move || {
+        let mut text = Vec::new();
+        let read = child.stdout.take().map(|mut o| o.read_to_end(&mut text));
+        // Not an error by itself: a caller that ignores SIGCHLD leaves nothing to wait for.
+        let status = child.wait();
+        read.transpose().map(|_| (text, status))
+    });
+    let answer = answer.inspect_err(|_| {
+        // SAFETY: kill takes no pointers. The process is our child, which nobody else waits for.
+        unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+    })?;
+    let (text, status) = answer.map_err(|e| failed(e.to_string()))?;
+    if let Some(home) = home_in_entry(&text, uid) {
+        return Ok(Some(home));
+    }
+    match status {
+        // "One or more supplied key could not be found in the database" (getent(1)).
+        Ok(s) if s.code() == Some(2) && text.is_empty() => Ok(None),
+        Ok(s) if !s.success() => Err(failed(s.to_string())),
+        Ok(_) => Err(failed("its answer is not an entry of that user".into())),
+        Err(e) => Err(failed(e.to_string())),
+    }
+}
+
+/// The sixth field of the first line that is an entry of `uid`: `name:password:uid:gid:text:home:shell`. A
+/// line with another number of fields has a colon in one of them, and nobody can tell which is which.
+fn home_in_entry(text: &[u8], uid: u32) -> Option<PathBuf> {
+    let uid = uid.to_string();
+    text.split(|b| *b == b'\n').find_map(|line| {
+        let fields: Vec<&[u8]> = line.split(|b| *b == b':').collect();
+        match fields[..] {
+            [_, _, u, _, _, home, _] if u == uid.as_bytes() => Some(OsStr::from_bytes(home).into()),
+            _ => None,
+        }
+    })
+}
+
+/// What `f` gives, if it does so before `end`. If not, its thread is left behind.
+fn in_time<T: Send + 'static>(
+    end: Instant,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    let (done, wait) = mpsc::channel();
+    std::thread::Builder::new()
+        .spawn(move || done.send(f()))
+        .map_err(|e| format!("cannot start a thread: {e}"))?;
+    wait.recv_timeout(end.saturating_duration_since(Instant::now()))
+        .map_err(|_| {
+            let limit = LOOKUP_LIMIT.as_secs();
+            format!("the user database did not answer within {limit} seconds")
+        })
+}
+
+/// The home folder of a user in the user database, as the C library sees it.
+fn passwd_home(uid: u32) -> Option<PathBuf> {
     let mut buf: Vec<libc::c_char> = vec![0; 1024];
     loop {
         // SAFETY: all zeros is a valid `passwd`, whose pointers are then null.
@@ -220,13 +334,24 @@ fn places(qrun_config: Option<PathBuf>, qrun_home: Option<PathBuf>, home: &Path)
     }
 }
 
-fn own_places() -> Places {
-    let qrun_config = variable("QRUN_CONFIG").map(PathBuf::from);
-    places(qrun_config, qrun_home(), &user_home())
+/// An error if this takes the home folder and nobody knows it: other limits could hold there.
+pub fn config_path() -> Result<PathBuf, String> {
+    let named = variable("QRUN_CONFIG").map(PathBuf::from);
+    let home = match named {
+        Some(_) => PathBuf::new(),
+        None => known_home()?,
+    };
+    Ok(places(named, None, &home).config)
 }
 
-pub fn config_path() -> PathBuf {
-    own_places().config
+/// Where the queue lies. With `QRUN_HOME` the home folder is not looked up for it.
+fn queue_places() -> Places {
+    let named = qrun_home();
+    let home = match named {
+        Some(_) => PathBuf::new(),
+        None => user_home(),
+    };
+    places(None, named, &home)
 }
 
 /// `QRUN_HOME`, if set. Absolute, because the daemon does not run in the caller's directory.
@@ -237,12 +362,12 @@ pub fn qrun_home() -> Option<PathBuf> {
 
 /// Cache directory (`QRUN_HOME` or `~/.cache/qrun`).
 pub fn cache_dir() -> PathBuf {
-    own_places().cache
+    queue_places().cache
 }
 
 /// The daemon's own directory (`QRUN_HOME/daemon` or `~/.local/state/qrun`).
 pub fn daemon_dir() -> PathBuf {
-    own_places().daemon
+    queue_places().daemon
 }
 
 /// `daemon_dir` of a process with these variables, if `HOME` is what its `user_home` gave.
@@ -281,7 +406,6 @@ mod tests {
     use super::*;
     use std::fs::Permissions;
     use std::os::unix::fs::PermissionsExt;
-    use std::process::Command;
 
     #[test]
     fn home_counts_only_without_a_folder_in_the_user_database() {
@@ -339,15 +463,18 @@ mod tests {
     #[test]
     fn root_with_the_home_of_a_user_is_told_of_the_other_queue() {
         let entry = |uid| match uid {
-            0 => Some(PathBuf::from("/no/root")),
-            1000 => Some(PathBuf::from("/no/me")),
-            _ => None,
+            0 => Ok(Some(PathBuf::from("/no/root"))),
+            1000 => Ok(Some(PathBuf::from("/no/me"))),
+            1002 => Err("no answer".to_string()),
+            _ => Ok(None),
         };
         let told = |home: &str, queue: &str, owner, me| {
             is_other_users_home(Path::new(home), Path::new(queue), owner, me, entry)
         };
         assert!(told("/no/me", "/no/root", 1000, 0));
         assert!(told("/no/me/", "/no/root", 1000, 0));
+        // Nobody can tell whose home it is.
+        assert!(told("/no/him", "/no/root", 1002, 0));
         // Its own `HOME`, a folder that is nobody's home, one whose owner has no entry, and root in the
         // queue of that `HOME`.
         assert!(!told("/no/root", "/no/root", 0, 0));
@@ -384,7 +511,72 @@ mod tests {
             .output()
             .unwrap();
         let want = PathBuf::from(OsStr::from_bytes(&o.stdout));
-        assert_eq!(database_home(uid()), Some(want));
+        assert_eq!(database_home(uid()), Ok(Some(want)));
+    }
+
+    fn getent_says(script: &str, end: Instant) -> Result<Option<PathBuf>, String> {
+        ask_getent(Command::new("sh").args(["-c", script]), 5001, end)
+    }
+
+    #[test]
+    fn the_answer_of_getent_is_read() {
+        let says = |script: &str| getent_says(script, Instant::now() + Duration::from_secs(60));
+        let home = |s: &str| Ok(Some(PathBuf::from(s)));
+        let dora = "dora:x:5001:5001:Dora:/home/dora:/bin/sh";
+        assert_eq!(says(&format!("echo {dora}")), home("/home/dora"));
+        assert_eq!(says(&format!("printf %s {dora}")), home("/home/dora"));
+        // The first entry of the user, whatever else is there.
+        let lines = "'a note\nbob:x:5002:5001::/home/bob:\ndora:x:5001:1::/a:\ndo:x:5001:1::/b:\n'";
+        assert_eq!(says(&format!("printf {lines}")), home("/a"));
+        // `choose_home` turns these two down, as it does with those of the C library.
+        assert_eq!(says("echo dora:x:5001:5001:::/bin/sh"), home(""));
+        assert_eq!(says("echo dora:x:5001:5001::home:"), home("home"));
+
+        assert_eq!(says("exit 2"), Ok(None));
+        let none = ask_getent(&mut Command::new("/no/getent"), 5001, Instant::now());
+        assert_eq!(none, Ok(None));
+
+        let odd = "sh: its answer is not an entry of that user";
+        for script in [
+            "true",
+            "echo",
+            "echo dora:x:5001:5001:Dora:/home/dora",
+            "echo dora:x:5001:5001:Dora: the first:/home/dora:/bin/sh",
+            "echo bob:x:5002:5001:Bob:/home/bob:/bin/sh",
+        ] {
+            assert_eq!(says(script), Err(odd.to_string()), "{script}");
+        }
+        for script in ["exit 1", "exit 127", "kill -9 $$", "echo what; exit 2"] {
+            let e = says(script).unwrap_err();
+            assert!(e.starts_with("sh: ") && !e.contains('\n'), "{script}: {e}");
+        }
+        let closed = ask_getent(&mut Command::new("/"), 5001, Instant::now()).unwrap_err();
+        assert!(closed.starts_with("/: "), "{closed}");
+    }
+
+    #[test]
+    fn getent_gets_nothing_of_the_caller() {
+        assert!(std::env::var_os("HOME").is_some(), "for this test");
+        let script = r#"echo "dora:x:5001:5001:${PATH%:*}:/home$HOME:""#;
+        let end = Instant::now() + Duration::from_secs(60);
+        assert_eq!(getent_says(script, end), Ok(Some("/home".into())));
+    }
+
+    #[test]
+    fn a_getent_that_hangs_is_ended() {
+        let (mut read, write) = std::io::pipe().unwrap();
+        let mut c = Command::new("sh");
+        c.args(["-c", "sleep 30 >/dev/null 2>&1; echo lived >&2"])
+            .stderr(write);
+        let answer = ask_getent(&mut c, 5001, Instant::now());
+        // It holds the other end of the pipe too.
+        drop(c);
+        let no = "the user database did not answer within 10 seconds";
+        assert_eq!(answer, Err(no.to_string()));
+        // Ends when the process has.
+        let mut said = String::new();
+        read.read_to_string(&mut said).unwrap();
+        assert_eq!(said, "");
     }
 
     /// Runs itself again under another `HOME` and compares the paths. Nothing is opened there, because
@@ -393,7 +585,12 @@ mod tests {
     fn another_home_is_the_same_queue() {
         const CHILD: &str = "QRUN_TEST_PRINT_PLACES";
         if std::env::var_os(CHILD).is_some() {
-            println!("home {:?}, {:?}", home(), own_places());
+            let config = config_path().unwrap();
+            let all = Places {
+                config,
+                ..queue_places()
+            };
+            println!("home {:?}, {all:?}", home());
             return;
         }
         let under = |home: &str, empty: bool| {
@@ -414,7 +611,7 @@ mod tests {
             let (_, places) = text.split_once(&start).expect("the paths");
             places.lines().next().unwrap().to_string()
         };
-        let want = places(None, None, &database_home(uid()).unwrap());
+        let want = places(None, None, &database_home(uid()).unwrap().unwrap());
         for home in ["/no/a", "/no/b"] {
             for empty in [false, true] {
                 assert_eq!(under(home, empty), format!("{want:?}"));
@@ -427,7 +624,7 @@ mod tests {
     fn an_empty_qrun_config_counts_as_not_set() {
         const CHILD: &str = "QRUN_TEST_PRINT_CONFIG_PATH";
         if std::env::var_os(CHILD).is_some() {
-            println!("config path {:?}", config_path());
+            println!("config path {:?}", config_path().unwrap());
             return;
         }
         let mut c = std::process::Command::new(std::env::current_exe().unwrap());

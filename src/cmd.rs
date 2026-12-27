@@ -895,12 +895,14 @@ fn queue(
     let dir_s = dir.to_string_lossy().into_owned();
     let line = quote::join(cmd);
 
+    // Before the lock, because it can take seconds.
+    let config = config::config_path().map_err(Error::fail)?;
     // Held until the task is queued: two processes must not both start a daemon, nor both miss each
     // other's identical task.
     let lock = daemon::lock()?;
     daemon::check_sandbox(&config::daemon_dir())?;
     // After the lock: with a home folder that may not be entered, it is the queue that cannot be reached.
-    let limit = Config::load().map_err(Error::fail)?.limit(group);
+    let limit = Config::read(&config).map_err(Error::fail)?.limit(group);
     // Whether a daemon was asked to queue our own task, and whether one that was asked has gone away with it.
     // Nobody can tell then whether the task has run.
     let (asked, lost) = (Cell::new(false), Cell::new(false));
