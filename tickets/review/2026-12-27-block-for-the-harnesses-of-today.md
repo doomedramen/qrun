@@ -1,6 +1,6 @@
 ---
 title: Tell agents in Codex how to wait in one turn, and name the harnesses of today
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: docs
