@@ -49,3 +49,6 @@ hung. For a queued job `log --print` prints nothing at all. The human chose on 2
     the calls around it do. Second run: exit 0, integration 226 passed, 0 failed.
   - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: pass.
   - By hand, with a `QRUN_HOME` of its own: both lines as in the criteria, with and without `--print`, exit 0. That daemon is stopped.
+- 2026-12-27, implementer: rebased onto `main` with the Gemini CLI ticket in it. The line now goes through its
+  `out::stderr_unless_blocked`, so a stderr that nobody reads does not hold up the log; `log_says_that_a_job_has_not_ended` tries that too.
+  On the rebased branch: `scripts/q run -g heavy -- cargo test` exit 0, no failure; build, clippy and fmt pass.
