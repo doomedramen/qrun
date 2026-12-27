@@ -1,13 +1,13 @@
 ---
 title: Add `qrun instructions`, which prints the block for agents
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: cli
 created: 2026-12-26
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-print-the-instructions-block
 rejections: 0
 blocked-by: 2026-12-24-instructions-true-in-each-harness.md, 2026-12-24-say-that-groups-overlap.md
 ---
