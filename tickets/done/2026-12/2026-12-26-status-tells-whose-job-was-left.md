@@ -1,6 +1,6 @@
 ---
 title: Let `status` tell whose a job is, and that its wait was stopped
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: cli
@@ -66,3 +66,7 @@ in the id only. And a job whose `run` or `wait` was stopped looks like any other
     other as they were; 7 `src/instructions.md` and the block in the README are unchanged; 8 the docs, checked by `tests/docs.rs`.
 - 2026-12-27, implementer: three changes of wording from the review, in `status.md`, the decision record (points 3 and "Why" 1) and `architecture.md`;
   no code. `scripts/q run -g heavy -- gtimeout 280 cargo test --offline --test docs`: exit 0.
+- 2026-12-27, merger: merged. `status` marks a job that was left with `(nobody waits)` and cuts a long directory at its start. Review:
+  approved, and the changes it asked for were made. After the rebase on f561b02: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check`, `cargo test --no-run`: exit 0. Mac: `scripts/q run -g heavy -- gtimeout 600 cargo test`: exit 0, integration 257
+  passed (task 959). Linux (OrbStack): clippy clean, `timeout 600 cargo test` through the queue: exit 0, integration 259 passed (task 960).
