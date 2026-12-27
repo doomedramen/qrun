@@ -1,6 +1,6 @@
 ---
 title: Let the test of a job ended while it is cancelled bear that the job is gone before CONT
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: tests
