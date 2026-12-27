@@ -70,3 +70,10 @@ static build: it ends with exit 2 after 5 seconds.
     `every_feature_doc_names_tests_that_exist` failed, because `docs/features/daemon.md` named the new test in the wrong place (task 972 on macOS too). After that
     correction, in the docs alone, `cargo test --locked --test docs` for both targets: exit 0 (task 983).
   - The folder `~/dds` in the Linux machine is still there: a safety check refused a command that removed a part of it.
+- 2026-12-27: the one change the review asked for, after a rebase onto `main`: no test noticed when the daemon was started without the mark.
+  `a_user_whom_the_database_forgot_keeps_the_queue` no longer sets it by hand. In a user and a mount namespace it puts a file with an entry for the user over
+  `/etc/passwd`, starts the daemon with `submit`, takes the file away, and queues with three other `HOME`s. Before that, two `HOME`s without an entry give two queues.
+  Where such namespaces are not allowed it says `not tested: ...` and passes.
+  - Linux machine, arm64: it passes in both builds. With `false` in the place of `config::is_home_of_user()` in `definition()` it fails (exit 3 of its script: another `HOME` was used).
+  - Checks: clippy clean on macOS and for both Linux targets, `cargo fmt --check` clean. `timeout 600 cargo test --locked --no-fail-fast` in the Linux machine: exit 0, 400 tests
+    (task 992), and with `--target aarch64-unknown-linux-musl`: exit 0, 400 tests (task 995). The whole suite was not run on macOS again.
