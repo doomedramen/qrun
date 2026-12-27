@@ -1,6 +1,6 @@
 ---
 title: Build and test the four release binaries on GitHub, into a draft release
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: release
