@@ -49,7 +49,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
   from disturbing each other: CPU pinning, load checks, warm-up.
 - **Looking for**: what else, beyond not overlapping, makes a queued benchmark's
   result trustworthy. Findings are ideas for the human, not scope.
-- **Last run**: 2026-12-25
+- **Last run**: 2026-12-27
 
 ### Use it as an agent
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-27, track benchmark isolation: what is most likely to spoil a benchmark for a stranger who follows our text, although no two jobs overlap? [Finding](2026-12-27-a-build-beside-the-benchmark.md)
 - 2026-12-27, track agent harness conventions: is what we tell people about each harness still true, and does one of them make a wait cheaper or more certain now? [Finding](2026-12-27-one-wait-in-one-turn.md)
 - 2026-12-27, track CLI release practice: what can go wrong in a stranger's first install, and what can a release not take back? [Finding](2026-12-27-a-strangers-first-install.md)
 - 2026-12-27, track races and identity: after milestone 2, where can two jobs of one group still overlap, or one job run twice or get another's result? [Finding](2026-12-27-where-two-jobs-still-overlap.md)

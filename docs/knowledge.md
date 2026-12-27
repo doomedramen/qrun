@@ -287,6 +287,14 @@ finds by itself. Codex sets `CODEX_CI=1` for every command, so `submit` could pr
 agent that has forgotten the block. The price: a second special case for one harness, after Gemini CLI, about 60 tokens for each `submit` there, and a text that is wrong when Codex changes its tools. Not
 tried in Codex. ([Finding](research/2026-12-27-one-wait-in-one-turn.md), parts 1 and 2.)
 
+### PROPOSED: agents hear that their build disturbs others
+
+The block sends every build outside the queue, and says "queue builds too" only to the agent that benchmarks. But it is another agent's build that disturbs: one
+`cargo build --release` made a queued benchmark take 1.3 to 2.2 times as long. The line on compiling could begin: *Compile outside the queue, but inside it if anyone
+on this machine benchmarks: your build makes their numbers wrong*. And the line on benchmarks could say *compare versions in one job, in turns (A B A B)*, because the same program
+became 1.5 times as fast within one job of three minutes. Words only, about 30 tokens. The price: where agents follow it, each build of a minute holds up the queue for a minute, and an
+agent often does not know whether anyone benchmarks. Whether agents follow it was not tried. ([Finding](research/2026-12-27-a-build-beside-the-benchmark.md), parts 1 and 2.)
+
 ### PROPOSED: one line in `AGENTS.md` in place of the block
 
 The block is read in every session, also where nothing heavy is run, and is out of date after an upgrade until it is pasted again. The README could offer one
