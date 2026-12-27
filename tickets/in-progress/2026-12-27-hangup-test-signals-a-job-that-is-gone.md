@@ -1,13 +1,13 @@
 ---
 title: Let the test of a job ended while it is cancelled bear that the job is gone before CONT
-status: open
+status: in-progress
 milestone: 3. Released
-priority: P2
+priority: P1
 area: tests
 created: 2026-12-27
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-27-hangup-test-signals-a-job-that-is-gone
 rejections: 0
 ---
 
@@ -29,6 +29,9 @@ happened is inferred, not shown. The panic in the thread then leaves `ended` fal
 
 - [ ] The test does not fail if the job has ended by the HUP alone, and still fails if the job is not seen ended before the kill.
 - [ ] Other places that signal a job a second time after one that may end it are looked at.
+- [ ] `a_stopped_run_or_wait_says_that_its_job_goes_on` does not fail on a busy machine either (log below). First it is shown whether the test asks
+      too early or `wait` really ends without its line. If it is `wait`, `wait` is cured and the test stays as strict as it is.
+- [ ] The other tests of `2026-12-26-stopped-wait-says-the-job-goes-on.md` are looked at for the same fault.
 
 ## Notes
 
@@ -37,3 +40,6 @@ happened is inferred, not shown. The panic in the thread then leaves `ended` fal
 ## Log
 
 - 2026-12-27 (implementer): filed.
+- 2026-12-27 (orchestrator): now P1, because it holds up merges. While `2026-12-24-release-binaries.md` was merged, this test failed (task 974), and the one
+  rerun failed in another: `a_stopped_run_or_wait_says_that_its_job_goes_on`, `tests/integration.rs:1101`, the stopped `wait` printed nothing in
+  place of the line (task 978, load average about 50). Added as criteria here, because both are tests that a busy machine breaks.
