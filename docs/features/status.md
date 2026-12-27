@@ -85,6 +85,8 @@ and no cancelling.
 - **Its end.** It changes nothing about the terminal: no setting, no second screen, no hidden cursor. So any signal ends it as
   it ends every program, and leaves the last table with the cursor on the line below. After Ctrl-Z and `fg` it begins again at
   the top, and what the shell has written meanwhile stays among the old lines. It ends too when its window is closed.
+  On macOS a program that is itself the first one in its window, without a shell, ends only when the terminal has taken all its output.
+  That is so for every program, and a terminal that is closed or goes on reading lets it go.
 - **The daemon.** It neither starts a daemon nor keeps an idle one alive, takes no lock and writes no file. Without a daemon it shows
   `qrun: queue empty (no daemon)`, and goes on when one starts. Jobs that a stopped daemon has left in the queue are not
   shown before the next command starts one. If the daemon does not answer, it says so in the place of the
