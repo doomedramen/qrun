@@ -276,6 +276,13 @@ refuses it with a reason: `queue this: qrun run -- cargo bench ...`. A project l
 they cost an agent nothing until it makes the mistake. Not tried in a harness.
 ([Finding](research/2026-12-26-other-queues-for-agents.md), part 4.)
 
+### PROPOSED: under Codex, `submit` prints the call that waits in one turn
+
+Codex hands a waiting command back to its agent after 30 seconds, and tells most of its models not to wait longer than 60. A wait of hours in one turn is possible, but only with a call that no agent
+finds by itself. Codex sets `CODEX_CI=1` for every command, so `submit` could print that call there, with the ID filled in, and `wait` could be left as it is. It comes at the moment it is needed, also to an
+agent that has forgotten the block. The price: a second special case for one harness, after Gemini CLI, about 60 tokens for each `submit` there, and a text that is wrong when Codex changes its tools. Not
+tried in Codex. ([Finding](research/2026-12-27-one-wait-in-one-turn.md), parts 1 and 2.)
+
 ### PROPOSED: one line in `AGENTS.md` in place of the block
 
 The block is read in every session, also where nothing heavy is run, and is out of date after an upgrade until it is pasted again. The README could offer one

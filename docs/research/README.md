@@ -32,7 +32,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
   commands, timeouts, background jobs and `AGENTS.md`.
 - **Looking for**: what qrun's output and its instructions block must do to suit
   each harness.
-- **Last run**: 2026-12-25
+- **Last run**: 2026-12-27
 
 ### CLI release practice
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-27, track agent harness conventions: is what we tell people about each harness still true, and does one of them make a wait cheaper or more certain now? [Finding](2026-12-27-one-wait-in-one-turn.md)
 - 2026-12-27, track CLI release practice: what can go wrong in a stranger's first install, and what can a release not take back? [Finding](2026-12-27-a-strangers-first-install.md)
 - 2026-12-27, track races and identity: after milestone 2, where can two jobs of one group still overlap, or one job run twice or get another's result? [Finding](2026-12-27-where-two-jobs-still-overlap.md)
 - 2026-12-26, topic (raised by the human): can a job on macOS be responsible for itself, so that a permission such as screen recording goes to its own program and not to `qrun`? [Finding](2026-12-26-permission-for-the-jobs-own-program.md)

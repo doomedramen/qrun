@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-26-print-the-instructions-block.md, 2026-12-26-install-script.md
+blocked-by: 2026-12-26-print-the-instructions-block.md, 2026-12-26-install-script.md, 2026-12-27-block-for-the-harnesses-of-today.md
 ---
 
 ## Problem
@@ -26,9 +26,11 @@ example, and has a section on the old name. It is also the page on crates.io, wh
       (`qrun instructions`), the settings for sandboxes.
 - [ ] The step after the install command is `qrun --version`, on a line of its own, with what to do if it is not found. A download that fails prints an error, but
       `curl ... | sh` still ends with exit 0, so an agent or a Dockerfile takes it for done.
-- [ ] A table with a line for each harness (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot CLI): the file the block goes into, the sandbox
+- [ ] A table with a line for each harness (Claude Code, Codex, Grok Build, which was Cursor until 2026-11-30, Antigravity CLI, Gemini CLI, OpenCode, Copilot CLI): the file the block goes into, the sandbox
       setting if there is one, and whether it wakes the agent when a wait ends. Each entry is from the current docs of the
       harness or was tried; the log says which. What is not known is called that.
+- [ ] It says that Gemini CLI reads only `GEMINI.md` unless `context.fileName` in its settings names `AGENTS.md`, and that in a very long `AGENTS.md` the block belongs near the
+      top: Codex cuts what goes over 32 KiB in all, Antigravity CLI over 24,000 bytes in a file, and both cut the end, which is where `>>` puts it.
 - [ ] It says why an agent should wait and not poll, which is what the human's agents got wrong most.
 - [ ] The commands, groups and settings stay complete, in the README or in a page it links to. No fact is in two places, except the block for agents.
       Nothing true today is lost: the log names where each section went.
@@ -48,6 +50,7 @@ example, and has a section on the old name. It is also the page on crates.io, wh
 - `docs/goals.md`, "What qrun is", "The goal", "Who uses it"; `docs/research/2026-12-26-a-day-with-only-the-readme.md`.
 - `src/instructions.md` holds the text of the block; its content is not changed here.
 - `qex`: https://github.com/stephenc/qex, first published in August 2026, aimed at the same people.
+- The table can start from `docs/research/2026-12-27-one-wait-in-one-turn.md`, parts 3 to 6, which has a source for each entry.
 - What sets the others apart is in `docs/research/2026-12-26-other-queues-for-agents.md`, part 1: `qex` and `busybee` share out cores and memory, so
   builds overlap on purpose, and so do two benchmarks unless each claims the whole machine; in qrun one job runs at a time. The best known is probably Block's
   `agent-task-queue` (an MCP server; agents ask again every 30 seconds). Check their pages again before the release.
@@ -57,3 +60,5 @@ example, and has a section on the old name. It is also the page on crates.io, wh
 - 2026-12-26: filed while preparing milestone 3. No ticket covered the README as a whole.
 - 2026-12-26: facts on other tools for the paragraph "something else fits better" added to the notes, from the research turn on job queues.
 - 2026-12-27: criterion on `qrun --version` after the install added by the research turn on CLI release practice (`docs/research/2026-12-27-a-strangers-first-install.md`, part 1).
+- 2026-12-27: the harnesses in the table brought up to date, a criterion on `GEMINI.md` and long files added, and blocked by the ticket that corrects the block, by the research turn on
+  agent harness conventions (`docs/research/2026-12-27-one-wait-in-one-turn.md`).
