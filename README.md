@@ -157,6 +157,8 @@ Behaviour notes:
   the table was last printed, less than 5 minutes ago, it prints one line instead:
   `qrun: 1 running, 2 queued, no change since 20s ago; do not poll, a wait returns when its task is done`.
   `status --json` always prints everything.
+  `(nobody waits)` before a command means that each `run` or `wait` for that job was stopped. The job goes on, and its caller may still
+  come back for the result.
 - `status --watch` is for a person at a terminal: the table, drawn again every second until Ctrl-C. An agent gets an error
   that points to `qrun wait ID`.
 - Under Gemini CLI, which sets `GEMINI_CLI=1`, `run` and `wait` print a short line on stderr every 4 minutes, because it

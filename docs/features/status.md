@@ -7,11 +7,36 @@ Shows the tasks that are queued or running. Finished tasks are not shown.
 ## Table
 
 Columns: `ID GROUP STATE WAITED RAN DIR COMMAND`. Group is cut to 8
-characters, the directory to 28 (with the home directory shown as `~`), the command to
-60. Each task has one line: a newline in a command is shown as a space. `RAN` is `-` for a task that has not started. `WAITED` for a queued task counts up
+characters, the directory to 28 columns (with the home directory shown as `~`), the command to
+60 characters. A directory that is too long loses its start and begins with `…`, because git worktrees differ in the last part:
+`…orktrees/fix-the-login-page`. A character that takes two columns counts as two. Each task has one line: a newline in a command is shown as a space. `RAN` is `-` for a task that has not started. `WAITED` for a queued task counts up
 to now.
 
 Empty queue: `qrun: queue empty`.
+
+## The mark
+
+(Human, 2026-12-26, [decision](../decisions/2026-12-26-answers-to-the-review-pack-of-milestone-2.md);
+[details](../decisions/2026-12-27-the-mark-of-a-job-that-was-left.md).)
+A job goes on when the `run` or `wait` of its caller is stopped. Then `(nobody waits)` stands before its command:
+
+```
+  ID GROUP    STATE     WAITED     RAN DIR                          COMMAND
+  12 heavy    running     0.3s   4m10s …orktrees/fix-the-login-page (nobody waits) cargo test
+```
+
+- A queued or running job has it if somebody waited for it with `run` or `wait`, inside a job or not, each such wait was stopped by a signal,
+  also by KILL, and nobody waits now.
+- It says nothing about whether the job is still wanted: an agent that has reached a time limit may come back for the result.
+- A new `wait` takes it away, and so does the same command with `run`, which attaches.
+- No mark is no promise that somebody waits. A job that was only submitted has none, nor one of which qrun is not sure: a job
+  that an older qrun has queued, one with a wait that ended with an error, or one of which nothing could be written down. A `wait` that may not
+  write there, as in some sandboxes, is seen all the same.
+- A `run` or `wait` of an older qrun is not seen. If one waits for a job that this version has queued, and each wait of this version was
+  stopped, the job has the mark all the same.
+- It is no change for [a repeated check](#a-repeated-check), which prints the one line as before. `--watch` shows it as it comes and goes.
+
+How qrun knows is in [architecture](../architecture.md), "Who waits for a task".
 
 ## A repeated check
 
@@ -97,7 +122,8 @@ and no cancelling.
 ## JSON
 
 `--json` prints one array of objects: `id`, `group`, `state`, `waited_s`, `ran_s`,
-`dir`, `command`. Nothing is cut. An empty queue prints `[]`.
+`dir`, `command`. Nothing is cut. [The mark](#the-mark) is not in it: a script that cancels every job with it would end some that
+their agents come back for. An empty queue prints `[]`.
 
 ## States
 
@@ -114,7 +140,15 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 
 "Table" and "States": `the_table_has_a_line_for_each_task_and_the_json_all_of_it`,
 `status_has_one_line_for_a_command_with_newlines`, `status_of_an_empty_queue_is_not_repeated` (the empty queue),
-`status_says_no_change_until_a_task_changes` (a finished task is not shown).
+`status_says_no_change_until_a_task_changes` (a finished task is not shown). In `src/fmt.rs`:
+`a_directory_loses_its_start_and_fills_its_columns`.
+
+"The mark": `a_job_is_marked_once_each_wait_for_it_was_stopped` (also that a submitted job has none, and that a new `wait` or an attached
+`run` takes it away), `a_wait_inside_a_job_counts_like_any_other`, `a_job_of_which_nothing_is_known_gets_no_mark` (that of an
+older qrun), `a_wait_that_ends_with_an_error_leaves_no_mark`, `a_wait_that_can_write_nothing_down_is_seen_all_the_same`,
+`a_wait_in_another_pid_namespace_is_seen` (Linux), `the_mark_is_no_change_for_a_repeated_status`,
+`a_watch_shows_the_mark_as_it_comes_and_goes`. Not tested: a wait of an older qrun, because the tests have only this version; it was tried
+by hand with both.
 
 "A repeated check": `status_says_no_change_until_a_task_changes`,
 `status_prints_the_table_again_after_five_minutes`, `status_of_an_empty_queue_is_not_repeated`,
@@ -134,6 +168,6 @@ has seen), `a_status_without_a_daemon_says_nothing_about_the_queue` (the file is
 `a_low_window_says_how_many_tasks_are_left_out`, `only_a_window_that_grows_can_show_old_lines_again`. Not tested: Ctrl-Z itself, because it needs
 a shell with job control; the test sends STOP and CONT, and it was tried by hand in one.
 
-"JSON": `the_table_has_a_line_for_each_task_and_the_json_all_of_it`, `submit_then_wait_and_dedupe` (the empty queue).
+"JSON": `the_table_has_a_line_for_each_task_and_the_json_all_of_it`, `a_job_is_marked_once_each_wait_for_it_was_stopped` (no mark), `submit_then_wait_and_dedupe` (the empty queue).
 
 "Errors": `a_status_without_a_daemon_says_nothing_about_the_queue`, `a_daemon_that_cannot_be_started_is_one_line`.

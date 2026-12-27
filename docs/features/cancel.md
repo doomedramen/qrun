@@ -50,8 +50,8 @@ qrun: task 21, which it waited for, is still running (qrun cancel 21 ends it): .
 ```
 
 - The state is the one in `status` (`running`, `queued`), and the command is cut to 60 characters as there.
-- They are not ended, because somebody else may wait for them too: qrun cannot see a `run` or `wait`
-  outside a job. As long as such a job is unfinished, the same command attaches to it, and gets the result
+- They are not ended, because somebody else may wait for them too: qrun cannot see each `run` or `wait`,
+  such as one of an older qrun. As long as such a job is unfinished, the same command attaches to it, and gets the result
   for the files as they were when it started.
 - What such a job itself waits for is named when it is cancelled in turn.
 - They are named too when the cancelled job has ended but its log or result cannot be saved: on stdout,
