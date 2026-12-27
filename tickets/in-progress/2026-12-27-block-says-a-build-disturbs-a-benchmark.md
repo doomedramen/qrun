@@ -1,13 +1,13 @@
 ---
 title: Tell every agent in the block that its build disturbs a benchmark, and to compare versions in turns
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: docs
 created: 2026-12-27
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-27-block-says-a-build-disturbs-a-benchmark
 rejections: 0
 ---
 
