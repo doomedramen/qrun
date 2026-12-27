@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-crate-holds-only-the-crate.md, 2026-12-26-install-script.md, 2026-12-26-readme-for-a-newcomer.md, 2026-12-26-keep-the-name-qrun.md
+blocked-by: 2026-12-24-crate-holds-only-the-crate.md, 2026-12-26-install-script.md, 2026-12-26-readme-for-a-newcomer.md, 2026-12-26-keep-the-name-qrun.md, 2026-12-27-a-wait-that-outlives-an-upgrade-on-linux.md
 ---
 
 ## Problem
@@ -58,3 +58,4 @@ steps have to be written so that nobody has to think on the day.
 - 2026-12-26: filed while preparing milestone 3.
 - 2026-12-27: criteria on the draft's files and on a quarantined binary added by the research turn on CLI release practice.
 - 2026-12-27: criteria on trying two versions and on what a later version has to keep added by the research turn on the pueue boundary.
+- 2026-12-27 (orchestrator): before the release, because an installed 0.2.0 can never be mended in this.

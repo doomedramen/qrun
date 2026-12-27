@@ -2,7 +2,7 @@
 title: On Linux, let a wait that goes on through an upgrade start the daemon again
 status: open
 milestone: 3. Released
-priority: P2
+priority: P1
 area: daemon
 created: 2026-12-27
 raised-by: agent
@@ -29,8 +29,8 @@ To see it on Linux, with a copy of `qrun` in a folder of your own and a `QRUN_HO
 
 Without step 2 the first prints `killed (exit 137)` and the second `ok`. macOS is not affected: it gives the path as it was.
 
-**The release does not have to wait for this**: it is rare, and no job is lost. But it cannot be mended later for those who have 0.2.0, because the old program is the one that fails. So it is
-best done before.
+**The release waits for this**: it is rare, and no job is lost, but it cannot be mended later for those who have 0.2.0, because the old program is the one that
+fails. So it is done before.
 
 ## Acceptance criteria
 
@@ -47,3 +47,4 @@ best done before.
 ## Log
 
 - 2026-12-27: filed by the research turn on the pueue boundary.
+- 2026-12-27 (orchestrator): before the release, because an installed 0.2.0 can never be mended in this.
