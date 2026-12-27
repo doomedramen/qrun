@@ -34,8 +34,9 @@ qrun: task 45 is still queued
   a full pipe that nobody reads, the line is left out.
 - A job that has ended gets no such line, whether its result has been read or not.
 - `log` asks for the state after it has made the copy. If the job ended while the copy was made, `log` makes it
-  once more, now with all of the output, and prints no line. Only a job that ends between that question and
-  the print, a moment later, is still called running, and what is printed can then be all of its output or a part.
+  once more, now with all of the output, and prints no line. A job can still be called running for up to about
+  300 ms after its end, because the daemon looks for finished jobs every 300 ms ([run](run.md)), or if it ends
+  between that question and the print. What is printed can then be all of its output or a part.
 
 ## A job that empties its own log
 
@@ -128,8 +129,8 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 `a_job_does_not_run_when_the_records_were_deleted`.
 
 "A job that has not ended": `log_says_that_a_job_has_not_ended`,
-`a_job_that_ends_while_log_runs_is_not_called_running`. That a job can end just before the line is printed is not
-tested.
+`a_job_that_ends_while_log_runs_is_not_called_running`. That a job can be called running for a moment after its
+end is not tested.
 
 "A job that empties its own log": `only_linux_lets_a_job_empty_its_own_log`,
 `only_linux_lets_a_message_take_the_place_of_other_output`. What Linux does without qrun is not tested: it was run by

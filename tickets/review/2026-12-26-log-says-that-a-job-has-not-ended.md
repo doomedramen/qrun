@@ -37,8 +37,8 @@ hung. For a queued job `log --print` prints nothing at all. The human chose on 2
 
 - 2026-12-26: filed from the human's yes to the ideas in the review pack of milestone 2.
 - 2026-12-27, implementer: `log` prints the line on stderr, before stdout. It asks for the state a second time, after the copy is made.
-  If the job has ended by then, the copy is made once more, with all of the output, and no line is printed. A job that ends between that
-  question and the print can still be called running; `docs/features/log.md` ("A job that has not ended") says so, and that no test
+  If the job has ended by then, the copy is made once more, with all of the output, and no line is printed. A job can still be called running for up to about
+  300 ms after its end, because the daemon looks for finished jobs every 300 ms, or if it ends between that question and the print; `docs/features/log.md` ("A job that has not ended") says so, and that no test
   shows it. A failure to write the line changes no exit code (`docs/architecture.md`, "Exit codes").
   - New tests: `log_says_that_a_job_has_not_ended` (running, queued, paused, stashed, ended, collected; the bytes of stdout, the exit
     code, a stderr that is full) and `a_job_that_ends_while_log_runs_is_not_called_running`. Both, and the changed
