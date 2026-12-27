@@ -10,7 +10,7 @@
 //! async-signal-safe: `poll`, `write`, `alarm`, `signal`, `raise`, `pthread_sigmask`, `_exit`.
 use crate::out;
 use libc::c_int;
-use std::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, Ordering};
 
 /// What a harness, a terminal or a person stops a command with. KILL cannot be caught.
 const STOPS: [c_int; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
@@ -19,6 +19,8 @@ const STOPS: [c_int; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
 static LINE: AtomicPtr<String> = AtomicPtr::new(std::ptr::null_mut());
 /// The signal that is being handled.
 static SIGNAL: AtomicI32 = AtomicI32::new(0);
+/// Whether the time for the write was up once already.
+static LATE: AtomicBool = AtomicBool::new(false);
 
 /// As long as it lives, a signal that stops this process has it say that the task goes on. There is one at a
 /// time.
@@ -86,7 +88,13 @@ extern "C" fn stopped(signal: c_int) {
 /// stderr takes the line at once, unless another process has filled it since it was asked. Then the write
 /// blocks, and ALRM ends this process a second later.
 fn write(line: &str) {
-    // SAFETY: the pointer and the length are those of the line. ALRM is used for nothing else in qrun.
+    limit();
+    // SAFETY: the pointer and the length are those of the line.
+    unsafe { libc::write(libc::STDERR_FILENO, line.as_ptr().cast(), line.len()) };
+}
+
+fn limit() {
+    // SAFETY: no memory is touched. ALRM is used for nothing else in qrun.
     unsafe {
         libc::signal(
             libc::SIGALRM,
@@ -94,11 +102,19 @@ fn write(line: &str) {
         );
         unblock(libc::SIGALRM);
         libc::alarm(1);
-        libc::write(libc::STDERR_FILENO, line.as_ptr().cast(), line.len());
     }
 }
 
+/// The second can also be over because this process got no time on a busy machine, and the line may not be
+/// written yet. So if stderr takes it now, the write goes on: `signal` has it start again. That is granted
+/// once, because on macOS a pipe can say that it takes a line, and then block, when the system is short of
+/// memory for pipes.
 extern "C" fn too_late(_: c_int) {
+    if !LATE.swap(true, Ordering::SeqCst) && out::stderr_takes_now() {
+        // SAFETY: no memory is touched.
+        unsafe { libc::alarm(1) };
+        return;
+    }
     end(SIGNAL.load(Ordering::SeqCst))
 }
 
@@ -132,7 +148,7 @@ mod tests {
     use std::io::Write;
     use std::os::fd::AsRawFd;
     use std::os::unix::process::ExitStatusExt;
-    use std::process::{Command, ExitStatus, Stdio};
+    use std::process::{Child, Command, ExitStatus, Stdio};
     use std::time::{Duration, Instant};
 
     fn actions() -> [usize; 3] {
@@ -168,6 +184,36 @@ mod tests {
 
     const CHILD: &str = "QRUN_TEST_STOPPED";
 
+    /// This test again, in a process of its own that has `CHILD`.
+    fn child(name: &str, stderr: impl Into<Stdio>) -> Child {
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "--nocapture", &format!("stopped::tests::{name}")])
+            .env(CHILD, "1")
+            .stdout(Stdio::null())
+            .stderr(stderr)
+            .spawn()
+            .unwrap()
+    }
+
+    /// The process got no time for a second, just before the write. Here ALRM comes at that point by itself.
+    #[test]
+    fn a_line_that_comes_late_is_written_if_stderr_takes_it() {
+        if std::env::var_os(CHILD).is_some() {
+            SIGNAL.store(libc::SIGTERM, Ordering::SeqCst);
+            limit();
+            // SAFETY: the handler is there, and the text is valid.
+            unsafe {
+                libc::raise(libc::SIGALRM);
+                libc::write(libc::STDERR_FILENO, "a line\n".as_ptr().cast(), 7);
+            }
+            end(libc::SIGTERM)
+        }
+        let name = "a_line_that_comes_late_is_written_if_stderr_takes_it";
+        let o = child(name, Stdio::piped()).wait_with_output().unwrap();
+        assert_eq!(o.status.signal(), Some(libc::SIGTERM), "{}", o.status);
+        assert_eq!(String::from_utf8_lossy(&o.stderr), "a line\n");
+    }
+
     /// Another process fills stderr after it was asked whether it takes the line: here it was full already.
     #[test]
     fn a_line_that_blocks_ends_the_process_all_the_same() {
@@ -185,14 +231,7 @@ mod tests {
         }
         assert_eq!(set(0), 0);
         writer.flush().unwrap();
-        let name = "stopped::tests::a_line_that_blocks_ends_the_process_all_the_same";
-        let mut child = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "--nocapture", name])
-            .env(CHILD, "1")
-            .stdout(Stdio::null())
-            .stderr(writer)
-            .spawn()
-            .unwrap();
+        let mut child = child("a_line_that_blocks_ends_the_process_all_the_same", writer);
         let deadline = Instant::now() + Duration::from_secs(60);
         let status = loop {
             match child.try_wait().unwrap() {

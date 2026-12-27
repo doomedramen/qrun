@@ -206,7 +206,8 @@ qrun: stopped waiting; task 12 goes on: qrun wait 12 prints its result, qrun can
 
 - It then ends by the same signal, so a shell sees 143, 130 or 129.
 - The line never holds up the end. If stderr takes nothing at that moment, such as a full pipe that nobody reads, there is no line.
-  If another process fills stderr in the very moment of the write, `run` ends without the line after at most a second.
+  If another process fills stderr in the very moment of the write, `run` ends without the line after one second, or two at most.
+- If `run` itself gets no time for that second, as on a busy machine, and stderr takes the line then, it has one more second to write it.
 - A second signal does not cost the line. If it is a different one and comes in the same moment, `run` ends by one of the two.
 - The line comes from the moment when `run` knows its task, queued or attached to, until it begins to print the result. If the job
   has just ended, `qrun wait 12` has its result all the same. Before and after that, a signal ends `run` without a word.
@@ -387,6 +388,7 @@ that has just ended), `a_line_that_cannot_be_written_keeps_no_stopped_wait`,
 `a_run_that_is_stopped_while_it_prints_does_not_say_that_its_job_goes_on`, `a_signal_that_was_ignored_stops_no_run`,
 `a_run_that_is_process_1_is_not_stopped` (Linux), `the_daemon_and_the_jobs_of_a_waiting_run_are_stopped_as_usual`,
 `a_run_that_is_killed_leaves_its_running_job_alone` (SIGKILL). In `src/stopped.rs`: `a_line_that_blocks_ends_the_process_all_the_same`,
+`a_line_that_comes_late_is_written_if_stderr_takes_it`,
 `a_program_that_is_started_meanwhile_is_stopped_as_usual`.
 
 "Under Gemini CLI": `under_gemini_cli_a_wait_says_where_its_job_stands`, `without_gemini_cli_a_wait_is_silent`,

@@ -1056,17 +1056,32 @@ impl Env {
         (run, note)
     }
 
-    /// `qrun wait ID` beside the test, once it has seen its task. Only once in each test.
+    /// `qrun wait ID` beside the test, once it has seen its task. Nothing else may wait for the task.
     fn wait_that_has_looked(&self, id: &str, set: impl FnOnce(&mut Command)) -> Background {
-        // It has the answer to its first question when it asks the second one.
-        let looked = self.before_last_request(&["Status", "Status"], || ());
+        // Its requests do not tell: how many come before the look depends on whether these tests run in a job, and on
+        // how fast the daemon answers. It locks this file as soon as it can say its line.
+        let file = File::open(self.daemon_file("waited").join(id)).unwrap();
+        assert!(!is_locked(&file), "somebody waits for {id} already");
         let mut c = self.stoppable(&["wait", id]);
         own_files_only(&mut c);
         c.stdout(Stdio::piped()).stderr(Stdio::piped());
         set(&mut c);
         let wait = Background(Some(c.spawn().unwrap()), format!("wait {id}"));
-        assert!(within_10s(|| *looked.lock().unwrap()), "it has not looked");
+        assert!(within_10s(|| is_locked(&file)), "it has not looked");
         wait
+    }
+}
+
+/// Whether another process holds a lock of `fcntl` on the file.
+fn is_locked(file: &File) -> bool {
+    // SAFETY: a `flock` of zeros is valid and means the whole file, and the number is that of an open file.
+    unsafe {
+        let mut lock: libc::flock = std::mem::zeroed();
+        lock.l_type = libc::F_WRLCK as _;
+        lock.l_whence = libc::SEEK_SET as _;
+        let asked = libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &raw mut lock);
+        assert_ne!(asked, -1, "{}", std::io::Error::last_os_error());
+        lock.l_type != libc::F_UNLCK as libc::c_short
     }
 }
 
@@ -2187,7 +2202,13 @@ fn a_job_of_which_nothing_is_known_gets_no_mark() {
     let e = Env::new("markold");
     let id = e.submit("test", "sleep 60");
     std::fs::remove_file(e.daemon_file("waited").join(&id)).unwrap();
-    e.wait_that_has_looked(&id, |_| ()).stop(KILL);
+    // It locks nothing that would show when it has looked. Outside a job that is before its second question.
+    let looked = e.before_last_request(&["Status", "Status"], || ());
+    let mut c = e.command();
+    c.args(["wait", &id]).env_remove("QRUN_HOLDERS");
+    let wait = Background::start(c);
+    assert!(within_10s(|| *looked.lock().unwrap()), "it has not looked");
+    wait.stop(KILL);
     assert_eq!(e.marked(), [""; 0]);
     assert_eq!(e.waited(), [""; 0]);
 }
@@ -7694,7 +7715,8 @@ impl Env {
         let seen = ended.clone();
         self.before_request("Kill", move || {
             signal(&group.0, "-HUP");
-            signal(&group.0, "-CONT");
+            // macOS can end it without this, and then it is gone. Whether it has ended is seen below.
+            let _ = Command::new("kill").args(["-CONT", &group.0]).output();
             let done = || std::fs::read_to_string(&state).is_ok_and(|s| s.contains("\"Done\""));
             *seen.lock().unwrap() = within_10s(done);
         });

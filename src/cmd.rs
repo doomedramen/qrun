@@ -499,6 +499,7 @@ fn wait_for(
                     if created.is_none() {
                         // Only `wait` has not had the lock yet, and could wait for nothing.
                         daemon::check_lock()?;
+                        // The line first: whoever sees that this process waits can count on it.
                         _line = Some(stopped::Line::of(id));
                         _waiting = Waiting::begin(id);
                     }
