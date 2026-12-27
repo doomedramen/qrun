@@ -2125,6 +2125,504 @@ fn a_terminal_of_gemini_cli_gets_the_one_line_for_a_repeated_status() {
     }
 }
 
+/// A terminal as a person sees it, as far as `status --watch` uses one. When it gets higher it shows lines
+/// again that had left it at the top, as some do.
+struct Screen {
+    rows: usize,
+    columns: usize,
+    /// What has left the window at the top, oldest first.
+    gone: Vec<String>,
+    lines: Vec<String>,
+    /// Row and column, from 0.
+    cursor: (usize, usize),
+    drawing: Drawing,
+}
+
+/// How far the newest drawing has come. The kernel may hand it over in several pieces.
+#[derive(PartialEq)]
+enum Drawing {
+    Begun,
+    /// Only its last newline is missing.
+    Last,
+    Whole,
+}
+
+impl Screen {
+    fn new(rows: usize, columns: usize) -> Screen {
+        Screen {
+            rows,
+            columns,
+            gone: vec![],
+            lines: vec![String::new(); rows],
+            cursor: (0, 0),
+            drawing: Drawing::Whole,
+        }
+    }
+
+    fn put(&mut self, c: char) {
+        assert!(self.cursor.1 < self.columns, "a line is too long");
+        let line = &mut self.lines[self.cursor.0];
+        let mut chars: Vec<char> = line.chars().collect();
+        chars.resize(chars.len().max(self.cursor.1 + 1), ' ');
+        chars[self.cursor.1] = c;
+        *line = chars.into_iter().collect();
+        self.cursor.1 += 1;
+    }
+
+    fn down(&mut self) {
+        if self.drawing == Drawing::Last {
+            self.drawing = Drawing::Whole;
+        }
+        if self.cursor.0 + 1 < self.rows {
+            self.cursor.0 += 1;
+        } else {
+            self.gone.push(self.lines.remove(0));
+            self.lines.push(String::new());
+        }
+    }
+
+    /// Returns what it cannot show yet: the start of a code. Fails with a code that would have to be taken back
+    /// at the end.
+    fn show(&mut self, text: &str) -> String {
+        let code = text.rfind('\x1b').filter(|at| text.len() < at + 3);
+        let (text, later) = text.split_at(code.unwrap_or(text.len()));
+        let mut rest = text.chars();
+        while let Some(c) = rest.next() {
+            match c {
+                '\r' => self.cursor.1 = 0,
+                '\n' => self.down(),
+                '\x1b' => {
+                    let code: String = rest.by_ref().take(2).collect();
+                    let (row, column) = self.cursor;
+                    match &*code {
+                        "[H" => {
+                            self.cursor = (0, 0);
+                            self.drawing = Drawing::Begun;
+                        }
+                        "[K" | "[J" => {
+                            let kept = self.lines[row].chars().take(column).collect();
+                            self.lines[row] = kept;
+                            if code == "[J" {
+                                self.lines[row + 1..].fill(String::new());
+                                self.drawing = Drawing::Last;
+                            }
+                        }
+                        _ => panic!("code {code:?} in {text:?}"),
+                    }
+                }
+                c => self.put(c),
+            }
+        }
+        later.to_string()
+    }
+
+    fn resize(&mut self, rows: usize, columns: usize) {
+        for _ in rows..self.rows {
+            if self.cursor.0 + 1 < self.lines.len() {
+                self.lines.pop();
+            } else {
+                self.gone.push(self.lines.remove(0));
+                self.cursor.0 -= 1;
+            }
+        }
+        for _ in self.rows..rows {
+            match self.gone.pop() {
+                Some(line) => {
+                    self.lines.insert(0, line);
+                    self.cursor.0 += 1;
+                }
+                None => self.lines.push(String::new()),
+            }
+        }
+        (self.rows, self.columns) = (rows, columns);
+    }
+
+    /// The rows down to the last one that is not empty.
+    fn text(&self) -> Vec<&str> {
+        let used = self.lines.iter().rposition(|l| !l.is_empty());
+        let lines = self.lines.iter().take(used.map_or(0, |last| last + 1));
+        lines.map(String::as_str).collect()
+    }
+}
+
+/// `qrun status --watch` in a terminal window of its own.
+struct Window {
+    child: Child,
+    /// The side of the terminal's program. `None` once the window is closed.
+    ours: Option<File>,
+    /// The side of the programs in it.
+    its: File,
+    screen: Screen,
+    /// What was read and not yet shown: a character or a code that is not whole.
+    unshown: Vec<u8>,
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+const PROMPT: &str = "$ qrun status --watch";
+
+impl Window {
+    fn open(e: &Env, rows: usize, columns: usize) -> Window {
+        use std::ptr::null_mut;
+        let (mut ours, mut its) = (0, 0);
+        // SAFETY: two valid places for numbers, and no name, settings or size.
+        let opened =
+            unsafe { libc::openpty(&mut ours, &mut its, null_mut(), null_mut(), null_mut()) };
+        assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+        // SAFETY: the number is that of a file which is open. No read waits for more than is there.
+        unsafe { libc::fcntl(ours, libc::F_SETFL, libc::O_NONBLOCK) };
+        // SAFETY: both were just opened, and nobody else has them.
+        let (ours, mut its) = unsafe { (File::from_raw_fd(ours), File::from_raw_fd(its)) };
+        set_size(&ours, rows, columns);
+        // What the shell has left there.
+        its.write_all(format!("{PROMPT}\n").as_bytes()).unwrap();
+        let mut c = e.stoppable(&["status", "--watch"]);
+        c.env("TERM", "xterm");
+        c.stdin(its.try_clone().unwrap());
+        c.stdout(its.try_clone().unwrap());
+        c.stderr(its.try_clone().unwrap());
+        // SAFETY: the calls are async-signal-safe.
+        unsafe {
+            c.pre_exec(|| {
+                // Ctrl-C and the end of the window reach only whoever has the terminal as its own.
+                libc::setsid();
+                match libc::ioctl(0, libc::TIOCSCTTY as _, 0) {
+                    0 => Ok(()),
+                    _ => Err(std::io::Error::last_os_error()),
+                }
+            })
+        };
+        Window {
+            child: c.spawn().unwrap(),
+            ours: Some(ours),
+            its,
+            screen: Screen::new(rows, columns),
+            unshown: vec![],
+        }
+    }
+
+    /// Show what was written since the last time.
+    fn look(&mut self) {
+        let new = &mut self.unshown;
+        // Ends with an error when nothing is left.
+        let _ = self.ours.as_ref().unwrap().read_to_end(new);
+        let whole = match std::str::from_utf8(new) {
+            Ok(_) => new.len(),
+            Err(e) => e.valid_up_to(),
+        };
+        let part = new.split_off(whole);
+        let later = self.screen.show(std::str::from_utf8(new).unwrap());
+        *new = [later.into_bytes(), part].concat();
+    }
+
+    /// Wait until the window shows this, and not a table that is only half drawn.
+    fn until(&mut self, what: &str, shown: impl Fn(&[&str]) -> bool) {
+        let ok = within_10s(|| {
+            self.look();
+            self.screen.drawing == Drawing::Whole && shown(&self.screen.text())
+        });
+        assert!(ok, "not {what}: {:#?}", self.screen.text());
+    }
+
+    /// Wait until the table has been drawn again.
+    fn until_drawn(&mut self) {
+        let time = self.screen.lines[0].clone();
+        self.until("drawn again", |now| now.first().is_some_and(|l| *l != time));
+    }
+
+    fn until_tasks(&mut self, states: &[&str]) {
+        self.until(&format!("{states:?}"), |now| {
+            let rows = now.iter().skip(2);
+            let now: Vec<_> = rows.filter_map(|l| l.split_whitespace().nth(2)).collect();
+            now == states
+        });
+    }
+
+    fn type_keys(&mut self, keys: &str) {
+        let mut ours = self.ours.as_ref().unwrap();
+        ours.write_all(keys.as_bytes()).unwrap();
+    }
+
+    fn signal(&self, name: &str) {
+        signal(&self.child.id().to_string(), name);
+    }
+
+    fn ended(&mut self) -> std::process::ExitStatus {
+        let mut status = None;
+        let ended = within_10s(|| {
+            status = self.child.try_wait().unwrap();
+            status.is_some()
+        });
+        assert!(ended, "still running");
+        status.unwrap()
+    }
+
+    fn resize(&mut self, rows: usize, columns: usize) {
+        self.look();
+        set_size(self.ours.as_ref().unwrap(), rows, columns);
+        self.screen.resize(rows, columns);
+    }
+
+    /// The settings of the terminal, as text.
+    fn settings(&self) -> String {
+        // SAFETY: zeros are valid there, and the pointer is to one.
+        let s = unsafe {
+            let mut s: libc::termios = std::mem::zeroed();
+            assert_eq!(libc::tcgetattr(self.its.as_raw_fd(), &mut s), 0);
+            s
+        };
+        let flags = [s.c_iflag, s.c_oflag, s.c_cflag, s.c_lflag];
+        format!("{flags:?} {:?}", s.c_cc)
+    }
+}
+
+fn set_size(terminal: &File, rows: usize, columns: usize) {
+    let size = libc::winsize {
+        ws_row: rows as u16,
+        ws_col: columns as u16,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    // SAFETY: the pointer is to a valid size.
+    let set = unsafe { libc::ioctl(terminal.as_raw_fd(), libc::TIOCSWINSZ, &size) };
+    assert_eq!(set, 0, "{}", std::io::Error::last_os_error());
+}
+
+/// A table without its times.
+fn without_times<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let words = lines.into_iter().map(|l| {
+        let words = l.split_whitespace().enumerate();
+        let words = words.filter(|(i, _)| ![3, 4].contains(i));
+        words.map(|(_, w)| w).collect::<Vec<_>>().join(" ")
+    });
+    words.collect()
+}
+
+#[test]
+fn a_watch_draws_the_table_of_status_again_in_place() {
+    let e = Env::new("watch");
+    e.submit("test", "sleep 60");
+    let mut w = Window::open(&e, 12, 100);
+    w.until_tasks(&["running"]);
+    let second = e.submit("test", "printf '\u{1b}[2J\u{7}'; sleep 61");
+    w.until_tasks(&["running", "queued"]);
+    let time = w.screen.lines[0].clone();
+    let read = chrono::NaiveDateTime::parse_from_str(&time, "%Y-%m-%d %H:%M:%S");
+    assert!(read.is_ok(), "{time}");
+    let (_, table) = e.on_terminal(&["status"], |_| ());
+    let table = table.replace(['\u{1b}', '\u{7}'], " ");
+    let shown = w.screen.text();
+    assert_eq!(
+        without_times(shown[1..].iter().copied()),
+        without_times(table.lines())
+    );
+    assert_eq!(e.qrun(&["cancel", &second]).status.code(), Some(0));
+    w.until_tasks(&["running"]);
+
+    // Keys do nothing, and what the terminal shows of them does not stay.
+    w.type_keys("q\n\n\nk");
+    w.until_drawn();
+    w.until_drawn();
+    assert_eq!(w.screen.text().len(), 3, "{:?}", w.screen.text());
+    // No old table is left, and what the shell had written is.
+    assert_eq!(w.screen.gone, [PROMPT]);
+}
+
+/// Nothing has to be put back, so any signal will do. `Screen` knows no code that changes the terminal.
+#[test]
+fn a_watch_leaves_the_last_table_and_the_terminal_as_it_was() {
+    let e = Env::new("watchend");
+    e.submit("test", "sleep 60");
+    for (name, number) in STOPS.into_iter().chain([("Ctrl-C", libc::SIGINT)]) {
+        let mut w = Window::open(&e, 12, 100);
+        let settings = w.settings();
+        w.until_tasks(&["running"]);
+        match name {
+            "Ctrl-C" => w.type_keys("\u{3}"),
+            name => w.signal(name),
+        }
+        assert_eq!(w.ended().signal(), Some(number), "{name}");
+        w.look();
+        assert_eq!(w.screen.cursor.0, 3, "{name}");
+        // The terminal itself shows the key.
+        let text = w.screen.text().join("\n").replace("\n^C", "");
+        assert_eq!(text.lines().count(), 3, "{name}: {text}");
+        assert!(text.ends_with("sh -c 'sleep 60'"), "{name}: {text}");
+        assert_eq!(w.settings(), settings, "{name}");
+    }
+
+    let mut w = Window::open(&e, 12, 100);
+    w.until_tasks(&["running"]);
+    w.ours = None;
+    assert!(!w.ended().success(), "the window is closed");
+}
+
+#[test]
+fn a_watch_that_goes_on_after_a_stop_keeps_what_the_shell_has_written() {
+    let e = Env::new("watchfg");
+    e.submit("test", "sleep 60");
+    let mut w = Window::open(&e, 12, 100);
+    w.until_tasks(&["running"]);
+    w.signal("-STOP");
+    let pid = w.child.id().to_string();
+    assert!(within_10s(
+        || process(&pid).is_some_and(|p| p.starts_with('T'))
+    ));
+    w.look();
+    let shell = ["Stopped", "$ echo hi", "hi", "$ fg"];
+    w.its
+        .write_all((shell.join("\n") + "\n").as_bytes())
+        .unwrap();
+    w.signal("-CONT");
+    w.until("a table of its own", |now| {
+        now.len() == 3 && !now.contains(&"hi")
+    });
+    w.until_drawn();
+    assert_eq!(w.screen.text().len(), 3, "{:?}", w.screen.text());
+    // The prompt, the last table before the stop, and what the shell has written.
+    assert_eq!(w.screen.gone.len(), 8, "{:?}", w.screen.gone);
+    assert_eq!(w.screen.gone[4..], shell);
+}
+
+#[test]
+fn a_watch_fits_the_window_also_when_that_changes() {
+    let e = Env::new("watchfit");
+    for n in 60..66 {
+        e.submit("test", &format!("sleep {n}"));
+    }
+    let mut w = Window::open(&e, 5, 40);
+    // `Screen` fails if a line is longer than the window.
+    let is_cut = |now: &[&str]| now.len() == 4 && now[2].ends_with('…') && now[3] == "… 5 more";
+    w.until("cut", is_cut);
+    w.until_drawn();
+    assert_eq!(w.screen.gone, [PROMPT]);
+    // The terminal shows the old line again, which must not be drawn over.
+    w.resize(20, 100);
+    w.until("whole", |now| {
+        now.len() == 8 && now[1].starts_with(TABLE) && now[7].ends_with("sh -c 'sleep 65'")
+    });
+    assert_eq!(w.screen.gone[0], PROMPT);
+    w.resize(4, 30);
+    w.until("cut again", |now| now.len() == 3 && now[2] == "… 6 more");
+}
+
+#[test]
+fn a_watch_is_no_previous_call_of_status() {
+    let e = Env::new("watchlast");
+    e.submit("test", "sleep 60");
+    let mut w = Window::open(&e, 12, 100);
+    w.until_tasks(&["running"]);
+    w.until_drawn();
+    assert!(!e.home.join("status-last").exists());
+    assert_status(&e, TABLE, "the first call beside a watch");
+    assert_repeat(&e, "1 running", "the second one");
+    e.submit("test", "sleep 61");
+    w.until_tasks(&["running", "queued"]);
+    assert_status(&e, TABLE, "a change that the watch has shown");
+}
+
+const NO_DAEMON: &str = "qrun: queue empty (no daemon)";
+
+#[test]
+fn a_watch_neither_starts_a_daemon_nor_keeps_one_alive() {
+    let e = Env::new("watchnod");
+    let mut w = Window::open(&e, 12, 100);
+    let none = |now: &[&str]| now.len() == 2 && now[1] == NO_DAEMON;
+    w.until("no daemon", none);
+    w.until_drawn();
+    let files: Vec<_> = std::fs::read_dir(&e.home).unwrap().collect();
+    assert_eq!(files.len(), 1, "it has written something: {files:?}");
+
+    e.submit("test", "sleep 60");
+    w.until_tasks(&["running"]);
+    e.stop_daemon();
+    w.until("the daemon has stopped", none);
+    e.idle_limit(500);
+    let id = e.submit("test", "sleep 61");
+    w.until("the next daemon", |now| {
+        now.last().unwrap().ends_with("sh -c 'sleep 61'")
+    });
+    assert_eq!(e.qrun(&["cancel", &id]).status.code(), Some(0));
+    w.until("an idle daemon has ended", none);
+    assert!(within_10s(|| e.daemon_ended()));
+}
+
+#[test]
+fn a_watch_goes_on_when_the_daemon_does_not_answer_for_a_while() {
+    let e = Env::new("watchsil");
+    e.submit("test", "sleep 60");
+    let mut w = Window::open(&e, 12, 100);
+    w.until_tasks(&["running"]);
+    let (socket, real) = (e.daemon_file("socket"), e.daemon_file("real"));
+    std::fs::rename(&socket, &real).unwrap();
+    let listener = UnixListener::bind(&socket).unwrap();
+    // Its clients are gone at once.
+    std::thread::spawn(move || listener.incoming().for_each(drop));
+    w.until("silence", |now| {
+        now.len() == 2 && now[1].starts_with("qrun: the daemon does not answer: ")
+    });
+    std::fs::rename(&real, &socket).unwrap();
+    w.until_tasks(&["running"]);
+}
+
+#[test]
+fn an_error_ends_a_watch_below_its_last_table() {
+    let e = Env::new("watcherr");
+    e.submit("test", "sleep 60");
+    let mut w = Window::open(&e, 12, 200);
+    w.until_tasks(&["running"]);
+    e.greet_with("0.1.0");
+    assert_eq!(w.ended().code(), Some(2));
+    w.look();
+    let text = w.screen.text();
+    assert_eq!(text.len(), 4, "{text:?}");
+    assert!(text[2].ends_with("sh -c 'sleep 60'"), "{text:?}");
+    assert!(
+        text[3].starts_with("qrun: a daemon of another qrun version "),
+        "{text:?}"
+    );
+    std::fs::rename(e.daemon_file("real"), e.daemon_file("socket")).unwrap();
+}
+
+#[test]
+fn a_watch_is_for_a_person_only() {
+    let e = Env::new("watchwho");
+    let line = "qrun: --watch is for a person at a terminal; to wait for a task: qrun wait ID\n";
+    for args in [&["status", "--watch"][..], &["status", "--watch", "--json"]] {
+        let o = e.qrun(args);
+        assert_eq!(
+            (o.status.code(), &*out(&o), &*err(&o)),
+            (Some(125), "", line)
+        );
+    }
+    let cases: [(&[&str], &str, &str); 3] = [
+        (&["status", "--watch"], "GEMINI_CLI", "1"),
+        (&["status", "--watch"], "TERM", "dumb"),
+        (&["status", "--watch", "--json"], "TERM", "xterm"),
+    ];
+    for (args, name, value) in cases {
+        let notes = e.home.join("notes");
+        let (code, text) = e.on_terminal(args, |c| {
+            c.env("TERM", "xterm").env(name, value);
+            c.stderr(File::create(&notes).unwrap());
+        });
+        assert_eq!((code, &*text), (Some(125), ""), "{name}={value}");
+        assert_eq!(std::fs::read_to_string(&notes).unwrap(), line);
+    }
+    assert!(!e.home.join("daemon").exists());
+
+    let help = out(&e.qrun(&["status", "--help"]));
+    assert!(help.contains("For a person at a terminal: "), "{help}");
+    // The README shows the same text (`tests/docs.rs`).
+    let instructions = out(&e.qrun(&["instructions"]));
+    assert!(!instructions.contains("--watch"));
+}
+
 /// Holds what `waits_as_a_child` is to do.
 const CHILD: &str = "QRUN_TEST_WAIT";
 

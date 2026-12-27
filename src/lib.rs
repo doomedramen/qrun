@@ -19,3 +19,4 @@ pub mod status_last;
 pub mod stopped;
 pub mod tail;
 pub mod tree;
+pub mod watch;

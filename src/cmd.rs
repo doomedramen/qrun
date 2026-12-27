@@ -1090,38 +1090,62 @@ fn home_short(p: &str) -> String {
     }
 }
 
+/// How long a task has waited for its turn, and how long it has run, in seconds.
+fn times(t: &Task, now: DateTime<Utc>) -> (f64, f64) {
+    match t.state {
+        State::Running | State::Paused => (
+            secs_between(t.enqueued, t.start),
+            secs_between(t.start, Some(now)),
+        ),
+        _ => (secs_between(t.enqueued, Some(now)), 0.0),
+    }
+}
+
+/// The tasks that `status` shows.
+pub fn unfinished(tasks: Vec<Task>) -> Vec<Task> {
+    tasks.into_iter().filter(|t| !t.state.is_done()).collect()
+}
+
+/// The table of `status`: a header, and a line for each task.
+pub fn table(tasks: &[Task], now: DateTime<Utc>) -> String {
+    if tasks.is_empty() {
+        return "qrun: queue empty\n".to_string();
+    }
+    let mut text = format!(
+        "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} COMMAND\n",
+        "ID", "GROUP", "STATE", "WAITED", "RAN", "DIR"
+    );
+    for t in tasks {
+        let (waited, ran) = times(t, now);
+        let ran = match t.state {
+            State::Running | State::Paused => fmt::duration(ran),
+            _ => "-".into(),
+        };
+        text += &format!(
+            "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} {}\n",
+            t.id,
+            fmt::cell(&t.group, 8),
+            t.state.word(),
+            fmt::duration(waited),
+            ran,
+            fmt::cell(&home_short(&t.path), 28),
+            short_command(&t.command)
+        );
+    }
+    text
+}
+
 pub fn status(json_out: bool) -> Result<i32> {
     let client = Client::new();
-    let tasks = ask(&client, || client.status())?;
+    let tasks = unfinished(ask(&client, || client.status())?);
     let now = Utc::now();
-    let tasks: Vec<Task> = tasks.into_iter().filter(|t| !t.state.is_done()).collect();
-    let rows: Vec<(String, String, &str, f64, f64, String, String)> = tasks
-        .iter()
-        .map(|t| {
-            let (waited, ran) = match t.state {
-                State::Running | State::Paused => (
-                    secs_between(t.enqueued, t.start),
-                    secs_between(t.start, Some(now)),
-                ),
-                _ => (secs_between(t.enqueued, Some(now)), 0.0),
-            };
-            (
-                t.id.to_string(),
-                t.group.clone(),
-                t.state.word(),
-                waited,
-                ran,
-                t.path.clone(),
-                t.command.clone(),
-            )
-        })
-        .collect();
     if json_out {
-        let arr: Vec<Value> = rows
+        let arr: Vec<Value> = tasks
             .iter()
-            .map(|r| {
-                json!({"id": r.0.parse::<u64>().unwrap_or(0), "group": r.1, "state": r.2,
-                "waited_s": r.3, "ran_s": r.4, "dir": r.5, "command": r.6})
+            .map(|t| {
+                let (waited, ran) = times(t, now);
+                json!({"id": t.id, "group": t.group, "state": t.state.word(),
+                "waited_s": waited, "ran_s": ran, "dir": t.path, "command": t.command})
             })
             .collect();
         out::stdout(format!("{}\n", Value::Array(arr)))?;
@@ -1139,33 +1163,8 @@ pub fn status(json_out: bool) -> Result<i32> {
         ))?;
         return Ok(0);
     }
-    let mut text = if rows.is_empty() {
-        "qrun: queue empty\n".to_string()
-    } else {
-        format!(
-            "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} COMMAND\n",
-            "ID", "GROUP", "STATE", "WAITED", "RAN", "DIR"
-        )
-    };
-    for r in &rows {
-        let ran = if r.2 == "running" || r.2 == "paused" {
-            fmt::duration(r.4)
-        } else {
-            "-".into()
-        };
-        text += &format!(
-            "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} {}\n",
-            r.0,
-            fmt::cell(&r.1, 8),
-            r.2,
-            fmt::duration(r.3),
-            ran,
-            fmt::cell(&home_short(&r.5), 28),
-            short_command(&r.6)
-        );
-    }
     // What nobody has seen is not repeated.
-    if out::stdout(text)? {
+    if out::stdout(table(&tasks, now))? {
         shown.save(&last);
     }
     Ok(0)

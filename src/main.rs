@@ -1,7 +1,7 @@
 use clap::error::{ContextKind, ContextValue};
 use clap::{Parser, Subcommand};
 use qrun::pueue::Error;
-use qrun::{cmd, config, daemon, out};
+use qrun::{cmd, config, daemon, out, watch};
 use std::path::PathBuf;
 
 /// The README shows the same text, and `tests/docs.rs` compares them.
@@ -57,6 +57,9 @@ enum Command {
     Status {
         #[arg(long)]
         json: bool,
+        /// For a person at a terminal: show the table until Ctrl-C, and draw it again every second
+        #[arg(long)]
+        watch: bool,
     },
     /// Path of a task's full log
     Log {
@@ -132,7 +135,8 @@ fn main() {
             cmd: c,
         } => group(g).and_then(|g| cmd::submit(&g, dir.as_deref(), &c)),
         Command::Wait { id, tail } => cmd::wait(id, tail, cmd::silence()),
-        Command::Status { json } => cmd::status(json),
+        Command::Status { json, watch: false } => cmd::status(json),
+        Command::Status { json, watch: true } => watch::watch(json),
         Command::Log { id, print } => cmd::log(id, print),
         Command::Cancel { id } => cmd::cancel(id),
         Command::Instructions => out::stdout(INSTRUCTIONS).map(|_| 0),

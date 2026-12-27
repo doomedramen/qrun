@@ -488,11 +488,17 @@ impl Client {
     }
 
     pub fn probe(&self) -> Result<Probe> {
-        Ok(match self.exchange(Request::Status)? {
-            Ok(answer) => Probe::Answers {
-                paused: snapshot(accepted(answer)?)?.paused,
-            },
+        Ok(match self.look()? {
+            Ok(now) => Probe::Answers { paused: now.paused },
             Err(silence) => Probe::Silent(silence),
+        })
+    }
+
+    /// What the daemon holds, or why it does not say so.
+    pub fn look(&self) -> Result<std::result::Result<Snapshot, Silence>> {
+        Ok(match self.exchange(Request::Status)? {
+            Ok(answer) => Ok(snapshot(accepted(answer)?)?),
+            Err(silence) => Err(silence),
         })
     }
 
