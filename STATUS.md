@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- The docs say that jobs of different groups run at the same time, and what follows for jobs that must not disturb each other.
 - The instructions for agents in the README are true in each harness they name, also in its sandbox, and say what to do when a wait is stopped.
 
 ### 2. Hardened

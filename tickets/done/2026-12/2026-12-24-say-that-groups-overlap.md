@@ -1,6 +1,6 @@
 ---
 title: Say in the docs that jobs of different groups run at the same time
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: docs
@@ -53,3 +53,7 @@ Evidence: `docs/research/2026-12-24-benchmark-isolation.md`, part 1.
   two jobs of `cpu = 2` run at once. Block: "as they do without `-g`" was cryptic; it now says that `-g GROUP` does not keep a benchmark
   undisturbed, and to leave `-g` out for that. Still 33 lines, now 2639 characters. `cargo test --test docs`: exit 0, `test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s`.
   The full suite was not run again; the merger runs it.
+- 2026-12-27: merged and closed. Changed (docs only): README and `docs/features/groups.md` say that jobs of different groups run at the same
+  time, and the block for agents says what `-g GROUP` does. Review: approved with changes, both made on the branch.
+  After the rebase onto main: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo test --no-run` exit 0;
+  `scripts/q run -g heavy -- cargo test`: `qrun: task 845 ok (exit 0), waited 13m35s, ran 1m19s`.
