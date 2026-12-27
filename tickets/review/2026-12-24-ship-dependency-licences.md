@@ -66,3 +66,22 @@ without a config file.
   - `--locked` is in the README and in `docs/knowledge.md`. The goal of the milestone in `ROADMAP.md` names `cargo install qrun` without it and is left as it is.
   - Checks: `cargo build` ok; `scripts/q run -g heavy -- cargo test`: exit 0, 116 + 3 + 224 + 2 + 4 passed (task 838); `cargo clippy --all-targets -- -D warnings` and
     `cargo fmt --check`: ok. After that only a comment in `scripts/licences` changed; `cargo test --test licences --test docs` passed again.
+- 2026-12-27: changes asked for by the review.
+  - Notices in source files: `scripts/licences` now passes on every comment in the files of a crate with words such as copyright, "licensed under" or "public domain"
+    (`scripts/licence-notices.awk`), and fails for a line that is not in `scripts/licence-texts/looked-at.txt`. All lines in the list were read. None names a
+    licence that is not in `deny.toml` and puts a duty on qrun. Besides `ring`, `rustls-webpki` and `tracing-subscriber` this adds, among others, `chrono`
+    (John Nagle), `gimli` (rust-dwarf), `clap_builder` (vec_map), `yasna` (Fortanix) and `clap_derive`.
+  - Checked with a search of its own (`ggrep -rIiE 'copyright|...'` over each crate): of 3131, 3163 and 3167 lines for the two macOS targets and `aarch64` musl, all
+    but 3 are in the file word for word, and those 3 are there with another indent.
+  - Also found: Rust's own page of licences does not name the notices of `compiler-builtins` and `libm` (musl, FreeBSD, CORE-MATH), which are in each Rust
+    program. They now come from the source of the toolchain, so the component `rust-src` is needed, also in the CI job.
+  - LLVM's libunwind: its exception waives the notice for parts that a compiler embeds; whether that holds for a linked library and for older parts under the NCSA
+    licence is not sure, so the file names it with its texts. Reasons in the decision, 6.
+  - `granit-parser` has its texts in the crate, in the hidden directory `.licenses`, which the first version did not search. The copies here are gone.
+  - The script names a missing `jq` or `shasum`. "Testing" in `docs/architecture.md` lists what `cargo test` needs.
+  - The failure was seen for real: Rust 1.101 in `qrun-linux` has three notices of CORE-MATH that 1.99.1 lacks. The script stopped at them with exit 1 and no output;
+    after they were read and added, the step of the workflow made all four files (exit 0, 60 s, 3.4 MB each). A new Rust can turn the CI red that way.
+  - The crates in the four files are still those that cargo compiles. The part on crates and musl was the same, byte for byte, on macOS and Linux for the three
+    targets that this Mac can do. On this Mac with Rust 1.99.1: 2.4 MB, 140 KB with gzip.
+  - Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: ok. `cargo test --test licences` (3 passed, also on Linux), `--test docs` (3 passed).
+    No Rust code outside `tests/licences.rs` changed, so the whole suite was not run again.

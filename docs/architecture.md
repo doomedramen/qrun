@@ -45,7 +45,8 @@ last `status` call showed.
 | `tests/q.rs` | Tests of `scripts/q`. |
 | `scripts/overlap-demo.sh` | Shows what qrun is for: two benchmark runs at the same moment, first directly, where they overlap and take about twice as long, then through a qrun daemon of its own, where they do not. Evidence for the milestone reviews, not a test. It loads every core for about 20 seconds, so the loop runs it through `scripts/q`. |
 | `scripts/licences` | Writes the licence texts that go along with a binary ([licences](#licences)). |
-| `scripts/licence-texts/` | The texts that `scripts/licences` cannot find in the crates or in the Rust toolchain. |
+| `scripts/licence-notices.awk` | Finds the notices in source files, for `scripts/licences`. |
+| `scripts/licence-texts/` | The texts that `scripts/licences` cannot find in the crates or in the Rust toolchain, and `looked-at.txt`, the notices in source files that somebody has read. |
 | `tests/licences.rs` | Tests of `scripts/licences`. |
 | `deny.toml` | The licences that a dependency may have, and the known notices about dependencies that are accepted. |
 | `.github/workflows/ci.yml` | The checks on GitHub ([CI](#ci)). |
@@ -215,6 +216,9 @@ blocks test nothing when they run inside a sandbox themselves, and say so. Nor d
 does not: run it in a container. Nor does `a_lost_daemon_of_another_container_is_in_nobodys_way` where the user may
 not make a mount namespace.
 
+`cargo test` needs `git` (`tests/q.rs`), and `jq` and `shasum` (`tests/licences.rs`). macOS and the runners of GitHub have them. On Ubuntu and Debian
+the packages are `jq` and `perl`.
+
 ### CI
 
 `.github/workflows/ci.yml` runs on GitHub on each push to `main`, on pull requests, and by hand
@@ -252,19 +256,38 @@ in the same checkout and with the same Rust toolchain as the build, and packs it
 - the crates in the binary for that target, and, listed apart, the macros that wrote parts of its code. What only build scripts
   and tests use is left out;
 - for each crate under the MPL-2.0 the address of its source;
-- each text once: every file in a crate that is named like a licence or a notice, also in its subdirectories, the texts
-  for the standard library that come with the toolchain, and that of musl for a musl target.
+- each text once: every file in a crate that is named like a licence or a notice, or is in a directory named so;
+- the notices in all other files of a crate, such as "Copyright" at the top of a C file, each with the whole comment around it.
+  Files that are not in the binary are searched too: a notice too many does no harm;
+- the same for the standard library of Rust, from its source in the toolchain (component `rust-src`), and the page with
+  licences that comes with the toolchain. For a musl target also the text of musl, and LLVM's libunwind, which Rust links in there.
 
-If a text is missing, it names each crate that lacks one, writes nothing to stdout and exits with 1. A file that only points to a licence
-does not count, and neither does a licence that the script does not know. A few crates come without their text. It is then
-in `scripts/licence-texts/`, taken from the repository of the crate, and the script names the versions it is for. With another
-version it fails until somebody has looked there again. It does the same for musl, whose version it reads from the
-toolchain.
+It writes nothing to stdout and exits with 1:
+
+- if a crate lacks the text of its licence. A file that only points to a licence does not count, and neither does a licence that the
+  script does not know. A few crates come without their text. It is then in `scripts/licence-texts/`, taken from the repository of
+  the crate, and the script names the versions it is for. With another version it fails until somebody has looked there again. It
+  does the same for musl, whose version it reads from the toolchain;
+- if a source file has a notice that nobody has looked at, for example in a new version of a crate. It prints each line with its file.
+  Read the notice there. If it asks for no more than to be passed on, add the line to `scripts/licence-texts/looked-at.txt`; the script passes it on by
+  itself. If it names another licence, that is a decision, as for a dependency. A new Rust can bring such a line too, so the CI can turn red
+  without a change here.
+
+What it does not look at:
+
+- directories `test`, `tests`, `benches` and `examples` at the top of a crate, changelogs, and `Cargo.toml`;
+- code that was taken from elsewhere and only says so ("adapted from ..."), without a word such as copyright, licensed under or public domain
+  (the list is in `scripts/licence-notices.awk`);
+- in a file named like a licence, whether it says more than the licence that the crate names. The file is passed on whole. That of `procfs`
+  also has the GNU Free Documentation License, for comments taken from manual pages, which are not in the binary;
+- the source files of the crates that the standard library is built from (`library/vendor`). Rust's page has the licence files of each. They were
+  read once, in Rust 1.99.1, and those in a binary of qrun had no notice that is not in the file anyway;
+- the notices of the C library and the system libraries on macOS, which are not in the binary.
 
 `deny.toml` lists the licences that a dependency may have
 ([decision](decisions/2026-12-26-licences-that-a-dependency-may-have.md)), and the CI fails with any other.
 
-It needs `jq` and `shasum`, and so does `tests/licences.rs`.
+The script needs `jq` and `shasum`, and names the one that is missing.
 
 ## Known security holes
 

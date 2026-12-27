@@ -110,6 +110,7 @@ jobs:
       - name: Make the licence texts of each binary
         run: |
           linux="x86_64-unknown-linux-musl aarch64-unknown-linux-musl"
+          rustup component add rust-src
           rustup target add $linux
           for target in $linux x86_64-apple-darwin aarch64-apple-darwin; do
             scripts/licences "$target" > "$RUNNER_TEMP/licences-$target.txt"

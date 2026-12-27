@@ -1,0 +1,460 @@
+# The lines of notices in source files that somebody has read, for scripts/licences: NAME: LINE. "rust" is the source of the
+# standard library. See "Licences" in docs/architecture.md.
+addr2line: Licensed under either of
+annotate-snippets: Licensed under either of
+anstream: Licensed under either of
+anstyle-parse: Licensed under either of
+anstyle-query: Licensed under either of
+anstyle: Licensed under either of
+arraydeque: Licensed under MIT license ([LICENSE-MIT](LICENSE-MIT) or http://opensource.org/licenses/MIT)
+async-trait: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+backtrace: This project is licensed under either of
+base64: This project is dual-licensed under MIT and Apache 2.0.
+beef: This crate is distributed under the terms of both the MIT license
+bitflags: Copyright 2014 The Rust Project Developers. See the COPYRIGHT
+bitflags: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+bitflags: http://rust-lang.org/COPYRIGHT.
+byteorder: Dual-licensed under MIT or the [UNLICENSE](https://unlicense.org/).
+bytes: This project is licensed under the [MIT license](LICENSE).
+cfg-if: This project is licensed under either of
+chacha20: Jeffrey Walton (public domain), but uses **8-block** outer batches for
+chacha20: Licensed under either of:
+chrono: Copyright 2012-2014 The Rust Project Developers. See the COPYRIGHT
+chrono: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+chrono: Portions copyright (c) 2015, John Nagle.
+chrono: This project is licensed under either of
+chrono: http://rust-lang.org/COPYRIGHT.
+ciborium-io: SPDX-License-Identifier: Apache-2.0
+ciborium-ll: SPDX-License-Identifier: Apache-2.0
+ciborium: SPDX-License-Identifier: Apache-2.0
+clap: Copyright ⓒ 2015-2016 Kevin B. Knapp and [`clap-rs` contributors](https://github.com/clap-rs/clap/graphs/contributors).
+clap: Dual-licensed under [Apache 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT).
+clap: Licensed under the MIT license
+clap_builder: Copyright ⓒ 2015-2016 Kevin B. Knapp and [`clap-rs` contributors](https://github.com/clap-rs/clap/graphs/contributors).
+clap_builder: Licensed under either of
+clap_builder: Licensed under the MIT license
+clap_builder: This is often used for header, copyright, or license information.
+clap_builder: license: MIT - Copyright (c) 2015 The Rust Project Developers
+clap_complete: Copyright ⓒ 2015-2018 Kevin B. Knapp
+clap_complete: Dual-licensed under [Apache 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT).
+clap_complete: `clap_complete` is distributed under the terms of both the MIT license and the Apache License
+clap_derive: Copyright 2018 Guillaume Pinot (@TeXitoi) <texitoi@texitoi.eu>,
+clap_derive: Licensed under either of
+clap_derive: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+clap_derive: commit#ea76fa1b1b273e65e3b0b1046643715b49bec51f which is licensed under the
+clap_lex: Dual-licensed under [Apache 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT).
+color-eyre: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+color-spantrace: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+colorchoice: Licensed under either of
+core-foundation-sys: Copyright 2013 The Servo Project Developers. See the COPYRIGHT
+core-foundation-sys: Copyright 2013-2015 The Servo Project Developers. See the COPYRIGHT
+core-foundation-sys: Copyright 2016 The Servo Project Developers. See the COPYRIGHT
+core-foundation-sys: Copyright 2019 The Servo Project Developers. See the COPYRIGHT
+core-foundation-sys: Copyright 2023 The Servo Project Developers. See the COPYRIGHT
+core-foundation-sys: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+core_detect: License / Copyright
+core_detect: Much of this code is taken from the `stdarch` repository (for easy upgrading / maximal compatibility), and thus it uses the same copyright as Rust — MIT/Apache-2.0 dual license.
+cpufeatures: Licensed under either of:
+crc32fast: This project is licensed under either of
+crossterm: `crossterm_input`, `crossterm_terminal`, `crossterm_winapi`, `crossterm_utils` are licensed under the MIT
+ctrlc: Copyright (c) 2017 CtrlC developers
+ctrlc: Licensed under either of
+ctrlc: Licensed under the Apache License, Version 2.0
+derive_builder: Licensed under either of
+derive_builder_core: Licensed under either of
+derive_builder_macro: Licensed under either of
+dirs-sys: Licensed under either of
+dirs: Licensed under either of
+document-features: Copyright © SixtyFPS GmbH <info@sixtyfps.io
+document-features: SPDX-License-Identifier: MIT OR Apache-2.0
+encoding_rs: 1. Redistributions of source code must retain the above copyright notice, this
+encoding_rs: 2. Redistributions in binary form must reproduce the above copyright notice,
+encoding_rs: 3. Neither the name of the copyright holder nor the names of its
+encoding_rs: Any copyright to the test code below this comment is dedicated to the
+encoding_rs: Copyright Mozilla Foundation. See the COPYRIGHT
+encoding_rs: Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
+encoding_rs: DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+encoding_rs: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+encoding_rs: Public Domain. http://creativecommons.org/publicdomain/zero/1.0
+encoding_rs: Redistribution and use in source and binary forms, with or without
+encoding_rs: Remove year from copyright notices. (No features or bug fixes.)
+encoding_rs: THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+encoding_rs: The code is available under the
+encoding_rs: [COPYRIGHT](https://github.com/hsivonen/encoding_rs/blob/main/COPYRIGHT).
+encoding_rs: [`COPYRIGHT`](https://github.com/hsivonen/encoding_rs/blob/main/COPYRIGHT)
+encoding_rs_io: This project is licensed under either of
+equivalent: Equivalent is distributed under the terms of both the MIT license and the
+errno: Copyright 2014 The Rust Project Developers. See the COPYRIGHT
+errno: Copyright 2015 The Rust Project Developers. See the COPYRIGHT
+errno: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+errno: http://rust-lang.org/COPYRIGHT.
+eyre: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+fastrand: Licensed under either of
+flate2: Copyright 2013 The Rust Project Developers. See the COPYRIGHT
+flate2: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+flate2: This project is licensed under either of
+flate2: https://github.com/rust-lang/rust/blob/HEAD/COPYRIGHT>.
+getrandom: The `getrandom` library is distributed under either of
+gimli: Copyright 2016 The rust-dwarf Developers
+gimli: Licensed under either of
+gimli: Licensed under the Apache License, Version 2.0 (the "License");
+gimli: distributed under either MIT or Apache 2.0 licenses.
+gimli: distributed under the License is distributed on an "AS IS" BASIS,
+granit-parser: Copyright 2015, Yuheng Chen.
+granit-parser: Copyright 2023, Ethiraric.
+granit-parser: Licensed under either:
+half: All files in this library are dual-licensed and distributed under the terms of either of:
+half: Copyright: 2021 Kathryn Long <squeeself@gmail.com
+half: Copyright: Kathryn Long <squeeself@gmail.com
+half: Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0
+hashbrown: Licensed under either of:
+heck: heck is distributed under the terms of both the MIT license and the
+hex: Copyright (c) 2013-2014 The Rust Project Developers.
+hex: Copyright (c) 2015-2020 The rust-hex Developers.
+hex: Licensed under either of
+hex: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+iana-time-zone: Licensed under either of
+ident_case: Copyright 2017 Serde Developers
+ident_case: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+indenter: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+is_terminal_polyfill: Licensed under either of
+itoa: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+lazy_static: Copyright 2016 lazy-static.rs Developers
+lazy_static: Licensed under either of
+lazy_static: Licensed under the Apache License, Version 2.0, <LICENSE-APACHE or
+libc: This project is licensed under either of
+libproc: This code is licensed under MIT license (see LICENCE).
+linux-raw-sys: in copyright violation or misattribution of any kind.
+litrs: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+lock_api: Copyright 2016 Amanieu d'Antras
+lock_api: Copyright 2018 Amanieu d'Antras
+lock_api: Licensed under the Apache License, Version 2.0, <LICENSE-APACHE or
+log: Copyright 2014-2015 The Rust Project Developers. See the COPYRIGHT
+log: Copyright 2015 The Rust Project Developers. See the COPYRIGHT
+log: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+log: http://rust-lang.org/COPYRIGHT.
+logos-codegen: This code is distributed under the terms of both the MIT license
+logos-derive: This code is distributed under the terms of both the MIT license
+logos: This code is distributed under the terms of both the MIT license
+memchr: Dual-licensed under MIT or the [UNLICENSE](https://unlicense.org/).
+mio: Permission to use this code has been granted by original author:
+multiversion_no_op: Apache-2.0 OR MIT; the file named `COPYRIGHT`.
+multiversion_no_op: Copyright Mozilla Foundation
+multiversion_no_op: Licensed under the Apache License (Version 2.0), or the MIT license,
+multiversion_no_op: distributed under the Licenses is distributed on an "AS IS" BASIS,
+nix: Nix is licensed under the MIT license. See [LICENSE](LICENSE) for more details.
+nohash-hasher: Copyright 2018-2020 Parity Technologies (UK) Ltd.
+nohash-hasher: Licensed under either of
+nohash-hasher: Licensed under the Apache License, Version 2.0 or MIT license, at your option.
+num-traits: Copyright 2013-2014 The Rust Project Developers. See the COPYRIGHT
+num-traits: Licensed under either of
+num-traits: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+num-traits: http://rust-lang.org/COPYRIGHT.
+object: Licensed under either of
+parking_lot: Copyright 2016 Amanieu d'Antras
+parking_lot: Licensed under either of
+parking_lot: Licensed under the Apache License, Version 2.0, <LICENSE-APACHE or
+parking_lot_core: Copyright 2016 Amanieu d'Antras
+parking_lot_core: Licensed under the Apache License, Version 2.0, <LICENSE-APACHE or
+pem: Copyright 2016-2017 Jonathan Creekmore
+pem: Copyright 2017 Jonathan Creekmore
+pem: Licensed under the MIT license <LICENSE.md or
+pest: Copyright (c) 2018 Dragoș Tiselice
+pest: Licensed under the Apache License, Version 2.0
+pest_derive: Copyright (c) 2018 Dragoș Tiselice
+pest_derive: Licensed under the Apache License, Version 2.0
+pest_generator: Copyright (c) 2018 Dragoș Tiselice
+pest_generator: Licensed under the Apache License, Version 2.0
+pest_meta: Copyright (c) 2018 Dragoș Tiselice
+pest_meta: Licensed under the Apache License, Version 2.0
+pin-project-lite: Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+pin-project-lite: SPDX-License-Identifier: Apache-2.0 OR MIT
+powerfmt: This project is licensed under either of
+proc-macro2: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+process-wrap: [![Crate license: Apache 2.0 or MIT](https://flat.badgen.net/badge/license/Apache%202.0%20or%20MIT)][copyright]
+process-wrap: [Dual-licensed][copyright] with Apache 2.0 and MIT.
+process-wrap: [copyright]: ./COPYRIGHT
+procfs-core: For additional copyright information regarding documentation, please also see the COPYRIGHT.txt file.
+procfs-core: The procfs library is licensed under either of
+procfs: For additional copyright information regarding documentation, please also see the COPYRIGHT.txt file.
+procfs: The procfs library is licensed under either of
+psm: PSM is licensed under either of
+quote: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+rand: Copyright 2013-2017 The Rust Project Developers.
+rand: Copyright 2017 The Rust Project Developers.
+rand: Copyright 2018 Developers of the Rand project.
+rand: Copyright 2018-2020 Developers of the Rand project.
+rand: Copyright 2018-2023 Developers of the Rand project.
+rand: Copyright 2018-2024 Developers of the Rand project.
+rand: Copyright 2021 Developers of the Rand project.
+rand: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+rand: Rand is distributed under the terms of both the MIT license and the
+rand: [COPYRIGHT](https://github.com/rust-random/rand/blob/master/COPYRIGHT) for details.
+rand_core: The crate is licensed under either of:
+rcgen: This crate is distributed under the terms of both the MIT license
+ring: Adapted from the public domain, estream code by D. Bernstein.
+ring: Copyright (c) 2002, Oracle and/or its affiliates. All rights reserved.
+ring: Copyright (c) 2014, Google Inc.
+ring: Copyright (c) 2014, Intel Corporation.
+ring: Copyright (c) 2014, Intel Corporation. All Rights Reserved.
+ring: Copyright (c) 2015 CloudFlare, Inc.
+ring: Copyright (c) 2015, CloudFlare Ltd.
+ring: Copyright (c) 2015, Google Inc.
+ring: Copyright (c) 2015, Intel Inc.
+ring: Copyright (c) 2019, Google Inc.
+ring: Copyright (c) 2020, CloudFlare Ltd.
+ring: Copyright (c) 2022, ARM Inc.
+ring: Copyright 1995-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 1995-2018 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 1999-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 1999-2018 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2001-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2002-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2005-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2009-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2010-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2010-2018 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2011-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2012-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2013-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2014 The BoringSSL Authors
+ring: Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2014-2020 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2015 Brian Smith.
+ring: Copyright 2015 The BoringSSL Authors
+ring: Copyright 2015-2016 Brian Smith.
+ring: Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2015-2017 Brian Smith.
+ring: Copyright 2015-2019 Brian Smith.
+ring: Copyright 2015-2020 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2015-2021 Brian Smith.
+ring: Copyright 2015-2022 Brian Smith.
+ring: Copyright 2015-2023 Brian Smith.
+ring: Copyright 2015-2024 Brian Smith.
+ring: Copyright 2015-2025 Brian Smith.
+ring: Copyright 2016 Brian Smith.
+ring: Copyright 2016 David Judd.
+ring: Copyright 2016 Simon Sapin.
+ring: Copyright 2016 The OpenSSL Project Authors. All Rights Reserved.
+ring: Copyright 2016-2017 Brian Smith.
+ring: Copyright 2016-2019 Brian Smith.
+ring: Copyright 2016-2021 Brian Smith.
+ring: Copyright 2016-2023 Brian Smith.
+ring: Copyright 2016-2024 Brian Smith.
+ring: Copyright 2016-2025 Brian Smith.
+ring: Copyright 2017 Brian Smith.
+ring: Copyright 2017-2023 Brian Smith.
+ring: Copyright 2017-2025 Brian Smith.
+ring: Copyright 2018 Brian Smith.
+ring: Copyright 2018 Trent Clarke.
+ring: Copyright 2018-2024 Brian Smith.
+ring: Copyright 2018-2025 Brian Smith.
+ring: Copyright 2019-2024 Brian Smith.
+ring: Copyright 2019-2025 Brian Smith.
+ring: Copyright 2020 Brian Smith.
+ring: Copyright 2020 The BoringSSL Authors
+ring: Copyright 2021 Brian Smith.
+ring: Copyright 2022 Brian Smith.
+ring: Copyright 2023 Brian Smith.
+ring: Copyright 2023 The BoringSSL Authors
+ring: Copyright 2024 Brian Smith.
+ring: Copyright 2024 The BoringSSL Authors
+ring: Copyright 2024-2025 Brian Smith.
+ring: Copyright 2025 Brian Smith.
+ring: Licensed under the Apache License, Version 2.0 (the "License");
+ring: Permission is hereby granted, free of charge, to any
+ring: Permission to use, copy, modify, and/or distribute this software for any
+ring: Portions Copyright (c) 2014, 2015, Google Inc.
+ring: Portions Copyright (c) 2014, Google Inc.
+ring: Portions Copyright (c) 2016, Google Inc.
+ring: Portions Copyright 2020-2024 Brian Smith.
+ring: Public domain.
+ring: SHALL THE AUTHOR OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+ring: THE SOFTWARE IS PROVIDED "AS IS" AND BRIAN SMITH AND THE AUTHORS DISCLAIM
+ring: THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ring: THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ring: The above copyright notice and this permission notice
+ring: This implementation was taken from the public domain, neon2 version in
+ring: copyright notice and this permission notice appear in all copies.
+ring: distributed under the License is distributed on an "AS IS" BASIS,
+ring: public domain. Other parts have been replaced to call into code generated by
+rust: 1. Redistributions of source code must retain the above copyright
+rust: 2. Redistributions in binary form must reproduce the above copyright
+rust: A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+rust: All rights reserved.
+rust: Contributions are licensed under both the MIT license and the Apache License,
+rust: Contributions are licensed under the MIT License, the Apache License,
+rust: Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+rust: Copyright (C) 2004 by Sun Microsystems, Inc. All rights reserved.
+rust: Copyright (c) 1992, 1993 UNIX International, Inc.
+rust: Copyright (c) 2005 David Schultz <das@FreeBSD.ORG
+rust: Copyright (c) 2019 The Crossbeam Project Developers
+rust: Copyright (c) 2021-2022 Alexei Sibidanov.
+rust: Copyright (c) 2022 Alexei Sibidanov.
+rust: Copyright (c) 2022-2025 Alexei Sibidanov.
+rust: Copyright (c) 2022-2025 Paul Zimmermann, Tom Hubrecht and Claude-Pierre Jeannerod
+rust: Copyright (c) 2025 Paul Zimmermann.
+rust: Copyright 2004 Sun Microsystems, Inc. All Rights Reserved.
+rust: Copyright 2015 Andrew Gallant, bluss and Nicolas Koch
+rust: Copyright 2016 The Fuchsia Authors.
+rust: Copyright 2017 Jason Lingle
+rust: Copyright 2017 The Rust Project Developers. See the COPYRIGHT
+rust: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+rust: Permission is hereby granted, free of charge, to any
+rust: Permission to use, copy, modify, and distribute this
+rust: Redistribution and use in source and binary forms, with or without
+rust: Redistributions of source code must retain the above copyright
+rust: SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+rust: SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+rust: SPDX-License-Identifier: MIT
+rust: SPDX-License-Identifier: MIT OR Apache-2.0
+rust: THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+rust: THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+rust: The above copyright notice and this permission notice
+rust: This file is dual licensed under the MIT and the University of Illinois Open
+rust: This project is licensed under either of
+rust: `core_arch` is primarily distributed under the terms of both the MIT license and
+rust: copyright notice, this list of conditions and the following
+rust: http://rust-lang.org/COPYRIGHT.
+rust: key>ProductCopyright</key
+rust: libsync is licenced under the following BSD-style licence:
+rust: software is freely granted, provided that this notice
+rust: which is Copyright (c) 2005 Free Standards Group, and
+rustc-demangle: This project is licensed under either of
+rustix: in copyright violation or misattribution of any kind.
+rustls-webpki: Copyright 2015 Brian Smith.
+rustls-webpki: Copyright 2015-2016 Brian Smith.
+rustls-webpki: Copyright 2015-2020 Brian Smith.
+rustls-webpki: Copyright 2015-2021 Brian Smith.
+rustls-webpki: Copyright 2022 Rafael Fernández López.
+rustls-webpki: Copyright 2023 Daniel McCarney.
+rustls-webpki: Permission to use, copy, modify, and/or distribute this software for any
+rustls-webpki: THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHORS DISCLAIM ALL WARRANTIES
+rustls-webpki: copyright notice and this permission notice appear in all copies.
+rustls-webpki: formal copyright/contributor license agreement.
+rustls: Rustls is distributed under the following three licenses:
+serde-saphyr: Please note that this project is dual-licensed under MIT and Apache. Any code you contribute may become part of the project and be distributed under these licenses.
+serde: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+serde_derive: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+serde_json: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+serde_json: copyright Alexander Huszagh.
+serde_spanned: Licensed under either of
+sharded-slab: This project is licensed under the [MIT license](LICENSE).
+shell-escape: Copyright 2015 The Rust Project Developers. See the COPYRIGHT
+shell-escape: Licensed under either of
+shell-escape: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+shell-escape: http://rust-lang.org/COPYRIGHT.
+shellexpand: This program is licensed under either of
+simdutf8: It is based on code distributed with simd-json.rs, the Rust port of simdjson, which is dual-licensed under
+simdutf8: This code is dual-licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.html) and the [MIT License](https://opensource.org/licenses/MIT).
+simdutf8: simdjson itself is distributed under the Apache License 2.0.
+smallvec: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+snap: Licensed under the BSD 3-Clause.
+socket2: Copyright 2015 The Rust Project Developers.
+socket2: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+socket2: This project is licensed under either of
+stacker: This project is licensed under either of
+subtle: Copyright (c) 2016-2018 isis lovecruft, Henry de Valence
+syn: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+tempfile: Copyright 2015 The Rust Project Developers.
+tempfile: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+terminal_size: Licensed under either of
+thiserror: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+thread_local: Copyright 2017 Amanieu d'Antras
+thread_local: Licensed under either of
+thread_local: Licensed under the Apache License, Version 2.0, <LICENSE-APACHE or
+time: This project is licensed under either of
+tokio-macros: This project is licensed under the [MIT license](LICENSE).
+tokio-rustls: This project is licensed under either of
+tokio: This project is licensed under the [MIT license].
+toml: Copyright 2017 Serde Developers
+toml: Licensed under either of
+toml: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+toml_datetime: Licensed under either of
+toml_edit: Licensed under either of
+toml_parser: Licensed under either of
+toml_write: Licensed under either of
+toml_writer: Licensed under either of
+tracing-attributes: This project is licensed under the [MIT license](LICENSE).
+tracing-core: This project is licensed under the [MIT license](LICENSE).
+tracing-error: This project is licensed under the [MIT license](LICENSE).
+tracing-log: This project is licensed under the [MIT license](LICENSE).
+tracing-subscriber: All other files which have no copyright comments are original works
+tracing-subscriber: Copyright © 1993,2004 Sun Microsystems or
+tracing-subscriber: Copyright © 1994 David Burren. It is licensed under a BSD license.
+tracing-subscriber: Copyright © 1999-2019, Arm Limited.
+tracing-subscriber: Copyright © 2003-2009 Bruce D. Evans or
+tracing-subscriber: Copyright © 2003-2009 Steven G. Kargl or
+tracing-subscriber: Copyright © 2003-2011 David Schultz or
+tracing-subscriber: Copyright © 2005-2020 Rich Felker, et al.
+tracing-subscriber: Copyright © 2008 Stephen L. Moshier or
+tracing-subscriber: Copyright © 2017-2018 Arm Limited
+tracing-subscriber: IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+tracing-subscriber: In addition, permission is hereby granted for all public header files
+tracing-subscriber: Permission is hereby granted, free of charge, to any person obtaining
+tracing-subscriber: THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+tracing-subscriber: The ARM memcpy code (src/string/arm/memcpy.S) is Copyright © 2008
+tracing-subscriber: The Android Open Source Project and is licensed under a two-clause BSD
+tracing-subscriber: The above copyright notice and this permission notice shall be
+tracing-subscriber: The smoothsort implementation (src/stdlib/qsort.c) is Copyright © 2011
+tracing-subscriber: The x86_64 port was written by Nicholas J. Kain and is licensed under
+tracing-subscriber: This project is licensed under the [MIT license](LICENSE).
+tracing-subscriber: Valentin Ochs and is licensed under an MIT-style license.
+tracing-subscriber: have been licensed under extremely permissive terms.
+tracing-subscriber: in jurisdictions that may not recognize the public domain.
+tracing-subscriber: integration. It is licensed under the standard MIT terms.
+tracing-subscriber: licensed under the standard MIT terms.
+tracing-subscriber: musl as a whole is licensed under the following standard MIT license:
+tracing-subscriber: omission of copyright and license comments in each file is in the
+tracing-subscriber: src/regex/tre*) is Copyright © 2001-2008 Ville Laurikari and licensed
+tracing-subscriber: the [kudu-rs project][3], [released under MIT][4].
+tracing-subscriber: the copyright notice and permission notice otherwise required by the
+tracing-subscriber: to be subject to copyright, resulting in confusion over whether it
+tracing: This project is licensed under the [MIT license](LICENSE).
+ucd-trie: This project is licensed under either of
+unicode-ident: Unicode Character Database as input is licensed under either of <a
+unicode-segmentation: Copyright 2012-2014 The Rust Project Developers. See the COPYRIGHT
+unicode-segmentation: Copyright 2012-2015 The Rust Project Developers. See the COPYRIGHT
+unicode-segmentation: Copyright 2012-2018 The Rust Project Developers. See the COPYRIGHT
+unicode-segmentation: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+unicode-segmentation: http://rust-lang.org/COPYRIGHT.
+unicode-width: Copyright 2012-2025 The Rust Project Developers. See the COPYRIGHT
+unicode-width: Copyright 2012-2026 The Rust Project Developers. See the COPYRIGHT
+unicode-width: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+unicode-width: http://rust-lang.org/COPYRIGHT.
+untrusted: Copyright 2015-2021 Brian Smith.
+untrusted: Copyright 2020 Brian Smith.
+untrusted: Permission to use, copy, modify, and/or distribute this software for any
+untrusted: THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHORS DISCLAIM ALL WARRANTIES
+untrusted: THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHORS DISCLAIM ALL WARRANTIES WITH
+untrusted: copyright notice and this permission notice appear in all copies.
+whoami: Copyright © 2017-2026 The WhoAmI Contributors.
+whoami: Licensed under any of
+yasna: Copyright 2016 Masaki Hara
+yasna: Copyright 2017 Fortanix, Inc.
+yasna: Copyright 2017,2019 Fortanix, Inc.
+yasna: Copyright 2019 Fortanix, Inc.
+yasna: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+yasna: This library is distributed under MIT/Apache-2.0 dual license.
+zerocopy-derive: Copyright 2019 The Fuchsia Authors
+zerocopy-derive: Copyright 2024 The Fuchsia Authors
+zerocopy-derive: Copyright 2026 The Fuchsia Authors
+zerocopy-derive: Licensed under a BSD-style license <LICENSE-BSD>, Apache License, Version 2.0
+zerocopy-derive: SPDX-License-Identifier: BSD-2-Clause OR Apache-2.0 OR MIT
+zerocopy: Copyright 2018 The Fuchsia Authors
+zerocopy: Copyright 2019 The Fuchsia Authors
+zerocopy: Copyright 2022 The Fuchsia Authors
+zerocopy: Copyright 2023 The Fuchsia Authors
+zerocopy: Copyright 2024 The Fuchsia Authors
+zerocopy: Copyright 2025 The Fuchsia Authors
+zerocopy: Copyright 2026 The Fuchsia Authors
+zerocopy: File headers:** New files must use the repository copyright header with the
+zerocopy: Licensed under a BSD-style license <LICENSE-BSD>, Apache License, Version 2.0
+zerocopy: Licensed under the 2-Clause BSD License <LICENSE-BSD or
+zerocopy: SPDX-License-Identifier: BSD-2-Clause OR Apache-2.0 OR MIT
+zerocopy: e '/* SPDX-License-Identifier: BSD-2-Clause OR Apache-2.0 OR MIT */' \
+zerocopy: grep -Fx -e '// SPDX-License-Identifier: BSD-2-Clause OR Apache-2.0 OR MIT' \
+zerocopy: rem Copyright 2024 The Fuchsia Authors
+zerocopy: rem Licensed under a BSD-style license <LICENSE-BSD>, Apache License, Version 2.0
+zeroize: Licensed under either of:

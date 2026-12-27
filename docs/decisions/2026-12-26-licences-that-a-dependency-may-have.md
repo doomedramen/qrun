@@ -17,6 +17,9 @@
 3. The list is in `deny.toml`, and the CI checks it with `cargo-deny`. It covers the four targets that are handed out, with the
    crates of build scripts.
 4. The file with the licence texts is made by a script of our own, `scripts/licences`, and not by `cargo-about`.
+5. Notices that stand only in source files are passed on too, all that the script finds. It fails for one that is not in the list of
+   those that somebody has read (`scripts/licence-texts/looked-at.txt`).
+6. LLVM's libunwind, which Rust links into the musl binaries, is named with its texts, although its licence may not ask for it.
 
 ## Why
 
@@ -27,6 +30,11 @@
 4. `cargo-about` 0.9.3 was tried. For a crate without a licence file it takes the general text of the licence and ends with exit 0, also
    with `--fail`. For `block2`, `objc2` and `objc2-encode` the result was `Copyright (c) <year> <copyright holders>`. A notice
    without its copyright line is a gap that nobody would see. The script fails there.
+5. The `LICENSE` of `ring` says "the license info is at the top of the file", and its ISC licence asks for the copyright line in all copies. The
+   list holds the lines of the notices by the name of the crate and not by its version, so that an update without a new notice needs no work.
+6. The exception in LLVM's licence waives the notice for parts that "as a result of your compiling your source code" are "embedded into an Object form of
+   such source code". libunwind is a finished library that is linked in, and parts of it may still be under the older NCSA licence, which
+   asks for the notice with a binary. Naming it costs a page and ends the question.
 
 ## Alternatives considered
 
@@ -38,6 +46,7 @@
 
 - A new dependency with another licence turns the CI red. It then needs a record that changes this one, a line in `deny.toml` and, if
   it is in the binary, the words of its text in `scripts/licences`.
+- An update of a crate, or a new Rust, with a notice in its source that is not in the list makes `scripts/licences` fail, and with it the CI.
 - An update of one of the few crates that come without their text makes `scripts/licences` fail until somebody has looked at their
   repository.
 - `objc2` and its sister crates are made from Apple's SDK, and their author writes that it is not clear what Apple's licence says about
