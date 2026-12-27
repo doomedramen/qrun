@@ -728,7 +728,18 @@ impl Env {
         c.args(args).stdout(its.try_clone().unwrap());
         c.stderr(Stdio::null());
         set(&mut c);
-        let code = c.status().unwrap().code();
+        let mut child = c.spawn().unwrap();
+        let deadline = Instant::now() + COMMAND_LIMIT;
+        let code = loop {
+            match child.try_wait().unwrap() {
+                Some(status) => break status.code(),
+                None if Instant::now() > deadline => {
+                    let _ = child.kill();
+                    panic!("still running after {COMMAND_LIMIT:?}: {}", named(&c));
+                }
+                None => std::thread::sleep(Duration::from_millis(20)),
+            }
+        };
         let mut text = vec![];
         // Ends with an error when nothing is left.
         let _ = ours.read_to_end(&mut text);
@@ -2259,8 +2270,13 @@ struct Window {
 
 impl Drop for Window {
     fn drop(&mut self) {
+        // First, because nothing ends a process that waits for this terminal to be read.
+        self.ours = None;
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        let ended = within_10s(|| !matches!(self.child.try_wait(), Ok(None)));
+        if !std::thread::panicking() {
+            assert!(ended, "process {} does not end", self.child.id());
+        }
     }
 }
 
@@ -2352,9 +2368,14 @@ impl Window {
         signal(&self.child.id().to_string(), name);
     }
 
+    /// How it has ended. The terminal is read meanwhile: on macOS a process that has one as its own ends only
+    /// when all that was written there has been read, also after KILL.
     fn ended(&mut self) -> std::process::ExitStatus {
         let mut status = None;
         let ended = within_10s(|| {
+            if self.ours.is_some() {
+                self.look();
+            }
             status = self.child.try_wait().unwrap();
             status.is_some()
         });
@@ -2407,7 +2428,7 @@ fn without_times<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<String> {
 fn a_watch_draws_the_table_of_status_again_in_place() {
     let e = Env::new("watch");
     e.submit("test", "sleep 60");
-    let mut w = Window::open(&e, 12, 100);
+    let mut w = Window::open(&e, 12, 160);
     w.until_tasks(&["running"]);
     let second = e.submit("test", "printf '\u{1b}[2J\u{7}'; sleep 61");
     w.until_tasks(&["running", "queued"]);
