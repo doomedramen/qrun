@@ -47,7 +47,7 @@ Evidence, with links: `docs/research/2026-12-27-one-wait-in-one-turn.md`.
 
 - 2026-12-27: filed by the research turn on agent harness conventions.
 - 2026-12-27 (implementer): block, README ("Sandboxed agents", notes under "For agents") and `docs/knowledge.md` changed. Size of `src/instructions.md`: 2,639 bytes before,
-  3,306 after (`wc -c`). About 350 of the 667 more are the snippet and its fence, the rest is mostly the setting for Antigravity CLI and what to do when `exec` comes back early.
+  3,306 after (`wc -c`). About 240 of the 667 more are the snippet and its fence, the rest is mostly the setting for Antigravity CLI and what to do when `exec` comes back early.
   - **The snippet was not run in Codex, and Codex was not installed.** What was done: `node --check` on the text cut out of the block, and a run of it in node against
     a mock of the two calls that rejects unknown fields: job over at once, in the third look, failed with exit 3, and 144 looks (12 hours). Each time one result came out, with the exit code.
   - Checked in the source of Codex 0.180.0, the newest release (published 2026-12-23): first line `// @exec:` with JSON, only `yield_time_ms` and `max_output_tokens` allowed, no upper limit
@@ -67,3 +67,4 @@ Evidence, with links: `docs/research/2026-12-27-one-wait-in-one-turn.md`.
     harness went into it. An agent there goes by the condition itself, "if you are woken".
   - `@exec` is no import for Claude Code and Gemini CLI: the docs of both say that fenced code is skipped.
   - Claude Code, OpenCode, Copilot CLI: nothing changed in the block, not checked again after the finding of today.
+  - Checks: `cargo build` and `cargo clippy --all-targets -- -D warnings && cargo fmt --check` clean; `scripts/q run -g heavy -- gtimeout 600 cargo test`: `qrun: task 946 ok (exit 0), waited 8m25s, ran 1m26s`, in the output shown: 256 passed, 0 failed. `target/debug/qrun instructions` prints the file byte for byte (`cmp`).
