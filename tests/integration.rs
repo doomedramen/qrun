@@ -724,6 +724,8 @@ impl Env {
         unsafe { libc::fcntl(ours, libc::F_SETFL, libc::O_NONBLOCK) };
         // SAFETY: both were just opened, and nobody else has them.
         let (mut ours, its) = unsafe { (File::from_raw_fd(ours), File::from_raw_fd(its)) };
+        // As wide as the windows of `--watch` that are compared with it.
+        set_size(&ours, 24, 160);
         let mut c = self.command();
         c.args(args).stdout(its.try_clone().unwrap());
         c.stderr(Stdio::null());
@@ -2315,7 +2317,7 @@ fn the_table_shows_the_command_and_the_mark_in_80_columns() {
     };
     let whole = [
         " shop    …e-of-a-worktree sleep 60.25",
-        " shop    …f-a-worktree/… sleep 60.5",
+        " shop    …of-a-worktree/… sleep 60.5",
         " shop    …name-of-another sleep 60.25",
         " shop    …me-of-another/… sleep 60.5",
     ];
