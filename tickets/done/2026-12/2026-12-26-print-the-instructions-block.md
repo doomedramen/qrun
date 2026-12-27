@@ -1,6 +1,6 @@
 ---
 title: Add `qrun instructions`, which prints the block for agents
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: cli
@@ -55,3 +55,4 @@ The behaviour is decided in `docs/decisions/2026-12-26-qrun-instructions-prints-
     both lines. Undone after that.
 - 2026-12-27 (implementer): from the review: the README's command is now `(echo; qrun instructions) >> AGENTS.md`, so that the heading gets a line of its own.
   Tried in sh, bash and zsh with a last line without newline, with one, and with no file. `scripts/q run -g heavy -- cargo test --test docs`: `task 882 ok (exit 0)`.
+- 2026-12-27, merger: closed. `qrun instructions` prints the block for agents. The review verdict was approve, with the changes asked for made. Checked on all four branches stacked on `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run` exit 0 at each step; on the top, `scripts/q run -g heavy -- cargo test` exit 0 (task 883, integration 231 passed) and on Linux (OrbStack) clippy and `cargo test` exit 0 (task 884, integration 233 passed).

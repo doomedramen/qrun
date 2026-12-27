@@ -25,6 +25,9 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- `qrun instructions` prints the block for agents, the same text as in the README.
+- The licence notices of the crates compiled into qrun can be written with `scripts/licences`, and a step on GitHub checks them.
+- On Linux, a command gives up on a frozen daemon also when its connection queue is full.
 - `log` says on stderr that a job is still running or queued, so that a copy that does not grow is not taken for a hung job.
 - The docs say that jobs of different groups run at the same time, and what follows for jobs that must not disturb each other.
 - The instructions for agents in the README are true in each harness they name, also in its sandbox, and say what to do when a wait is stopped.

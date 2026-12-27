@@ -1,6 +1,6 @@
 ---
 title: Ship the licence notices of the crates compiled into qrun
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: release
@@ -93,3 +93,4 @@ without a config file.
   was left out as a flood. "gpl" counts only as a word, since "eggplant" has it too, and "licensed as above" does not count: about 60 READMEs ask that of contributions.
   39 more lines were read and added to `looked-at.txt`, none a new duty. `tests/licences.rs` tests each form. In `qrun-linux`, Rust 1.101: all four files, exit 0,
   3.4 to 3.5 MB. `cargo test --test licences` (3 passed, here and there), `--test docs` (3 passed), clippy and fmt: ok.
+- 2026-12-27, merger: closed. `scripts/licences` writes the licence notices of the crates compiled into qrun, and CI runs it. The review verdict was approve, with the changes asked for made. Checked on all four branches stacked on `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run` exit 0 at each step; on the top, `scripts/q run -g heavy -- cargo test` exit 0 (task 883, integration 231 passed) and on Linux (OrbStack) clippy and `cargo test` exit 0 (task 884, integration 233 passed).

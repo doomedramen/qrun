@@ -1,6 +1,6 @@
 ---
 title: Give up on a frozen daemon also when its connection queue is full on Linux
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: daemon
@@ -49,3 +49,4 @@ refuses the connection instead, and the command ends after 10 seconds.
     itself stopped and continued while it waited, and whose daemon went on after 4 seconds, ended with exit 0, with the same daemon.
   - macOS: `scripts/q run -g heavy -- cargo test`: exit 0 (task 861). Linux: `scripts/q run -g heavy -- orb -m qrun-linux bash -lc
     'cd ~/lfq && cargo test'`: exit 0. `cargo clippy --all-targets -- -D warnings` on both and `cargo fmt --check`: clean.
+- 2026-12-27, merger: closed. On Linux a command now gives up on a frozen daemon whose connection queue is full. The review verdict was approve, with the changes asked for made. Checked on all four branches stacked on `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run` exit 0 at each step; on the top, `scripts/q run -g heavy -- cargo test` exit 0 (task 883, integration 231 passed) and on Linux (OrbStack) clippy and `cargo test` exit 0 (task 884, integration 233 passed).
