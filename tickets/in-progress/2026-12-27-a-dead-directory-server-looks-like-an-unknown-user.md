@@ -1,13 +1,13 @@
 ---
 title: Do not take a user for unknown while the directory server is down
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: daemon
 created: 2026-12-27
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-27-a-dead-directory-server-looks-like-an-unknown-user
 rejections: 0
 ---
 
