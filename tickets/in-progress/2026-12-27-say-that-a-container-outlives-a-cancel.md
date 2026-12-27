@@ -1,13 +1,13 @@
 ---
 title: Say that a container goes on after a cancel, and how to end it
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: docs
 created: 2026-12-27
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-27-say-that-a-container-outlives-a-cancel
 rejections: 0
 ---
 
