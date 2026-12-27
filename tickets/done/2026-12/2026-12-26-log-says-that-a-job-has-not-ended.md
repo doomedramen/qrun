@@ -1,6 +1,6 @@
 ---
 title: Let `log` say when the job has not ended
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: logs
@@ -52,3 +52,7 @@ hung. For a queued job `log --print` prints nothing at all. The human chose on 2
 - 2026-12-27, implementer: rebased onto `main` with the Gemini CLI ticket in it. The line now goes through its
   `out::stderr_unless_blocked`, so a stderr that nobody reads does not hold up the log; `log_says_that_a_job_has_not_ended` tries that too.
   On the rebased branch: `scripts/q run -g heavy -- cargo test` exit 0, no failure; build, clippy and fmt pass.
+- 2026-12-27, merger: closed. `log` prints on stderr that a job is still running or queued; stdout and exit code are unchanged. The reviewer approved with one
+  correction to the docs, made on the branch. On the branch rebased onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`
+  and `cargo test --no-run` exit 0; `scripts/q run -g heavy -- cargo test` exit 0 (integration 231 passed); on Linux (OrbStack) clippy and `cargo test` exit 0
+  (integration 230 passed).

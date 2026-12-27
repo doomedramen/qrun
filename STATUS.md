@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- `log` says on stderr that a job is still running or queued, so that a copy that does not grow is not taken for a hung job.
 - The docs say that jobs of different groups run at the same time, and what follows for jobs that must not disturb each other.
 - The instructions for agents in the README are true in each harness they name, also in its sandbox, and say what to do when a wait is stopped.
 - Under Gemini CLI, `run` and `wait` say every 4 minutes that they still wait, and a repeated `status` says not to poll.
