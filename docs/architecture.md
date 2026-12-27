@@ -277,13 +277,13 @@ An agent reads the result with `gh run list --branch main`, and what failed with
 
 ### The release workflow
 
-`.github/workflows/release.yml` builds the four released binaries, tries them, and puts them into a draft release
+`.github/workflows/release.yml` builds the four released binaries and [their installer](#the-install-script), tries them, and puts them into a draft release
 ([decision](decisions/2026-12-26-how-the-first-release-is-made.md), 4 to 6). It publishes nothing and makes no tag.
 
 | Started by | Draft |
 |---|---|
 | a tag `v*` that somebody pushes | yes |
-| a push to `main` that changes the workflow or `scripts/release`; by hand (`gh workflow run release.yml`), also on a tag | no. The archives stay with the run: `gh run download ID` |
+| a push to `main` that changes the workflow, `scripts/release` or `scripts/install.sh`; by hand (`gh workflow run release.yml`), also on a tag | no. The files stay with the run: `gh run download ID` |
 
 Its jobs, each of which waits for the one before:
 
@@ -291,12 +291,15 @@ Its jobs, each of which waits for the one before:
 2. One for each target, on a runner of that system and processor. It packs the archive, and with the `qrun` out of the
    archive it runs a job and `scripts/overlap-demo.sh`; on Linux it also runs a job in a container of Alpine, which has no glibc, and in one of
    Ubuntu 16.04, which has an old one. Then it keeps the archive with the run. On Linux the test suite follows, on a musl build of its own.
-3. `Draft release`, only for a pushed tag, with the archives of the run, which are not built again.
+3. One for each of those four systems, which writes `install.sh` for the archives of the run and installs with it: for the first time, again
+   while a job runs, with a wrong checksum and without a checksum program. On Linux it does so in containers of Alpine and Debian too. `install.sh`
+   is then kept with the run.
+4. `Draft release`, only for a pushed tag, with the files of the run, which are not made again.
 
 If a job ends with "not acquired by Runner", GitHub had no machine free: `gh run rerun ID --failed`.
 
 **The archives** are what the install script and tools such as `mise` rely on, so their names and what is in them stay as they are. For each `TARGET`
-of `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`, a release has two files:
+of `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`, a release has two files, and with `install.sh` nine in all:
 
 - `qrun-VERSION-TARGET.tar.gz`, for example `qrun-0.2.0-aarch64-apple-darwin.tar.gz`. In it is one folder, `qrun-VERSION-TARGET`, with `qrun`,
   `LICENSE` and `THIRD-PARTY-LICENSES.txt` ([licences](#licences)). The files belong to user 0, so that they are root's when root unpacks them;
@@ -306,7 +309,8 @@ of `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl` a
 
 **The draft** is made last, with all its files. Drafts of the same tag that are there already are deleted first, with any text that somebody
 wrote into them. If an upload fails, the new one is deleted too. At the end the names and checksums that GitHub shows have to be those of the archives. Nothing is
-changed if a release of the tag is published, if the tag has moved to another commit since the run began, or if an archive is missing or damaged. Two runs for one tag
+changed if a release of the tag is published, if the tag has moved to another commit since the run began, if an archive is missing or damaged, or if
+`install.sh` is not the one for these archives. Two runs for one tag
 take turns. A run that is stopped while it uploads can leave an incomplete draft, which the next run for the tag deletes.
 
 **What it may do.** Only `Draft release` may write to the repository, and no secret is used but the token of the run. The actions are GitHub's own, each
@@ -315,6 +319,28 @@ and in `ci.yml`: the push runs both.
 
 The steps are in `scripts/release`, whose header lists them. All but `draft` can be run by hand. `build` needs what [`scripts/licences`](#licences) needs, and the target
 (`rustup target add TARGET`); build the Linux archives on Linux. `tests/release.rs` runs `draft` with a stand-in for `gh`.
+
+### The install script
+
+`install.sh` puts the released `qrun` for the system it runs on into `~/.local/bin`
+([decision](decisions/2026-12-26-how-the-first-release-is-made.md), 2 and 3; [details](decisions/2026-12-27-details-of-the-install-script.md)). Its first lines are for the
+person who reads it before running it, so it stays short.
+
+- **One file for each release.** `scripts/install.sh` is the pattern, which does not work by itself: `scripts/release installer DIR` writes the version of
+  `Cargo.toml` and the checksums of the four archives in DIR into it. So the script of a release installs that release, also when a newer one is out, and a
+  checksum it does not know is an error, wherever the archive came from.
+- **Where from.** From the release on GitHub, with `curl` or, without one, `wget`. `QRUN_INSTALL_FROM` names another address, or a folder. To try the files of a
+  run before anything is public: `gh run download ID --dir D`, put all files into one folder, and `QRUN_INSTALL_FROM=FOLDER sh FOLDER/install.sh`.
+- **Where to.** `~/.local/bin`, or the folder in `QRUN_INSTALL_DIR`, a full path. All happens in a temporary folder in there, and the last step is one `mv`, so
+  there is always a whole `qrun`, and a daemon that runs keeps its file and its jobs. `cp` over it would break it on macOS
+  ([README](../README.md#upgrade)).
+- **When it fails** it exits with 1, the last line is `qrun was not installed:` and the reason, and all is as before, with no file or folder left behind. It does so when it is
+  stopped, on another system or processor, without a program for checksums, if the new `qrun` does not start, and if the `qrun` in the folder is a link or a folder. If only the
+  shell is sent a signal, and not the download too, it stops when the download ends. SIGKILL can leave `.qrun-install.*` in the folder.
+- **At the end** it prints the version and the path, and what to do next. If the command `qrun` is not the new one, that is the line for `PATH`, and a file which a shell
+  without a terminal reads too: `.zshenv`, not `.zshrc`. It exits with 0 then. It writes into no such file itself.
+
+`tests/install.rs` shows all this with stand-ins for the binaries, and `scripts/release try-installer DIR` with the real ones.
 
 ## The published crate
 

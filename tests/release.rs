@@ -51,7 +51,7 @@ impl Checkout {
         checkout.sh(
             r#"mkdir bin dist scripts
             printf %s "$1" >bin/gh && chmod +x bin/gh
-            cp "$2" scripts/release
+            cp "$2/release" "$2/install.sh" scripts
             printf '[package]\nversion = "1.2.3"\n' >Cargo.toml
             git init -q . && git add Cargo.toml
             git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm first
@@ -62,8 +62,10 @@ impl Checkout {
                     echo "$target" >"qrun-1.2.3-$target.tar.gz"
                     shasum -a 256 "qrun-1.2.3-$target.tar.gz" >"qrun-1.2.3-$target.tar.gz.sha256"
                 done
-            done"#,
-            &[GH, concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/release")],
+            done
+            cd ..
+            scripts/release installer dist"#,
+            &[GH, concat!(env!("CARGO_MANIFEST_DIR"), "/scripts")],
         );
         checkout
     }
@@ -128,7 +130,8 @@ fn a_second_run_leaves_one_complete_draft() {
         assert_eq!(after[2]["draft"], true);
         let names = after[2]["assets"].as_array().unwrap().iter();
         let names: Vec<&str> = names.map(|a| a["name"].as_str().unwrap()).collect();
-        assert_eq!(names.len(), 8, "{names:?}");
+        assert_eq!(names.len(), 9, "{names:?}");
+        assert!(names.contains(&"install.sh"));
         assert!(names.contains(&"qrun-1.2.3-x86_64-unknown-linux-musl.tar.gz"));
         assert!(names.contains(&"qrun-1.2.3-aarch64-apple-darwin.tar.gz.sha256"));
     }
@@ -161,6 +164,13 @@ fn a_draft_that_cannot_be_right_changes_nothing() {
             "v1.2.3",
             "echo x >>dist/qrun-1.2.3-x86_64-apple-darwin.tar.gz",
             "FAILED",
+        ),
+        (
+            "installer",
+            &one,
+            "v1.2.3",
+            "sed 's/ sum=../ sum=00/' dist/install.sh >x; mv x dist/install.sh",
+            "install.sh is not the one for these archives",
         ),
         (
             "missing",

@@ -54,6 +54,10 @@ started finishes the jobs it holds, and those that the new version gives it. It 
 10 minutes without a job, and the next command starts the new one. No qrun command ever stops it, so
 no upgrade costs anybody a job.
 
+If you put the binary in place by hand, use `mv` or `install`, not `cp`. On macOS, `cp` over a `qrun` whose daemon is running breaks the file: every `qrun`
+command then ends at once with exit 137 and prints nothing. No job was killed, and stopping the daemon does not help. The cure, in the folder of `qrun`:
+`cp qrun fresh && mv fresh qrun`.
+
 A daemon from before qrun could do this does not end by itself: it runs, and works with the new
 version, until you stop it as above or the machine restarts. Stop it while `qrun status` says
 `queue empty`.
