@@ -1,13 +1,13 @@
 ---
 title: Let `status` tell whose a job is, and that its wait was stopped
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: cli
 created: 2026-12-26
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-status-tells-whose-job-was-left
 rejections: 0
 blocked-by: 2026-12-26-stopped-wait-says-the-job-goes-on.md
 ---
