@@ -1,6 +1,6 @@
 ---
 title: Give up on a frozen daemon also when its connection queue is full on Linux
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: daemon
