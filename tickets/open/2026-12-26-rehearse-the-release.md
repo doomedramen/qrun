@@ -27,6 +27,8 @@ steps have to be written so that nobody has to think on the day.
 - [ ] It says what to do when a step fails, for each of the three: what is public by then and what is not. A bad version is yanked and followed by a new
       number, never replaced. The table in `docs/research/2026-12-27-a-strangers-first-install.md`, part 4, says what can be taken back.
 - [ ] Before the human publishes the draft, a command shows that it is the only one for the tag and has all its files.
+- [ ] `docs/releasing.md` says: publish the draft only when no run of the release workflow for the tag is queued or running. (A run that lists and then deletes
+      drafts would delete one that is published in that second.)
 - [ ] It says what a later version needs, and that crates.io can take later ones from the workflow without a token, if the human ever wants that.
 - [ ] The release workflow was run by hand on `main` and is green. Its files were installed with `install.sh` on a clean macOS runner and in a clean Linux
       container, without Rust. In each, a first job ran, and `scripts/overlap-demo.sh` passed with the installed `qrun`.

@@ -292,6 +292,8 @@ Its jobs, each of which waits for the one before:
    Ubuntu 16.04, which has an old one. Then it keeps the archive with the run. On Linux the test suite follows, on a musl build of its own.
 3. `Draft release`, only for a pushed tag, with the archives of the run, which are not built again.
 
+If a job ends with "not acquired by Runner", GitHub had no machine free: `gh run rerun ID --failed`.
+
 **The archives** are what the install script and tools such as `mise` rely on, so their names and what is in them stay as they are. For each `TARGET`
 of `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`, a release has two files:
 

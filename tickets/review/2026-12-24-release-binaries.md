@@ -86,3 +86,7 @@ Decided in `docs/decisions/2026-12-26-how-the-first-release-is-made.md`, 4 and 5
     merge starts the workflow and shows all of it but the draft, which only a pushed tag does.
   - For `2026-12-26-install-script.md`: `draft` in `scripts/release` names the files of a release, and refuses a draft with any other, so `install.sh` has to be added there, and to `paths` in the workflow. A text that
     somebody writes into a draft is lost when the workflow runs again for the tag (for `2026-12-26-rehearse-the-release.md`).
+- 2026-12-27: review approved, with two additions of wording, both made: what to do about "not acquired by Runner" in `docs/architecture.md`, and a criterion in
+  `2026-12-26-rehearse-the-release.md` on publishing only when no run for the tag is queued or running. The note on `install.sh` is now in `2026-12-26-install-script.md` too.
+  - The reviewer ran the `x86_64` Linux build for the first time, in a container with Rust 1.101.0: `build`, `try` and `demo` exit 0 (task 967), and the archive on `alpine:3` and `ubuntu:16.04`. So of what
+    the entry above calls never run, that build is done.

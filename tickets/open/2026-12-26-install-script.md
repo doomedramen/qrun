@@ -60,6 +60,8 @@ Where the script lies, where it installs to and what it leaves alone is decided 
 - BusyBox (Alpine) knows `sha256sum -c`, not `--check`. Alpine has `wget` and no `curl`; `ubuntu:24.04` and `debian:stable-slim` have neither. All three have
   `sha256sum`, `tar` and `gzip`, none has `shasum`.
 - The workflow can write the version and the four checksums into the script. Then there is one file less to fetch.
+- `install.sh` has to be added to `draft` in `scripts/release`, which refuses a draft with any file that it does not name, and to `paths` in
+  `.github/workflows/release.yml`.
 
 ## Log
 
