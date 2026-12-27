@@ -206,8 +206,8 @@ qrun: stopped waiting; task 12 goes on: qrun wait 12 prints its result, qrun can
 
 - It then ends by the same signal, so a shell sees 143, 130 or 129.
 - The line never holds up the end. If stderr takes nothing at that moment, such as a full pipe that nobody reads, there is no line.
-  If another process fills stderr in the very moment of the write, `run` ends without the line after at most a second. A second
-  signal changes nothing.
+  If another process fills stderr in the very moment of the write, `run` ends without the line after at most a second.
+- A second signal does not cost the line. If it is a different one and comes in the same moment, `run` ends by one of the two.
 - The line comes from the moment when `run` knows its task, queued or attached to, until it begins to print the result. If the job
   has just ended, `qrun wait 12` has its result all the same. Before and after that, a signal ends `run` without a word.
 - A signal that was ignored when `run` started, as SIGHUP is under `nohup`, stays ignored.

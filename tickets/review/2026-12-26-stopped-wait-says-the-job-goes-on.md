@@ -60,3 +60,6 @@ without a word, although the job goes on (`docs/features/run.md`, "Errors"). The
     (`qrun-linux`), task 895, exit 0 (120 + 5 + 241 + 3 + 4 passed). `cargo build`, `cargo clippy --all-targets -- -D warnings` and
     `cargo fmt --check` on macOS, exit 0. Two runs before these (tasks 889, 890) failed in `every_feature_doc_names_tests_that_exist`
     only, because `run.md` named a test under the wrong file, and task 892 on Linux because its copy of `run.md` was still the old one.
+- 2026-12-27 (implementer): after the review, `run.md` and the decision record say that of two different signals in the same moment either
+  can end `run` (seen by the reviewer in 23 of 48 runs on macOS and 24 of 48 on Linux, each with the line once); "changes nothing" was wrong.
+  The comments in `src/stopped.rs` did not say it. `scripts/q run -g heavy -- cargo test --test docs`: exit 0.

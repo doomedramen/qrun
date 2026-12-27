@@ -19,7 +19,7 @@ The human chose the line and its text. These are the details ([run](../features/
    signal from it, and it goes on.
 4. **How.** A signal handler writes a line that was made before and ends the process by the same signal. It asks first whether stderr
    takes the line. If another process fills stderr between that question and the write, a timer ends the process after one second.
-   Further signals are held back until then.
+   Further signals are held back until then. If a different one comes in the same moment, the process ends by one of the two.
 
 ## Why
 
