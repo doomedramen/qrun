@@ -1,13 +1,13 @@
 ---
 title: Add `qrun status --watch`, a live table for a person at a terminal
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: cli
 created: 2026-12-26
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-status-watch-for-people
 rejections: 0
 blocked-by: 2026-12-24-gemini-cli-wait-and-status.md
 ---
