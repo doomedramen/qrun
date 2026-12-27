@@ -1,7 +1,8 @@
 //! Runs the built binary. Every test has a `QRUN_HOME` of its own, and with it a daemon of its own,
 //! which is stopped at the end, also when the test fails.
 use pueue_lib::message::{
-    AddRequest, EnqueueRequest, GroupRequest, ParallelRequest, PauseRequest, TaskSelection,
+    AddRequest, EnqueueRequest, GroupRequest, ParallelRequest, PauseRequest, StartRequest,
+    TaskSelection,
 };
 use pueue_lib::network_blocking::protocol::{receive_bytes, send_bytes, GenericBlockingStream};
 use pueue_lib::{BlockingClient, Request, Response};
@@ -1200,7 +1201,11 @@ fn the_other_commands_say_nothing_when_stdout_is_closed() {
             assert_status(&e, "  ID", "nobody has seen the table yet");
         }
         let o = e.qrun_with(args, close_stdout);
-        assert_eq!((o.status.code(), err(&o)), (Some(0), "".into()), "{args:?}");
+        let note = match args[0] {
+            "log" => still_running("0"),
+            _ => String::new(),
+        };
+        assert_eq!((o.status.code(), err(&o)), (Some(0), note), "{args:?}");
     }
     let o = e.qrun_with(&["log", "--print", "0"], close_stdout);
     assert_eq!((o.status.code(), err(&o)), (Some(0), "".into()), "saved");
@@ -1219,7 +1224,7 @@ fn output_that_cannot_be_written_is_one_line() {
         let text = err(o);
         let own: Vec<_> = text
             .lines()
-            .filter(|l| !l.contains(" queued task "))
+            .filter(|l| !l.contains(" queued task ") && !l.contains(" is still running; "))
             .collect();
         assert_eq!(own.len(), 1, "{text}");
         assert!(
@@ -4193,6 +4198,117 @@ fn log_of_a_queued_job_is_empty() {
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     }
     assert_eq!(e.state()["tasks"], serde_json::json!({}));
+}
+
+/// What `log` says about a running job.
+fn still_running(id: &str) -> String {
+    format!("qrun: task {id} is still running; this is a copy of its output so far\n")
+}
+
+/// The copy never grows, so whoever looks at it twice would take the job for hung.
+#[test]
+fn log_says_that_a_job_has_not_ended() {
+    let e = Env::new("notended");
+    let go = e.home.join("go");
+    let script = format!(
+        "echo one; until [ -e {} ]; do sleep 0.1; done",
+        go.display()
+    );
+    let running = e.submit("test", &script);
+    let queued = e.submit("test", "echo hi");
+    assert!(within_10s(|| {
+        out(&e.qrun(&["log", "--print", &running])) == "one\n"
+    }));
+    // `log` with and without `--print`: the line, and an answer without it.
+    let check = |id: &str, line: &str, output: &str| {
+        let o = e.qrun(&["log", "--print", id]);
+        let all = (o.status.code(), out(&o), err(&o));
+        assert_eq!(all, (Some(0), output.into(), line.into()));
+        let o = e.qrun(&["log", id]);
+        assert_eq!((o.status.code(), err(&o)), (Some(0), line.into()));
+        let path = out(&o);
+        assert!(path.ends_with(&format!("-{id}.log\n")), "{path}");
+        assert_eq!(std::fs::read_to_string(path.trim_end()).unwrap(), output);
+    };
+    check(&running, &still_running(&running), "one\n");
+    check(
+        &queued,
+        &format!("qrun: task {queued} is still queued\n"),
+        "",
+    );
+
+    // First, where both go to one place.
+    let both = e.home.join("both");
+    e.qrun_with(&["log", "--print", &running], |c| {
+        let file = File::create(&both).unwrap();
+        c.stdout(file.try_clone().unwrap()).stderr(file);
+    });
+    let both = std::fs::read_to_string(both).unwrap();
+    assert_eq!(both, still_running(&running) + "one\n");
+
+    // It changes no exit code when it cannot be written.
+    let o = e.qrun_with(&["log", "--print", &running], |c| {
+        let file = e.full_file(c);
+        c.stderr(file);
+    });
+    assert_eq!((o.status.code(), out(&o)), (Some(0), "one\n".into()));
+
+    // By somebody else's pueue.
+    let tasks = TaskSelection::TaskIds(vec![0]);
+    e.ask_daemon(PauseRequest { tasks, wait: false }.into());
+    e.wait_for_state(&running, "Paused");
+    let paused = still_running(&running).replace("running", "paused");
+    check(&running, &paused, "one\n");
+    e.ask_daemon(Request::Add(AddRequest {
+        command: "true".into(),
+        path: e.home.clone(),
+        group: "default".into(),
+        stashed: true,
+        ..AddRequest::default()
+    }));
+    let stashed = "1000000002";
+    check(
+        stashed,
+        &format!("qrun: task {stashed} is still stashed\n"),
+        "",
+    );
+
+    // Not once it has ended, whether its result has been read or not.
+    let tasks = TaskSelection::TaskIds(vec![0]);
+    e.ask_daemon(StartRequest { tasks }.into());
+    std::fs::write(go, "").unwrap();
+    e.wait_for_state(&running, "Done");
+    check(&running, "", "one\n");
+    e.assert_wait(&running, 0, " ok ");
+    let o = e.qrun(&["log", &running]);
+    let line = err(&o);
+    assert!(line.starts_with("qrun: saved result of task "), "{line}");
+    assert_eq!(line.lines().count(), 1, "{line}");
+}
+
+/// The job ends after `log` has seen it run and copied its output. Nobody else asks for the status meanwhile. The
+/// first request is whether the daemon answers, the second is that look.
+#[test]
+fn a_job_that_ends_while_log_runs_is_not_called_running() {
+    let e = Env::new("endslog");
+    let go = e.home.join("go");
+    let script = format!(
+        "echo one; until [ -e {} ]; do sleep 0.05; done; echo two",
+        go.display()
+    );
+    let id = e.submit("test", &script);
+    assert!(within_10s(|| {
+        out(&e.qrun(&["log", "--print", &id])) == "one\n"
+    }));
+    let state = e.daemon_file("state.json");
+    let called = e.before_last_request(&["Status", "Status", "Status"], move || {
+        std::fs::write(go, "").unwrap();
+        within_10s(|| std::fs::read_to_string(&state).is_ok_and(|s| !s.contains("\"Running\":{")));
+    });
+    let o = e.qrun(&["log", "--print", &id]);
+    assert!(*called.lock().unwrap(), "log looks once only");
+    let all = (o.status.code(), out(&o), err(&o));
+    assert_eq!(all, (Some(0), "one\ntwo\n".into(), String::new()));
 }
 
 /// The daemon looks at its jobs in steps, and a job starts with one. So when it ends between two of them

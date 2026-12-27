@@ -1163,27 +1163,50 @@ pub fn status(json_out: bool) -> Result<i32> {
     Ok(0)
 }
 
+/// What `log` says about a task that has not ended. Its copy never grows, so whoever looks at it twice would
+/// take the job for hung.
+fn unfinished_line(t: &Task) -> String {
+    let copy = match t.state {
+        State::Running | State::Paused => "; this is a copy of its output so far",
+        _ => "",
+    };
+    format!("qrun: task {} is still {}{copy}\n", t.id, t.state.word())
+}
+
 pub fn log(id: u64, print: bool) -> Result<i32> {
     let client = Client::new();
     let none = || Error::fail(format!("qrun: no log for task {id}"));
-    let (path, saved) = ask_alone(&client, || match client.task(id)? {
-        // What the daemon has as its output is a text of pueue.
-        Some(t) if matches!(t.state, State::Done(Outcome::NotStarted(_))) => Err(none()),
-        Some(t) if not_recorded(&client, &t)?.is_some() => Err(none()),
-        // A live (or not yet collected) task: snapshot what it has printed so far.
-        Some(t) => Ok((save_output(&client, &t)?, None)),
-        None => {
-            let path = newest_log_file(id)
-                .filter(|p| p.exists())
-                .ok_or_else(none)?;
-            let saved = read_meta(&path.with_extension("json"));
-            Ok((path, saved))
+    let (path, saved, unfinished) = ask_alone(&client, || loop {
+        let path = match client.task(id)? {
+            // What the daemon has as its output is a text of pueue.
+            Some(t) if matches!(t.state, State::Done(Outcome::NotStarted(_))) => return Err(none()),
+            Some(t) if not_recorded(&client, &t)?.is_some() => return Err(none()),
+            // Not yet collected: all of its output.
+            Some(t) if t.state.is_done() => return Ok((save_output(&client, &t)?, None, None)),
+            // A live task: snapshot what it has printed so far.
+            Some(t) => save_output(&client, &t)?,
+            None => {
+                let path = newest_log_file(id)
+                    .filter(|p| p.exists())
+                    .ok_or_else(none)?;
+                let saved = read_meta(&path.with_extension("json"));
+                return Ok((path, saved, None));
+            }
+        };
+        // Asked again after the copy. If the job has ended meanwhile, the copy may lack its last output, and
+        // is made once more.
+        if let Some(t) = client.task(id)?.filter(|t| !t.state.is_done()) {
+            return Ok((path, None, Some(t)));
         }
     })
     .or_else(|e| {
         let fin = saved_without_daemon(id, None, e)?;
-        Ok((fin.log.clone().ok_or_else(none)?, Some(fin)))
+        Ok((fin.log.clone().ok_or_else(none)?, Some(fin), None))
     })?;
+    if let Some(t) = unfinished {
+        // The answer is what was asked for: no failure to write this changes the exit code.
+        let _ = out::stderr(unfinished_line(&t));
+    }
     let line = saved.map(|fin| saved_line(&fin) + "\n").unwrap_or_default();
     if print {
         let mut log = File::open(&path).map_err(|e| cannot_read(&path, e))?;

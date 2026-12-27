@@ -10,12 +10,31 @@ Prints the path of a task's full log, or with `--print` the log itself.
 - For a task the daemon still holds (queued, running, or done but not collected): a
   snapshot of what it has printed so far is written to the log path, and that is used. It
   is empty for a queued task.
+- For a task that has not ended, one line on stderr says so, with and without `--print`, before anything goes
+  to stdout ("A job that has not ended").
 - The log holds the exact bytes the job printed, UTF-8 or not (one exception: "A job that empties its own
   log"), and `--print` prints them,
   for a collected task after the line described in "Which task". What `--print` has begun to print
   does not change when the job goes on or is collected meanwhile. The log is not held in memory.
 - No log: `qrun: no log for task ID`, exit 125. That is also the answer for a task that
   was cancelled before it ran ([cancel](cancel.md)) or could not be started.
+
+## A job that has not ended
+
+(Human, 2026-12-26, [decision](../decisions/2026-12-26-answers-to-the-review-pack-of-milestone-2.md).) The copy
+never grows, so an agent that looks at it twice would take the job for hung. So `log` prints one line on stderr:
+
+```
+qrun: task 44 is still running; this is a copy of its output so far
+qrun: task 45 is still queued
+```
+
+- The word is the state that `status` shows. A `paused` job gets the first line, a `stashed` one the second.
+- stdout and the exit code are the same as without the line, also when the line cannot be written.
+- A job that has ended gets no such line, whether its result has been read or not.
+- `log` asks for the state after it has made the copy. If the job ended while the copy was made, `log` makes it
+  once more, now with all of the output, and prints no line. Only a job that ends between that question and
+  the print, a moment later, is still called running, and what is printed can then be all of its output or a part.
 
 ## A job that empties its own log
 
@@ -106,6 +125,10 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 `a_log_that_is_read_does_not_change`, `a_log_is_never_held_in_memory`, `every_command_starts_the_daemon` (no log),
 `a_cancelled_queued_task_is_reported_as_cancelled`, `a_job_that_never_started_is_not_reported_as_failed`,
 `a_job_does_not_run_when_the_records_were_deleted`.
+
+"A job that has not ended": `log_says_that_a_job_has_not_ended`,
+`a_job_that_ends_while_log_runs_is_not_called_running`. That a job can end just before the line is printed is not
+tested.
 
 "A job that empties its own log": `only_linux_lets_a_job_empty_its_own_log`,
 `only_linux_lets_a_message_take_the_place_of_other_output`. What Linux does without qrun is not tested: it was run by

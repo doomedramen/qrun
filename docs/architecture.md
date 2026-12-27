@@ -186,14 +186,14 @@ default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not
   `wait` then still exit with the job's code, the other commands with 125. What the command did
   stands: a `submit` that exits with 125 because of its note has queued the job and printed the id.
   Whether the line about a kept queue file ([daemon](features/daemon.md), "After an upgrade") can be
-  written changes no exit code.
+  written changes no exit code, and neither does the line of `log` about a job that has not ended.
   Shown by `run_and_wait_keep_the_exit_code_when_stdout_is_closed`, `a_closed_stderr_ends_no_command`,
-  `the_other_commands_say_nothing_when_stdout_is_closed`, `output_that_cannot_be_written_is_one_line`
-  and `a_note_that_cannot_be_written_loses_no_answer`.
+  `the_other_commands_say_nothing_when_stdout_is_closed`, `output_that_cannot_be_written_is_one_line`,
+  `a_note_that_cannot_be_written_loses_no_answer` and `log_says_that_a_job_has_not_ended`.
 - Every message of qrun starts with `qrun:`, except usage errors. Their text is clap's, with the
   arguments cut and one tip left out ([run](features/run.md), "Errors"). The bare answers do not: the id of `submit`, the
   table and JSON of `status`, the path of `log`. Errors, the notes of `run`, `wait` and
-  `submit`, and the line about a `HOME` of another user ([daemon](features/daemon.md), "Starting") go to stderr. What a command was asked for goes to stdout: the report of
+  `submit`, the line of `log` about a job that has not ended ([log](features/log.md)), and the line about a `HOME` of another user ([daemon](features/daemon.md), "Starting") go to stderr. What a command was asked for goes to stdout: the report of
   `run` and `wait`, the output of `status` (also `queue empty` and the repeat line),
   the path or log of `log`, and `cancelled task ID` or `had already ended`, with the jobs that are left.
 
