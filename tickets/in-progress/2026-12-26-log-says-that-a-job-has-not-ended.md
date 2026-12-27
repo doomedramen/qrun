@@ -1,13 +1,13 @@
 ---
 title: Let `log` say when the job has not ended
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: logs
 created: 2026-12-26
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-log-says-that-a-job-has-not-ended
 rejections: 0
 ---
 
