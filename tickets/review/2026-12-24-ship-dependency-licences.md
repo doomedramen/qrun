@@ -89,3 +89,7 @@ without a config file.
   started by hand it takes the newest. Chosen over leaving the step out on a push, because a changed `Cargo.lock` is then still checked in full on the push that brings it,
   and the script needs no second mode. The step ran in `qrun-linux` with 1.101.0 installed by its own commands: exit 0, 75 s, four files; that toolchain was removed again.
   The choice between the two versions is an expression of GitHub, which was not run. `cargo test --test docs` passed. No Rust code changed.
+- 2026-12-27: second review. More words count as a notice: `License:`, `@license`, "licensed as" and "licensed to", "MIT licensed" and the like, GPL, and "(c)" before a name. None
+  was left out as a flood. "gpl" counts only as a word, since "eggplant" has it too, and "licensed as above" does not count: about 60 READMEs ask that of contributions.
+  39 more lines were read and added to `looked-at.txt`, none a new duty. `tests/licences.rs` tests each form. In `qrun-linux`, Rust 1.101: all four files, exit 0,
+  3.4 to 3.5 MB. `cargo test --test licences` (3 passed, here and there), `--test docs` (3 passed), clippy and fmt: ok.

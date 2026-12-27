@@ -114,7 +114,7 @@ notices_in_source() {
         cd "$dir"
         find . "$@" -type f ! -name 'Cargo.*' ! -iname 'changelog*' ! -name '.cargo-checksum.json' -print | sort |
             sed "s|^\.|$dir|" | grep -vxFf "$tmp/files" | sed "s|^$dir|.|" | tr '\n' '\0' |
-            xargs -0 grep -lIiE 'copyright|\(c\)|©|licen[sc]e|public domain|permission|rights reserved|redistribution|granted|as.is' |
+            xargs -0 grep -lIiE 'copyright|\(c\)|©|licen[sc]e|public domain|permission|rights reserved|redistribution|granted|as.is|gpl' |
             tr '\n' '\0' | xargs -0 awk -v lines="$tmp/lines" -f "$scripts/licence-notices.awk" /dev/null
     ) >"$tmp/notices"
     awk -F '\t' -v name="${package% *}" '

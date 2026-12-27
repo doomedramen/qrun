@@ -31,9 +31,14 @@ FNR == 1 {
 
 {
     low = tolower($0)
+    # What a README asks of contributions. It points to the licence named above it.
+    sub(/licen[sc]ed as (above|mentioned)/, "", low)
     hit = low ~ /copyright|\(c\) *[12][0-9][0-9][0-9]|© *[12][0-9]|all rights reserved|public domain|spdx-license/ ||
         low ~ /(licen[sc]ed|released|distributed) under|available under the|general public licen[sc]e|freely granted/ ||
-        low ~ /permission (is hereby|to use)|redistribution and use|provided .?.?as.is/
+        low ~ /permission (is hereby|to use)|redistribution and use|provided .?.?as.is/ ||
+        low ~ /licen[sc]e:|@licen[sc]e|licen[sc]ed (as|to)|(mit|bsd|isc|apache)[- ]licen[sc]ed/ ||
+        low ~ /(^|[^a-z_])[al]?gpl(v|[^a-z]|$)/ ||
+        $0 ~ /(^|[ \t*\/#])\([cC]\) +[A-Z][a-z]/
     if (hit) print plain($0) "\t" from >>lines
 
     if (text) comment = $0 !~ /^[ \t\r]*$/

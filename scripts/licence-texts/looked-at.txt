@@ -16,16 +16,22 @@ bitflags: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 bitflags: http://rust-lang.org/COPYRIGHT.
 byteorder: Dual-licensed under MIT or the [UNLICENSE](https://unlicense.org/).
 bytes: This project is licensed under the [MIT license](LICENSE).
+bytes: for inclusion in `bytes` by you, shall be licensed as MIT, without any additional
 cfg-if: This project is licensed under either of
 chacha20: Jeffrey Walton (public domain), but uses **8-block** outer batches for
 chacha20: Licensed under either of:
+chacha20: [Apache2/MIT licensed][license-image]
 chrono: Copyright 2012-2014 The Rust Project Developers. See the COPYRIGHT
 chrono: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 chrono: Portions copyright (c) 2015, John Nagle.
 chrono: This project is licensed under either of
 chrono: http://rust-lang.org/COPYRIGHT.
+chrono: license:
+ciborium-io: License: Apache-2.0
 ciborium-io: SPDX-License-Identifier: Apache-2.0
+ciborium-ll: License: Apache-2.0
 ciborium-ll: SPDX-License-Identifier: Apache-2.0
+ciborium: License: Apache-2.0
 ciborium: SPDX-License-Identifier: Apache-2.0
 clap: Copyright ⓒ 2015-2016 Kevin B. Knapp and [`clap-rs` contributors](https://github.com/clap-rs/clap/graphs/contributors).
 clap: Dual-licensed under [Apache 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT).
@@ -55,6 +61,7 @@ core-foundation-sys: Licensed under the Apache License, Version 2.0 <LICENSE-APA
 core_detect: License / Copyright
 core_detect: Much of this code is taken from the `stdarch` repository (for easy upgrading / maximal compatibility), and thus it uses the same copyright as Rust — MIT/Apache-2.0 dual license.
 cpufeatures: Licensed under either of:
+cpufeatures: [Apache2/MIT licensed][license-image]
 crc32fast: This project is licensed under either of
 crossterm: `crossterm_input`, `crossterm_terminal`, `crossterm_winapi`, `crossterm_utils` are licensed under the MIT
 ctrlc: Copyright (c) 2017 CtrlC developers
@@ -65,6 +72,7 @@ derive_builder_core: Licensed under either of
 derive_builder_macro: Licensed under either of
 dirs-sys: Licensed under either of
 dirs: Licensed under either of
+dirs: [License: MIT/Apache-2.0](https://img.shields.io/badge/license-MIT%2FApache--2.0-orange.svg?style=for-the-badge)
 document-features: Copyright © SixtyFPS GmbH <info@sixtyfps.io
 document-features: SPDX-License-Identifier: MIT OR Apache-2.0
 encoding_rs: 1. Redistributions of source code must retain the above copyright notice, this
@@ -82,6 +90,7 @@ encoding_rs: THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
 encoding_rs: The code is available under the
 encoding_rs: [COPYRIGHT](https://github.com/hsivonen/encoding_rs/blob/main/COPYRIGHT).
 encoding_rs: [`COPYRIGHT`](https://github.com/hsivonen/encoding_rs/blob/main/COPYRIGHT)
+encoding_rs: the following license:
 encoding_rs_io: This project is licensed under either of
 equivalent: Equivalent is distributed under the terms of both the MIT license and the
 errno: Copyright 2014 The Rust Project Developers. See the COPYRIGHT
@@ -107,6 +116,8 @@ half: All files in this library are dual-licensed and distributed under the term
 half: Copyright: 2021 Kathryn Long <squeeself@gmail.com
 half: Copyright: Kathryn Long <squeeself@gmail.com
 half: Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0
+half: License: MIT OR Apache-2.0
+handlebars: [![MIT licensed](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 hashbrown: Licensed under either of:
 heck: heck is distributed under the terms of both the MIT license and the
 hex: Copyright (c) 2013-2014 The Rust Project Developers.
@@ -117,6 +128,7 @@ iana-time-zone: Licensed under either of
 ident_case: Copyright 2017 Serde Developers
 ident_case: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 indenter: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+interim: [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
 is_terminal_polyfill: Licensed under either of
 itoa: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
 lazy_static: Copyright 2016 lazy-static.rs Developers
@@ -136,8 +148,10 @@ log: http://rust-lang.org/COPYRIGHT.
 logos-codegen: This code is distributed under the terms of both the MIT license
 logos-derive: This code is distributed under the terms of both the MIT license
 logos: This code is distributed under the terms of both the MIT license
+matchers: [![MIT licensed][mit-badge]][mit-url]
 memchr: Dual-licensed under MIT or the [UNLICENSE](https://unlicense.org/).
 mio: Permission to use this code has been granted by original author:
+mio: [![MIT licensed][mit-badge]][mit-url]
 multiversion_no_op: Apache-2.0 OR MIT; the file named `COPYRIGHT`.
 multiversion_no_op: Copyright Mozilla Foundation
 multiversion_no_op: Licensed under the Apache License (Version 2.0), or the MIT license,
@@ -151,6 +165,7 @@ num-traits: Licensed under either of
 num-traits: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 num-traits: http://rust-lang.org/COPYRIGHT.
 object: Licensed under either of
+option-ext: [License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-orange.svg)
 parking_lot: Copyright 2016 Amanieu d'Antras
 parking_lot: Licensed under either of
 parking_lot: Licensed under the Apache License, Version 2.0, <LICENSE-APACHE or
@@ -174,11 +189,13 @@ proc-macro2: Licensed under either of <a href="LICENSE-APACHE">Apache License, V
 process-wrap: [![Crate license: Apache 2.0 or MIT](https://flat.badgen.net/badge/license/Apache%202.0%20or%20MIT)][copyright]
 process-wrap: [Dual-licensed][copyright] with Apache 2.0 and MIT.
 process-wrap: [copyright]: ./COPYRIGHT
+process-wrap: license: Apache-2.0 OR MIT
 procfs-core: For additional copyright information regarding documentation, please also see the COPYRIGHT.txt file.
 procfs-core: The procfs library is licensed under either of
 procfs: For additional copyright information regarding documentation, please also see the COPYRIGHT.txt file.
 procfs: The procfs library is licensed under either of
 psm: PSM is licensed under either of
+pueue-lib: [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 quote: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
 rand: Copyright 2013-2017 The Rust Project Developers.
 rand: Copyright 2017 The Rust Project Developers.
@@ -191,6 +208,7 @@ rand: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 rand: Rand is distributed under the terms of both the MIT license and the
 rand: [COPYRIGHT](https://github.com/rust-random/rand/blob/master/COPYRIGHT) for details.
 rand_core: The crate is licensed under either of:
+rand_core: [![Apache2/MIT licensed][license-image]][license-link]
 rcgen: This crate is distributed under the terms of both the MIT license
 ring: Adapted from the public domain, estream code by D. Bernstein.
 ring: Copyright (c) 2002, Oracle and/or its affiliates. All rights reserved.
@@ -337,10 +355,12 @@ rustls: Rustls is distributed under the following three licenses:
 serde-saphyr: Please note that this project is dual-licensed under MIT and Apache. Any code you contribute may become part of the project and be distributed under these licenses.
 serde: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
 serde_derive: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
+serde_json: Dual licensed as MIT and Apache 2.0 just like the rest of serde_json, but
 serde_json: Licensed under either of <a href="LICENSE-APACHE">Apache License, Version
 serde_json: copyright Alexander Huszagh.
 serde_spanned: Licensed under either of
 sharded-slab: This project is licensed under the [MIT license](LICENSE).
+sharded-slab: for inclusion in this project by you, shall be licensed as MIT, without any
 shell-escape: Copyright 2015 The Rust Project Developers. See the COPYRIGHT
 shell-escape: Licensed under either of
 shell-escape: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -366,8 +386,11 @@ thread_local: Licensed under either of
 thread_local: Licensed under the Apache License, Version 2.0, <LICENSE-APACHE or
 time: This project is licensed under either of
 tokio-macros: This project is licensed under the [MIT license](LICENSE).
+tokio-macros: for inclusion in Tokio by you, shall be licensed as MIT, without any additional
 tokio-rustls: This project is licensed under either of
 tokio: This project is licensed under the [MIT license].
+tokio: [![MIT licensed][mit-badge]][mit-url]
+tokio: for inclusion in Tokio by you shall be licensed as MIT, without any additional
 toml: Copyright 2017 Serde Developers
 toml: Licensed under either of
 toml: Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -377,9 +400,17 @@ toml_parser: Licensed under either of
 toml_write: Licensed under either of
 toml_writer: Licensed under either of
 tracing-attributes: This project is licensed under the [MIT license](LICENSE).
+tracing-attributes: [![MIT licensed][mit-badge]][mit-url]
+tracing-attributes: for inclusion in Tokio by you, shall be licensed as MIT, without any additional
 tracing-core: This project is licensed under the [MIT license](LICENSE).
+tracing-core: [![MIT licensed][mit-badge]][mit-url]
+tracing-core: for inclusion in Tokio by you, shall be licensed as MIT, without any additional
 tracing-error: This project is licensed under the [MIT license](LICENSE).
+tracing-error: [![MIT licensed][mit-badge]][mit-url]
+tracing-error: for inclusion in Tracing by you, shall be licensed as MIT, without any additional
 tracing-log: This project is licensed under the [MIT license](LICENSE).
+tracing-log: [![MIT licensed][mit-badge]][mit-url]
+tracing-log: for inclusion in Tracing by you, shall be licensed as MIT, without any additional
 tracing-subscriber: All other files which have no copyright comments are original works
 tracing-subscriber: Copyright © 1993,2004 Sun Microsystems or
 tracing-subscriber: Copyright © 1994 David Burren. It is licensed under a BSD license.
@@ -401,6 +432,8 @@ tracing-subscriber: The smoothsort implementation (src/stdlib/qsort.c) is Copyri
 tracing-subscriber: The x86_64 port was written by Nicholas J. Kain and is licensed under
 tracing-subscriber: This project is licensed under the [MIT license](LICENSE).
 tracing-subscriber: Valentin Ochs and is licensed under an MIT-style license.
+tracing-subscriber: [![MIT licensed][mit-badge]][mit-url]
+tracing-subscriber: for inclusion in Tracing by you, shall be licensed as MIT, without any additional
 tracing-subscriber: have been licensed under extremely permissive terms.
 tracing-subscriber: in jurisdictions that may not recognize the public domain.
 tracing-subscriber: integration. It is licensed under the standard MIT terms.
@@ -411,9 +444,13 @@ tracing-subscriber: src/regex/tre*) is Copyright © 2001-2008 Ville Laurikari an
 tracing-subscriber: the [kudu-rs project][3], [released under MIT][4].
 tracing-subscriber: the copyright notice and permission notice otherwise required by the
 tracing-subscriber: to be subject to copyright, resulting in confusion over whether it
+tracing-subscriber: under terms compatible with the above MIT license:
 tracing: This project is licensed under the [MIT license](LICENSE).
+tracing: [![MIT licensed][mit-badge]][mit-url]
+tracing: for inclusion in Tokio by you, shall be licensed as MIT, without any additional
 ucd-trie: This project is licensed under either of
 unicode-ident: Unicode Character Database as input is licensed under either of <a
+unicode-ident: be licensed as just described, without any additional terms or conditions.
 unicode-segmentation: Copyright 2012-2014 The Rust Project Developers. See the COPYRIGHT
 unicode-segmentation: Copyright 2012-2015 The Rust Project Developers. See the COPYRIGHT
 unicode-segmentation: Copyright 2012-2018 The Rust Project Developers. See the COPYRIGHT
@@ -431,6 +468,7 @@ untrusted: THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHORS DISCLAIM ALL WARRANT
 untrusted: copyright notice and this permission notice appear in all copies.
 whoami: Copyright © 2017-2026 The WhoAmI Contributors.
 whoami: Licensed under any of
+whoami: licensed as described above, without any additional terms or conditions.
 yasna: Copyright 2016 Masaki Hara
 yasna: Copyright 2017 Fortanix, Inc.
 yasna: Copyright 2017,2019 Fortanix, Inc.
@@ -458,3 +496,4 @@ zerocopy: grep -Fx -e '// SPDX-License-Identifier: BSD-2-Clause OR Apache-2.0 OR
 zerocopy: rem Copyright 2024 The Fuchsia Authors
 zerocopy: rem Licensed under a BSD-style license <LICENSE-BSD>, Apache License, Version 2.0
 zeroize: Licensed under either of:
+zeroize: [Apache 2.0/MIT Licensed][license-image]

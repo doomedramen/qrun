@@ -278,8 +278,9 @@ It writes nothing to stdout and exits with 1:
 What it does not look at:
 
 - directories `test`, `tests`, `benches` and `examples` at the top of a crate, changelogs, and `Cargo.toml`;
-- code that was taken from elsewhere and only says so ("adapted from ..."), without a word such as copyright, licensed under or public domain
-  (the list is in `scripts/licence-notices.awk`);
+- code that was taken from elsewhere and only says so ("adapted from ..."), without words such as copyright, "(c)" with a year or a name,
+  "licensed under", "License:", GPL or public domain (the list is in `scripts/licence-notices.awk`). "Licensed as above", which a README asks of
+  contributions, does not count;
 - in a file named like a licence, whether it says more than the licence that the crate names. The file is passed on whole. That of `procfs`
   also has the GNU Free Documentation License, for comments taken from manual pages, which are not in the binary;
 - the source files of the crates that the standard library is built from (`library/vendor`). Rust's page has the licence files of each. They were

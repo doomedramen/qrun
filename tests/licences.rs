@@ -184,6 +184,25 @@ fn a_notice_in_a_source_file_is_passed_on_once_somebody_has_read_it() {
         assert!(err.contains(part), "{part}: {err}");
     }
 
+    // Forms without the word copyright or a year, each on its own. The last two lines are none.
+    let forms = [
+        "License: GPL-3.0",
+        "@license BSD-3-Clause",
+        "GPLv2 or later",
+        "MIT licensed",
+        "Dual licensed as MIT and ISC",
+        "Licensed to the ASF",
+        "(c) Jane Doe",
+    ];
+    let source = format!("// {}\n// eggplant\n// f(c) Else\n", forms.join("\n\n// "));
+    let o = t.run("some-target", "MIT", &[("LICENSE", MIT), ("a.rs", &source)]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    let found: Vec<&str> = err
+        .lines()
+        .filter_map(|l| l.strip_prefix("ring: "))
+        .collect();
+    assert_eq!(found, forms.map(|f| f.trim_start_matches('@')), "{err}");
+
     std::fs::remove_dir_all(t.dir.join("lib")).unwrap();
     let o = t.run("some-target", "MIT", &[("LICENSE", MIT)]);
     let err = String::from_utf8_lossy(&o.stderr);
