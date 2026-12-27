@@ -1,6 +1,6 @@
 ---
 title: Find the home folder of users from a directory service in the static Linux build
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: release
