@@ -27,10 +27,10 @@ Found by reading (`docs/research/2026-12-25-released-build-against-the-tested-on
 
 - [x] Shown first, on Linux with a musl build: a user whom `getent passwd UID` finds and `/etc/passwd` does not have gets
       two daemons with two `HOME`s. If it does not happen, the ticket is closed with that evidence.
-- [ ] After the change both commands use one daemon, in the folder that `getent` names.
-- [ ] A user without any entry, and a system without `getent`, work as before: `HOME` counts, nothing is printed.
-- [ ] A lookup that hangs or fails does not hang qrun.
-- [ ] `docs/features/daemon.md` and the decision `2026-12-24-the-user-names-the-queue.md` agree with it.
+- [x] After the change both commands use one daemon, in the folder that `getent` names.
+- [x] A user without any entry, and a system without `getent`, work as before: `HOME` counts, nothing is printed.
+- [x] A lookup that hangs or fails does not hang qrun.
+- [x] `docs/features/daemon.md` and the decision `2026-12-24-the-user-names-the-queue.md` agree with it.
 
 ## Notes
 
@@ -49,3 +49,30 @@ Found by reading (`docs/research/2026-12-25-released-build-against-the-tested-on
 - 2026-12-27: the first criterion shown by the research turn on CLI release practice, with the static build of 42af1a8 and the user of the notes. Two `submit` calls with
   `HOME=/tmp/h1` and `HOME=/tmp/h2` gave two daemons, and two jobs of the group `heavy` started in the same second. A glibc build of the same source, and the static one with the
   user in `/etc/passwd`: one daemon in `/home/dora`, one job after the other.
+- 2026-12-27: done, with `docs/decisions/2026-12-27-the-static-build-asks-getent.md`. The static build reads `/etc/passwd` itself, then runs `getent passwd UID` by its fixed
+  path, with a clean environment and 5 seconds. No clear answer: one line, exit 2, no queue is touched. Other builds look up as before (`cfg!(target_env = "musl")`).
+  Not as in the notes: with `getpwuid_r` first, an `nscd` that never answers kept the process from exiting, for two minutes until it was killed, although the lookup had a time limit.
+  - By hand with the static release build of caa1ad2 in `ubuntu:24.04`, `docker run --init`, no systemd, user 5001 of the notes:
+
+    | Case | Result |
+    |---|---|
+    | `submit` with `HOME=/tmp/h1`, then with `/tmp/h2` | `queued task 1 in group heavy, 1 ahead`; one daemon, in `/home/dora` |
+    | a `getent` with another answer in `PATH` and the current folder; `PATH` empty; a broken `LD_PRELOAD`; `HOME` unset; SIGCHLD ignored | the queue in `/home/dora` |
+    | user 4242 without an entry; no `getent` | `HOME` counts, nothing about it is printed, exit 0 |
+    | `getent` that sleeps | exit 2 after 5.0 s, the process is gone; `instructions` works |
+    | the same with `QRUN_HOME`: `submit`; `status` that starts the daemon; `submit` with `QRUN_CONFIG` too | exit 125 after 5 s; exit 0 after 10 s; exit 0 after 10 s |
+    | `getent` with exit 1, with five fields, or not executable for the user | one line, exit 2 |
+    | an entry whose folder does not exist | `HOME` counts, as in the other builds |
+    | `nscd` socket that never answers | exit 2 after 5 s; root, who is in `/etc/passwd`, 2 ms |
+    | root with `HOME=/home/dora` | the line about the home of another user, also when `getent` hangs (after 5 s) |
+    | `getent` only in `/run/current-system/sw/bin` | the queue in `/home/dora` |
+
+  - Cost, mean of 200 calls of `qrun log 0`: 0.44 ms for root, for whom `strace` shows no `getent`; 0.90 ms for user 5001.
+  - A directory server that is down and says so at once looks like an unknown user, in the glibc build too: raised as
+    `2026-12-27-a-dead-directory-server-looks-like-an-unknown-user.md`.
+  - Checks. macOS: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: clean. `scripts/q run -g heavy -- cargo test`: exit 0 (task 910); after the docs
+    were written `cargo test --test docs`: exit 0 (task 913). Linux machine, arm64, at caa1ad2: clippy clean for both targets;
+    `cargo test --locked --no-fail-fast`: exit 0 (task 911), and with `--target aarch64-unknown-linux-musl`: exit 0 (task 912), 366 tests each.
+  - For `2026-12-24-release-binaries.md`, what the musl build needed: the target from `rustup`, the ordinary `gcc`, and `CC_aarch64_unknown_linux_musl=gcc` for clippy, test and
+    release builds alike. No `musl-tools`, no linker setting, no change to `Cargo.toml`. The release binary is 9.8 MB and runs in `ubuntu:24.04`. The debug
+    builds of both targets and the static release build take 4.3 GB. `x86_64` was not built.
