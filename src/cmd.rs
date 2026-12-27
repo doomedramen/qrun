@@ -8,6 +8,7 @@ use crate::fmt;
 use crate::holders::Holders;
 use crate::jobs::{self, Running};
 use crate::out;
+use crate::project::{self, Project, Projects};
 use crate::pueue::{self, Client, Error, Outcome, Result, Snapshot, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
@@ -15,6 +16,7 @@ use crate::stopped;
 use crate::tail::{self, Tail, PIECE};
 use crate::tree::Uninterrupted;
 use crate::waited::{self, Waiting};
+use crate::watch::Size;
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -41,6 +43,14 @@ const COMMAND_WIDTH: usize = 60;
 const DIR_WIDTH: usize = 1024;
 /// What stands before the command of a task in the table, if each wait for it was stopped.
 const NOBODY_WAITS: &str = "(nobody waits) ";
+/// The columns of the table of `status`. The longest state has seven characters.
+const STATE_WIDTH: usize = 7;
+const PROJECT_MOST: usize = 24;
+const DIR_MOST: usize = 40;
+/// What a narrow window leaves of the project, and of the directory.
+const SHARE_LEAST: usize = 10;
+/// For how much of a command, after the mark, the project and the directory give way.
+const COMMAND_LEAST: usize = 20;
 /// The result of a task that was cancelled before it ran: its word and its exit code.
 const CANCELLED: (&str, i32) = ("cancelled", 130);
 /// Under Gemini CLI, how long `run` and `wait` are silent before they say that they still wait. It ends a
@@ -138,15 +148,17 @@ fn is_old(t: &Task, now: DateTime<Utc>) -> bool {
 }
 
 /// Remove from the daemon the finished tasks that nobody has collected for a week, with their output
-/// and environment, and what is written down about waits for tasks that are gone. The caller holds the lock. What fails is left for the next time: it must not hide
-/// the result that the caller has just saved.
+/// and environment, and what is written down about waits for tasks that are gone, and about their projects. The
+/// caller holds the lock. What fails is left for the next time: it must not hide the result that the caller has just saved.
 fn prune_tasks(client: &Client) {
     let now = Utc::now();
     let Ok(tasks) = client.status() else {
         return;
     };
     let (old, others): (Vec<Task>, Vec<Task>) = tasks.into_iter().partition(|t| is_old(t, now));
-    waited::forget_all_but(&others.iter().map(|t| t.id).collect::<Vec<_>>());
+    let ids: Vec<u64> = others.iter().map(|t| t.id).collect();
+    waited::forget_all_but(&ids);
+    project::forget_all_but(&ids);
     if !old.is_empty() {
         let _ = client.remove_all(&old);
     }
@@ -905,7 +917,8 @@ fn queue(
     let dir_s = dir.to_string_lossy().into_owned();
     let line = quote::join(cmd);
 
-    // Before the lock, because it can take seconds.
+    // Both before the lock, because they can take seconds.
+    let project = Project::of(&dir);
     let config = config::config_path().map_err(Error::fail)?;
     // Held until the task is queued: two processes must not both start a daemon, nor both miss each
     // other's identical task.
@@ -964,6 +977,7 @@ fn queue(
             reason(&task.refused)
         ))),
     };
+    let note_project = |id| project.iter().for_each(|p| p.note(id));
     let unsaved = RefCell::new(None);
     let mut queued = retry(ensure, || {
         if let Some(task) = &mut *unsaved.borrow_mut() {
@@ -1000,6 +1014,8 @@ fn queue(
         }
         let saved = match found {
             Some(t) if kept.is_ok() => {
+                // An older qrun may have queued it.
+                note_project(t.id);
                 return Ok(Queued {
                     id: t.id,
                     created_at: t.created_at,
@@ -1014,6 +1030,7 @@ fn queue(
                 let label = pueue::label(id, &mark);
                 let holders = holders.for_task(&label, tasks);
                 waited::expect(id);
+                note_project(id);
                 asked.set(true);
                 client.add(group, &dir_s, &line, &label, holders)
             }
@@ -1124,36 +1141,100 @@ pub fn unfinished(tasks: Vec<Task>) -> Vec<Task> {
     tasks.into_iter().filter(|t| !t.state.is_done()).collect()
 }
 
-/// The table of `status`: a header, and a line for each task. Whether somebody waits is looked up after the look
-/// at the tasks, so a wait that has begun or ended by itself since then leaves no mark.
-pub fn table(tasks: &[Task], now: DateTime<Utc>) -> String {
+/// How wide the project and the directory are, with so many columns `left` for both. The directory gives way
+/// first, and neither falls below `SHARE_LEAST`.
+fn shares(project: usize, dir: usize, left: usize) -> (usize, usize) {
+    let rest = |of: usize| left.saturating_sub(of).max(SHARE_LEAST);
+    let dir = dir.min(rest(project));
+    (project.min(rest(dir)), dir)
+}
+
+/// The table of `status` for a window of so many columns: a header, and a line for each task. Whether somebody
+/// waits is looked up after the look at the tasks, so a wait that has begun or ended by itself since then leaves
+/// no mark.
+pub fn table(tasks: &[Task], projects: &Projects, now: DateTime<Utc>, window: usize) -> String {
     if tasks.is_empty() {
         return "qrun: queue empty\n".to_string();
     }
-    let mut text = format!(
-        "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} COMMAND\n",
-        "ID", "GROUP", "STATE", "WAITED", "RAN", "DIR"
-    );
-    for t in tasks {
+    struct Row<'a> {
+        id: String,
+        group: &'a str,
+        waited: String,
+        ran: String,
+        project: &'a str,
+        /// The folder, and the path below it.
+        dir: (String, String),
+        mark: &'a str,
+    }
+    let row = |t| -> Row {
         let (waited, ran) = times(t, now);
-        let ran = match t.state {
-            State::Running | State::Paused => fmt::duration(ran),
-            _ => "-".into(),
-        };
-        let mark = if waited::nobody_waits(t.id) {
-            NOBODY_WAITS
-        } else {
-            ""
-        };
-        text += &format!(
-            "{:>4} {:<8} {:<8} {:>7} {:>7} {} {mark}{}\n",
-            t.id,
-            fmt::cell(&t.group, 8),
-            t.state.word(),
-            fmt::duration(waited),
-            ran,
-            fmt::cell_end(&home_short(&t.path), 28),
-            short_command(&t.command)
+        let project = projects.get(t.id);
+        let place = project.and_then(|p| Some((&*p.name, p.place(&t.path)?)));
+        let (project, dir) = place.unwrap_or_else(|| ("-", (home_short(&t.path), String::new())));
+        Row {
+            id: t.id.to_string(),
+            group: &t.group,
+            waited: fmt::duration(waited),
+            ran: match t.state {
+                State::Running | State::Paused => fmt::duration(ran),
+                _ => "-".into(),
+            },
+            project,
+            dir,
+            mark: if waited::nobody_waits(t.id) {
+                NOBODY_WAITS
+            } else {
+                ""
+            },
+        }
+    };
+    let rows: Vec<Row> = tasks.iter().map(row).collect();
+    let widest = |least: usize, width: &dyn Fn(&Row) -> usize| {
+        rows.iter().map(width).max().unwrap_or(0).max(least)
+    };
+    let id = widest(4, &|r| r.id.len());
+    let group = widest(5, &|r| fmt::columns(r.group)).min(8);
+    let waited = widest(6, &|r| r.waited.len());
+    let ran = widest(6, &|r| r.ran.len());
+    let mark = widest(0, &|r| r.mark.len());
+    let project = widest(7, &|r| fmt::columns(r.project)).min(PROJECT_MOST);
+    let dir = widest(3, &|r| match &*r.dir.1 {
+        "" => fmt::columns(&r.dir.0),
+        below => fmt::columns(&r.dir.0) + 1 + fmt::columns(below),
+    })
+    .min(DIR_MOST);
+    // Seven spaces between the columns, and two that `--watch` needs for a cut line.
+    let others = id + group + STATE_WIDTH + waited + ran + mark + COMMAND_LEAST + 7 + 2;
+    let (project, dir) = shares(project, dir, window.saturating_sub(others));
+    let line = |cells: [&str; 7], rest: &str| {
+        let [i, g, s, w, r, p, d] = cells;
+        format!("{i:>id$} {g} {s:<STATE_WIDTH$} {w:>waited$} {r:>ran$} {p} {d} {rest}\n")
+    };
+    let cell = fmt::cell_start;
+    let mut text = line(
+        [
+            "ID",
+            &cell("GROUP", group),
+            "STATE",
+            "WAITED",
+            "RAN",
+            &cell("PROJECT", project),
+            &cell("DIR", dir),
+        ],
+        "COMMAND",
+    );
+    for (t, r) in tasks.iter().zip(&rows) {
+        text += &line(
+            [
+                &r.id,
+                &cell(r.group, group),
+                t.state.word(),
+                &r.waited,
+                &r.ran,
+                &cell(r.project, project),
+                &fmt::cell_path(&r.dir.0, &r.dir.1, dir),
+            ],
+            &format!("{}{}", r.mark, short_command(&t.command)),
         );
     }
     text
@@ -1188,7 +1269,9 @@ pub fn status(json_out: bool) -> Result<i32> {
         return Ok(0);
     }
     // What nobody has seen is not repeated.
-    if out::stdout(table(&tasks, now))? {
+    let mut projects = Projects::default();
+    projects.read(&tasks);
+    if out::stdout(table(&tasks, &projects, now, Size::now().columns))? {
         shown.save(&last);
     }
     Ok(0)
@@ -1455,6 +1538,7 @@ pub fn cancel(id: u64) -> Result<i32> {
     }
     stopped?;
     waited::forget(id);
+    project::forget(id);
     // Collecting takes it again.
     drop(lock);
     let mut so_far = so_far.into_inner();
@@ -1510,6 +1594,15 @@ pub fn cancel(id: u64) -> Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_directory_gives_way_before_the_project() {
+        assert_eq!(shares(7, 28, 60), (7, 28), "room for both");
+        assert_eq!(shares(7, 28, 23), (7, 16));
+        assert_eq!(shares(20, 28, 23), (13, 10));
+        assert_eq!(shares(20, 28, 8), (10, 10), "the least");
+        assert_eq!(shares(7, 5, 0), (7, 5), "less than that");
+    }
 
     /// A log that can be read `reads` times from its start, and once more only in part.
     struct Failing {

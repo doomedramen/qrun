@@ -43,20 +43,47 @@ pub fn truncate(s: &str, max: usize) -> String {
     }
 }
 
+/// How many columns of a terminal a character takes: two, or none if it changes the one before.
+fn width(c: char) -> usize {
+    c.width().unwrap_or(1)
+}
+
+/// How many columns of a terminal a text takes on one line.
+pub fn columns(text: &str) -> usize {
+    text.chars().map(width).sum()
+}
+
 /// A text on one line, as `cell` makes it, in exactly so many columns of a terminal: filled up with spaces, or
-/// without its start, and an ellipsis there. A character can take two columns, or none if it changes the one before.
-pub fn cell_end(text: &str, columns: usize) -> String {
-    let width = |c: char| c.width().unwrap_or(1);
+/// without its end, and an ellipsis there.
+pub fn cell_start(text: &str, most: usize) -> String {
+    let mut text = text.replace(['\n', '\r'], " ");
+    if columns(&text) > most {
+        let mut used = 1;
+        text = text
+            .chars()
+            .take_while(|c| {
+                used += width(*c);
+                used <= most
+            })
+            .collect();
+        text.push('…');
+    }
+    let free = most.saturating_sub(columns(&text));
+    text + &" ".repeat(free)
+}
+
+/// As `cell_start`, but without its start if it is too long.
+pub fn cell_end(text: &str, most: usize) -> String {
     let text = text.replace(['\n', '\r'], " ");
-    let whole: usize = text.chars().map(width).sum();
-    if whole <= columns {
-        return text + &" ".repeat(columns - whole);
+    let whole = columns(&text);
+    if whole <= most {
+        return text + &" ".repeat(most - whole);
     }
     let mut used = 1;
     let (mut from, mut taken) = (text.len(), used);
     for (at, c) in text.char_indices().rev() {
         used += width(c);
-        if used > columns {
+        if used > most {
             break;
         }
         // What changes a character that is cut off goes with it.
@@ -65,7 +92,18 @@ pub fn cell_end(text: &str, columns: usize) -> String {
         }
     }
     let end = &text[from..];
-    format!("…{end}{}", " ".repeat(columns.saturating_sub(taken)))
+    format!("…{end}{}", " ".repeat(most.saturating_sub(taken)))
+}
+
+/// A folder and the path below it, as `cell_end` makes it. The path gives way first.
+pub fn cell_path(folder: &str, below: &str, most: usize) -> String {
+    if below.is_empty() {
+        return cell_end(folder, most);
+    }
+    match most.checked_sub(columns(folder) + 1) {
+        None | Some(0) => cell_end(&format!("{folder}/…"), most),
+        Some(left) => cell_end(&format!("{folder}/{}", cell_end(below, left)), most),
+    }
 }
 
 #[cfg(test)]
@@ -104,5 +142,28 @@ mod tests {
         assert_eq!(cell_end("cafe\u{301}", 5), "cafe\u{301} ");
         assert_eq!(cell_end("/cafe\u{301}s", 3), "…e\u{301}s");
         assert_eq!(cell_end("/cafe\u{301}s", 2), "…s");
+    }
+    #[test]
+    fn a_name_loses_its_end_and_fills_its_columns() {
+        assert_eq!(cell_start("abc", 5), "abc  ");
+        assert_eq!(cell_start("abcde", 5), "abcde");
+        assert_eq!(cell_start("abcdef", 5), "abcd…");
+        assert_eq!(cell_start("a\nb", 3), "a b");
+        assert_eq!(cell_start("日本", 4), "日本");
+        assert_eq!(cell_start("日本語", 5), "日本…");
+        assert_eq!(cell_start("日本語", 4), "日… ");
+    }
+
+    #[test]
+    fn a_path_below_a_folder_gives_way_before_the_folder() {
+        let cell = |most| cell_path("fix-login", "crates/core", most);
+        assert_eq!(cell(22), "fix-login/crates/core ");
+        assert_eq!(cell(21), "fix-login/crates/core");
+        assert_eq!(cell(15), "fix-login/…core");
+        assert_eq!(cell(11), "fix-login/…");
+        assert_eq!(cell(10), "…x-login/…");
+        assert_eq!(cell_path("fix-login", "", 10), "fix-login ");
+        assert_eq!(cell_path("fix-login", "", 6), "…login");
+        assert_eq!(cell_path(".", "crates/core", 8), "./…/core");
     }
 }

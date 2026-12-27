@@ -2058,7 +2058,9 @@ fn the_table_has_a_line_for_each_task_and_the_json_all_of_it() {
     let mut lines = table.lines();
     let header = lines.next().unwrap();
     let names: Vec<_> = header.split_whitespace().collect();
-    let expected = ["ID", "GROUP", "STATE", "WAITED", "RAN", "DIR", "COMMAND"];
+    let expected = [
+        "ID", "GROUP", "STATE", "WAITED", "RAN", "PROJECT", "DIR", "COMMAND",
+    ];
     assert_eq!(names, expected);
     // A time is only said to be there, or to be more than the second that has passed.
     let seconds = |time: &str| time.strip_suffix('s').unwrap().parse::<f64>().unwrap();
@@ -2080,11 +2082,11 @@ fn the_table_has_a_line_for_each_task_and_the_json_all_of_it() {
         })
         .collect();
     let expected = [
-        "0 test running  long ~ sleep 60",
-        "1 test queued long - …-directory-with-a-long-name sh -c 'sleep 60 # 01234567890123456789012345678901234567890…",
-        "2 a-long-… running  long ~ sleep 61",
-        "3 other paused  long ~ sleep 62",
-        "1000000004 default stashed  - ~ true",
+        "0 test running  long - ~ sleep 60",
+        "1 test queued long - - …long-name sh -c 'sleep 60 # 01234567890123456789012345678901234567890…",
+        "2 a-long-… running  long - ~ sleep 61",
+        "3 other paused  long - ~ sleep 62",
+        "1000000004 default stashed  - - ~ true",
     ];
     assert_eq!(rows, expected, "{table}");
 
@@ -2111,6 +2113,248 @@ fn the_table_has_a_line_for_each_task_and_the_json_all_of_it() {
         task(1000000004, "default", "stashed", home, "true"),
     ];
     assert_eq!(json, Value::from(expected.to_vec()));
+}
+
+/// What only the tests of the projects in the table need.
+impl Env {
+    fn folder(&self, name: &str) -> PathBuf {
+        let folder = self.home.join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder.canonicalize().unwrap()
+    }
+
+    /// Run git in a folder of this test, without the settings of this machine.
+    fn git(&self, folder: &str, args: &[&str]) {
+        let mut c = Command::new("git");
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("GIT_") {
+                c.env_remove(name);
+            }
+        }
+        for name in ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"] {
+            c.env(name, "/dev/null");
+        }
+        c.current_dir(self.folder(folder));
+        c.args(["-c", "user.name=a", "-c", "user.email=a", "-c"]);
+        c.arg("protocol.file.allow=always").args(args);
+        let o = c.output_in_time();
+        assert!(o.status.success(), "git {args:?}: {}", err(&o));
+    }
+
+    /// A repository with one commit.
+    fn repository(&self, folder: &str) {
+        self.git(folder, &["init", "-q"]);
+        self.git(folder, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    }
+
+    fn submit_in(&self, folder: &Path, command: &[&str]) -> String {
+        let start = ["submit", "-g", "test", "-C", folder.to_str().unwrap(), "--"];
+        let o = self.qrun(&[&start, command].concat());
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        out(&o).trim().to_string()
+    }
+
+    /// The project and the directory of each task, as the table shows them.
+    fn places(&self) -> Vec<String> {
+        // So that it is no repeated check.
+        let _ = std::fs::remove_file(self.home.join("status-last"));
+        let table = out(&self.qrun(&["status"]));
+        let words = |l: &str| l.split_whitespace().map(String::from).collect::<Vec<_>>();
+        let lines = table.lines().skip(1).map(words);
+        lines.map(|words| words[5..7].join(" ")).collect()
+    }
+}
+
+#[test]
+fn the_table_names_the_project_of_a_job_wherever_it_runs() {
+    let e = Env::new("project");
+    e.repository("shop");
+    let worktree = |of: &str, path: &str| e.git(of, &["worktree", "add", "-q", path]);
+    worktree("shop", ".loop/worktrees/login");
+    worktree("shop", ".claude/worktrees/cart");
+    worktree("shop", "../beside");
+    e.folder("ab12");
+    worktree("shop", "../ab12/shop");
+    e.git("", &["clone", "-q", "--bare", "shop", "store.git"]);
+    worktree("store.git", "../store-fix");
+    e.git("", &["clone", "-q", "--bare", "shop", "hidden/.bare"]);
+    std::fs::write(e.home.join("hidden/.git"), "gitdir: ./.bare\n").unwrap();
+    worktree("hidden", "tree");
+    e.git(
+        "",
+        &["init", "-q", "--separate-git-dir", "apart.git", "own"],
+    );
+    // A submodule belongs to the project that it is in.
+    e.repository("super");
+    e.git("super", &["submodule", "--quiet", "add", "../shop", "lib"]);
+    e.git("super", &["commit", "-q", "-m", "second"]);
+    worktree("super", "../superfix");
+    e.git("superfix", &["submodule", "--quiet", "update", "--init"]);
+
+    let expected = [
+        ("shop", "shop ."),
+        ("shop/src/a", "shop ./src/a"),
+        ("shop/.loop/worktrees/login", "shop login"),
+        ("shop/.loop/worktrees/login/src", "shop login/src"),
+        ("shop/.claude/worktrees/cart", "shop cart"),
+        ("beside", "shop beside"),
+        ("ab12/shop", "shop ab12/shop"),
+        ("store-fix", "store store-fix"),
+        ("hidden", "hidden ."),
+        ("hidden/tree/src", "hidden tree/src"),
+        ("own/src", "own ./src"),
+        ("super/lib", "super ./lib"),
+        ("superfix/lib", "super superfix/lib"),
+    ];
+    for (folder, _) in expected {
+        e.submit_in(&e.folder(folder), &["sleep", "60"]);
+    }
+    assert_eq!(e.places(), expected.map(|(_, place)| place));
+    let json = out(&e.qrun(&["status", "--json"]));
+    let json: Value = serde_json::from_str(&json).unwrap();
+    let mut fields: Vec<_> = json[0].as_object().unwrap().keys().collect();
+    fields.sort();
+    let all = [
+        "command", "dir", "group", "id", "ran_s", "state", "waited_s",
+    ];
+    assert_eq!(fields, all);
+}
+
+#[test]
+fn a_job_outside_a_project_shows_its_directory() {
+    let e = Env::new("noproj");
+    e.folder("empty/.git");
+    e.folder("wrong");
+    std::fs::write(e.home.join("wrong/.git"), "no path\n").unwrap();
+    e.folder("away");
+    std::fs::write(e.home.join("away/.git"), "gitdir: /no/such/place\n").unwrap();
+    e.folder("pipe");
+    make_pipe(&e.home.join("pipe/.git"));
+    // The repository of this worktree has been deleted.
+    e.repository("gone");
+    e.git("gone", &["worktree", "add", "-q", "../left"]);
+    std::fs::remove_dir_all(e.home.join("gone")).unwrap();
+    e.folder("plain");
+    let names = ["empty", "wrong", "away", "pipe", "left", "plain"];
+    for name in names {
+        e.submit_in(&e.folder(name), &["sleep", "60"]);
+    }
+    let places = e.places();
+    assert_eq!(places.len(), names.len());
+    for (place, name) in places.iter().zip(names) {
+        let cut = place.starts_with("- …") && place.ends_with(&format!("/{name}"));
+        assert!(cut, "{name}: {place}");
+    }
+}
+
+/// So nothing in it is read by `status`, which could wait for a network drive that does not answer.
+#[test]
+fn a_job_keeps_its_project_when_the_folder_is_gone() {
+    let e = Env::new("projgone");
+    e.repository("shop");
+    e.git("shop", &["worktree", "add", "-q", "../login"]);
+    let first = e.submit_in(&e.folder("login"), &["sleep", "60"]);
+    let second = e.submit_in(&e.folder("login"), &["sleep", "61"]);
+    for folder in ["shop", "login"] {
+        std::fs::remove_dir_all(e.home.join(folder)).unwrap();
+    }
+    assert_eq!(e.places(), ["shop login", "shop login"]);
+
+    let files = || {
+        std::fs::read_dir(e.daemon_file("projects"))
+            .unwrap()
+            .count()
+    };
+    assert_eq!(files(), 2);
+    assert_eq!(e.qrun(&["cancel", &second]).status.code(), Some(0));
+    assert_eq!(files(), 1, "cancelled");
+    // An older qrun leaves the file when it collects a task.
+    std::fs::write(e.daemon_file("projects").join("999"), "{}").unwrap();
+    let o = e.qrun(&["run", "-g", "other", "--", "true"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let left = e.daemon_file("projects").join(&first);
+    assert!(left.exists() && files() == 1, "a job has ended");
+}
+
+/// Without the file of the task: an older qrun has queued it.
+#[test]
+fn a_job_of_an_older_qrun_gets_its_project_when_somebody_attaches() {
+    let e = Env::new("projold");
+    e.repository("shop");
+    let shop = e.folder("shop");
+    let id = e.submit_in(&shop, &["sleep", "60"]);
+    let file = e.daemon_file("projects").join(&id);
+    for text in [None, Some(""), Some("{}")] {
+        match text {
+            None => std::fs::remove_file(&file).unwrap(),
+            Some(text) => std::fs::write(&file, text).unwrap(),
+        }
+        let places = e.places();
+        assert!(places[0].starts_with("- …"), "{text:?}: {places:?}");
+        assert_eq!(e.submit_in(&shop, &["sleep", "60"]), id);
+        assert_eq!(e.places(), ["shop ."], "{text:?}");
+    }
+}
+
+#[test]
+fn the_table_shows_the_command_and_the_mark_in_80_columns() {
+    let e = Env::new("projfit");
+    e.repository("shop");
+    let long = "2026-12-27-a-long-name-of-a-worktree";
+    for name in [long, "2026-12-27-a-long-name-of-another"] {
+        let path = format!(".loop/worktrees/{name}");
+        e.git("shop", &["worktree", "add", "-q", &path]);
+        let folder = e.folder(&format!("shop/{path}/src"));
+        e.submit_in(folder.parent().unwrap(), &["sleep", "60.25"]);
+        e.submit_in(&folder, &["sleep", "60.5"]);
+    }
+    let mut w = Window::open(&e, 12, 80);
+    w.until_tasks(&["running", "queued", "queued", "queued"]);
+    let ends = |now: &[&str], ends: [&str; 4]| {
+        now.len() == 6 && now[2..].iter().zip(ends).all(|(l, end)| l.ends_with(end))
+    };
+    let whole = [
+        " shop    …e-of-a-worktree sleep 60.25",
+        " shop    …f-a-worktree/… sleep 60.5",
+        " shop    …name-of-another sleep 60.25",
+        " shop    …me-of-another/… sleep 60.5",
+    ];
+    assert!(ends(&w.screen.text(), whole), "{:?}", w.screen.text());
+
+    let wait = Background::start(e.stoppable(&["wait", "3"]));
+    let waits = || std::fs::read(e.daemon_file("waited").join("3")).is_ok_and(|t| !t.is_empty());
+    assert!(within_10s(waits), "it does not wait");
+    wait.stop(KILL);
+    // The directory gives way to the mark.
+    let marked = [
+        " shop    …-worktree sleep 60.25",
+        " shop    …orktree/… sleep 60.5",
+        " shop    …f-another sleep 60.25",
+        " shop    …another/… (nobody waits) sleep 60…",
+    ];
+    w.until("the mark", |now| now.len() == 6 && now[5].contains(MARK));
+    assert!(ends(&w.screen.text(), marked), "{:?}", w.screen.text());
+
+    // More of the directory is seen where there is room, also in what `status` itself prints.
+    w.resize(12, 160);
+    let first = format!(" shop    {long}     sleep 60.25");
+    w.until("room", |now| now.len() == 6 && now[2].ends_with(&first));
+}
+
+#[test]
+fn a_watch_reads_the_project_of_a_task_once() {
+    let e = Env::new("projonce");
+    e.repository("shop");
+    let id = e.submit_in(&e.folder("shop"), &["sleep", "60"]);
+    let mut w = Window::open(&e, 12, 100);
+    w.until("the project", |now| {
+        now.len() == 3 && now[2].contains(" shop ")
+    });
+    std::fs::remove_file(e.daemon_file("projects").join(id)).unwrap();
+    w.until_drawn();
+    w.until_drawn();
+    assert!(w.screen.text()[2].contains(" shop "));
+    assert!(e.places()[0].starts_with("- …"), "`status` reads it");
 }
 
 /// What stands in the table before the command of a job that was left.

@@ -13,7 +13,7 @@ use libc::c_int;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::fd::AsRawFd;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn path(id: u64) -> PathBuf {
     config::waited().join(id.to_string())
@@ -93,11 +93,15 @@ pub fn forget(id: u64) {
 /// Delete the files of all tasks but these, which are all that the daemon has. The caller holds the lock of qrun,
 /// so nobody is about to queue another one. An older qrun that collects a task leaves its file behind.
 pub fn forget_all_but(ids: &[u64]) {
-    let files = fs::read_dir(config::waited()).into_iter().flatten();
-    for file in files.flatten() {
+    delete_all_but(&config::waited(), ids);
+}
+
+/// Of a directory with a file for each task, named by its id.
+pub fn delete_all_but(dir: &Path, ids: &[u64]) {
+    for file in fs::read_dir(dir).into_iter().flatten().flatten() {
         let id = file.file_name().to_str().and_then(|n| n.parse().ok());
-        if let Some(id) = id.filter(|id| !ids.contains(id)) {
-            forget(id);
+        if id.is_some_and(|id| !ids.contains(&id)) {
+            let _ = fs::remove_file(file.path());
         }
     }
 }

@@ -9,6 +9,7 @@ use crate::cmd;
 use crate::config;
 use crate::fmt;
 use crate::out;
+use crate::project::Projects;
 use crate::pueue::{Client, Error, Result};
 use chrono::{Local, Utc};
 use libc::c_int;
@@ -26,14 +27,14 @@ extern "C" fn continued(_: c_int) {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Size {
+pub struct Size {
     rows: usize,
-    columns: usize,
+    pub columns: usize,
 }
 
 impl Size {
-    /// That of the terminal on stdout. One that does not know its size gets the usual one.
-    fn now() -> Size {
+    /// That of the terminal on stdout. If there is none, or it does not know its size, the usual one.
+    pub fn now() -> Size {
         // SAFETY: a `winsize` of zeros is valid, and the pointer is to one.
         let size = unsafe {
             let mut size: libc::winsize = std::mem::zeroed();
@@ -114,9 +115,13 @@ fn drawing(lines: &[String], size: Size, afresh: bool) -> String {
 }
 
 /// What is to be seen now below the time.
-fn table(client: &Client) -> Result<String> {
+fn table(client: &Client, projects: &mut Projects, columns: usize) -> Result<String> {
     Ok(match client.look()? {
-        Ok(now) => cmd::table(&cmd::unfinished(now.tasks), Utc::now()),
+        Ok(now) => {
+            let tasks = cmd::unfinished(now.tasks);
+            projects.read(&tasks);
+            cmd::table(&tasks, projects, Utc::now(), columns)
+        }
         Err(silence) if silence.listens => {
             let reason = fmt::one_line(&silence.reason);
             format!("qrun: the daemon does not answer: {reason}\n")
@@ -147,8 +152,9 @@ pub fn watch(json: bool) -> Result<i32> {
     }
     let client = Client::new();
     let mut before = None;
+    let mut projects = Projects::default();
     loop {
-        let table = table(&client)?;
+        let table = table(&client, &mut projects, Size::now().columns)?;
         let time = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
         let size = Size::now();
         let grown = before.is_none_or(|before| size.has_grown(before));

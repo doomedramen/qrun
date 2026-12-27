@@ -441,6 +441,11 @@ pub fn waited() -> PathBuf {
     daemon_dir().join("waited")
 }
 
+/// One file for each unfinished task that belongs to a project: see `project`.
+pub fn projects() -> PathBuf {
+    daemon_dir().join("projects")
+}
+
 pub fn log_dir() -> PathBuf {
     cache_dir().join("logs")
 }
