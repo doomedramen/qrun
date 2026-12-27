@@ -1,6 +1,6 @@
 ---
 title: Find the home folder of users from a directory service in the static Linux build
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: release
@@ -76,3 +76,6 @@ Found by reading (`docs/research/2026-12-25-released-build-against-the-tested-on
   - For `2026-12-24-release-binaries.md`, what the musl build needed: the target from `rustup`, the ordinary `gcc`, and `CC_aarch64_unknown_linux_musl=gcc` for clippy, test and
     release builds alike. No `musl-tools`, no linker setting, no change to `Cargo.toml`. The release binary is 9.8 MB and runs in `ubuntu:24.04`. The debug
     builds of both targets and the static release build take 4.3 GB. `x86_64` was not built.
+- 2026-12-27: review approved; the changes it asked for are made. Merged. Changed: the static Linux build reads `/etc/passwd` itself and then asks `getent` for the home folder.
+  Checks on the rebased branch, all exit 0: macOS `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo test --no-run`,
+  `scripts/q run -g heavy -- gtimeout 600 cargo test` (task 931); Linux arm64 clippy and `cargo test --locked` (task 930), and `cargo test --locked --target aarch64-unknown-linux-musl` (task 932).

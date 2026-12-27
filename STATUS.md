@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- The static Linux build finds the home folder of users from a directory service with `getent`, so such a user has one queue whatever `HOME` says.
 - `qrun status --watch` shows a person the queue as a live table; it starts no daemon and does not count as a repeated check.
 - A `run` or `wait` that is stopped says that its job goes on, and how to get its result or end it.
 - The docs say that a container goes on after a cancel and how to end it, and when `timeout` does not end a `docker run`.
