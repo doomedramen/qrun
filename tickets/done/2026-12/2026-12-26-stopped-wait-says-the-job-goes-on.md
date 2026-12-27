@@ -1,6 +1,6 @@
 ---
 title: Let a stopped `run` or `wait` say that its job goes on
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: cli
@@ -63,3 +63,7 @@ without a word, although the job goes on (`docs/features/run.md`, "Errors"). The
 - 2026-12-27 (implementer): after the review, `run.md` and the decision record say that of two different signals in the same moment either
   can end `run` (seen by the reviewer in 23 of 48 runs on macOS and 24 of 48 on Linux, each with the line once); "changes nothing" was wrong.
   The comments in `src/stopped.rs` did not say it. `scripts/q run -g heavy -- cargo test --test docs`: exit 0.
+- 2026-12-27 (merger): merged and closed. A stopped `run` or `wait` now says on stderr that its job goes on. Review: approved, the change
+  it asked for is made. Checks on the rebased branch: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
+  `cargo test --no-run`, each exit 0; `scripts/q run -g heavy -- cargo test` on macOS, task 904, exit 0; clippy and `cargo test` on Linux
+  (`qrun-linux`), task 905, exit 0.
