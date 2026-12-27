@@ -55,3 +55,8 @@ without a word, although the job goes on (`docs/features/run.md`, "Errors"). The
   - Without the exception for process 1, `a_run_that_is_process_1_is_not_stopped` fails on Linux with exit 129 (task 889).
   - By hand on macOS, in a `QRUN_HOME` of its own: `gtimeout -s TERM|INT|HUP 0.5 qrun wait 0` prints the line; `wait` of bash
     gives 143 after a TERM; `gtimeout 0.3 qrun run -- sleep 45`, which sends its signal twice, had the line 40 times out of 40.
+  - Checks: `scripts/q run -g heavy -- cargo test` on macOS, task 891, exit 0 (121 + 5 + 240 + 3 + 4 passed); after it only this log and
+    one sentence under "Not tested" in `run.md` changed. `cargo clippy --all-targets -- -D warnings` and `cargo test` on Linux
+    (`qrun-linux`), task 895, exit 0 (120 + 5 + 241 + 3 + 4 passed). `cargo build`, `cargo clippy --all-targets -- -D warnings` and
+    `cargo fmt --check` on macOS, exit 0. Two runs before these (tasks 889, 890) failed in `every_feature_doc_names_tests_that_exist`
+    only, because `run.md` named a test under the wrong file, and task 892 on Linux because its copy of `run.md` was still the old one.
