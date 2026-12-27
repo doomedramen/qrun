@@ -1,6 +1,6 @@
 ---
 title: Let the test of a job ended while it is cancelled bear that the job is gone before CONT
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: tests
@@ -70,3 +70,7 @@ happened is inferred, not shown. The panic in the thread then leaves `ended` fal
     and `cargo fmt --check` on macOS, exit 0.
 - 2026-12-27 (implementer): after the review, `a_line_that_comes_late_is_written_if_stderr_takes_it` takes the real ALRM back before it raises its own, so
   a child that stalls for a second cannot fail it. `cargo test --lib stopped`, clippy and `cargo fmt --check` on macOS: exit 0.
+- 2026-12-27 (merger): merged. The tests of a stopped `wait` and of a job ended by HUP depend on a certain order of events, and a late line of a stopped
+  call is still written. Review: approved, with the change it asked for made. Checks at ca62f93, on top of the two branches landed with it:
+  `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` exit 0; `scripts/q run -g heavy -- gtimeout 600 cargo test`
+  on macOS, task 1000, exit 0 (257 integration tests); clippy and `cargo test` in `qrun-linux`, task 1001, exit 0 (259).

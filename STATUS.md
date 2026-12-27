@@ -25,6 +25,8 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- A workflow builds the four release binaries, runs a job with each and, on a tag `v*`, puts them into a draft release; it publishes nothing.
+- A stopped `run` or `wait` that gets no time for its line still writes it if stderr takes it; two tests no longer fail on a busy machine.
 - The block for agents says how an agent in Codex waits for a job in one turn, and names the harnesses of today.
 - `status` marks a queued or running job whose `run` and `wait` calls were all stopped with `(nobody waits)`, and cuts a long directory at its start.
 - The static Linux build finds the home folder of users from a directory service with `getent`, so such a user has one queue whatever `HOME` says.

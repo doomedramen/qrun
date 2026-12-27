@@ -1,6 +1,6 @@
 ---
 title: Build and test the four release binaries on GitHub, into a draft release
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: release
@@ -90,3 +90,7 @@ Decided in `docs/decisions/2026-12-26-how-the-first-release-is-made.md`, 4 and 5
   `2026-12-26-rehearse-the-release.md` on publishing only when no run for the tag is queued or running. The note on `install.sh` is now in `2026-12-26-install-script.md` too.
   - The reviewer ran the `x86_64` Linux build for the first time, in a container with Rust 1.101.0: `build`, `try` and `demo` exit 0 (task 967), and the archive on `alpine:3` and `ubuntu:16.04`. So of what
     the entry above calls never run, that build is done.
+- 2026-12-27 (merger): merged. A workflow and `scripts/release` build, try and draft the four release binaries. Review: approved, with the additions it
+  asked for made. Checks at ca62f93: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` exit 0;
+  `scripts/q run -g heavy -- gtimeout 600 cargo test` on macOS, task 1000, exit 0; clippy and `cargo test` in `qrun-linux`, task 1001, exit 0.
+  The push of the merge starts the workflow on GitHub for the first time; its run has not been looked at.
