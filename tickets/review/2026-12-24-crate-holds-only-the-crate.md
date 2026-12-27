@@ -21,15 +21,15 @@ crates.io.
 
 ## Acceptance criteria
 
-- [ ] `Cargo.toml` has an `include` list. `cargo package --list` shows the sources, `README.md`,
+- [x] `Cargo.toml` has an `include` list. `cargo package --list` shows the sources, `README.md`,
       `LICENSE` and cargo's own files, and nothing else.
-- [ ] `Cargo.toml` has `repository`, and `cargo package` prints no warning about metadata.
-- [ ] `cargo package` with its check build passes, and the binary built from the package runs a job.
-- [ ] CI fails when a file outside the list gets into the package.
-- [ ] The version is 0.2.0, in `Cargo.toml` and `Cargo.lock`, and `qrun --version` prints it. The docs that say what qrun is now
+- [x] `Cargo.toml` has `repository`, and `cargo package` prints no warning about metadata.
+- [x] `cargo package` with its check build passes, and the binary built from the package runs a job.
+- [x] CI fails when a file outside the list gets into the package.
+- [x] The version is 0.2.0, in `Cargo.toml` and `Cargo.lock`, and `qrun --version` prints it. The docs that say what qrun is now
       say so too (`docs/knowledge.md`, "What exists today (v0.1.0)").
-- [ ] `description` can be understood without knowing pueue, and there are `keywords` and `categories` that crates.io accepts.
-- [ ] The first doc comment of `src/lib.rs` says that the library is no public interface and changes without notice.
+- [x] `description` can be understood without knowing pueue, and there are `keywords` and `categories` that crates.io accepts.
+- [x] The first doc comment of `src/lib.rs` says that the library is no public interface and changes without notice.
 
 ## Notes
 
@@ -46,3 +46,22 @@ crates.io.
   change the README.
 - 2026-12-26: checked while preparing milestone 3: number of files brought up to date; version, description and the library added; the links of
   the README moved to `2026-12-26-readme-for-a-newcomer.md`, which writes them.
+- 2026-12-27: done by the implementer. `Cargo.toml`: version 0.2.0, `include`, `repository`, `description`, `keywords`, `categories` (both slugs are in the
+  list of crates.io). The list is narrower than `/src/**`, because `include` also takes files that git does not know: only `.rs` files and
+  `src/instructions.md`. CI has a new job, `The published crate`. Docs: architecture ("The published crate", "CI", "Stack") and knowledge.
+  Evidence, on macOS:
+  - `cargo package --locked --list`: 26 files, 19 `.rs` files, `src/instructions.md`, `README.md`, `LICENSE`, `Cargo.toml`, `Cargo.toml.orig`, `Cargo.lock`
+    and `.cargo_vcs_info.json`.
+  - `cargo package --locked`: exit 0, 129.5 KiB compressed, check build included. No warning about metadata; four say that a test in `tests/` is ignored, as
+    it is not in the package. `cargo publish --dry-run --locked`: exit 0, without a token.
+  - The two commands of the CI's list check, run with `bash -e`: exit 0 as it is, exit 1 and the name of the file with `/docs/goals.md` added to `include`.
+    The job itself has not run on GitHub, as nothing was pushed.
+  - The `.crate` unpacked outside the repository, `cargo install --path ... --locked --root ...` there through the queue: exit 0; `qrun --version` prints
+    `qrun 0.2.0`, and it ran the jobs of the next point.
+  - Upgrade, with a `QRUN_HOME` of its own: a copy of the installed 0.1.0 had one job running and two queued when its program was replaced by the 0.2.0
+    from the package, by rename as `cargo install` does. `status`, `log`, `submit`, `cancel`, attaching and `wait` of 0.2.0 worked with the old
+    daemon, which stayed the same process. Both jobs from before ended with exit 0, the new one with its own exit 3, the cancelled one 130. Then
+    the old daemon was stopped with one job running and one queued: `killed (exit 137)`, as documented, and the queued one ran under the new daemon. A 0.1.0
+    client got exit 4 of its job from the 0.2.0 daemon. What a client checks is the version of `pueue-lib`, which is unchanged.
+  - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: exit 0. `scripts/q run -g heavy -- cargo test`: task 886 ok
+    (exit 0), 119 + 5 + 233 + 3 + 4 passed, none failed.
