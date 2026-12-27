@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-26-print-the-instructions-block.md, 2026-12-26-install-script.md, 2026-12-27-block-for-the-harnesses-of-today.md
+blocked-by: 2026-12-26-print-the-instructions-block.md, 2026-12-26-install-script.md, 2026-12-27-block-for-the-harnesses-of-today.md, 2026-12-27-block-says-a-build-disturbs-a-benchmark.md
 ---
 
 ## Problem
@@ -34,7 +34,8 @@ example, and has a section on the old name. It is also the page on crates.io, wh
 - [ ] It says why an agent should wait and not poll, which is what the human's agents got wrong most.
 - [ ] A person who wants trustworthy benchmarks finds, in at most five lines near the block for agents: the queue keeps jobs apart, not what runs beside it, and one
       build of another agent can double a benchmark's time, so in a project that benchmarks tell all agents to queue their builds too; let two versions take turns in one
-      job (A B A B), because `hyperfine A B` finishes A before it starts B; on a Mac, Low Power Mode is off (battery alone did no harm in the one test found). The text of the block is not changed for it.
+      job (A B A B), because `hyperfine A B` finishes A before it starts B; on a Mac, Low Power Mode is off (battery alone did no harm in the one test found).
+      It agrees with the block, which `2026-12-27-block-says-a-build-disturbs-a-benchmark.md` changes, and does not repeat it word for word.
 - [ ] The commands, groups and settings stay complete, in the README or in a page it links to. No fact is in two places, except the block for agents.
       Nothing true today is lost: the log names where each section went.
 - [ ] The section "Renamed from agentq" is gone.
@@ -67,3 +68,4 @@ example, and has a section on the old name. It is also the page on crates.io, wh
 - 2026-12-27: the harnesses in the table brought up to date, a criterion on `GEMINI.md` and long files added, and blocked by the ticket that corrects the block, by the research turn on
   agent harness conventions (`docs/research/2026-12-27-one-wait-in-one-turn.md`).
 - 2026-12-27: criterion on trustworthy benchmarks added by the research turn on benchmark isolation (`docs/research/2026-12-27-a-build-beside-the-benchmark.md`).
+- 2026-12-27: blocked by the ticket that puts the advice on builds and comparisons into the block (the human, 2026-12-27).

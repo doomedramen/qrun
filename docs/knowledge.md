@@ -128,11 +128,18 @@ Chosen 2026-12-26, for milestone 3 ([decision](decisions/2026-12-26-answers-to-t
 - The instructions tell agents to put a time limit into a command that may hang: `qrun run -- timeout 600 CMD`, which ends with
   `failed (exit 124)`. A job that hangs holds its group until somebody cancels it, and the time limit of a harness ends only the
   `run`. qrun itself gets no time limit. ([Finding](research/2026-12-24-what-names-the-queue.md), part 4.)
-- The instructions have three lines for benchmarks: where their results matter, queue builds too, in the same group, because a
-  build outside the queue disturbs them; compare two versions in one job, not in two; and look at the CPU time beside the time on
-  the clock (`/usr/bin/time -p CMD`), because a run that had to wait for a core shows there. The same loop took 0.9 to 1.9 s on the
-  clock and 0.7 to 0.9 s of CPU. ([Finding](research/2026-12-24-benchmark-isolation.md), part 2;
-  [measured](research/2026-12-25-telling-that-the-machine-was-busy.md).)
+- The instructions tell an agent that benchmarks to look at the CPU time beside the time on the clock (`/usr/bin/time -p CMD`), because a
+  run that had to wait for a core shows there. The same loop took 0.9 to 1.9 s on the clock and 0.7 to 0.9 s of CPU.
+  ([Measured](research/2026-12-25-telling-that-the-machine-was-busy.md); [what it does not show](research/2026-12-27-a-build-beside-the-benchmark.md), part 3.)
+  What they say on builds and on comparing versions is the next item.
+
+### Agents hear that their build disturbs others
+
+Chosen 2026-12-27, for milestone 3 ([decision](decisions/2026-12-27-agents-hear-that-their-build-disturbs-others.md)). The instructions tell
+every agent to compile outside the queue, but inside it if anyone on this machine benchmarks, and to compare versions in one job and in turns (A B A B).
+The reason: another agent's build made a queued benchmark take 1.3 to 2.2 times as long, and that agent did not apply a line about benchmarks to
+itself; and the same program became 1.5 times as fast within one job. Words only.
+([Finding](research/2026-12-27-a-build-beside-the-benchmark.md), parts 1 and 2; [first inferred](research/2026-12-24-benchmark-isolation.md), part 2.)
 
 ### A live table for a person
 
@@ -286,14 +293,6 @@ Codex hands a waiting command back to its agent after 30 seconds, and tells most
 finds by itself. Codex sets `CODEX_CI=1` for every command, so `submit` could print that call there, with the ID filled in, and `wait` could be left as it is. It comes at the moment it is needed, also to an
 agent that has forgotten the block. The price: a second special case for one harness, after Gemini CLI, about 60 tokens for each `submit` there, and a text that is wrong when Codex changes its tools. Not
 tried in Codex. ([Finding](research/2026-12-27-one-wait-in-one-turn.md), parts 1 and 2.)
-
-### PROPOSED: agents hear that their build disturbs others
-
-The block sends every build outside the queue, and says "queue builds too" only to the agent that benchmarks. But it is another agent's build that disturbs: one
-`cargo build --release` made a queued benchmark take 1.3 to 2.2 times as long. The line on compiling could begin: *Compile outside the queue, but inside it if anyone
-on this machine benchmarks: your build makes their numbers wrong*. And the line on benchmarks could say *compare versions in one job, in turns (A B A B)*, because the same program
-became 1.5 times as fast within one job of three minutes. Words only, about 30 tokens. The price: where agents follow it, each build of a minute holds up the queue for a minute, and an
-agent often does not know whether anyone benchmarks. Whether agents follow it was not tried. ([Finding](research/2026-12-27-a-build-beside-the-benchmark.md), parts 1 and 2.)
 
 ### PROPOSED: one line in `AGENTS.md` in place of the block
 

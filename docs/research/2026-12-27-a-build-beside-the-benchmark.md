@@ -114,8 +114,9 @@ The pages were read through a tool that summarises, not line by line.
 - No defect in the program. The two lines of the block are true; the first is addressed to the wrong agent.
 - The README is where a person decides how a project works. Three facts for them are now a criterion of
   `2026-12-26-readme-for-a-newcomer.md`.
-- The human chose these lines for the block, so a change is an idea in [knowledge](../knowledge.md): "agents hear that their
-  build disturbs others".
+- The human chose these lines for the block, so the change was put to them as an idea. They said yes the same day
+  ([decision](../decisions/2026-12-27-agents-hear-that-their-build-disturbs-others.md)); the ticket is
+  `2026-12-27-block-says-a-build-disturbs-a-benchmark.md`.
 - The phrase chosen for after the release ("others used 9.1 of 10 cores") covers what the CPU time cannot show, except slow cores.
 
 ## Uncertain
