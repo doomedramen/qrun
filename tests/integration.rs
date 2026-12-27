@@ -2391,10 +2391,12 @@ impl Window {
 
     /// The settings of the terminal, as text.
     fn settings(&self) -> String {
+        // Of the side that stays: macOS closes the other for everybody once the first program there has ended.
+        let ours = self.ours.as_ref().unwrap().as_raw_fd();
         // SAFETY: zeros are valid there, and the pointer is to one.
         let s = unsafe {
             let mut s: libc::termios = std::mem::zeroed();
-            assert_eq!(libc::tcgetattr(self.its.as_raw_fd(), &mut s), 0);
+            assert_eq!(libc::tcgetattr(ours, &mut s), 0);
             s
         };
         let flags = [s.c_iflag, s.c_oflag, s.c_cflag, s.c_lflag];
