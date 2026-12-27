@@ -1,6 +1,6 @@
 ---
 title: Say that a container goes on after a cancel, and how to end it
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: docs
