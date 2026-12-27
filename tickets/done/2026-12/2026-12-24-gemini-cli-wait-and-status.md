@@ -1,6 +1,6 @@
 ---
 title: Show Gemini CLI a sign of life while waiting, and the "do not poll" line
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: cli
@@ -69,3 +69,7 @@ The behaviour is decided: "Under Gemini CLI" in `docs/features/run.md` and in `d
   (`RLIMIT_NPROC` 0), so that qrun cannot start the test program as the daemon there. Tried with a temporary test that stops the
   daemon first (task 846): the child ended with `the daemon is not available`, and no daemon was started. Root is exempt.
   The five touched tests pass (task 853); task 850 failed only because it ran a stale build with the temporary code.
+- 2026-12-27 (merger): closed. `run`, `wait` and `status` treat Gemini CLI as decided; review verdict: approved with changes, the
+  change made on the branch. On the branch rebased onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check`: exit 0; `scripts/q run -g heavy -- cargo test`: exit 0 (task 855). On Linux (task 856, `qrun-linux`):
+  clippy, the four tests of the wait with the helper, then `cargo test`: all passed.
