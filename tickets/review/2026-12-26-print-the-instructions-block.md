@@ -53,3 +53,5 @@ The behaviour is decided in `docs/decisions/2026-12-26-qrun-instructions-prints-
     `task 872 ok (exit 0)`, ran 1m22s.
   - With one word of the block in the README changed, `cargo test --test docs` (task 876) failed as it should: `line 29 of the block differs`, with
     both lines. Undone after that.
+- 2026-12-27 (implementer): from the review: the README's command is now `(echo; qrun instructions) >> AGENTS.md`, so that the heading gets a line of its own.
+  Tried in sh, bash and zsh with a last line without newline, with one, and with no file. `scripts/q run -g heavy -- cargo test --test docs`: `task 882 ok (exit 0)`.

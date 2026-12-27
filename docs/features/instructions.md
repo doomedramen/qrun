@@ -5,7 +5,7 @@
 Prints the block of Markdown that teaches an AI agent to use qrun, to add to a project's `AGENTS.md`:
 
 ```sh
-qrun instructions >> AGENTS.md
+(echo; qrun instructions) >> AGENTS.md
 ```
 
 ## Behaviour
@@ -30,7 +30,7 @@ The block of a new version can differ from the one that a project has. qrun does
 itself, so whoever upgrades replaces the old section. Added below it, the new one would stand beside rules that contradict it. The README
 says how to replace it.
 
-`>>` adds to the file as it is: if the last line of `AGENTS.md` has no newline at its end, the heading lands on that line.
+`>>` adds to the file as it is. Without the `echo`, the heading would land on the last line of `AGENTS.md` if that has no newline at its end.
 
 ## Works when
 

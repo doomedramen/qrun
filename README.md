@@ -214,8 +214,10 @@ The settings match only a plain call. Agents should write `qrun run -C DIR -- CM
 This adds the block below to a project's `AGENTS.md`:
 
 ```sh
-qrun instructions >> AGENTS.md
+(echo; qrun instructions) >> AGENTS.md
 ```
+
+The `echo` keeps the heading of the block on a line of its own, also if the last line of the file has no newline at its end.
 
 After an upgrade of qrun, replace the old block: first delete it from `AGENTS.md`, from the line `## Heavy jobs: use qrun` (`use agentq`
 in a very old one) to the next heading or the end of the file, then run the command again. If you only run the command again, the file
