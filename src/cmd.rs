@@ -11,6 +11,7 @@ use crate::out;
 use crate::pueue::{self, Client, Error, Outcome, Result, Snapshot, State, Task};
 use crate::quote;
 use crate::status_last::{self, Shown};
+use crate::stopped;
 use crate::tail::{self, Tail, PIECE};
 use crate::tree::Uninterrupted;
 use chrono::{DateTime, Local, Utc};
@@ -468,7 +469,8 @@ fn still(t: &Task, now: &Snapshot, at: DateTime<Utc>) -> String {
 
 /// Block until the task is done and return its result. `created` is the creation time of the task, if
 /// it is known; it is filled in once the task has been seen in the daemon, so `None` afterwards means
-/// that the result is an older, saved one. Silent for as long as `silence` says.
+/// that the result is an older, saved one. Silent for as long as `silence` says. `run` knows its task before
+/// this and has a `stopped::Line` already; for `wait` it begins with the first look at the task.
 fn wait_for(
     client: &Client,
     id: u64,
@@ -476,6 +478,7 @@ fn wait_for(
     silence: Option<Duration>,
 ) -> Result<Finished> {
     let mut sign = silence.map(SignOfLife::new);
+    let mut _line = None;
     loop {
         // One question for each pause, so no `ask`: that would put another one before it.
         let now = match client.snapshot() {
@@ -490,6 +493,7 @@ fn wait_for(
                     if created.is_none() {
                         // Only `wait` has not had the lock yet, and could wait for nothing.
                         daemon::check_lock()?;
+                        _line = Some(stopped::Line::of(id));
                     }
                     *created = Some(t.created_at);
                     if t.state.is_done() {
@@ -1025,11 +1029,15 @@ pub fn run(
 ) -> Result<i32> {
     let client = Client::new();
     let q = queue(&client, group, dir, cmd, true)?;
+    // Before the note: if that cannot be written now, it blocks.
+    let line = stopped::Line::of(q.id);
     if let Err(e) = out::stderr(&q.note) {
         out::error(&e);
     }
     let fin = wait_for(&client, q.id, &mut Some(q.created_at), silence)?;
     drop(q);
+    // From here on the job has ended for certain, and the caller gets its result.
+    drop(line);
     Ok(report(String::new(), &fin, tail))
 }
 

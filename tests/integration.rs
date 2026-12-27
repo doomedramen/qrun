@@ -16,7 +16,7 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -994,6 +994,221 @@ fn a_run_that_is_killed_leaves_its_queued_job_in_the_queue() {
 #[test]
 fn a_run_that_is_killed_leaves_its_running_job_alone() {
     a_killed_run_leaves_its_job("Running");
+}
+
+/// What stops a command, and what a shell adds to 128.
+const STOPS: [(&str, i32); 3] = [
+    ("-TERM", libc::SIGTERM),
+    ("-INT", libc::SIGINT),
+    ("-HUP", libc::SIGHUP),
+];
+
+fn goes_on(id: &str) -> String {
+    format!(
+        "qrun: stopped waiting; task {id} goes on: qrun wait {id} prints its result, qrun cancel {id} ends it\n"
+    )
+}
+
+impl Background {
+    /// Send a signal to the command, which ends by it. Returns what it has printed since then to stdout and stderr.
+    fn stop(self, (name, number): (&str, i32)) -> (String, String) {
+        signal(&self.0.as_ref().unwrap().id().to_string(), name);
+        let o = self.output_within_10s();
+        assert_eq!(o.status.signal(), Some(number), "{name}: {}", o.status);
+        (out(&o), err(&o))
+    }
+}
+
+/// What only the tests of a stopped wait need.
+impl Env {
+    /// A command that is stopped by each signal, also if the tests run under `nohup`.
+    fn stoppable(&self, args: &[&str]) -> Command {
+        let mut c = self.command();
+        c.args(args);
+        // SAFETY: the call is async-signal-safe.
+        unsafe {
+            c.pre_exec(|| {
+                for (_, number) in STOPS {
+                    libc::signal(number, libc::SIG_DFL);
+                }
+                Ok(())
+            })
+        };
+        c
+    }
+
+    /// `qrun run -g test -- sh -c SCRIPT` beside the test, and its first note.
+    fn noted_run(&self, script: &str) -> (Background, String) {
+        let c = self.stoppable(&["run", "-g", "test", "--", "sh", "-c", script]);
+        let mut run = Background::start(c);
+        let note = first_note(&mut run);
+        (run, note)
+    }
+
+    /// `qrun wait ID` beside the test, once it has seen its task. Only once in each test.
+    fn wait_that_has_looked(&self, id: &str, set: impl FnOnce(&mut Command)) -> Background {
+        // It has the answer to its first question when it asks the second one.
+        let looked = self.before_last_request(&["Status", "Status"], || ());
+        let mut c = self.stoppable(&["wait", id]);
+        own_files_only(&mut c);
+        c.stdout(Stdio::piped()).stderr(Stdio::piped());
+        set(&mut c);
+        let wait = Background(Some(c.spawn().unwrap()), format!("wait {id}"));
+        assert!(within_10s(|| *looked.lock().unwrap()), "it has not looked");
+        wait
+    }
+}
+
+#[test]
+fn a_stopped_run_or_wait_says_that_its_job_goes_on() {
+    for stop in STOPS {
+        let e = Env::new(&format!("stopped{}", stop.0));
+        let said = |id| (String::new(), goes_on(id));
+        let blocker = e.submit("test", &e.until("first"));
+        e.wait_for_state(&blocker, "Running");
+        let job = format!("{}; exit 3", e.until("go"));
+        let (run, note) = e.noted_run(&job);
+        assert_eq!(note, "qrun: queued task 1 in group test, 1 ahead\n");
+        assert_eq!(run.stop(stop), said("1"));
+
+        let (attached, note) = e.noted_run(&job);
+        assert!(
+            note.contains("already queued, attached to task 1"),
+            "{note}"
+        );
+        assert_eq!(attached.stop(stop), said("1"));
+
+        e.make("first");
+        e.wait_for_state("1", "Running");
+        let (attached, note) = e.noted_run(&job);
+        assert!(
+            note.ends_with("attached to task 1; it does not see later changes\n"),
+            "{note}"
+        );
+        assert_eq!(attached.stop(stop), said("1"));
+
+        assert_eq!(e.wait_that_has_looked("1", |_| ()).stop(stop), said("1"));
+        assert_eq!(e.task_state("1").as_deref(), Some("Running"));
+        e.make("go");
+        assert_eq!(e.qrun(&["wait", "1"]).status.code(), Some(3));
+    }
+}
+
+/// The daemon does not answer, or somebody holds the lock when the job has ended.
+#[test]
+fn a_run_that_is_blocked_is_stopped_at_once() {
+    let e = Env::new("stopblock");
+    let (run, _) = e.noted_run(&e.until("frozen"));
+    let pid = e.daemon_pid().expect("a running daemon");
+    signal(&pid, "-STOP");
+    // It has asked by then. If not, this shows less, and does not fail. The same goes for the pause below.
+    std::thread::sleep(Duration::from_millis(500));
+    let said = run.stop(STOPS[0]);
+    signal(&pid, "-CONT");
+    assert_eq!(said, (String::new(), goes_on("0")));
+    e.make("frozen");
+
+    let (run, _) = e.noted_run(&format!("{}; exit 3", e.until("locked")));
+    let lock = File::open(e.home.join("lock")).unwrap();
+    lock.lock().unwrap();
+    e.make("locked");
+    e.wait_for_state("1", "Done");
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(run.stop(STOPS[0]), (String::new(), goes_on("1")));
+    drop(lock);
+    // The line was right: the result is there.
+    assert_eq!(e.qrun(&["wait", "1"]).status.code(), Some(3));
+}
+
+#[test]
+fn a_line_that_cannot_be_written_keeps_no_stopped_wait() {
+    let (_reader, writer) = full_pipe();
+    let mut writer = Some(writer);
+    for stderr in ["gone", "full"] {
+        let e = Env::new(&format!("stop{stderr}"));
+        let id = e.submit("test", &e.until("go"));
+        let wait = e.wait_that_has_looked(&id, |c| match stderr {
+            "gone" => close_stderr(c),
+            _ => {
+                c.stderr(writer.take().unwrap());
+            }
+        });
+        assert_eq!(wait.stop(STOPS[0]), Default::default(), "{stderr}");
+        e.make("go");
+    }
+}
+
+#[test]
+fn a_run_that_has_no_task_yet_is_stopped_without_a_word() {
+    let e = Env::new("stopearly");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let lock = File::open(e.home.join("lock")).unwrap();
+    lock.lock().unwrap();
+    for stop in STOPS {
+        let run = Background::start(e.stoppable(&["run", "-g", "test", "--", "true"]));
+        // It waits for the lock by then. If not, this shows less, and does not fail.
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(run.stop(stop), Default::default());
+    }
+}
+
+/// The job has ended then, and a part of its result is printed.
+#[test]
+fn a_run_that_is_stopped_while_it_prints_does_not_say_that_its_job_goes_on() {
+    let e = Env::new("stopprint");
+    let script = "i=0; while [ $i -lt 30000 ]; do echo 0123456789; i=$((i+1)); done";
+    let args = [
+        "run", "-g", "test", "--tail", "30000", "--", "sh", "-c", script,
+    ];
+    let mut run = Background::start(e.stoppable(&args));
+    assert_eq!(first_note(&mut run), "qrun: queued task 0 in group test\n");
+    // More is to come than the pipe holds, so it cannot end by itself.
+    let from = run.0.as_mut().unwrap().stdout.as_mut().unwrap();
+    from.read_exact(&mut [0]).unwrap();
+    let (_, said) = run.stop(STOPS[0]);
+    assert_eq!(said, "");
+}
+
+#[test]
+fn a_signal_that_was_ignored_stops_no_run() {
+    let e = Env::new("nohup");
+    let script = format!("{}; exit 3", e.until("go"));
+    let mut c = e.stoppable(&["run", "-g", "test", "--", "sh", "-c", &script]);
+    // As `nohup` does. SAFETY: the call is async-signal-safe.
+    unsafe {
+        c.pre_exec(|| {
+            libc::signal(libc::SIGHUP, libc::SIG_IGN);
+            Ok(())
+        })
+    };
+    let mut run = Background::start(c);
+    assert_eq!(first_note(&mut run), "qrun: queued task 0 in group test\n");
+    signal(&run.0.as_ref().unwrap().id().to_string(), "-HUP");
+    e.make("go");
+    let o = run.output();
+    assert_eq!((o.status.code(), err(&o)), (Some(3), String::new()));
+}
+
+/// The daemon is started by a `run` that waits already.
+#[test]
+fn the_daemon_and_the_jobs_of_a_waiting_run_are_stopped_as_usual() {
+    let e = Env::new("stopinherit");
+    let blocker = e.submit("test", "sleep 60");
+    e.wait_for_state(&blocker, "Running");
+    let script =
+        "for s in TERM INT HUP; do sh -c \"kill -$s \\$\\$; echo goes on\"; done; echo end";
+    let mut c = e.stoppable(&["run", "-g", "test", "--", "sh", "-c", script]);
+    // On Linux the daemon is then a descendant of this command.
+    c.env_remove("XDG_RUNTIME_DIR")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS");
+    let mut run = Background::start(c);
+    first_note(&mut run);
+    e.stop_daemon();
+    let o = run.output();
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("\nend\n"), "{}", out(&o));
+    assert!(!out(&o).contains("goes on"), "{}", out(&o));
+    e.stop_daemon();
 }
 
 /// `notes` are those of a job that was queued and starts at once, and with `unread` the one on that task.
@@ -6045,20 +6260,43 @@ mod linux {
         assert!(e.daemon_pid().is_some());
     }
 
-    /// As with `docker run IMAGE qrun ...`: the kernel ends everything in there with process 1.
-    #[test]
-    fn a_submit_that_would_take_the_daemon_with_it_is_refused() {
+    /// What makes a command process 1 of a PID namespace, without a user manager. `None` if this user may not.
+    fn as_process_1() -> Option<Vec<&'static str>> {
         let unshare = ["unshare", "--user", "--map-root-user", "--pid", "--fork"];
         let mut c = Command::new(unshare[0]);
         c.args(&unshare[1..]).arg("true");
         if !c.output().is_ok_and(|o| o.status.success()) {
             eprintln!("not tested: this user may not make a PID namespace");
-            return;
+            return None;
         }
-        let e = Env::new("process-1");
         let mut first = vec!["env", "-u", "XDG_RUNTIME_DIR"];
         first.extend(["-u", "DBUS_SESSION_BUS_ADDRESS"]);
         first.extend(unshare);
+        Some(first)
+    }
+
+    /// The kernel keeps such a signal from process 1, and would end the job with it.
+    #[test]
+    fn a_run_that_is_process_1_is_not_stopped() {
+        let Some(first) = as_process_1() else {
+            return;
+        };
+        let e = Env::new("stop-1");
+        // The pause is for `run` to begin its wait. Without it this shows less, and does not fail.
+        let script = "sleep 0.5; kill -TERM 1; kill -INT 1; kill -HUP 1; echo hi; exit 3";
+        let o = e.qrun_under(&first, &["run", "-g", "test", "--", "sh", "-c", script]);
+        assert_eq!(o.status.code(), Some(3), "{}", err(&o));
+        assert!(out(&o).contains("\nhi\n"), "{}", out(&o));
+        assert_eq!(err(&o), "qrun: queued task 0 in group test\n");
+    }
+
+    /// As with `docker run IMAGE qrun ...`: the kernel ends everything in there with process 1.
+    #[test]
+    fn a_submit_that_would_take_the_daemon_with_it_is_refused() {
+        let Some(first) = as_process_1() else {
+            return;
+        };
+        let e = Env::new("process-1");
         let submit = ["submit", "-g", "test", "--", "echo", "hi"];
 
         let o = e.qrun_under(&first, &submit);

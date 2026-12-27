@@ -16,6 +16,15 @@ pub fn stderr(text: impl AsRef<[u8]>) -> Result<bool> {
 /// Write a short note that nothing may depend on: whether it can be written is not said, only whether it
 /// was tried. False if stderr takes nothing now, such as a full pipe that nobody reads: a write would block.
 pub fn stderr_unless_blocked(text: &str) -> bool {
+    let answers = stderr_takes_now();
+    if answers {
+        let _ = stderr(text);
+    }
+    answers
+}
+
+/// Whether stderr takes a short note now, or refuses it at once. May be called in a signal handler.
+pub fn stderr_takes_now() -> bool {
     let mut to = libc::pollfd {
         fd: libc::STDERR_FILENO,
         events: libc::POLLOUT,
@@ -23,11 +32,7 @@ pub fn stderr_unless_blocked(text: &str) -> bool {
     };
     // SAFETY: one valid place, as the number says. It does not wait. Its answer also counts a stderr that
     // is gone, where a write fails at once.
-    let answers = unsafe { libc::poll(&raw mut to, 1, 0) } == 1;
-    if answers {
-        let _ = stderr(text);
-    }
-    answers
+    unsafe { libc::poll(&raw mut to, 1, 0) == 1 }
 }
 
 /// Print an error. If that fails too, only the exit code is left to tell of it.

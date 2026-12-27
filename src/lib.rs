@@ -16,5 +16,6 @@ pub mod quote;
 pub mod results;
 pub mod sandbox;
 pub mod status_last;
+pub mod stopped;
 pub mod tail;
 pub mod tree;
