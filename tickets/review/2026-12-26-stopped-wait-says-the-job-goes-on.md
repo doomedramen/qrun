@@ -1,6 +1,6 @@
 ---
 title: Let a stopped `run` or `wait` say that its job goes on
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: cli
