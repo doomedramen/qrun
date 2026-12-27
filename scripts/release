@@ -7,9 +7,11 @@
 #   scripts/release try ARCHIVE [IMAGE]      runs a job with the qrun in the archive, or does so in a container of IMAGE
 #   scripts/release demo ARCHIVE             runs scripts/overlap-demo.sh with it (a heavy command)
 #   scripts/release suite TARGET             runs the test suite on a build for TARGET (a heavy command)
-#   scripts/release draft TAG DIR            makes the draft release on GitHub from the archives in DIR
+#   scripts/release installer DIR            writes install.sh for the four archives in DIR into DIR
+#   scripts/release try-installer DIR [IMAGE]   installs with it, or does so in a container of IMAGE
+#   scripts/release draft TAG DIR            makes the draft release on GitHub from the files in DIR
 #
-# "try" runs in a container without cargo, bash and git, so it uses only what BusyBox has too.
+# "try" and "try-installer" run in a container without cargo, bash and git, so they use only what BusyBox has too.
 set -eu
 umask 022
 export LC_ALL=C
@@ -100,10 +102,67 @@ try() {
     esac
 }
 
-try_in() {
-    dir=$(cd "$(dirname "$archive")" && pwd)
-    docker run --rm --init --network none --name "qrun-trial-$$" -v "$PWD:/checkout:ro" -v "$dir:/archives:ro" "$1" \
-        sh /checkout/scripts/release try "/archives/$(basename "$archive")"
+# In a container of image $1: this script with the arguments $3 and /files, which is the folder $2, and $4.
+in_container() {
+    docker run --rm --init --network none --name "qrun-trial-$$" -v "$PWD:/checkout:ro" -v "$2:/files:ro" "$1" \
+        sh /checkout/scripts/release "$3" "/files$4"
+}
+
+# scripts/install.sh with the version and the checksums of the archives in $out.
+installer() {
+    set -- -e "s/@VERSION@/$version/"
+    for target in $targets; do
+        name=qrun-$version-$target.tar.gz
+        (cd "$out" && sha256 -c "$name.sha256") >&2
+        sum=$(sha256 <"$out/$name")
+        set -- "$@" -e "s/@$target@/${sum%% *}/"
+    done
+    sed "$@" scripts/install.sh
+}
+
+# Runs the installer $2 with the PATH $1, on the archives in $out. Sets said.
+install_with() {
+    said=$(PATH=$1 HOME="$tmp/home" QRUN_INSTALL_DIR='' QRUN_INSTALL_FROM="$out" "$sh" "$2" 2>&1)
+}
+
+# Checks that the installer $2 with the PATH $1 refuses and says $3, and that the qrun from before is still there, alone.
+refuses() {
+    ! install_with "$1" "$2" || die "it installed, and should have said: $3"
+    echo "$said"
+    case $said in
+        *"$3"*) ;;
+        *) die "it should have said: $3" ;;
+    esac
+    [ "$(ls -Ai "$tmp/home/.local/bin")" = "$before" ] || die "it changed the folder"
+}
+
+try_installer() {
+    mkdir "$tmp/home" "$tmp/bin"
+    sh=$(command -v sh)
+    qrun=$tmp/home/.local/bin/qrun
+    export QRUN_HOME="$tmp" QRUN_CONFIG="$tmp/none"
+    trap 'stop_daemon; rm -rf "$tmp"' EXIT
+    install_with "$PATH" "$out/install.sh" || die "$said"
+    echo "$said"
+
+    # Again, while the qrun from before runs a job.
+    id=$("$qrun" submit -- sh -c 'i=0
+        until [ -e "$0" ] || [ $i -eq 120 ]; do sleep 1; i=$((i + 1)); done
+        echo "a job ran"; exit 7' "$tmp/go")
+    install_with "$PATH" "$out/install.sh" || die "$said"
+    : >"$tmp/go"
+    code=0
+    said=$("$qrun" wait "$id" 2>&1) || code=$?
+    echo "$said"
+    [ $code -eq 7 ] || die "the job ended with 7, and qrun wait with $code"
+
+    before=$(ls -Ai "$tmp/home/.local/bin")
+    sed 's/ sum=......../ sum=00000000/' "$out/install.sh" >"$tmp/other.sh"
+    refuses "$PATH" "$tmp/other.sh" "the checksum of"
+    for tool in cp find gzip mkdir mktemp mv rm rmdir sysctl tar uname; do
+        if there=$(command -v $tool); then ln -s "$there" "$tmp/bin/$tool"; fi
+    done
+    refuses "$tmp/bin" "$out/install.sh" "neither sha256sum nor shasum"
 }
 
 # The ids of the releases of the tag that are drafts ($1 is true) or published (false).
@@ -133,9 +192,12 @@ is_complete() {
 draft() {
     check_tag "$tag"
     [ -n "${GH_REPO:-}" ] || die "GH_REPO is not set. Only the workflow makes a draft"
+    installer | cmp - "$out/install.sh" || die "install.sh is not the one for these archives"
     cd "$out"
-    set --
-    want="draft true"
+    set -- install.sh
+    sum=$(sha256 install.sh)
+    want="draft true
+install.sh sha256:${sum%% *}"
     for target in $(printf '%s\n' $targets | sort); do
         name=qrun-$version-$target.tar.gz
         sha256 -c "$name.sha256"
@@ -168,9 +230,10 @@ command=$1
 shift
 # What the arguments name is seen from where the command was started.
 case $command/$# in
-    build/2 | draft/2)
-        mkdir -p "$2"
-        out=$(cd -- "$2" && pwd)
+    build/2 | draft/2 | installer/1 | try-installer/[12])
+        case $command in *installer) out=$1 ;; *) out=$2 ;; esac
+        mkdir -p "$out"
+        out=$(cd -- "$out" && pwd)
         ;;
     try/[12] | demo/1) archive=$(cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1") ;;
     check-tag/1 | suite/1) ;;
@@ -190,7 +253,13 @@ case $command in
         target=$1
         build
         ;;
-    try) if [ $# -eq 2 ]; then try_in "$2"; else try; fi ;;
+    try)
+        if [ $# -eq 2 ]; then
+            in_container "$2" "$(dirname "$archive")" try "/$(basename "$archive")"
+        else
+            try
+        fi
+        ;;
     demo)
         unpack
         scripts/overlap-demo.sh "$qrun"
@@ -199,6 +268,11 @@ case $command in
         target=$1
         cargo_for test --no-fail-fast
         ;;
+    installer)
+        installer >"$tmp/install.sh"
+        cp "$tmp/install.sh" "$out"
+        ;;
+    try-installer) if [ $# -eq 2 ]; then in_container "$2" "$out" try-installer ""; else try_installer; fi ;;
     draft)
         tag=$1
         draft

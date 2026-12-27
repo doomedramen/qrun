@@ -1,0 +1,118 @@
+#!/bin/sh
+# Installs qrun @VERSION@, a queue for heavy jobs: https://github.com/doomedramen/qrun
+#
+#   curl -LsSf https://github.com/doomedramen/qrun/releases/latest/download/install.sh | sh
+#
+# It downloads the archive for this system, compares it with the checksum below, and puts the program `qrun` into
+# ~/.local/bin. It asks nothing, needs no rights and changes no other file. If it fails, all is as before. A qrun that
+# is there already is replaced, also while it runs jobs: they go on.
+#
+#   QRUN_INSTALL_DIR     another folder for the program, as a full path
+#   QRUN_INSTALL_FROM    another address, or a folder, that has the archive
+
+fail() {
+    echo "qrun was not installed: $1" >&2
+    exit 1
+}
+
+# Takes away the temporary folder, and after an error also the folders that were made for the program.
+clean_up() {
+    [ -z "$tmp" ] || rm -rf "$tmp"
+    [ -z "$made" ] || find "$made" -depth -type d -exec rmdir {} \;
+}
+
+main() {
+    set -eu
+    version=@VERSION@
+    from=${QRUN_INSTALL_FROM:-https://github.com/doomedramen/qrun/releases/download/v$version}
+    dir=${QRUN_INSTALL_DIR:-${HOME:-}/.local/bin}
+    dir=${dir%/}
+    [ $# -eq 0 ] || fail "install.sh takes no arguments. Its first lines say what can be set"
+    [ -n "${QRUN_INSTALL_DIR:-}${HOME:-}" ] || fail "HOME is not set. Name a folder in QRUN_INSTALL_DIR"
+    case $dir in
+        /*) ;;
+        *) fail "the folder has to be a full path, and this is not: $dir" ;;
+    esac
+
+    system=$(uname -s)
+    cpu=$(uname -m)
+    # Under Rosetta, uname names the wrong processor.
+    if [ "$system" = Darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then cpu=arm64; fi
+    case $system/$cpu in
+        Darwin/arm64) target=aarch64-apple-darwin sum=@aarch64-apple-darwin@ ;;
+        Darwin/x86_64) target=x86_64-apple-darwin sum=@x86_64-apple-darwin@ ;;
+        Linux/aarch64) target=aarch64-unknown-linux-musl sum=@aarch64-unknown-linux-musl@ ;;
+        Linux/x86_64) target=x86_64-unknown-linux-musl sum=@x86_64-unknown-linux-musl@ ;;
+        *) fail "there is no ready-made one for $system on $cpu. With Rust: cargo install --locked qrun" ;;
+    esac
+    name=qrun-$version-$target
+    if command -v sha256sum >/dev/null; then
+        sha256=sha256sum
+    elif command -v shasum >/dev/null; then
+        sha256="shasum -a 256"
+    else
+        fail "neither sha256sum nor shasum is here, so the download could not be checked"
+    fi
+
+    # `mv` would follow a link to a folder, and a link to a file belongs to whoever made it.
+    if [ -L "$dir/qrun" ]; then fail "$dir/qrun is a link. Remove it, or name another folder in QRUN_INSTALL_DIR"; fi
+    if [ -d "$dir/qrun" ]; then fail "$dir/qrun is a folder"; fi
+
+    tmp=
+    made=
+    trap clean_up EXIT
+    trap 'fail "it was stopped"' HUP INT PIPE TERM
+    if [ ! -d "$dir" ]; then
+        made=$dir
+        while [ ! -e "${made%/*}/" ]; do made=${made%/*}; done
+        mkdir -p "$dir" || fail "could not make the folder $dir"
+    fi
+    # In the same folder, because only there `mv` puts the program in place in one step.
+    tmp=$(mktemp -d "$dir/.qrun-install.XXXXXX") || fail "could not write into the folder $dir"
+
+    case $from in
+        *://*)
+            if command -v curl >/dev/null; then
+                curl -fsSL --connect-timeout 30 --speed-time 60 "$from/$name.tar.gz" >"$tmp/archive"
+            elif command -v wget >/dev/null; then
+                wget -q -T 60 -O - "$from/$name.tar.gz" >"$tmp/archive"
+            else
+                fail "neither curl nor wget is here to download it"
+            fi
+            ;;
+        *) cp "$from/$name.tar.gz" "$tmp/archive" ;;
+    esac || fail "could not get $from/$name.tar.gz"
+    found=$($sha256 <"$tmp/archive") || fail "$sha256 does not work, so the download could not be checked"
+    [ "${found%% *}" = "$sum" ] || fail "the checksum of $from/$name.tar.gz is wrong"
+
+    tar -xzf "$tmp/archive" -C "$tmp" "$name/qrun" || fail "could not unpack $name.tar.gz"
+    [ "$("$tmp/$name/qrun" --version)" = "qrun $version" ] || fail "the new one does not start on this system"
+    # Never `cp`: on macOS a program that is overwritten while it runs cannot be started again.
+    mv -f "$tmp/$name/qrun" "$dir/qrun" || fail "could not put it into $dir"
+    made=
+    trap - HUP INT PIPE TERM
+    clean_up
+    tmp=
+
+    echo "qrun $version is installed: $dir/qrun"
+    first=$(command -v qrun) || first=
+    if [ "$first" = "$dir/qrun" ] || [ "$first" -ef "$dir/qrun" ]; then
+        echo "Try it: qrun run -- echo hello"
+        return
+    fi
+    # Files that are read by a shell without a terminal too, such as that of an agent.
+    case ${SHELL:-} in
+        */zsh) file=.zshenv ;;
+        */fish) file=.config/fish/config.fish ;;
+        */bash) if [ -e "${HOME:-}/.bash_profile" ]; then file=.bash_profile; else file=.profile; fi ;;
+        *) file=.profile ;;
+    esac
+    if [ -n "$first" ]; then
+        echo "But the command qrun is still another one, $first. Remove that, or put this line at the end of ~/$file:"
+    else
+        echo "That folder is not on your PATH. Put this line at the end of ~/$file, then restart terminals and agents:"
+    fi
+    echo "export PATH=\"$dir:\$PATH\""
+}
+
+main "$@"
