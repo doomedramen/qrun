@@ -14,6 +14,7 @@ use crate::status_last::{self, Shown};
 use crate::stopped;
 use crate::tail::{self, Tail, PIECE};
 use crate::tree::Uninterrupted;
+use crate::waited::{self, Waiting};
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -38,6 +39,8 @@ const RECORD_LIMIT: Duration = Duration::from_millis(500);
 const COMMAND_WIDTH: usize = 60;
 /// How many characters of a bad directory are shown: the longest path of macOS, so one that can exist is whole.
 const DIR_WIDTH: usize = 1024;
+/// What stands before the command of a task in the table, if each wait for it was stopped.
+const NOBODY_WAITS: &str = "(nobody waits) ";
 /// The result of a task that was cancelled before it ran: its word and its exit code.
 const CANCELLED: (&str, i32) = ("cancelled", 130);
 /// Under Gemini CLI, how long `run` and `wait` are silent before they say that they still wait. It ends a
@@ -135,12 +138,15 @@ fn is_old(t: &Task, now: DateTime<Utc>) -> bool {
 }
 
 /// Remove from the daemon the finished tasks that nobody has collected for a week, with their output
-/// and environment. The caller holds the lock. What fails is left for the next time: it must not hide
+/// and environment, and what is written down about waits for tasks that are gone. The caller holds the lock. What fails is left for the next time: it must not hide
 /// the result that the caller has just saved.
 fn prune_tasks(client: &Client) {
     let now = Utc::now();
-    let mut old = client.status().unwrap_or_default();
-    old.retain(|t| is_old(t, now));
+    let Ok(tasks) = client.status() else {
+        return;
+    };
+    let (old, others): (Vec<Task>, Vec<Task>) = tasks.into_iter().partition(|t| is_old(t, now));
+    waited::forget_all_but(&others.iter().map(|t| t.id).collect::<Vec<_>>());
     if !old.is_empty() {
         let _ = client.remove_all(&old);
     }
@@ -470,7 +476,7 @@ fn still(t: &Task, now: &Snapshot, at: DateTime<Utc>) -> String {
 /// Block until the task is done and return its result. `created` is the creation time of the task, if
 /// it is known; it is filled in once the task has been seen in the daemon, so `None` afterwards means
 /// that the result is an older, saved one. Silent for as long as `silence` says. `run` knows its task before
-/// this and has a `stopped::Line` already; for `wait` it begins with the first look at the task.
+/// this and has a `stopped::Line` and a `Waiting` already; for `wait` they begin with the first look at the task.
 fn wait_for(
     client: &Client,
     id: u64,
@@ -478,7 +484,7 @@ fn wait_for(
     silence: Option<Duration>,
 ) -> Result<Finished> {
     let mut sign = silence.map(SignOfLife::new);
-    let mut _line = None;
+    let (mut _line, mut _waiting) = (None, None);
     loop {
         // One question for each pause, so no `ask`: that would put another one before it.
         let now = match client.snapshot() {
@@ -494,6 +500,7 @@ fn wait_for(
                         // Only `wait` has not had the lock yet, and could wait for nothing.
                         daemon::check_lock()?;
                         _line = Some(stopped::Line::of(id));
+                        _waiting = Waiting::begin(id);
                     }
                     *created = Some(t.created_at);
                     if t.state.is_done() {
@@ -621,6 +628,8 @@ pub struct Queued {
     note: String,
     /// Says that the job this process runs in waits for the task.
     wait: Option<Wait>,
+    /// Says that somebody waits for the task.
+    waiting: Option<Waiting>,
 }
 
 /// A new task that the daemon has, but could not save. It outlives a try to take it back that was cut off.
@@ -943,6 +952,7 @@ fn queue(
             created_at: t.created_at,
             note: note(t, false, &now),
             wait: None,
+            waiting: None,
         })
     };
     let undo = |task: &mut Unsaved| match take_back(client, own, &mark, task)? {
@@ -994,6 +1004,7 @@ fn queue(
                     created_at: t.created_at,
                     note: note(t, !own(t), &now),
                     wait: None,
+                    waiting: None,
                 });
             }
             Some(_) => kept,
@@ -1001,6 +1012,7 @@ fn queue(
                 let id = next_id(tasks).map_err(if_lost)?;
                 let label = pueue::label(id, &mark);
                 let holders = holders.for_task(&label, tasks);
+                waited::expect(id);
                 asked.set(true);
                 client.add(group, &dir_s, &line, &label, holders)
             }
@@ -1018,6 +1030,9 @@ fn queue(
         }
     })?;
     queued.wait = job.and_then(|job| Wait::begin(job, queued.id, &lock));
+    if waits {
+        queued.waiting = Waiting::begin(queued.id);
+    }
     Ok(queued)
 }
 
@@ -1108,7 +1123,8 @@ pub fn unfinished(tasks: Vec<Task>) -> Vec<Task> {
     tasks.into_iter().filter(|t| !t.state.is_done()).collect()
 }
 
-/// The table of `status`: a header, and a line for each task.
+/// The table of `status`: a header, and a line for each task. Whether somebody waits is looked up after the look
+/// at the tasks, so a wait that has begun or ended by itself since then leaves no mark.
 pub fn table(tasks: &[Task], now: DateTime<Utc>) -> String {
     if tasks.is_empty() {
         return "qrun: queue empty\n".to_string();
@@ -1123,14 +1139,19 @@ pub fn table(tasks: &[Task], now: DateTime<Utc>) -> String {
             State::Running | State::Paused => fmt::duration(ran),
             _ => "-".into(),
         };
+        let mark = if waited::nobody_waits(t.id) {
+            NOBODY_WAITS
+        } else {
+            ""
+        };
         text += &format!(
-            "{:>4} {:<8} {:<8} {:>7} {:>7} {:<28} {}\n",
+            "{:>4} {:<8} {:<8} {:>7} {:>7} {} {mark}{}\n",
             t.id,
             fmt::cell(&t.group, 8),
             t.state.word(),
             fmt::duration(waited),
             ran,
-            fmt::cell(&home_short(&t.path), 28),
+            fmt::cell_end(&home_short(&t.path), 28),
             short_command(&t.command)
         );
     }
@@ -1403,7 +1424,7 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
 }
 
 /// Says that the jobs which the cancelled one waited for go on. They are not ended with it, because
-/// somebody else may wait for them too, and a wait outside a job cannot be seen.
+/// somebody else may wait for them too, and a wait of an older qrun cannot be seen.
 fn left_lines(tasks: &[Task], waited_for: &BTreeSet<u64>) -> String {
     let left = |t: &&Task| waited_for.contains(&t.id) && !t.state.is_done();
     let line = |t: &Task| {
@@ -1432,6 +1453,7 @@ pub fn cancel(id: u64) -> Result<i32> {
         }
     }
     stopped?;
+    waited::forget(id);
     // Collecting takes it again.
     drop(lock);
     let mut so_far = so_far.into_inner();

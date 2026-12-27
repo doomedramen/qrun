@@ -2066,7 +2066,7 @@ fn the_table_has_a_line_for_each_task_and_the_json_all_of_it() {
         .collect();
     let expected = [
         "0 test running  long ~ sleep 60",
-        "1 test queued long - ~/a-directory-with-a-long-n… sh -c 'sleep 60 # 01234567890123456789012345678901234567890…",
+        "1 test queued long - …-directory-with-a-long-name sh -c 'sleep 60 # 01234567890123456789012345678901234567890…",
         "2 a-long-… running  long ~ sleep 61",
         "3 other paused  long ~ sleep 62",
         "1000000004 default stashed  - ~ true",
@@ -2096,6 +2096,211 @@ fn the_table_has_a_line_for_each_task_and_the_json_all_of_it() {
         task(1000000004, "default", "stashed", home, "true"),
     ];
     assert_eq!(json, Value::from(expected.to_vec()));
+}
+
+/// What stands in the table before the command of a job that was left.
+const MARK: &str = " (nobody waits) ";
+const KILL: (&str, i32) = ("-KILL", libc::SIGKILL);
+
+/// What only the tests of the mark need.
+impl Env {
+    /// The ids of the tasks that `status` marks.
+    fn marked(&self) -> Vec<String> {
+        // So that it is no repeated check.
+        let _ = std::fs::remove_file(self.home.join("status-last"));
+        let o = self.qrun(&["status"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let table = out(&o);
+        let marked = table.lines().filter(|l| l.contains(MARK));
+        let id = |l: &str| l.split_whitespace().next().unwrap().to_string();
+        marked.map(id).collect()
+    }
+
+    fn until_marked(&self, ids: &[&str]) {
+        let ok = within_10s(|| self.marked() == ids);
+        assert!(ok, "{:?} and not {ids:?}", self.marked());
+    }
+
+    /// The names of the files about waits for tasks, sorted.
+    fn waited(&self) -> Vec<String> {
+        let files = std::fs::read_dir(self.daemon_file("waited")).unwrap();
+        let mut names: Vec<_> = files
+            .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+#[test]
+fn a_job_is_marked_once_each_wait_for_it_was_stopped() {
+    for stop in STOPS.into_iter().chain([KILL]) {
+        let e = Env::new(&format!("mark{}", stop.0));
+        // Only submitted, so it never gets the mark.
+        let blocker = e.submit("test", &e.until("first"));
+        let job = e.until("go");
+        let (run, _) = e.noted_run(&job);
+        assert_eq!(e.marked(), [""; 0], "somebody waits");
+        run.stop(stop);
+        assert_eq!(e.marked(), ["1"], "a queued job");
+
+        let wait = Background::start(e.stoppable(&["wait", "1"]));
+        e.until_marked(&[]);
+        let (attached, _) = e.noted_run(&job);
+        wait.stop(stop);
+        assert_eq!(e.marked(), [""; 0], "one of two was stopped");
+        attached.stop(stop);
+        assert_eq!(e.marked(), ["1"], "both were stopped");
+
+        e.make("first");
+        e.assert_wait(&blocker, 0, " ok (exit 0), ");
+        e.wait_for_state("1", "Running");
+        assert_eq!(e.marked(), ["1"], "a running job");
+        let json = out(&e.qrun(&["status", "--json"]));
+        assert!(!json.contains("nobody"), "{json}");
+        let wait = e.wait_beside("1");
+        e.until_marked(&[]);
+        e.make("go");
+        assert_eq!(wait.output().status.code(), Some(0));
+    }
+}
+
+#[test]
+fn the_mark_is_no_change_for_a_repeated_status() {
+    let e = Env::new("markrep");
+    e.submit("test", "sleep 60");
+    let (run, _) = e.noted_run("sleep 61");
+    wait_for_states(&e, &["running", "queued"]);
+    assert_status(&e, TABLE, "first call");
+    run.stop(KILL);
+    assert_repeat(&e, "1 running, 1 queued", "the mark has come");
+    assert_eq!(e.marked(), ["1"]);
+    let _wait = e.wait_beside("1");
+    e.until_marked(&[]);
+    assert_repeat(&e, "1 running, 1 queued", "the mark has gone");
+    assert_eq!(e.qrun(&["cancel", "1"]).status.code(), Some(0));
+}
+
+/// Without the file of the task: an older qrun has queued it.
+#[test]
+fn a_job_of_which_nothing_is_known_gets_no_mark() {
+    let e = Env::new("markold");
+    let id = e.submit("test", "sleep 60");
+    std::fs::remove_file(e.daemon_file("waited").join(&id)).unwrap();
+    e.wait_that_has_looked(&id, |_| ()).stop(KILL);
+    assert_eq!(e.marked(), [""; 0]);
+    assert_eq!(e.waited(), [""; 0]);
+}
+
+/// Its caller was told, so this wait was not stopped.
+#[test]
+fn a_wait_that_ends_with_an_error_leaves_no_mark() {
+    let e = Env::new("markerr");
+    let (run, _) = e.noted_run("sleep 60");
+    let _version = e.greet_with("99.0.0");
+    assert_eq!(run.output_within_10s().status.code(), Some(2));
+    std::fs::rename(e.daemon_file("real"), e.daemon_file("socket")).unwrap();
+    assert_eq!(e.marked(), [""; 0]);
+}
+
+/// As in a sandbox that lets a command read the files of the daemon only.
+#[test]
+fn a_wait_that_can_write_nothing_down_is_seen_all_the_same() {
+    let e = Env::new("markro");
+    let (run, _) = e.noted_run("sleep 60");
+    run.stop(KILL);
+    assert_eq!(e.marked(), ["0"]);
+    let dir = e.daemon_file("waited");
+    let allow = |dir_mode, file_mode| {
+        let set = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
+        };
+        set(&dir.join("0"), file_mode);
+        set(&dir, dir_mode);
+    };
+    allow(0o500, 0o400);
+    let wait = Background::start(e.stoppable(&["wait", "0"]));
+    e.until_marked(&[]);
+    wait.stop(KILL);
+    assert_eq!(e.marked(), ["0"]);
+    allow(0o700, 0o600);
+}
+
+/// A wait inside a job has a file in `waits/` as well.
+#[test]
+fn a_wait_inside_a_job_counts_like_any_other() {
+    let e = Env::new("markin");
+    let (inner, stop, go) = (e.until("inner"), e.until("stop"), e.until("go"));
+    std::fs::write(e.home.join("inner.sh"), inner).unwrap();
+    let script = format!(
+        "{QRUN} run -g gpu -- sh {}/inner.sh & {stop}; kill -9 $!; wait $!; {go}",
+        e.home.display()
+    );
+    let outer = e.submit("test", &script);
+    e.wait_for_state(&outer, "Running");
+    let begun = || e.waited().len() == 2 && e.home.join("daemon/waits").exists();
+    assert!(within_10s(begun), "{:?}", e.waited());
+    assert_eq!(e.marked(), [""; 0]);
+    let noted = || std::fs::read_dir(e.daemon_file("waits")).unwrap().count() == 1;
+    assert!(within_10s(noted), "the inner run does not wait");
+    let waits = || std::fs::read(e.daemon_file("waited").join("1")).is_ok_and(|t| !t.is_empty());
+    assert!(
+        within_10s(waits),
+        "the inner run does not say that it waits"
+    );
+    e.make("stop");
+    e.until_marked(&["1"]);
+    e.make("inner");
+    e.make("go");
+    e.assert_wait("1", 0, " ok (exit 0), ");
+    e.assert_wait(&outer, 0, " ok (exit 0), ");
+}
+
+#[test]
+fn what_is_known_about_waits_goes_with_the_task() {
+    let e = Env::new("markend");
+    let old = e.submit("other", "true");
+    e.wait_for_state(&old, "Done");
+    let (run, _) = e.noted_run("sleep 60");
+    run.stop(KILL);
+    let queued = e.submit("test", "sleep 61");
+    assert_eq!(e.waited(), [&*old, "1", &queued]);
+    e.wait_for_state("1", "Running");
+    assert_eq!(e.qrun(&["cancel", "1"]).status.code(), Some(0));
+    assert_eq!(e.waited(), [&*old, &queued]);
+    e.wait_for_state(&queued, "Running");
+
+    let last = e.submit("test", "sleep 62");
+    assert_eq!(e.qrun(&["cancel", &last]).status.code(), Some(0));
+    assert_eq!(e.waited(), [&*old, &queued], "cancelled in the queue");
+
+    // An older qrun leaves the file when it collects a task.
+    let dir = e.daemon_file("waited");
+    std::fs::write(dir.join("999"), "waited\n").unwrap();
+    let o = e.qrun(&["run", "-g", "other", "--", "true"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(e.waited(), [&*old, &queued], "a job has ended");
+
+    assert_eq!(e.qrun(&["cancel", &queued]).status.code(), Some(0));
+    e.age(&[(&old, WEEK + 1)]);
+    e.job("true");
+    assert_eq!(e.task_state(&old), None);
+    assert_eq!(e.waited(), [""; 0], "pruned");
+}
+
+#[test]
+fn a_watch_shows_the_mark_as_it_comes_and_goes() {
+    let e = Env::new("markwat");
+    let (run, _) = e.noted_run("sleep 60");
+    let mut w = Window::open(&e, 12, 160);
+    w.until_tasks(&["running"]);
+    let marked = |now: &[&str]| now.len() == 3 && now[2].contains(MARK);
+    assert!(!marked(&w.screen.text()), "{:?}", w.screen.text());
+    run.stop(KILL);
+    w.until("marked", marked);
+    let _wait = e.wait_beside("0");
+    w.until("without the mark", |now| now.len() == 3 && !marked(now));
+    assert_eq!(e.qrun(&["cancel", "0"]).status.code(), Some(0));
 }
 
 #[test]
@@ -6810,6 +7015,28 @@ mod linux {
         assert_eq!(o.status.code(), Some(3), "{}", err(&o));
         assert!(out(&o).contains("\nhi\n"), "{}", out(&o));
         assert_eq!(err(&o), "qrun: queued task 0 in group test\n");
+    }
+
+    /// As in a container that has the folder of qrun from outside: the same number means another process there.
+    #[test]
+    fn a_wait_in_another_pid_namespace_is_seen() {
+        let Some(mut first) = as_process_1() else {
+            return;
+        };
+        let e = Env::new("mark-ns");
+        let (run, _) = e.noted_run("sleep 60");
+        run.stop(KILL);
+        assert_eq!(e.marked(), ["0"]);
+        // It ends with `unshare`.
+        first.push("--kill-child");
+        let mut c = Command::new(first[0]);
+        c.args(&first[1..]).args([QRUN, "wait", "0"]);
+        c.env("QRUN_HOME", &e.home).env("GEMINI_CLI", "0");
+        c.env("QRUN_CONFIG", e.home.join("config.toml"));
+        let wait = Background::start(c);
+        e.until_marked(&[]);
+        wait.stop(KILL);
+        e.until_marked(&["0"]);
     }
 
     /// As with `docker run IMAGE qrun ...`: the kernel ends everything in there with process 1.
