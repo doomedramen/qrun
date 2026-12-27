@@ -17,6 +17,12 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   - `HOME` counts only for a user whose entry in the user database names no usable folder: there is no entry, the
     folder does not exist (as in some containers), or it is neither theirs nor writable for them (as for many
     system accounts, with `/` or `/dev`).
+  - The static Linux build finds the same users as every other program: one who is not in `/etc/passwd`, but in a directory service such as
+    LDAP or SSSD, it looks up with the system's `getent`. Where that hangs (it gets 5 seconds) or fails, the command ends with one line, exit 2 (see "Errors"). It
+    does not go by `HOME`, because that could be a second queue. No `getent`, or a user that it does not know: no entry, as above.
+    ([Decision](../decisions/2026-12-27-the-static-build-asks-getent.md).)
+  - Known fault: while a directory service is off or its server refuses, its users look like users without an entry, and `HOME` counts
+    (ticket `2026-12-27-a-dead-directory-server-looks-like-an-unknown-user.md`).
   - Another user is another queue, also root with the `HOME` of a user kept, as under some `sudo` settings: jobs
     of the two can overlap. Where `HOME` is the home folder of another user, every command but `instructions` says so in one line on stderr:
     `qrun: HOME is /home/me, the home of another user, but this is the queue in /root: jobs of the two can overlap`.
@@ -400,6 +406,9 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   - On Linux a sandbox often makes the files read-only, but so do some containers, and qrun cannot always tell. The line
     then has the reason and `if this command runs in a sandbox, qrun has to be allowed ...`.
   - ([Decision](../decisions/2026-12-24-how-qrun-tells-a-sandbox.md).)
+- The static Linux build cannot look up the user's home folder: one line, exit 2, before anything is queued, such as
+  `qrun: cannot look up the home folder of user 5001: the user database did not answer within 5 seconds`. With `QRUN_HOME` set, only
+  `run` and `submit` can end so, with exit 125, and with `QRUN_CONFIG` set too no command does.
 - The path of the socket is too long for the system (about 100 characters; it lies in
   `QRUN_HOME`): one line, exit 125.
 
@@ -419,7 +428,8 @@ two stands behind it. The CI runs those of Linux with and without a systemd user
 `a_closed_home_folder_is_a_daemon_that_cannot_be_reached`. In `src/config.rs`: `another_home_is_the_same_queue`,
 `the_user_database_is_read`, `home_counts_only_without_a_folder_in_the_user_database`,
 `home_counts_where_the_folder_is_neither_owned_nor_writable`, `root_with_the_home_of_a_user_is_told_of_the_other_queue`,
-`default_places_and_those_of_qrun_home`.
+`default_places_and_those_of_qrun_home`, `the_answer_of_getent_is_read`, `getent_gets_nothing_of_the_caller`,
+`a_getent_that_hangs_is_ended`. These run in every build, although only the static one asks `getent`.
 
 "Starting", what it has of the command: `a_job_sees_nothing_of_the_command_that_started_the_daemon`,
 `the_daemon_keeps_no_file_of_the_caller_open`, `a_job_has_usual_limits_whatever_started_the_daemon`,
@@ -552,6 +562,8 @@ Not tested:
   [this ticket](../../tickets/done/2026-12/2026-12-24-another-home-is-another-queue.md). What cannot be ended because it runs as
   another user is played by a process that takes no signal. `fakeroot` and a shared home folder are only in the
   [decision](../decisions/2026-12-24-the-user-names-the-queue.md).
+- A user of a directory service in the static build, with a `getent` that hangs, fails or is missing: it takes such a user, and root to replace
+  `getent`. By hand in a container in the ticket `2026-12-25-static-build-does-not-know-every-user.md`.
 - What macOS asks before a program reads in Documents, records the screen and the like: only the user can answer it. By hand,
   without a dialog, in two findings: [folders](../research/2026-12-24-macos-protected-folders.md),
   [the job's own program](../research/2026-12-26-permission-for-the-jobs-own-program.md).

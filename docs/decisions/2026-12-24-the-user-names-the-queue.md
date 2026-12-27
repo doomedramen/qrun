@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-another-home-is-another-queue.md |
-| Status | accepted |
+| Status | accepted; "a lookup that fails" in the second point is overturned for the static build by 2026-12-27-the-static-build-asks-getent.md: such a command ends with exit 2 |
 
 ## Decision
 

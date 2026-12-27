@@ -167,7 +167,9 @@ whoever moves the pin decides which older ones stay in it. An older command may 
 `~` in this table is the user's home folder in the user database (`getpwuid`), not `HOME`, so that every
 command of a user finds the same queue, lock, limits and results
 ([decision](decisions/2026-12-24-the-user-names-the-queue.md)). `HOME` counts only where the user has no
-entry there, or one whose folder does not exist or is neither owned by the user nor writable for them. `user_home` in `src/config.rs` makes that choice. In the
+entry there, or one whose folder does not exist or is neither owned by the user nor writable for them. `user_home` in `src/config.rs` makes that choice. The
+static Linux build reads `/etc/passwd` itself and asks the program `getent` for a user who is not in it, because its C library, musl, knows no directory service. Without an
+answer it does not go on ([decision](decisions/2026-12-27-the-static-build-asks-getent.md)). In the
 table of `status`, `~` is the caller's `HOME`, as in the caller's shell.
 
 | Path | Holds |
@@ -190,7 +192,7 @@ default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not
 - `125`: an error of qrun itself, a usage error included, or a job that could not be started or whose own code got lost
   ([log](features/log.md), "Result words").
 - `130`: the task was cancelled while queued (see [cancel](features/cancel.md)).
-- `2`: the daemon cannot be started or reached. One line with the reason is printed.
+- `2`: the daemon cannot be started or reached, or the static Linux build cannot look up whose queue it is. One line with the reason is printed.
 - No code, but the signal, for a `run` or `wait` that SIGTERM, SIGINT or SIGHUP stops: a shell sees 143, 130 or 129
   ([run](features/run.md), "When it is stopped").
 - A reader that goes away (`| head`) changes nothing: no message, and the exit code is the one
