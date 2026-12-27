@@ -1,13 +1,13 @@
 ---
 title: Build and test the four release binaries on GitHub, into a draft release
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: release
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-release-binaries
 rejections: 0
 blocked-by: 2026-12-24-ship-dependency-licences.md, 2026-12-25-static-build-does-not-know-every-user.md
 ---
