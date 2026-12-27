@@ -408,7 +408,8 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   - ([Decision](../decisions/2026-12-24-how-qrun-tells-a-sandbox.md).)
 - The static Linux build cannot look up the user's home folder: one line, exit 2, before anything is queued, such as
   `qrun: cannot look up the home folder of user 5001: the user database did not answer within 5 seconds`. With `QRUN_HOME` set, only
-  `run` and `submit` can end so, with exit 125, and with `QRUN_CONFIG` set too no command does.
+  `run` and `submit` can end so, with exit 125, and with `QRUN_CONFIG` set too no command does. If `HOME` is empty or unset as well, a
+  command that has to start the daemon can take 20 seconds and end with exit 2.
 - The path of the socket is too long for the system (about 100 characters; it lies in
   `QRUN_HOME`): one line, exit 125.
 
@@ -563,7 +564,7 @@ Not tested:
   another user is played by a process that takes no signal. `fakeroot` and a shared home folder are only in the
   [decision](../decisions/2026-12-24-the-user-names-the-queue.md).
 - A user of a directory service in the static build, with a `getent` that hangs, fails or is missing: it takes such a user, and root to replace
-  `getent`. By hand in a container in the ticket `2026-12-25-static-build-does-not-know-every-user.md`.
+  `getent`. The same goes for an `nscd` that never answers, whose socket only root can make, also with an empty `HOME`. By hand in a container in the ticket `2026-12-25-static-build-does-not-know-every-user.md`.
 - What macOS asks before a program reads in Documents, records the screen and the like: only the user can answer it. By hand,
   without a dialog, in two findings: [folders](../research/2026-12-24-macos-protected-folders.md),
   [the job's own program](../research/2026-12-26-permission-for-the-jobs-own-program.md).

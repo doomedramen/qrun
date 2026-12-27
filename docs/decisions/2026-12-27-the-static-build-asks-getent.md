@@ -11,7 +11,7 @@
 
 This is about the static build (musl) alone. The build for macOS and the one with glibc look the user up as before.
 
-- It reads `/etc/passwd` itself. Only a user who is not there costs a call of another program: `getent passwd UID`. Its sixth field is the
+- It reads `/etc/passwd` itself, without the lines that begin with `#`, `+` or `-`, which glibc takes for no entries either. Only a user who is not there costs a call of another program: `getent passwd UID`. Its sixth field is the
   home folder, and [the older decision](2026-12-24-the-user-names-the-queue.md) says when that folder counts.
 - It runs `/usr/bin/getent`, or that of NixOS in `/run/current-system/sw/bin`. It does not look in `PATH`, and `getent` gets nothing of the
   caller's environment.

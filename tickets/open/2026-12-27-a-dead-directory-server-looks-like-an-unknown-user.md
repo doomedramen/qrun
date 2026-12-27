@@ -2,7 +2,7 @@
 title: Do not take a user for unknown while the directory server is down
 status: open
 milestone: 3. Released
-priority: P1
+priority: P2
 area: daemon
 created: 2026-12-27
 raised-by: agent
@@ -47,3 +47,5 @@ static build: it ends with exit 2 after 5 seconds.
 ## Log
 
 - 2026-12-27: filed from the work on `2026-12-25-static-build-does-not-know-every-user.md`.
+- 2026-12-27: P2 instead of P1, by the review of that ticket: it takes an outage and a foreign `HOME` at once, the glibc build has it too, and
+  `docs/features/daemon.md` names it.

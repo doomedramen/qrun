@@ -116,8 +116,9 @@ impl Config {
 
 /// What `~` means to the caller. For output only: the queue goes by `user_home`.
 pub fn home() -> PathBuf {
-    match std::env::var_os("HOME") {
-        // The standard library asks the C library then, which this build must not do: see `database_home`.
+    match variable("HOME") {
+        // The standard library asks the C library then, also for an empty one, which this build must not do:
+        // see `database_home`.
         None if cfg!(target_env = "musl") => database_home(uid()).ok().flatten(),
         _ => std::env::home_dir(),
     }
@@ -166,7 +167,8 @@ pub fn other_users_home() -> Result<Option<String>, String> {
     if qrun_home().is_some() {
         return Ok(None);
     }
-    let (home, queue) = (home(), known_home()?);
+    let queue = known_home()?;
+    let home = home();
     let Ok(owner) = std::fs::metadata(&home).map(|m| m.uid()) else {
         return Ok(None);
     };
@@ -276,10 +278,13 @@ fn ask_getent(getent: &mut Command, uid: u32, end: Instant) -> Result<Option<Pat
 }
 
 /// The sixth field of the first line that is an entry of `uid`: `name:password:uid:gid:text:home:shell`. A
-/// line with another number of fields has a colon in one of them, and nobody can tell which is which.
+/// line with another number of fields has a colon in one of them, and nobody can tell which is which. A line that
+/// begins with `#`, `+` or `-` is a comment or a rule for `compat` of glibc, which takes none of them for an entry.
 fn home_in_entry(text: &[u8], uid: u32) -> Option<PathBuf> {
     let uid = uid.to_string();
-    text.split(|b| *b == b'\n').find_map(|line| {
+    let lines = text.split(|b| *b == b'\n');
+    let mut entries = lines.filter(|l| !matches!(l.first(), Some(b'#' | b'+' | b'-')));
+    entries.find_map(|line| {
         let fields: Vec<&[u8]> = line.split(|b| *b == b':').collect();
         match fields[..] {
             [_, _, u, _, _, home, _] if u == uid.as_bytes() => Some(OsStr::from_bytes(home).into()),
@@ -541,6 +546,14 @@ mod tests {
         // The first entry of the user, whatever else is there.
         let lines = "'a note\nbob:x:5002:5001::/home/bob:\ndora:x:5001:1::/a:\ndo:x:5001:1::/b:\n'";
         assert_eq!(says(&format!("printf {lines}")), home("/a"));
+        for start in ["#", "+", "-"] {
+            let off = format!("{start}dora:x:5001:5001::/old:/bin/sh");
+            assert_eq!(
+                says(&format!("echo '{off}'; echo {dora}")),
+                home("/home/dora")
+            );
+            assert_eq!(home_in_entry(off.as_bytes(), 5001), None, "{off}");
+        }
         // `choose_home` turns these two down, as it does with those of the C library.
         assert_eq!(says("echo dora:x:5001:5001:::/bin/sh"), home(""));
         assert_eq!(says("echo dora:x:5001:5001::home:"), home("home"));
