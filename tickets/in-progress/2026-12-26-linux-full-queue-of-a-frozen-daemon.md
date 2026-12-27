@@ -1,13 +1,13 @@
 ---
 title: Give up on a frozen daemon also when its connection queue is full on Linux
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: daemon
 created: 2026-12-26
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-linux-full-queue-of-a-frozen-daemon
 rejections: 0
 ---
 
