@@ -1,6 +1,6 @@
 ---
 title: Do not take a user for unknown while the directory server is down
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: daemon
@@ -77,3 +77,8 @@ static build: it ends with exit 2 after 5 seconds.
   - Linux machine, arm64: it passes in both builds. With `false` in the place of `config::is_home_of_user()` in `definition()` it fails (exit 3 of its script: another `HOME` was used).
   - Checks: clippy clean on macOS and for both Linux targets, `cargo fmt --check` clean. `timeout 600 cargo test --locked --no-fail-fast` in the Linux machine: exit 0, 400 tests
     (task 992), and with `--target aarch64-unknown-linux-musl`: exit 0, 400 tests (task 995). The whole suite was not run on macOS again.
+- 2026-12-27: merged into `main`. On Linux, a user whom the user database forgot while the directory server is down keeps the queue of the daemon that runs in
+  the home folder of the database. Review: approved, its one change made (above).
+  - Checks on the rebased branch. macOS: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo test --no-run`: exit 0;
+    `scripts/q run -g heavy -- gtimeout 600 cargo test`: exit 0 (task 1006). Linux machine, arm64: `cargo clippy --locked --all-targets -- -D warnings` and
+    `cargo test --locked`: exit 0 (task 1011); `cargo test --locked --target aarch64-unknown-linux-musl`: exit 0 (task 1015).
