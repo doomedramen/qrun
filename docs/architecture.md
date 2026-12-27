@@ -174,11 +174,13 @@ For [the project](features/status.md#the-project) in `status`, a task that is in
 `name` (of the project), `checkout` (the folder of the repository or of the worktree) and `worktree` (whether it is a linked one).
 
 - `run` and `submit` find it before they take the lock of qrun, because a disk can be slow, and write the file before the daemon
-  gets the task. They have looked at the directory by then anyway. One that attaches writes it too, for a task of an older qrun.
+  gets the task. They have looked at the directory by then anyway, so a dead network drive that it is on has held them up already. But a file
+  `.git` can lead to another drive: if that one does not answer, `run` and `submit` hang here, before anything is queued. They hold no lock
+  then, so no other command waits for them. One that attaches writes the file too, for a task of an older qrun.
 - They look for `.git` in the directory and in each one above on the same file system, as git does. A `.git` that is a
   folder with a `HEAD` is that of the repository itself. One that is a file leads to a worktree's own folder, and `commondir` in that to
   the repository: the project is the folder that holds it, if its name begins with a dot (`.git`, `.bare`), or itself without `.git` at the end
-  (`shop.git`). Without a `commondir` it is a repository that keeps its `.git` elsewhere, or, with `modules` in the path, a submodule, and
+  (`shop.git`). Without a `commondir` it is a repository that keeps its `.git` elsewhere, or, if that is below the folder `modules` of another git folder, a submodule, and
   then the repository around it counts.
 - `status` reads only these files. `--watch` reads each once.
 - They are deleted with those in `waited/`: by `cancel`, and by whoever collects a task.

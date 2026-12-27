@@ -1162,15 +1162,15 @@ pub fn table(tasks: &[Task], projects: &Projects, now: DateTime<Utc>, window: us
         waited: String,
         ran: String,
         project: &'a str,
-        /// The folder, and the path below it.
+        /// As `fmt::cell_path` takes it.
         dir: (String, String),
         mark: &'a str,
     }
     let row = |t| -> Row {
         let (waited, ran) = times(t, now);
-        let project = projects.get(t.id);
-        let place = project.and_then(|p| Some((&*p.name, p.place(&t.path)?)));
-        let (project, dir) = place.unwrap_or_else(|| ("-", (home_short(&t.path), String::new())));
+        let (project, folder, below) = projects
+            .place(t.id, &t.path)
+            .unwrap_or_else(|| ("-", String::new(), home_short(&t.path)));
         Row {
             id: t.id.to_string(),
             group: &t.group,
@@ -1180,7 +1180,7 @@ pub fn table(tasks: &[Task], projects: &Projects, now: DateTime<Utc>, window: us
                 _ => "-".into(),
             },
             project,
-            dir,
+            dir: (folder, below),
             mark: if waited::nobody_waits(t.id) {
                 NOBODY_WAITS
             } else {
@@ -1198,11 +1198,7 @@ pub fn table(tasks: &[Task], projects: &Projects, now: DateTime<Utc>, window: us
     let ran = widest(6, &|r| r.ran.len());
     let mark = widest(0, &|r| r.mark.len());
     let project = widest(7, &|r| fmt::columns(r.project)).min(PROJECT_MOST);
-    let dir = widest(3, &|r| match &*r.dir.1 {
-        "" => fmt::columns(&r.dir.0),
-        below => fmt::columns(&r.dir.0) + 1 + fmt::columns(below),
-    })
-    .min(DIR_MOST);
+    let dir = widest(3, &|r| fmt::columns(&fmt::path(&r.dir.0, &r.dir.1))).min(DIR_MOST);
     // Seven spaces between the columns, and two that `--watch` needs for a cut line.
     let others = id + group + STATE_WIDTH + waited + ran + mark + COMMAND_LEAST + 7 + 2;
     let (project, dir) = shares(project, dir, window.saturating_sub(others));

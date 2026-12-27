@@ -2186,6 +2186,10 @@ fn the_table_names_the_project_of_a_job_wherever_it_runs() {
         "",
         &["init", "-q", "--separate-git-dir", "apart.git", "own"],
     );
+    // No submodule: this folder `modules` is not in one of git.
+    e.folder("modules");
+    let inner = ["init", "-q", "--separate-git-dir", "modules/inner.git"];
+    e.git("", &[&inner[..], &["shop/inner"]].concat());
     // A submodule belongs to the project that it is in.
     e.repository("super");
     e.git("super", &["submodule", "--quiet", "add", "../shop", "lib"]);
@@ -2205,6 +2209,7 @@ fn the_table_names_the_project_of_a_job_wherever_it_runs() {
         ("hidden", "hidden ."),
         ("hidden/tree/src", "hidden tree/src"),
         ("own/src", "own ./src"),
+        ("shop/inner/src", "inner ./src"),
         ("super/lib", "super ./lib"),
         ("superfix/lib", "super superfix/lib"),
     ];
@@ -2341,6 +2346,52 @@ fn the_table_shows_the_command_and_the_mark_in_80_columns() {
     w.resize(12, 160);
     let first = format!(" shop    {long}     sleep 60.25");
     w.until("room", |now| now.len() == 6 && now[2].ends_with(&first));
+}
+
+/// They are named after branches, with a folder for the part before the slash.
+#[test]
+fn worktrees_with_the_same_folder_name_differ_in_the_table() {
+    let e = Env::new("projsame");
+    e.repository("shop");
+    let mut last = String::new();
+    for name in ["feature/login", "bugfix/login"] {
+        e.git(
+            "shop",
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                name,
+                &format!("../wt/{name}"),
+            ],
+        );
+        let folder = e.folder(&format!("wt/{name}"));
+        e.submit_in(&folder, &["sleep", "60"]);
+        last = e.submit_in(&e.folder(&format!("wt/{name}/src/api")), &["sleep", "60"]);
+    }
+    // 80 columns, because `places` has no terminal.
+    let places = [
+        "shop feature/login",
+        "shop feature/login/…",
+        "shop bugfix/login",
+        "shop bugfix/login/…pi",
+    ];
+    assert_eq!(e.places(), places);
+
+    // With a mark there is less room.
+    let wait = Background::start(e.stoppable(&["wait", &last]));
+    let waits = || std::fs::read(e.daemon_file("waited").join(&last)).is_ok_and(|t| !t.is_empty());
+    assert!(within_10s(waits), "it does not wait");
+    wait.stop(KILL);
+    e.until_marked(&[&*last]);
+    let places = [
+        "shop feature/…n",
+        "shop feature/…i",
+        "shop bugfix/…in",
+        "shop bugfix/…pi",
+    ];
+    assert_eq!(e.places(), places);
 }
 
 #[test]

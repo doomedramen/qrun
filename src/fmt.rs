@@ -95,14 +95,36 @@ pub fn cell_end(text: &str, most: usize) -> String {
     format!("…{end}{}", " ".repeat(most.saturating_sub(taken)))
 }
 
-/// A folder and the path below it, as `cell_end` makes it. The path gives way first.
+/// A folder and the path below it. Either can be empty.
+pub fn path(folder: &str, below: &str) -> String {
+    let slash = if folder.is_empty() || below.is_empty() {
+        ""
+    } else {
+        "/"
+    };
+    format!("{folder}{slash}{below}")
+}
+
+/// A `path` as `cell_end` makes it. The path below the folder gives way first. If the folder has others before it,
+/// they are what tells it from one of the same name, so the first of them gives way last.
 pub fn cell_path(folder: &str, below: &str, most: usize) -> String {
-    if below.is_empty() {
-        return cell_end(folder, most);
+    let whole = path(folder, below);
+    let first = folder.split_once('/').map(|(first, _)| first);
+    let kept = match first {
+        _ if !below.is_empty() && columns(folder) + 1 < most => folder,
+        Some(first) => first,
+        None if below.is_empty() => "",
+        None => folder,
+    };
+    if kept.is_empty() {
+        return cell_end(&whole, most);
     }
-    match most.checked_sub(columns(folder) + 1) {
-        None | Some(0) => cell_end(&format!("{folder}/…"), most),
-        Some(left) => cell_end(&format!("{folder}/{}", cell_end(below, left)), most),
+    match most.saturating_sub(columns(kept) + 1) {
+        0 => cell_end(&format!("{kept}/…"), most),
+        left => {
+            let rest = cell_end(&whole[kept.len() + 1..], left);
+            cell_end(&format!("{kept}/{rest}"), most)
+        }
     }
 }
 
@@ -165,5 +187,21 @@ mod tests {
         assert_eq!(cell_path("fix-login", "", 10), "fix-login ");
         assert_eq!(cell_path("fix-login", "", 6), "…login");
         assert_eq!(cell_path(".", "crates/core", 8), "./…/core");
+        assert_eq!(cell_path("", "~/a/directory", 10), "…directory");
+    }
+
+    #[test]
+    fn a_folder_gives_way_before_the_one_that_tells_it_from_another() {
+        let cell = |most| cell_path("feature/login", "src/api", most);
+        assert_eq!(cell(21), "feature/login/src/api");
+        assert_eq!(cell(20), "feature/login/…c/api");
+        assert_eq!(cell(15), "feature/login/…");
+        assert_eq!(cell(14), "feature/…c/api");
+        assert_eq!(cell(9), "feature/…");
+        assert_eq!(cell(8), "…ature/…");
+        assert_eq!(cell_path("feature/login", "", 14), "feature/login ");
+        assert_eq!(cell_path("feature/login", "", 10), "feature/…n");
+        assert_eq!(cell_path("bugfix/login", "", 10), "bugfix/…in");
+        assert_eq!(cell_path("/login", "", 5), "…ogin");
     }
 }

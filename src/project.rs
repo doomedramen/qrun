@@ -36,7 +36,7 @@ impl Project {
                 Ok(m) if m.is_file() => {
                     let place = place_of(folder, &git)?;
                     let linked = Project::linked(folder, &place)?;
-                    if !place.iter().any(|part| part == "modules") || linked.is_worktree {
+                    if linked.is_worktree || !is_of_submodule(&place) {
                         return Some(linked);
                     }
                     submodule.get_or_insert(linked);
@@ -74,20 +74,6 @@ impl Project {
         Some(Project::at(folder, name, true))
     }
 
-    /// Where in the project the job with this directory runs: the folder of the worktree, or `.` for that of
-    /// the repository, and the path below it.
-    pub fn place(&self, dir: &str) -> Option<(String, String)> {
-        let checkout = Path::new(&self.checkout);
-        let below = Path::new(dir).strip_prefix(checkout).ok()?;
-        let folder = match name(checkout) {
-            _ if !self.is_worktree => ".".into(),
-            // Some tools give each worktree the name of the project, in a folder of its own.
-            same if same == self.name => format!("{}/{same}", name(checkout.parent()?)),
-            other => other,
-        };
-        Some((folder, below.to_string_lossy().into_owned()))
-    }
-
     /// To be called before the daemon gets a new task.
     pub fn note(&self, id: u64) {
         let v = json!({"name": self.name, "checkout": self.checkout, "worktree": self.is_worktree});
@@ -113,6 +99,18 @@ fn name(folder: &Path) -> String {
 /// Git passes over a folder `.git` that is none of its own.
 fn is_git_dir(git: &Path) -> bool {
     fs::symlink_metadata(git.join("HEAD")).is_ok()
+}
+
+/// Git keeps the files of a submodule in the folder `modules` of the repository around it.
+fn is_of_submodule(git: &Path) -> bool {
+    let mut above = git.ancestors().skip(1);
+    above.any(|folder| folder.ends_with("modules") && folder.parent().is_some_and(is_git_dir))
+}
+
+/// The last parts of a path, so many of them.
+fn end(path: &Path, parts: usize) -> PathBuf {
+    let all = path.components().count();
+    path.components().skip(all - parts).collect()
 }
 
 /// What the file `.git` in a folder names, if that is there.
@@ -166,7 +164,64 @@ impl Projects {
         }
     }
 
-    pub fn get(&self, id: u64) -> Option<&Project> {
-        self.0.get(&id)
+    /// The name of the project of a task with this directory, and where in the project that is: the folder of the
+    /// worktree, or `.` for that of the repository, and the path below it.
+    pub fn place(&self, id: u64, dir: &str) -> Option<(&str, String, String)> {
+        let project = self.0.get(&id)?;
+        let below = Path::new(dir).strip_prefix(&project.checkout).ok()?;
+        let below = below.to_string_lossy().into_owned();
+        Some((&project.name, self.folder(project), below))
+    }
+
+    /// With as many of the folders around it as it takes to tell a worktree from the others of its project.
+    fn folder(&self, project: &Project) -> String {
+        if !project.is_worktree {
+            return ".".into();
+        }
+        let checkout = Path::new(&project.checkout);
+        let is_other = |p: &&Project| {
+            p.is_worktree && p.name == project.name && p.checkout != project.checkout
+        };
+        let others: Vec<&Project> = self.0.values().filter(is_other).collect();
+        // Some tools give each worktree the name of the project, in a folder of its own.
+        let least = 1 + usize::from(name(checkout) == project.name);
+        let own = (least..checkout.components().count())
+            .map(|parts| end(checkout, parts))
+            .find(|end| !others.iter().any(|p| Path::new(&p.checkout).ends_with(end)));
+        own.map_or(project.checkout.clone(), |end| {
+            end.to_string_lossy().into_owned()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worktrees_with_folders_of_the_same_name_are_told_apart() {
+        let worktrees = [
+            ("shop", "/dev/wt/feature/login", "feature/login"),
+            ("shop", "/dev/wt/bugfix/login", "bugfix/login"),
+            ("shop", "/dev/wt/cart", "cart"),
+            // Two jobs in one worktree.
+            ("shop", "/dev/wt/cart", "cart"),
+            ("shop", "/a/x/pay", "a/x/pay"),
+            ("shop", "/b/x/pay", "b/x/pay"),
+            ("shop", "/b/y/pay", "y/pay"),
+            ("shop", "/pay", "/pay"),
+            ("shop", "/one/ab12/shop", "one/ab12/shop"),
+            ("shop", "/two/ab12/shop", "two/ab12/shop"),
+            ("shop", "/two/cd34/shop", "cd34/shop"),
+            ("other", "/dev/other/login", "login"),
+        ];
+        let project = |(name, checkout, _): &(&str, &str, &str)| {
+            Project::at(Path::new(checkout), name.to_string(), true)
+        };
+        let projects = Projects((0..).zip(worktrees.iter().map(project)).collect());
+        for (id, (name, checkout, folder)) in (0..).zip(worktrees) {
+            let place = projects.place(id, &format!("{checkout}/src/a"));
+            assert_eq!(place, Some((name, folder.into(), "src/a".into())));
+        }
     }
 }

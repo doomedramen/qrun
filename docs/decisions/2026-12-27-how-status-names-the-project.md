@@ -15,6 +15,8 @@ The human asked for the name of the repository in the list of tasks. These are t
 1. **A column of its own**, `PROJECT`, before `DIR`. `-` outside a repository.
 2. **`DIR` is the place in the project**: `.` for its own folder, `./src` below it, `fix-login` or `fix-login/src` for a linked worktree, wherever
    that lies. A worktree that has the name of the project is shown with the folder it is in, `ab12/shop`.
+   If the table has another worktree of the project whose folder has the same name, as many folders are put before it as it takes to differ:
+   `feature/login` and `bugfix/login`. In a narrow window the first of them gives way last.
 3. **The name** is that of the folder of the repository. A submodule belongs to the project around it. For a bare repository it is its folder
    without `.git`, or the folder around it if its own is hidden (`shop/.bare`).
 4. **It is found when the job is queued** and noted in a file, `projects/ID`. `status` looks at nothing else. An attached `run` or `submit`

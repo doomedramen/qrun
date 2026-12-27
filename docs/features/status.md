@@ -42,12 +42,16 @@ place in it:
 | `~/shop/.claude/worktrees/fix-login`, a linked worktree | `shop` | `fix-login` |
 | `~/fix-login/src`, a linked worktree beside it | `shop` | `fix-login/src` |
 | `~/worktrees/ab12/shop`, a linked worktree with the name of the project | `shop` | `ab12/shop` |
+| `~/wt/feature/login` and `~/wt/bugfix/login`, linked worktrees that are both in the table | `shop` | `feature/login` and `bugfix/login` |
 | `~/shop/libs/tls`, a submodule | `shop` | `./libs/tls` |
 | `~/fix-login`, a worktree of the bare repository `~/shop.git` or `~/shop/.bare` | `shop` | `fix-login` |
 | `~/Downloads`, in no repository | `-` | `~/Downloads` |
 
 - The name is that of the folder on the disk, not that of the remote, and the same for all worktrees of a repository.
-- In a directory that is too long, the part below the folder of the worktree goes first: `fix-login/…/core`, then `…x-login/…`.
+- A worktree is shown by its last folder. If another worktree of the project in the table has the same one, as many folders before it are
+  shown as it takes to differ.
+- In a directory that is too long, the part below the folder of the worktree goes first: `fix-login/…/core`, then `…x-login/…`. Where folders
+  before it are shown, the first of them goes last, because it tells the two apart: `feature/…`.
 - Without a project, `PROJECT` is `-` and `DIR` the whole directory, with the home directory shown as `~`. That is so outside a
   repository, where git's files cannot be read or lead nowhere, and for a job that qrun has not noted down: one of an older qrun, until a
   `run` or `submit` attaches to it, or of somebody else's pueue.
@@ -189,10 +193,12 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 "Table", what gives way: `the_table_shows_the_command_and_the_mark_in_80_columns` (`--watch`, also in a wider window), and in `src/cmd.rs`:
 `the_directory_gives_way_before_the_project`.
 
-"The project": `the_table_names_the_project_of_a_job_wherever_it_runs` (each row of the list, and that `--json` is as before),
+"The project": `the_table_names_the_project_of_a_job_wherever_it_runs` (the other rows of the list, and that `--json` is as before),
 `a_job_outside_a_project_shows_its_directory`, `a_job_keeps_its_project_when_the_folder_is_gone`,
 `a_job_of_an_older_qrun_gets_its_project_when_somebody_attaches`, `a_watch_reads_the_project_of_a_task_once`. In `src/fmt.rs`:
-`a_path_below_a_folder_gives_way_before_the_folder`. Not tested: a network drive that does not answer; that `status` does not look is
+`a_path_below_a_folder_gives_way_before_the_folder`, `a_folder_gives_way_before_the_one_that_tells_it_from_another`. Two worktrees with the
+same folder name: `worktrees_with_the_same_folder_name_differ_in_the_table` (in 80 columns, also with the mark), and in `src/project.rs`:
+`worktrees_with_folders_of_the_same_name_are_told_apart`. Not tested: a network drive that does not answer; that `status` does not look is
 shown by a folder that is gone.
 
 "The mark": `a_job_is_marked_once_each_wait_for_it_was_stopped` (also that a submitted job has none, and that a new `wait` or an attached
