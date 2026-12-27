@@ -2332,7 +2332,7 @@ fn the_table_shows_the_command_and_the_mark_in_80_columns() {
         " shop    …-worktree sleep 60.25",
         " shop    …orktree/… sleep 60.5",
         " shop    …f-another sleep 60.25",
-        " shop    …another/… (nobody waits) sleep 60…",
+        " shop    …another/… (nobody waits) sleep 60.5",
     ];
     w.until("the mark", |now| now.len() == 6 && now[5].contains(MARK));
     assert!(ends(&w.screen.text(), marked), "{:?}", w.screen.text());
