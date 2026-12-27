@@ -27,6 +27,9 @@ queues and returns at once, `wait` blocks until the task is done.
   [log](log.md). That needs no daemon ([daemon](daemon.md), "Errors").
 - Under Gemini CLI it says every 4 minutes that it still waits, as `run` does: see "Under Gemini CLI" in
   [run](run.md).
+- When SIGTERM, SIGINT or SIGHUP stops it, it says that its task goes on and ends by that signal, as `run` does: see "When it is
+  stopped" in [run](run.md). It does so once it has seen the task in the daemon, so not for an id that it has not found yet, or
+  for a saved result.
 - On a task that is cancelled while this `wait` blocks: see [cancel](cancel.md).
 - Inside a job, on a task that could only end after that job: one line, exit 125. It names the state of the
   task, which goes on, and says that `qrun wait ID` prints its result once this job has ended. See
@@ -63,6 +66,7 @@ mean another task: `every_task_has_an_id_and_saved_files_of_its_own`,
 `wait_log_and_cancel_leave_a_later_job_alone`, `a_job_that_an_attached_run_collected_keeps_its_id`,
 `wait_and_log_say_which_task_a_saved_result_belongs_to`, `a_saved_result_needs_no_daemon`,
 `a_cancelled_queued_task_is_reported_as_cancelled`, `a_wait_that_would_never_end_is_refused`,
+`a_stopped_run_or_wait_says_that_its_job_goes_on`, `a_line_that_cannot_be_written_keeps_no_stopped_wait`,
 `a_job_and_the_task_it_attached_to_do_not_wait_for_each_other`, `every_command_starts_the_daemon` (an id that was
 never given), `a_queue_file_that_cannot_be_read_is_kept_and_named_once`.
 

@@ -195,6 +195,32 @@ already queued or running, end as under "Inside a job".
   `QRUN_HOME`s, one with a job that clears its environment or runs an older qrun, and one that a lowered
   limit closes.
 
+## When it is stopped
+
+A `run` or [wait](submit-wait.md) that gets SIGTERM, SIGINT (Ctrl-C) or SIGHUP, for example at the time limit of a harness, prints
+one line on stderr. Its job is not touched:
+
+```
+qrun: stopped waiting; task 12 goes on: qrun wait 12 prints its result, qrun cancel 12 ends it
+```
+
+- It then ends by the same signal, so a shell sees 143, 130 or 129.
+- The line never holds up the end. If stderr takes nothing at that moment, such as a full pipe that nobody reads, there is no line.
+  If another process fills stderr in the very moment of the write, `run` ends without the line after at most a second. A second
+  signal changes nothing.
+- The line comes from the moment when `run` knows its task, queued or attached to, until it begins to print the result. If the job
+  has just ended, `qrun wait 12` has its result all the same. Before and after that, a signal ends `run` without a word.
+- A signal that was ignored when `run` started, as SIGHUP is under `nohup`, stays ignored.
+- As process 1 of a container, `run` goes on after such a signal, without a word: the system keeps from process 1 every signal
+  that it does not handle, and would end the job with it.
+- SIGKILL cannot be noticed, so there is no line.
+
+The line is wrong where the job ends with the command after all: in a container or sandbox that has the daemon inside and ends with
+this command, although `run` is not process 1 there. qrun cannot tell that.
+
+(Human, 2026-12-26, [decision](../decisions/2026-12-26-answers-to-the-review-pack-of-milestone-2.md);
+[details](../decisions/2026-12-27-when-a-stopped-wait-says-that-its-job-goes-on.md).)
+
 ## Under Gemini CLI
 
 Gemini CLI cancels a command that prints nothing for 5 minutes. So where `GEMINI_CLI` is `1`, `run` and [wait](submit-wait.md) print one line
@@ -266,8 +292,8 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
 - The saved log cannot be read: one line on stderr with the reason, in place of the header and the
   output. If reading fails after some lines were printed, the reason comes after them. Either way the
   result line and the exit code are those of the job.
-- If `run` itself is killed (for example by a harness timeout), the task stays queued
-  or running. Running the same command again re-attaches; `qrun cancel ID` removes
+- If `run` itself is stopped or killed (for example by a harness timeout), the task stays queued
+  or running, and `run` says so if it can ("When it is stopped"). Running the same command again re-attaches; `qrun cancel ID` removes
   it. If the job has ended by then, see "A result nobody has read".
 
 ## After the job
@@ -355,6 +381,14 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 `a_run_that_is_killed_leaves_its_running_job_alone`. In `src/cmd.rs`:
 `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.
 
+"When it is stopped": `a_stopped_run_or_wait_says_that_its_job_goes_on`, `a_run_that_is_blocked_is_stopped_at_once` (also a job
+that has just ended), `a_line_that_cannot_be_written_keeps_no_stopped_wait`,
+`a_run_that_has_no_task_yet_is_stopped_without_a_word`,
+`a_run_that_is_stopped_while_it_prints_does_not_say_that_its_job_goes_on`, `a_signal_that_was_ignored_stops_no_run`,
+`a_run_that_is_process_1_is_not_stopped` (Linux), `the_daemon_and_the_jobs_of_a_waiting_run_are_stopped_as_usual`. In
+`src/stopped.rs`: `a_line_that_blocks_ends_the_process_all_the_same`,
+`a_program_that_is_started_meanwhile_is_stopped_as_usual`. SIGKILL: `a_run_that_is_killed_leaves_its_running_job_alone`.
+
 "Under Gemini CLI": `under_gemini_cli_a_wait_says_where_its_job_stands`, `without_gemini_cli_a_wait_is_silent`,
 `a_sign_of_life_that_cannot_be_written_changes_no_wait`. In `src/cmd.rs`:
 `a_sign_of_life_is_due_after_every_four_minutes`, `a_sign_of_life_names_the_state_and_the_place_or_the_time`.
@@ -372,4 +406,5 @@ Not tested:
   that is longer in any case.
 - The circles that are not noticed, and the calls that are refused although both jobs would have ended: these are
   limits of what qrun can see, not promises.
+- "When it is stopped": a second signal, because it would have to come within the microseconds of the first one.
 - "Under Gemini CLI" in Gemini CLI itself. By hand in a pseudo-terminal with `GEMINI_CLI=1`, with a wait of 9 minutes.

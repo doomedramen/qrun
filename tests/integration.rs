@@ -1195,8 +1195,9 @@ fn the_daemon_and_the_jobs_of_a_waiting_run_are_stopped_as_usual() {
     let e = Env::new("stopinherit");
     let blocker = e.submit("test", "sleep 60");
     e.wait_for_state(&blocker, "Running");
+    // The shell names the command that was stopped, so what this one prints must not stand in it as it is.
     let script =
-        "for s in TERM INT HUP; do sh -c \"kill -$s \\$\\$; echo goes on\"; done; echo end";
+        r#"for s in TERM INT HUP; do sh -c "kill -$s \$\$; echo sur''vived"; done; echo end"#;
     let mut c = e.stoppable(&["run", "-g", "test", "--", "sh", "-c", script]);
     // On Linux the daemon is then a descendant of this command.
     c.env_remove("XDG_RUNTIME_DIR")
@@ -1207,7 +1208,7 @@ fn the_daemon_and_the_jobs_of_a_waiting_run_are_stopped_as_usual() {
     let o = run.output();
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     assert!(out(&o).contains("\nend\n"), "{}", out(&o));
-    assert!(!out(&o).contains("goes on"), "{}", out(&o));
+    assert!(!out(&o).contains("survived"), "{}", out(&o));
     e.stop_daemon();
 }
 

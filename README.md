@@ -146,8 +146,9 @@ Behaviour notes:
   from the saved result, and its first line then says which task that was:
   `qrun: saved result of task 12, created 2026-12-18 21:15:00: cargo test --release`.
   `log` says the same, on stderr unless `--print` is given.
-- If `run` is killed (for example by an agent harness timeout) the task stays queued or running, and `qrun wait ID` gives
-  its result, also after its end. `qrun cancel ID` ends it. The same command again attaches only while the task is
+- If `run` or `wait` is stopped (for example by an agent harness timeout) the task stays queued or running, and `qrun wait ID`
+  gives its result, also after its end. `qrun cancel ID` ends it. SIGTERM, SIGINT and SIGHUP make it say so:
+  `qrun: stopped waiting; task 12 goes on: qrun wait 12 prints its result, qrun cancel 12 ends it`. The same command again attaches only while the task is
   unfinished. After that it is queued anew, and a second note names the result that nobody has read:
   `qrun: task 12, the same command, finished 2m05s ago; qrun wait 12 prints its result`.
 - `log` of a task that has not ended gives the path of a copy of the output so far. That file does not grow; call `log` again

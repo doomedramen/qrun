@@ -41,6 +41,7 @@ last `status` call showed.
 | `src/tail.rs` | The end of a log as `run` and `wait` print it: which lines, how much of each, and the header. |
 | `src/out.rs` | Writes to stdout and stderr, where a reader that went away is not an error ("Exit codes" below). |
 | `src/quote.rs` | Shell-quotes an argument list into one command line. |
+| `src/stopped.rs` | The line of a `run` or `wait` that a signal stops, and its end by that signal ([run](features/run.md), "When it is stopped"). |
 | `src/status_last.rs` | What `status` showed last: its file, and whether a call only repeats it. |
 | `tests/integration.rs` | End-to-end tests. |
 | `scripts/q` | Queues the heavy commands of this project's own loop ([dogfooding](#dogfooding)). Not part of the tool. |
@@ -189,6 +190,8 @@ default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not
   ([log](features/log.md), "Result words").
 - `130`: the task was cancelled while queued (see [cancel](features/cancel.md)).
 - `2`: the daemon cannot be started or reached. One line with the reason is printed.
+- No code, but the signal, for a `run` or `wait` that SIGTERM, SIGINT or SIGHUP stops: a shell sees 143, 130 or 129
+  ([run](features/run.md), "When it is stopped").
 - A reader that goes away (`| head`) changes nothing: no message, and the exit code is the one
   the command would have had. Any other failure to write is one line on stderr; `run` and
   `wait` then still exit with the job's code, the other commands with 125. What the command did
@@ -201,7 +204,7 @@ default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not
 - Every message of qrun starts with `qrun:`, except usage errors. Their text is clap's, with the
   arguments cut and one tip left out ([run](features/run.md), "Errors"). The bare answers do not: the id of `submit`, the block of `instructions`, the
   table and JSON of `status`, the path of `log`. Errors, the notes of `run`, `wait` and
-  `submit`, the line of `log` about a job that has not ended ([log](features/log.md)), and the line about a `HOME` of another user ([daemon](features/daemon.md), "Starting") go to stderr. What a command was asked for goes to stdout: the report of
+  `submit`, the line of a stopped `run` or `wait`, the line of `log` about a job that has not ended ([log](features/log.md)), and the line about a `HOME` of another user ([daemon](features/daemon.md), "Starting") go to stderr. What a command was asked for goes to stdout: the report of
   `run` and `wait`, the output of `status` (also `queue empty` and the repeat line),
   the path or log of `log`, and `cancelled task ID` or `had already ended`, with the jobs that are left.
 
