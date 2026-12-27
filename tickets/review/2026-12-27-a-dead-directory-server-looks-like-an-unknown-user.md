@@ -33,10 +33,10 @@ static build: it ends with exit 2 after 5 seconds.
 
 ## Acceptance criteria
 
-- [ ] With the service off, a user with a daemon in the home folder of the database gets no second queue from a command with another `HOME`, in the glibc
+- [x] With the service off, a user with a daemon in the home folder of the database gets no second queue from a command with another `HOME`, in the glibc
       build and in the static one. The command uses the queue that is there, or ends with one line.
-- [ ] A user who really has no entry works as before: `HOME` counts, nothing is printed.
-- [ ] `docs/features/daemon.md` and `docs/decisions/2026-12-27-the-static-build-asks-getent.md` agree with it.
+- [x] A user who really has no entry works as before: `HOME` counts, nothing is printed.
+- [x] `docs/features/daemon.md` and `docs/decisions/2026-12-27-the-static-build-asks-getent.md` agree with it.
 
 ## Notes
 
@@ -49,3 +49,24 @@ static build: it ends with exit 2 after 5 seconds.
 - 2026-12-27: filed from the work on `2026-12-25-static-build-does-not-know-every-user.md`.
 - 2026-12-27: P2 instead of P1, by the review of that ticket: it takes an outage and a foreign `HOME` at once, the glibc build has it too, and
   `docs/features/daemon.md` names it.
+- 2026-12-27: done, with `docs/decisions/2026-12-27-a-daemon-remembers-the-users-home.md`. On Linux a daemon in the folder of the user database gets the mark
+  `QRUN_HOME_OF_USER=1`. Where the database has no entry for the user, a command looks in `/proc` for a daemon with that mark and takes its `HOME`
+  (`home_of_user` in `src/lost.rs`). Not a mere second look at any daemon: a user without an entry keeps a queue for each `HOME`. The errno of glibc is not used.
+  - By hand in `ubuntu:24.04` (`docker run --init`, arm64, no systemd) with `slapd` and `nslcd`, `passwd: files ldap`, release builds. User 5001, only in LDAP, ran
+    `submit -- sleep 30`. Then the service was ended, `getent passwd 5001` gave exit 2, and two `submit` calls and a `run` followed with `HOME=/tmp/h1` and `/tmp/h2`:
+
+    | Build | `nslcd` off | the server refuses |
+    |---|---|---|
+    | glibc, `main` at the time (without the change) | 3 daemons, task 0 in each `HOME` | 3 daemons, task 0 in each `HOME` |
+    | glibc | 1 daemon, in `/home/dora`, `1 ahead`, `2 ahead`, nothing in `/tmp/h1` and `/tmp/h2` | the same |
+    | static | the same | the same |
+
+  - User 4242 without an entry, both new builds: a daemon for each `HOME`, nothing printed but `queued task 0`. The environment of a job has no `QRUN_HOME_OF_USER`.
+  - Still open, and named in the docs: one trial began while LDAP did not answer yet. The first daemon was then started by `HOME`, and `/tmp/h1` and `/tmp/h2` had a queue each.
+  - Cost for user 4242, `qrun log 0`, median of 150 rounds of 10 calls, before and after: 0.97 and 1.04 ms with 8 processes (within the noise of a loaded machine), 1.17 and
+    2.52 ms with 409 processes of that user. Users with an entry: no search.
+  - Checks. macOS: `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: clean; `scripts/q run -g heavy -- gtimeout 600 cargo test`: exit 0 (task 982). Linux machine,
+    arm64: clippy clean for both targets; `timeout 600 cargo test --locked --no-fail-fast` for glibc (task 977) and with `--target aarch64-unknown-linux-musl` (task 979): exit 101, only
+    `every_feature_doc_names_tests_that_exist` failed, because `docs/features/daemon.md` named the new test in the wrong place (task 972 on macOS too). After that
+    correction, in the docs alone, `cargo test --locked --test docs` for both targets: exit 0 (task 983).
+  - The folder `~/dds` in the Linux machine is still there: a safety check refused a command that removed a part of it.
