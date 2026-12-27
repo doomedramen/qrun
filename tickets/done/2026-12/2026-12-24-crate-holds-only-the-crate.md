@@ -1,6 +1,6 @@
 ---
 title: Put only what the build needs into the published crate, as version 0.2.0
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: release
@@ -67,3 +67,7 @@ crates.io.
     (exit 0), 119 + 5 + 233 + 3 + 4 passed, none failed.
 - 2026-12-27: follow-up of the review: the CI step also fails without `LICENSE` in the package and on a warning about metadata. Its commands, taken from
   `ci.yml` and run with `bash -e`: exit 0 as it is; exit 1 without `LICENSE`, without `repository`, and with an extra file. `cargo test --test docs`: 5 passed.
+- 2026-12-27: review approved; its follow-up is in the entry above. Merged: the crate holds only what the build needs, as version 0.2.0, and the CI
+  checks it. Rebased on `0652cce`: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo test --no-run`: exit 0.
+  `scripts/q run -g heavy -- cargo test` on macOS: task 893 exit 0, 119 + 5 + 233 + 3 + 4 passed. On Linux (`qrun-linux`), clippy and
+  `cargo test`: task 894 exit 0, 118 + 5 + 233 + 3 + 4 passed.
