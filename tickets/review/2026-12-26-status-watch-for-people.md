@@ -1,6 +1,6 @@
 ---
 title: Add `qrun status --watch`, a live table for a person at a terminal
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: cli
