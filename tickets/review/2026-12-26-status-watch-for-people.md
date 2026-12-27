@@ -23,20 +23,20 @@ The human asked for a live view on 2026-12-26 and agreed to this form: a flag of
 
 ## Acceptance criteria
 
-- [ ] `docs/features/status.md` describes the flag, `docs/knowledge.md` has it under "In scope", and a decision record marked as made by the
+- [x] `docs/features/status.md` describes the flag, `docs/knowledge.md` has it under "In scope", and a decision record marked as made by the
       human gives the reasons above.
-- [ ] At a terminal `qrun status --watch` shows the time and the table that `status` prints, and draws it again in place, without
+- [x] At a terminal `qrun status --watch` shows the time and the table that `status` prints, and draws it again in place, without
       flicker, about once a second. It fits a window that is too small or changes its size.
-- [ ] Ctrl-C ends it at once, with the last table and the cursor left on the screen as they should be, also after an error.
-- [ ] If stdout is not a terminal, or `GEMINI_CLI` is `1`, it prints one line on stderr that points to `qrun wait ID`, and ends with
+- [x] Ctrl-C ends it at once, with the last table and the cursor left on the screen as they should be, also after an error.
+- [x] If stdout is not a terminal, or `GEMINI_CLI` is `1`, it prints one line on stderr that points to `qrun wait ID`, and ends with
       the exit code of a usage error. The same with `--json`.
-- [ ] It does not count as a previous call for "A repeated check": an agent that asks while somebody watches gets what it would get
+- [x] It does not count as a previous call for "A repeated check": an agent that asks while somebody watches gets what it would get
       without that.
-- [ ] It neither starts a daemon nor keeps an idle one alive. With no daemon it shows an empty queue; when one starts or is replaced it goes on.
-- [ ] Watching costs next to nothing: the CPU time of a minute, for qrun and the daemon, is in the log. A benchmark may be running.
-- [ ] `--help` says that it is for a person. The README's block for agents does not name it.
-- [ ] No keys, no scrolling, no cancelling from the view.
-- [ ] A test for each statement, with a pseudo-terminal where one is needed, named under "Works when".
+- [x] It neither starts a daemon nor keeps an idle one alive. With no daemon it shows an empty queue; when one starts or is replaced it goes on.
+- [x] Watching costs next to nothing: the CPU time of a minute, for qrun and the daemon, is in the log. A benchmark may be running.
+- [x] `--help` says that it is for a person. The README's block for agents does not name it.
+- [x] No keys, no scrolling, no cancelling from the view.
+- [x] A test for each statement, with a pseudo-terminal where one is needed, named under "Works when".
 
 ## Notes
 
@@ -65,3 +65,8 @@ The human asked for a live view on 2026-12-26 and agreed to this form: a flag of
   - The daemon left by that run (82141) had no unfinished job and did not end when idle, because the test had renamed its socket: a daemon asks
     itself over its socket whether it is idle, and stays if it gets no answer (`idle` in `src/daemon.rs`). It was ended with TERM, and its folder removed.
   - Raised: `2026-12-27-status-prints-codes-of-a-command-raw.md`.
+  - Checks: `cargo build` ok, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean on the Mac, clippy also on Linux (OrbStack).
+    Mac, `scripts/q run -g heavy -- gtimeout 600 cargo test`: task 915 had 248 passed and 1 failed,
+    `a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled`, a test of `cancel` that signals a job that may be gone
+    (`2026-12-27-hangup-test-signals-a-job-that-is-gone.md`). It was run once more for that reason: task 919, exit 0, 249 passed there.
+    Linux, the same with `timeout 600`: task 916, exit 0, 250 passed there.
