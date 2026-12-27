@@ -17,8 +17,12 @@ use std::sync::{mpsc, OnceLock};
 use std::time::{Duration, Instant};
 
 pub const DEFAULT_GROUP: &str = "heavy";
-/// How long the static build waits for the user database, which can be a server that is gone.
-const LOOKUP_LIMIT: Duration = Duration::from_secs(10);
+/// How long the static build waits for the user database, which can be a server that is gone. Below
+/// `START_LIMIT` in `daemon`, because a daemon that starts may have to look it up again.
+const LOOKUP_LIMIT: Duration = Duration::from_secs(5);
+/// Where `getent` is on most systems, and on NixOS. Not looked for in `PATH`: with that of another caller
+/// it could be another program with another answer, and so a second queue.
+const GETENT: [&str; 2] = ["/usr/bin/getent", "/run/current-system/sw/bin/getent"];
 
 /// An environment variable of qrun. An empty one counts as not set.
 fn variable(name: &str) -> Option<OsString> {
@@ -112,7 +116,12 @@ impl Config {
 
 /// What `~` means to the caller. For output only: the queue goes by `user_home`.
 pub fn home() -> PathBuf {
-    std::env::home_dir().unwrap_or_default()
+    match std::env::var_os("HOME") {
+        // The standard library asks the C library then, which this build must not do: see `database_home`.
+        None if cfg!(target_env = "musl") => database_home(uid()).ok().flatten(),
+        _ => std::env::home_dir(),
+    }
+    .unwrap_or_default()
 }
 
 /// The home folder that holds the queue, the logs and the group limits. It is the one in the user
@@ -196,27 +205,31 @@ fn uid() -> u32 {
 
 /// The home folder of a user in the user database, if there is an entry. An error is one line.
 ///
-/// The C library of the static build, musl, reads only `/etc/passwd` and asks `nscd`. It does not know a
-/// user from another source in `/etc/nsswitch.conf`, such as a directory server. The system's own `getent` does.
+/// The C library of the static build, musl, knows no user from another source than `/etc/passwd`, such as a
+/// directory server. The system's own `getent` does. musl also asks `nscd`, without a time limit, and while
+/// a thread waits for that the process cannot even exit. So the static build reads the file itself.
 fn database_home(uid: u32) -> Result<Option<PathBuf>, String> {
     if !cfg!(target_env = "musl") {
         return Ok(passwd_home(uid));
     }
-    let end = Instant::now() + LOOKUP_LIMIT;
-    // In time too, because `nscd` can hang.
-    match in_time(end, move || passwd_home(uid)) {
-        Ok(None) => {
-            let mut getent = Command::new("/usr/bin/getent");
-            getent.args(["passwd", &uid.to_string()]);
-            ask_getent(getent.stderr(Stdio::null()), uid, end)
-        }
-        found => found,
+    let file = std::fs::read("/etc/passwd").unwrap_or_default();
+    if let Some(home) = home_in_entry(&file, uid) {
+        return Ok(Some(home));
     }
-    .map_err(|e| {
-        one_line(&format!(
-            "qrun: cannot look up the home folder of user {uid}: {e}"
-        ))
-    })
+    let end = Instant::now() + LOOKUP_LIMIT;
+    for program in GETENT {
+        let mut getent = Command::new(program);
+        getent.args(["passwd", &uid.to_string()]);
+        match ask_getent(getent.stderr(Stdio::null()), uid, end) {
+            Ok(None) => {}
+            Ok(home) => return Ok(home),
+            Err(e) => {
+                let e = format!("qrun: cannot look up the home folder of user {uid}: {e}");
+                return Err(one_line(&e));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// The home folder in the answer of `getent`. `None` if there is no such program or no such user.
@@ -571,7 +584,7 @@ mod tests {
         let answer = ask_getent(&mut c, 5001, Instant::now());
         // It holds the other end of the pipe too.
         drop(c);
-        let no = "the user database did not answer within 10 seconds";
+        let no = "the user database did not answer within 5 seconds";
         assert_eq!(answer, Err(no.to_string()));
         // Ends when the process has.
         let mut said = String::new();
