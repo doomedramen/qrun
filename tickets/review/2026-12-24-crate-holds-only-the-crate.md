@@ -1,6 +1,6 @@
 ---
 title: Put only what the build needs into the published crate, as version 0.2.0
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: release
