@@ -83,3 +83,6 @@ Where the script lies, where it installs to and what it leaves alone is decided 
   - `tests/install.rs` (stand-ins for the binaries): systems, every failure, each cut of the script, the last lines, `curl` and `wget`. `tests/release.rs`: `install.sh` in the draft.
   - `shellcheck` 0.11.0 on `scripts/install.sh`: nothing. `actionlint` 1.7.12 on the workflow: nothing.
 - 2026-12-27: not run: anything on GitHub, so neither the new jobs of the workflow nor a real `x86_64` archive. The push of the merge starts the workflow, because it changes files in its `paths`.
+- 2026-12-27: checks. `gtimeout 600 cargo test` on macOS: exit 0, 2m00s (task 1016). `timeout 600 cargo test` on Linux (`qrun-linux`): exit 0, 1m40s (task 1021).
+  `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: exit 0. GNU `wget` was not tried: neither machine has it, so `downloads_with_curl_or_wget` ran with `curl` only; the
+  Ubuntu runners of the CI should have it. BusyBox `wget` was tried by hand, above.
