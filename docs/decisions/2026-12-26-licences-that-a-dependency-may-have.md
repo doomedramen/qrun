@@ -46,7 +46,8 @@
 
 - A new dependency with another licence turns the CI red. It then needs a record that changes this one, a line in `deny.toml` and, if
   it is in the binary, the words of its text in `scripts/licences`.
-- An update of a crate, or a new Rust, with a notice in its source that is not in the list makes `scripts/licences` fail, and with it the CI.
+- An update of a crate, or a new Rust, with a notice in its source that is not in the list makes `scripts/licences` fail. For a
+  crate the CI shows it on the push. For Rust, whose version is fixed there, it shows when the CI is started by hand or a release is made.
 - An update of one of the few crates that come without their text makes `scripts/licences` fail until somebody has looked at their
   repository.
 - `objc2` and its sister crates are made from Apple's SDK, and their author writes that it is not clear what Apple's licence says about

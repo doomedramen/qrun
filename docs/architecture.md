@@ -232,8 +232,10 @@ the packages are `jq` and `perl`.
   the macOS code calls nothing newer in the standard library is checked by clippy
   (`incompatible_msrv`).
 - `Licences of the dependencies` runs `cargo-deny check licenses`, and `scripts/licences` for each of the
-  four targets ([licences](#licences)). Started by hand, it also looks for
-  [known security holes](#known-security-holes). cargo-deny is a download with a fixed version and checksum.
+  four targets ([licences](#licences)), so a change of `Cargo.lock` that brings a new notice fails on the push with that change. On a push
+  that is with a fixed version of Rust, whose own notices have been read. Started by hand, it takes the newest Rust, and also looks for
+  [known security holes](#known-security-holes): a new Rust or a new hole does not turn `main` red without a change here.
+  cargo-deny is a download with a fixed version and checksum.
 
 The systems and the Rust of the other jobs are the newest that GitHub offers (`macos-latest`,
 `ubuntu-latest`), so a job can turn red without a change here. The queue is not used: each job has a
@@ -270,8 +272,8 @@ It writes nothing to stdout and exits with 1:
   does the same for musl, whose version it reads from the toolchain;
 - if a source file has a notice that nobody has looked at, for example in a new version of a crate. It prints each line with its file.
   Read the notice there. If it asks for no more than to be passed on, add the line to `scripts/licence-texts/looked-at.txt`; the script passes it on by
-  itself. If it names another licence, that is a decision, as for a dependency. A new Rust can bring such a line too, so the CI can turn red
-  without a change here.
+  itself. If it names another licence, that is a decision, as for a dependency. A new Rust can bring such a line too. That shows
+  when the CI is started by hand or a release is made, not on a push ([CI](#ci)).
 
 What it does not look at:
 

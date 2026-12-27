@@ -85,3 +85,7 @@ without a config file.
     targets that this Mac can do. On this Mac with Rust 1.99.1: 2.4 MB, 140 KB with gzip.
   - Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: ok. `cargo test --test licences` (3 passed, also on Linux), `--test docs` (3 passed).
     No Rust code outside `tests/licences.rs` changed, so the whole suite was not run again.
+- 2026-12-27: a new Rust no longer turns `main` red. On a push the CI step runs the whole `scripts/licences` with a fixed Rust, 1.101.0, whose notices have been read;
+  started by hand it takes the newest. Chosen over leaving the step out on a push, because a changed `Cargo.lock` is then still checked in full on the push that brings it,
+  and the script needs no second mode. The step ran in `qrun-linux` with 1.101.0 installed by its own commands: exit 0, 75 s, four files; that toolchain was removed again.
+  The choice between the two versions is an expression of GitHub, which was not run. `cargo test --test docs` passed. No Rust code changed.
