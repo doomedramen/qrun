@@ -1,13 +1,13 @@
 ---
 title: Put only what the build needs into the published crate, as version 0.2.0
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: release
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-24-crate-holds-only-the-crate
 rejections: 0
 blocked-by: 2026-12-24-instructions-true-in-each-harness.md
 ---
