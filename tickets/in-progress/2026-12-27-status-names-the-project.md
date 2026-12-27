@@ -1,13 +1,13 @@
 ---
 title: Show in `status` which project a job belongs to
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: cli
 created: 2026-12-27
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-27-status-names-the-project
 rejections: 0
 ---
 
