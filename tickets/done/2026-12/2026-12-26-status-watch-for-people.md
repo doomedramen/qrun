@@ -1,6 +1,6 @@
 ---
 title: Add `qrun status --watch`, a live table for a person at a terminal
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: cli
@@ -70,3 +70,6 @@ The human asked for a live view on 2026-12-26 and agreed to this form: a flag of
     `a_job_that_the_system_ends_while_it_is_cancelled_is_cancelled`, a test of `cancel` that signals a job that may be gone
     (`2026-12-27-hangup-test-signals-a-job-that-is-gone.md`). It was run once more for that reason: task 919, exit 0, 249 passed there.
     Linux, the same with `timeout 600`: task 916, exit 0, 250 passed there.
+- 2026-12-27 (merger): merged, `qrun status --watch` is added. Review: approved without changes. Checks on the branch rebased on `main`: `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run` exit 0; `scripts/q run -g heavy -- gtimeout 600 cargo test`
+  (task 926) exit 0, 249 + 3 + 4 passed; Linux (OrbStack) clippy and `timeout 600 cargo test` (task 927) exit 0, 250 + 3 + 4 passed.
