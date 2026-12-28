@@ -1,13 +1,13 @@
 ---
 title: Write the README for someone who has never seen the project
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: docs
 created: 2026-12-26
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-readme-for-a-newcomer
 rejections: 0
 blocked-by: 2026-12-26-print-the-instructions-block.md, 2026-12-26-install-script.md, 2026-12-27-block-for-the-harnesses-of-today.md, 2026-12-27-block-says-a-build-disturbs-a-benchmark.md
 ---
