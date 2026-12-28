@@ -52,3 +52,5 @@ The human decided on 2026-12-27 to add both pieces before the release
     job compiled nothing. The same build through `qrun run --`, then the job: ok, again nothing compiled in the second one.
     `qrun run -- /usr/bin/time -p sleep 0.2` printed `real 0.20`; a script with A B A B ran in turns in one job. The trial daemon is stopped.
   - Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: exit 0. `cargo test --test docs`: 5 passed.
+  - Suite on macOS, on 85f75ca: `scripts/q run -g heavy -- gtimeout 600 cargo test`: job 1221, `ok (exit 0), waited 39m41s, ran 1m31s`, no test
+    failed. Linux was not run here; that is left to the merger.
