@@ -23,13 +23,13 @@ The human decided on 2026-12-27 to add both pieces before the release
 
 ## Acceptance criteria
 
-- [ ] The block says: compile outside the queue, but inside it if anyone on this machine benchmarks, with the reason in a few words.
-- [ ] It says: compare versions in one job and in turns (A B A B).
-- [ ] The lines on compiling and on benchmarks do not contradict each other, and neither repeats the other.
-- [ ] The example commands stay right: `cargo test --release --no-run` and the job after it use the same profile and target.
-- [ ] The block grows by at most about 150 bytes (3306 before, `wc -c src/instructions.md`), less where words can go without losing a fact. The log has both numbers.
-- [ ] The README and `src/instructions.md` hold the same text: `cargo test --test docs` passes.
-- [ ] Nothing in `docs/features/` says otherwise.
+- [x] The block says: compile outside the queue, but inside it if anyone on this machine benchmarks, with the reason in a few words.
+- [x] It says: compare versions in one job and in turns (A B A B).
+- [x] The lines on compiling and on benchmarks do not contradict each other, and neither repeats the other.
+- [x] The example commands stay right: `cargo test --release --no-run` and the job after it use the same profile and target.
+- [x] The block grows by at most about 150 bytes (3306 before, `wc -c src/instructions.md`), less where words can go without losing a fact. The log has both numbers.
+- [x] The README and `src/instructions.md` hold the same text: `cargo test --test docs` passes.
+- [x] Nothing in `docs/features/` says otherwise.
 
 ## Notes
 
@@ -40,3 +40,15 @@ The human decided on 2026-12-27 to add both pieces before the release
 ## Log
 
 - 2026-12-27: filed by the research turn on benchmark isolation, after the human's decision.
+- 2026-12-28: implemented (85f75ca), words only. The block went from 3306 to 3413 bytes (`wc -c src/instructions.md`), 107 more.
+  - The exception now stands in the item on compiling, after the example, because the example shows a build outside the queue. The item on
+    benchmarks no longer speaks of builds. "The benchmark's group", because a queued build in another group runs beside the benchmark all the same.
+  - How an agent can tell whether anyone benchmarks: left as the human decided it. `qrun status` lists only what is queued or running now, and a
+    repeated call prints only counts, so a benchmark that is queued during the build would be missed. Naming it would also invite polling.
+  - `hyperfine A B` does not take turns: not said in the block, because the decision names two pieces and this would be a third.
+  - Docs: nothing in `docs/features/` speaks of builds outside the queue or of comparing versions (searched for "compil", "build", "disturb").
+    `docs/features/groups.md` agrees. The one-line summary of the block in `docs/knowledge.md` now names the exception.
+  - Tried with a `QRUN_HOME` of its own and a small new crate: `cargo test --release --no-run`, then `qrun run -- cargo test --release`: ok, and the
+    job compiled nothing. The same build through `qrun run --`, then the job: ok, again nothing compiled in the second one.
+    `qrun run -- /usr/bin/time -p sleep 0.2` printed `real 0.20`; a script with A B A B ran in turns in one job. The trial daemon is stopped.
+  - Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: exit 0. `cargo test --test docs`: 5 passed.
