@@ -1,13 +1,13 @@
 ---
 title: Do not name a process of another container in the advice of a job without a record
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: daemon
 created: 2026-12-26
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-kill-advice-of-a-job-without-a-record
 rejections: 0
 ---
 
