@@ -1,13 +1,13 @@
 ---
 title: On Linux, let a wait that goes on through an upgrade start the daemon again
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: daemon
 created: 2026-12-27
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-27-a-wait-that-outlives-an-upgrade-on-linux
 rejections: 0
 ---
 
