@@ -170,7 +170,10 @@ fn after_a_failure_all_is_as_before() {
         ),
         ("fake mv 'exit 1'", "could not put it into"),
         ("fake cp 'kill -TERM $PPID'", "it was stopped"),
-        ("fake mv 'kill -TERM $PPID; exit 1'", "it was stopped"),
+        (
+            "fake mv 'kill -TERM $PPID; exit 1'",
+            "could not put it into",
+        ),
     ];
     let old = "mkdir -p home/.local/bin; echo old >home/.local/bin/qrun";
     let mut cases: Vec<(String, &str)> = Vec::new();
@@ -209,6 +212,25 @@ fn after_a_failure_all_is_as_before() {
     refuses(&t, t.command().env_remove("HOME"), "HOME is not set");
     let relative = &mut t.command();
     refuses(&t, relative.env("QRUN_INSTALL_DIR", "bin"), "full path");
+}
+
+#[test]
+fn a_signal_while_the_program_is_put_in_place_is_too_late() {
+    let t = Trial::new("late");
+    for signal in ["HUP", "INT", "PIPE", "TERM"] {
+        for moved_first in [true, false] {
+            let body = if moved_first {
+                format!("/bin/mv \"$@\" && kill -{signal} $PPID")
+            } else {
+                format!("kill -{signal} $PPID; /bin/mv \"$@\"")
+            };
+            t.sh("fake mv \"$1\"", &[&body]);
+            let o = t.command().output().unwrap();
+            assert!(o.status.success() && o.stderr.is_empty(), "{body}: {o:?}");
+            assert_eq!(t.sh("ls -A home/.local/bin", &[]), "qrun\n", "{body}");
+            t.sh("rm -r home/.local", &[]);
+        }
+    }
 }
 
 #[test]
@@ -323,13 +345,7 @@ fn downloads_with_curl_or_wget() {
             continue;
         }
         t.sh("[ ! -e bin/$1 ] || mv bin/$1 $1", &[other]);
-        // GNU wget would ask again and again for the rest of a half file.
-        let kinds: &[&str] = if tool == "curl" {
-            &["none", "half"]
-        } else {
-            &["none"]
-        };
-        for kind in kinds {
+        for kind in ["none", "half"] {
             let mut c = t.command();
             c.env("QRUN_INSTALL_FROM", from(kind));
             refuses(&t, &mut c, "could not get http://");

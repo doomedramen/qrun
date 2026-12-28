@@ -75,7 +75,7 @@ main() {
             if command -v curl >/dev/null; then
                 curl -fsSL --connect-timeout 30 --speed-time 60 "$from/$name.tar.gz" >"$tmp/archive"
             elif command -v wget >/dev/null; then
-                wget -q -T 60 -O - "$from/$name.tar.gz" >"$tmp/archive"
+                wget -q -t 3 -T 60 -O - "$from/$name.tar.gz" >"$tmp/archive"
             else
                 fail "neither curl nor wget is here to download it"
             fi
@@ -88,11 +88,13 @@ main() {
     tar -xzf "$tmp/archive" -C "$tmp" "$name/qrun" || fail "could not unpack $name.tar.gz"
     [ "$("$tmp/$name/qrun" --version)" = "qrun $version" ] || fail "the new one does not start on this system"
     # Never `cp`: on macOS a program that is overwritten while it runs cannot be started again.
+    # From here to the end of the cleaning up a signal is too late to stop it.
+    trap '' HUP INT PIPE TERM
     mv -f "$tmp/$name/qrun" "$dir/qrun" || fail "could not put it into $dir"
     made=
-    trap - HUP INT PIPE TERM
     clean_up
     tmp=
+    trap - HUP INT PIPE TERM
 
     echo "qrun $version is installed: $dir/qrun"
     first=$(command -v qrun) || first=

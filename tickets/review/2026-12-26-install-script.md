@@ -86,3 +86,9 @@ Where the script lies, where it installs to and what it leaves alone is decided 
 - 2026-12-27: checks. `gtimeout 600 cargo test` on macOS: exit 0, 2m00s (task 1016). `timeout 600 cargo test` on Linux (`qrun-linux`): exit 0, 1m40s (task 1021).
   `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: exit 0. GNU `wget` was not tried: neither machine has it, so `downloads_with_curl_or_wget` ran with `curl` only; the
   Ubuntu runners of the CI should have it. BusyBox `wget` was tried by hand, above.
+- 2026-12-28: after the review. Reasons to address: (1) a signal while `mv` runs said "not installed" although the new `qrun` was in place; (2) GNU `wget` tries 20 times without a word.
+  - (1) Signals are ignored from before `mv` until the temporary folder is gone. A `mv` that fails still says "could not put it into" and leaves nothing. New test
+    `a_signal_while_the_program_is_put_in_place_is_too_late` (HUP, INT, PIPE and TERM, before and after the move).
+  - (2) `wget -q -t 3 -T 60`. GNU wget 1.25.0 in a container, half a file: exit 4 after 3 tries and 3 s. BusyBox (`alpine:3`) accepts `-t`. The test asks `wget` for half a file too, where there is one.
+    `curl` 8.7.1 has a limit already (`--speed-time 60`): a server that says nothing, and one that stops after 3 bytes, were given up after 60 s and 63 s, exit 28.
+  - `shellcheck` on `scripts/install.sh`: nothing. `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run`: exit 0.

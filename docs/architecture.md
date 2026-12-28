@@ -329,14 +329,15 @@ person who reads it before running it, so it stays short.
 - **One file for each release.** `scripts/install.sh` is the pattern, which does not work by itself: `scripts/release installer DIR` writes the version of
   `Cargo.toml` and the checksums of the four archives in DIR into it. So the script of a release installs that release, also when a newer one is out, and a
   checksum it does not know is an error, wherever the archive came from.
-- **Where from.** From the release on GitHub, with `curl` or, without one, `wget`. `QRUN_INSTALL_FROM` names another address, or a folder. To try the files of a
+- **Where from.** From the release on GitHub, with `curl` or, without one, `wget`. A server that sends nothing is given up after a minute, with GNU `wget` after three tries of a minute. `QRUN_INSTALL_FROM` names another address, or a folder. To try the files of a
   run before anything is public: `gh run download ID --dir D`, put all files into one folder, and `QRUN_INSTALL_FROM=FOLDER sh FOLDER/install.sh`.
 - **Where to.** `~/.local/bin`, or the folder in `QRUN_INSTALL_DIR`, a full path. All happens in a temporary folder in there, and the last step is one `mv`, so
   there is always a whole `qrun`, and a daemon that runs keeps its file and its jobs. `cp` over it would break it on macOS
   ([README](../README.md#upgrade)).
 - **When it fails** it exits with 1, the last line is `qrun was not installed:` and the reason, and all is as before, with no file or folder left behind. It does so when it is
   stopped, on another system or processor, without a program for checksums, if the new `qrun` does not start, and if the `qrun` in the folder is a link or a folder. If only the
-  shell is sent a signal, and not the download too, it stops when the download ends. SIGKILL can leave `.qrun-install.*` in the folder.
+  shell is sent a signal, and not the download too, it stops when the download ends. A signal after the last step has begun is ignored: `qrun` is
+  installed then, and it says so. SIGKILL can leave `.qrun-install.*` in the folder.
 - **At the end** it prints the version and the path, and what to do next. If the command `qrun` is not the new one, that is the line for `PATH`, and a file which a shell
   without a terminal reads too: `.zshenv`, not `.zshrc`. It exits with 0 then. It writes into no such file itself.
 
