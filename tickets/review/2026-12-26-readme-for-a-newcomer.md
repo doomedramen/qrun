@@ -96,4 +96,6 @@ example, and has a section on the old name. It is also the page on crates.io, wh
   - **For `2026-12-26-rehearse-the-release.md`**, not possible before the release: the `curl ... | sh` line with the public address; `cargo install --locked qrun`; the README as crates.io shows it
     (tables, links); "Remove" with the real folders and `cargo uninstall qrun` (here it was tried with a `QRUN_HOME`: the daemon ended, nothing was left but launchd's entry); the upgrade with
     the install command while a job runs, as a user does it.
-  - The row on `status` in `docs/using.md` has the columns PROJECT and DIR of `2026-12-27-status-names-the-project`, which is not in this branch. It is right once that is merged.
+  - **Checks.** `scripts/q run -g heavy -- gtimeout 600 cargo test`, first run: 256 passed, 1 failed, `a_job_does_not_go_on_while_it_is_ended`, "not started" in its preparation. The cause is not
+    known; ticket `2026-12-28-a-test-gives-up-before-its-job-has-started.md`. Then the branch was rebased onto `main` (0e7a924), which has the columns PROJECT and DIR that `docs/using.md` names, and
+    the whole suite was run once more on the result: exit 0. `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: exit 0.
