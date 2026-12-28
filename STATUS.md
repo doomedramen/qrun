@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- `status` and `status --watch` show the project of each job in a column `PROJECT`, and `DIR` is the place in it.
 - `scripts/install.sh` installs a released binary with one command, safely while the daemon runs; the release workflow writes it into the draft and tries it on the four systems.
 - The block for agents says that a build outside the queue slows a benchmark, and that versions are compared in one job and in turns.
 - On Linux, a user of a directory service keeps one queue also while the service is down, through the daemon that runs in the home folder of the user database.

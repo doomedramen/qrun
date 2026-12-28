@@ -1,6 +1,6 @@
 ---
 title: Show in `status` which project a job belongs to
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: cli
@@ -77,3 +77,10 @@ project stands at the start and is gone. One queue serves all projects of the ma
     in docs and tests: a test named beside the wrong file (1019, 1020), and an expected row that was a letter short (1219, 1220).
   - Not done: a look at the pair by hand in 100 and 160 columns. The safety check refused the command for it, because it held an `rm`. Wider
     windows only give the directory more room.
+- 2026-12-28 (merger): merged. Review verdict: approve, with a doc point (folders that differ only in the cut part look the same in a narrow window),
+  added to `docs/features/status.md` and the decision, and a follow-up, `2026-12-28-cut-worktree-names-look-alike.md`. What changed: `status` and
+  `status --watch` show the project of each job in a column `PROJECT`, and `DIR` is the place in it. Checks on the rebased branch (19867ff):
+  `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run`, each exit 0;
+  `scripts/q run -g heavy -- gtimeout 600 cargo test` on macOS, exit 0 (task 1245, integration 264 passed). On Linux (task 1244) clippy, exit 0, and
+  `timeout 600 cargo test`, exit 0 (integration 267 passed); the job itself ended with exit 1, because under `set -e` the `.bash_logout` of that
+  login shell changes the exit code (`bash -lc 'set -e; exit 0'` there gives 1).
