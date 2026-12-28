@@ -61,3 +61,19 @@ project stands at the start and is gone. One queue serves all projects of the ma
     `cargo clippy --all-targets -- -D warnings`, no issue; on macOS `cargo fmt --check`, exit 0. Three earlier runs failed on faults of the new
     tests and docs only: rows counted wrong, a test named beside the wrong file, and a comparison of terminals of different widths.
 - 2026-12-27: review: reject. Two worktrees of one project whose folders have the same name look alike (criterion 4). Back to a fresh implementer, with two small points: a `modules` folder in the path of a `.git` file, and a dead drive behind a `.git` file in `docs/architecture.md`.
+- 2026-12-28 (implementer): the three points of the review.
+  1. "The directory still tells two worktrees of one project apart" did not hold for `dev/wt/feature/login` and `dev/wt/bugfix/login`: both read
+     `shop  login`. Now as many folders are put before the name as it takes to differ from the other worktrees of the project in the table
+     (`Projects::folder` in `src/project.rs`). In a narrow window the first of these folders gives way last (`fmt::cell_path`). In 80 columns the pair is
+     `shop feature/login` and `shop bugfix/login`, with a mark in the table `shop feature/…n` and `shop bugfix/…in`. Tests:
+     `worktrees_with_the_same_folder_name_differ_in_the_table`, `worktrees_with_folders_of_the_same_name_are_told_apart`,
+     `a_folder_gives_way_before_the_one_that_tells_it_from_another`. A row in the table of `docs/features/status.md`; point 2 of the decision.
+  2. A `.git` file counts as that of a submodule only if it leads below a folder `modules` that is in a git folder. The case of the review
+     (`modules/inner.git`) is in `the_table_names_the_project_of_a_job_wherever_it_runs`.
+  3. `docs/architecture.md` says that a `.git` file that leads to a dead drive can hold up `run` and `submit` before the lock. By reading, not tried.
+  - Evidence at 3b59ef0, each through `scripts/q run -g heavy --`: `gtimeout 600 cargo test --no-fail-fast` on macOS, exit 0 (task 1229,
+    integration 264 passed); `timeout 600 cargo test --no-fail-fast` on Linux, exit 0 (task 1230, integration 266 passed). Outside the queue:
+    `cargo clippy --all-targets -- -D warnings` on both, no issue; `cargo fmt --check` on macOS, exit 0. Earlier runs failed on two faults of mine
+    in docs and tests: a test named beside the wrong file (1019, 1020), and an expected row that was a letter short (1219, 1220).
+  - Not done: a look at the pair by hand in 100 and 160 columns. The safety check refused the command for it, because it held an `rm`. Wider
+    windows only give the directory more room.
