@@ -1,6 +1,6 @@
 ---
 title: Write the README for someone who has never seen the project
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: docs
