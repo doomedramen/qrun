@@ -221,7 +221,7 @@ daemon is launched so that this cannot happen ([daemon](features/daemon.md)).
 ### Agent instructions in the README
 
 A block for a project's `AGENTS.md`, teaching agents to use qrun: one wait
-per task, no polling, compile outside the queue. `qrun instructions` prints it
+per task, no polling, compile outside the queue unless somebody benchmarks. `qrun instructions` prints it
 ([instructions](features/instructions.md)).
 
 ## After the release

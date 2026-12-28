@@ -30,9 +30,10 @@ that runs at the same time, so it does not keep a benchmark undisturbed: leave `
 - The same command in the same directory and group attaches to the unfinished job, which may miss your latest edits.
   Environment is not compared: put what matters in the command, `qrun run -- MODE=new CMD`.
 - If it may hang: `qrun run -- timeout 600 CMD` ends with `failed (exit 124)`. Outside, `timeout` ends only the wait.
-- Compile outside the queue, same profile and target: `cargo test --release --no-run`, then
-  `qrun run -- cargo test --release`.
-- Benchmarks: where results matter, queue builds too, in the same group. Compare versions in one job.
+- Compile outside the queue, with the job's profile and target: `cargo test --release --no-run`, then
+  `qrun run -- cargo test --release`. But if anyone on this machine benchmarks, queue the build too, in the
+  benchmark's group: outside the queue it slows the benchmark.
+- Benchmarks: compare versions in one job and in turns (A B A B).
   Check CPU time: `qrun run -- /usr/bin/time -p CMD`.
 - One script for steps that belong together, without `qrun` in it.
 - Call it plainly, `qrun run -C DIR -- CMD`: `cd` or a redirection keeps it in your sandbox. If that blocks it, ask
