@@ -1,6 +1,6 @@
 ---
 title: Show in `status` which project a job belongs to
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: cli
