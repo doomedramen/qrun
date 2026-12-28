@@ -43,6 +43,8 @@ example, and has a section on the old name. It is also the page on crates.io, wh
       Python environment with Qlib is another program (`tickets/needs-input/2026-12-26-keep-the-name-qrun.md`, or where that ticket is now).
 - [ ] A short paragraph on when something else fits better, with pueue and task-spooler, and `qex`, which shares cores and memory
       out among agents. Fair and checked against their own pages.
+- [ ] One line says where bugs and ideas go: a GitHub issue at https://github.com/doomedramen/qrun/issues, with the version, the system and the steps, and nothing
+      private from the project it was found in; an agent asks its human before it posts. Not in the block for agents, which stays short.
 - [ ] Every link works on crates.io: none is relative.
 - [ ] Every command and output in it was run with the build of the branch. The ones that need the release (the script's address, crates.io)
       are listed in the log for `2026-12-26-rehearse-the-release.md`.
@@ -69,3 +71,4 @@ example, and has a section on the old name. It is also the page on crates.io, wh
   agent harness conventions (`docs/research/2026-12-27-one-wait-in-one-turn.md`).
 - 2026-12-27: criterion on trustworthy benchmarks added by the research turn on benchmark isolation (`docs/research/2026-12-27-a-build-beside-the-benchmark.md`).
 - 2026-12-27: blocked by the ticket that puts the advice on builds and comparisons into the block (the human, 2026-12-27).
+- 2026-12-28 (orchestrator): criterion on where bugs and ideas go added, after the human's decision.
