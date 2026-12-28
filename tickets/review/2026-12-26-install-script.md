@@ -92,3 +92,4 @@ Where the script lies, where it installs to and what it leaves alone is decided 
   - (2) `wget -q -t 3 -T 60`. GNU wget 1.25.0 in a container, half a file: exit 4 after 3 tries and 3 s. BusyBox (`alpine:3`) accepts `-t`. The test asks `wget` for half a file too, where there is one.
     `curl` 8.7.1 has a limit already (`--speed-time 60`): a server that says nothing, and one that stops after 3 bytes, were given up after 60 s and 63 s, exit 28.
   - `shellcheck` on `scripts/install.sh`: nothing. `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run`: exit 0.
+  - `gtimeout 300 cargo test --test install --test release` on macOS: exit 0, 6 and 2 tests (task 1222). The full suites on both systems are left to the merger.
