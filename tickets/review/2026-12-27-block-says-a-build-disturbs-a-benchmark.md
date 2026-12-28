@@ -40,7 +40,7 @@ The human decided on 2026-12-27 to add both pieces before the release
 ## Log
 
 - 2026-12-27: filed by the research turn on benchmark isolation, after the human's decision.
-- 2026-12-28: implemented (85f75ca), words only. The block went from 3306 to 3413 bytes (`wc -c src/instructions.md`), 107 more.
+- 2026-12-28: implemented (85f75ca), words only. The block went from 3306 to 3398 bytes (`wc -c src/instructions.md`), 92 more, with the review's shorter wording.
   - The exception now stands in the item on compiling, after the example, because the example shows a build outside the queue. The item on
     benchmarks no longer speaks of builds. "The benchmark's group", because a queued build in another group runs beside the benchmark all the same.
   - How an agent can tell whether anyone benchmarks: left as the human decided it. `qrun status` lists only what is queued or running now, and a
