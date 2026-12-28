@@ -44,8 +44,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   back priority (`nice`) or a hard resource limit that the command had given up, and it keeps
   the command's limits on open files, stack and core files.
 - `qrun daemon`, which `--help` does not list, is the daemon itself, in the foreground.
-  If another one is running it gives up after 5 seconds: one line with the process id of
-  that one, exit 125.
+  If another one is running it gives up after 5 seconds: one line that says in which file the process id of
+  that one is, exit 125.
 - It ends by itself once it has held no unfinished task for 10 minutes. Until then it runs
   until it is stopped, the user logs out of macOS, or the machine shuts down. It is not a login
   item: the next command starts it again ("After an upgrade" says why it ends).
@@ -53,7 +53,9 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   over SSH, systemd ends the user manager and with it the daemon. A running job is killed (exit 137), queued ones go
   on with the next command. After `loginctl enable-linger` the daemon and its jobs go on after the logout. A
   detached daemon in a container without systemd goes on in any case.
-- It is stopped with SIGTERM. Its process id is in `pueue.pid` in its directory.
+- It is stopped with SIGTERM. Its process id is in `pueue.pid` in its directory. If it runs in another container that
+  shares the directory, the number counts only there: here it is another process, or none. So a line that is written where
+  nobody knows who will read it names the file, and says that the number counts where the daemon was started.
 - On macOS the system asks the user before a program reads in Documents, Desktop, Downloads or iCloud
   Drive, or on a removable or network volume. For a job, `qrun` counts as that program, not the terminal
   or the app that the command came from. So a job can fail there, or wait for the user's answer and hold
@@ -340,7 +342,8 @@ Queued jobs are kept, as above.
   ([Decision](../decisions/2026-12-26-late-jobs-get-the-time-that-is-left.md).)
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
   daemon's directory is full or its `jobs/` was deleted, does not run: it is `not started`, exit 125, and
-  the line with the reason gives the shell's own error and says what to do. If the disk has no room
+  the line with the reason gives the shell's own error and says what to do: if the directory was deleted, stop the daemon
+  where it was started, with the number in `pueue.pid`. If the disk has no room
   for that reason either, or the command is an older qrun, it is `failed (exit 125)`.
 
 ([Decision](../decisions/2026-12-24-end-jobs-of-a-dead-daemon.md),

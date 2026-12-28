@@ -384,8 +384,11 @@ fn lifetime_lock() -> Result<File> {
                 std::thread::sleep(POLL);
             }
             Err(TryLockError::WouldBlock) => {
-                let pid = holder().map_or(String::new(), |pid| format!(" (process {pid})"));
-                return Err(Error::fail(format!("qrun: another daemon is running{pid}")));
+                // Its number is not named: it can live in another container, and so can whoever reads this in the log.
+                return Err(Error::fail(format!(
+                    "qrun: another daemon is running, perhaps in another container (its process id there is in {})",
+                    path.display()
+                )));
             }
             Err(TryLockError::Error(e)) => return Err(failed(e)),
         }

@@ -192,6 +192,9 @@ pub fn not_recorded(output: &str) -> Option<(&str, String)> {
 /// The shell would read a command that begins with `-` or `+` as its own options, so `--` stands before such a
 /// one. It does not stand before the others, because `ps` would show it.
 ///
+/// The line for a deleted directory does not name this process: whoever reads it can be in another container, where
+/// the number is that of another process.
+///
 /// The job's input is empty: pueue gives it a pipe that is never closed, and a job that reads that would
 /// never end.
 pub fn shell_command(dir: &Path) -> Vec<String> {
@@ -202,13 +205,13 @@ pub fn shell_command(dir: &Path) -> Vec<String> {
         r#"set -- "$1" '{dir}'/$$
 ({stat} printf '%s\n%s %s' "$stat" "$PUEUE_WORKER_ID" "$PUEUE_GROUP") >|"$2" && [ -e "$2" ] || {{
 echo "{NOT_RECORDED}$2" >&2
-echo "{IF_DELETED}wait until no job runs and stop the daemon (kill {pid}); the next command starts a new one" >&2
+echo "{IF_DELETED}wait until no job runs and stop the daemon with kill where it was started, perhaps in another container \
+(its process id there is in ${{2%/*/*}}/pueue.pid); the next command starts a new one" >&2
 exit 125
 }}
 case $1 in [-+]*) exec /bin/sh -c -- "$1" </dev/null ;; esac
 exec /bin/sh -c "$1" </dev/null"#,
         stat = platform::READ_STAT,
-        pid = std::process::id(),
     );
     let command = "{{ pueue_command_string }}".into();
     vec!["/bin/sh".into(), "-c".into(), script, "sh".into(), command]
@@ -1939,13 +1942,15 @@ mod tests {
     #[test]
     fn a_job_that_cannot_record_itself_does_not_run() {
         let dir = Dir::new("qrun-unit-norec");
-        let o = start(&dir.0.join("gone"), "echo ran");
+        let o = start(&dir.0.join("jobs"), "echo ran");
         assert_eq!(o.status.code(), Some(125));
         assert_eq!(o.stdout, b"");
         let text = String::from_utf8(o.stderr).unwrap();
         assert!(text.contains("qrun: this job did not run, "), "{text}");
-        let kill = format!("(kill {})", std::process::id());
-        assert!(text.contains(&kill), "{text}");
+        let file = dir.0.join("pueue.pid");
+        let advice = format!("(its process id there is in {});", file.display());
+        assert!(text.contains(&advice), "{text}");
+        assert!(text.lines().last().unwrap().starts_with(IF_DELETED));
     }
 
     #[test]

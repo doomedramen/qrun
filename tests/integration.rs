@@ -3814,6 +3814,14 @@ fn a_socket_path_that_is_too_long_is_one_line() {
     assert!(!home.exists());
 }
 
+/// What a second `qrun daemon` prints. No number: whoever reads it can be in another container.
+fn another_daemon(e: &Env) -> String {
+    format!(
+        "qrun: another daemon is running, perhaps in another container (its process id there is in {})\n",
+        e.daemon_file("daemon.lock").display()
+    )
+}
+
 #[test]
 fn a_second_daemon_gives_up() {
     let e = Env::new("two");
@@ -3829,8 +3837,7 @@ fn a_second_daemon_gives_up() {
         "it gave up early"
     );
     assert_eq!(o.status.code(), Some(125));
-    let line = format!("qrun: another daemon is running (process {first})\n");
-    assert_eq!(err(&o), line);
+    assert_eq!(err(&o), another_daemon(&e));
     assert_eq!(e.daemon_pid(), Some(first));
     assert_eq!(e.task_state(&id).as_deref(), Some("Running"));
     assert!(!group.processes().is_empty(), "its job was ended");
@@ -5030,8 +5037,8 @@ fn a_job_does_not_run_when_the_records_were_deleted() {
     let waits = [(); 2].map(|()| e.qrun(&["wait", &id]));
     let pid_file = e.daemon_file("pueue.pid");
     let advice = format!(
-        "; if that directory was deleted, wait until no job runs and stop the daemon with kill (its process \
-         id is in {}); the next command starts a new one",
+        "; if that directory was deleted, wait until no job runs and stop the daemon with kill where it was \
+         started, perhaps in another container (its process id there is in {}); the next command starts a new one",
         pid_file.display()
     );
     for (o, id) in [(&o, "0"), (&waits[0], &*id), (&waits[1], &*id)] {
@@ -5096,9 +5103,8 @@ fn the_daemon_to_end_by_hand_is_named() {
     second.output();
     assert_names_the_lost_daemon(&status, &pid);
     assert_one_error_line(&daemon, 125);
-    let line = format!("qrun: another daemon is running (process {pid})\n");
-    assert_eq!(err(&daemon), line);
-    // Ended as the line says, it is in nobody's way.
+    assert_eq!(err(&daemon), another_daemon(&e));
+    // Ended as the lines say, it is in nobody's way.
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
 }
 
@@ -7867,6 +7873,15 @@ mod linux {
         assert_eq!(number.unwrap(), "1");
         // It is in nobody's way as long as it answers.
         assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+
+        let second = e.qrun(&["daemon"]);
+        std::fs::remove_dir_all(e.daemon_file("jobs")).unwrap();
+        let id = e.submit("test", "echo it ran");
+        e.wait_for_state(&id, "Done");
+        // What the job's shell wrote, which a command can show too.
+        let mut logs = std::fs::read_dir(e.daemon_file("task_logs")).unwrap();
+        let printed = std::fs::read_to_string(logs.next().unwrap().unwrap().path()).unwrap();
+        let waited = e.qrun(&["wait", &id]);
         std::fs::remove_file(e.daemon_file("socket")).unwrap();
 
         let o = e.qrun(&["status"]);
@@ -7879,6 +7894,18 @@ mod linux {
                     if that does not help, it has to be ended where it was started, ";
         assert!(err(&o).contains(said), "{}", err(&o));
         assert!(!err(&o).contains("kill"), "{}", err(&o));
+
+        assert_eq!(second.status.code(), Some(125));
+        assert_eq!(err(&second), another_daemon(&e));
+        assert_eq!(waited.status.code(), Some(125), "{}", err(&waited));
+        let advice = format!(
+            "stop the daemon with kill where it was started, perhaps in another container (its process id there is \
+             in {}); ",
+            e.daemon_file("pueue.pid").display()
+        );
+        for text in [&printed, &out(&waited)] {
+            assert!(text.contains(&advice), "{text}");
+        }
     }
 
     /// The daemon's directory was deleted or moved, or only the files in it are gone, so nobody can reach it. No

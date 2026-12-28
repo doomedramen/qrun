@@ -238,11 +238,12 @@ fn not_recorded(client: &Client, t: &Task) -> Result<Option<String>> {
         } else {
             format!(" ({})", fmt::one_line(&error))
         };
-        // The process id is not named: this is saved, and read when another process may have it.
+        // The process id is not named: this is saved, and read when another process may have it, or in another
+        // container, where another process has it.
         fmt::one_line(&format!(
             "did not run, because it cannot be recorded in {place}{error}; if that directory was \
-             deleted, wait until no job runs and stop the daemon with kill (its process id is in {}); the next \
-             command starts a new one",
+             deleted, wait until no job runs and stop the daemon with kill where it was started, perhaps in \
+             another container (its process id there is in {}); the next command starts a new one",
             config::daemon_dir().join("pueue.pid").display()
         ))
     }))
