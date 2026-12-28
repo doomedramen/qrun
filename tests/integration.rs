@@ -2373,7 +2373,7 @@ fn worktrees_with_the_same_folder_name_differ_in_the_table() {
     // 80 columns, because `places` has no terminal.
     let places = [
         "shop feature/login",
-        "shop feature/login/…",
+        "shop feature/login/…i",
         "shop bugfix/login",
         "shop bugfix/login/…pi",
     ];
