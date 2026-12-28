@@ -1,6 +1,6 @@
 ---
 title: Tell every agent in the block that its build disturbs a benchmark, and to compare versions in turns
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: docs
