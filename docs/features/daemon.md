@@ -363,6 +363,18 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   daemon starts.
 - If the running daemon holds another version of pueue that this qrun cannot talk to: one line
   that says so, and that it ends 10 minutes after its last job, exit 2. Its queue is not touched.
+- A `run` or `wait` from before the upgrade goes on as ever. If the daemon goes away during that time, it starts the next one from
+  the file that is now at the path that it was started from itself:
+  - A newer or older qrun: that one runs as the daemon, and the command goes on waiting.
+  - A qrun whose daemon it cannot talk to: the line of the point above, exit 2. A queued job stays in the queue, and goes on with the next command
+    of the qrun that is installed now. Until such a command comes, nothing in the queue starts.
+  - Nothing, a folder, or a file that cannot be run: one line, exit 2, and a queued job stays in the queue: `qrun: the daemon is not
+    available: cannot start PATH: No such file or directory (os error 2); it was replaced or removed since this command began, log ...`.
+  - Another program: on Linux the file is asked for its `--version` first, if it is not the one that the command itself runs. If the answer does
+    not begin with `qrun `, or takes more than 5 seconds, it is not started as the daemon: `PATH is not qrun any more; it was replaced or
+    removed since this command began`, exit 2, and a queued job stays in the queue.
+  - macOS does neither of the last two: it has launchd start whatever is at the path, and the line comes after 10 seconds and does not name
+    the path: `no answer in 10s: cannot connect to ...`, exit 2. A queued job stays in the queue there too.
 - A queue file (`state.json`) that the daemon cannot read, because it is damaged or in another format, is
   kept as `state.json.unreadable-YYYYMMDD-HHMMSS.UUUUUUZ` in the same directory, and never deleted. The
   daemon starts with an empty queue, and the command that started it prints one line on stderr: `qrun: the
@@ -539,7 +551,8 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `a_daemon_whose_directory_was_moved_does_not_end_under_its_job`,
 `what_a_finished_job_left_behind_does_not_hold_up_the_next_daemon`, `a_daemon_with_an_unknown_version_is_told_nothing`,
 `a_queue_file_that_cannot_be_read_is_kept_and_named_once`, `a_kept_queue_file_is_named_although_the_daemon_fails`,
-`a_missing_queue_file_is_not_an_error`. In `src/pueue.rs`: `only_a_daemon_with_a_known_version_is_spoken_to`,
+`a_missing_queue_file_is_not_an_error`, and on Linux `a_wait_from_before_an_upgrade_starts_the_new_program` and
+`a_wait_whose_program_is_gone_says_so`. In `src/pueue.rs`: `only_a_daemon_with_a_known_version_is_spoken_to`,
 `a_connection_blocks_and_is_not_inherited`. In `src/jobs.rs`:
 `only_a_queue_file_that_cannot_be_read_is_renamed`.
 
@@ -558,6 +571,8 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 
 Not tested:
 
+- A wait from before an upgrade to a qrun whose daemon it cannot talk to: it takes a second build with another pueue. By hand in the ticket
+  `2026-12-27-a-wait-that-outlives-an-upgrade-on-linux.md`.
 - That the daemon ends after 10 minutes and not after 5: a test would have to wait that long. The tests give it another limit.
 - A logout from Linux with systemd, with and without `enable-linger`: it takes a user who logs in and out. By hand in
   [this ticket](../../tickets/done/2026-12/2026-12-24-linux-daemon-outlives-its-caller.md). A logout from macOS, a shutdown

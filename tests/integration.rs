@@ -7571,6 +7571,131 @@ mod linux {
         assert_eq!(e.qrun(&["wait", &queued]).status.code(), Some(6));
     }
 
+    /// Has the program at a path of its own, `bin/NAME` in the folder of the test. Not written by this process,
+    /// because a file that it has open for writing could not be run.
+    fn install(e: &Env, name: &str) -> PathBuf {
+        let bin = e.home.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let (new, program) = (bin.join("new"), bin.join(name));
+        let copy = Command::new("cp")
+            .arg(env!("CARGO_BIN_EXE_qrun"))
+            .arg(&new)
+            .status();
+        assert!(copy.unwrap().success());
+        std::fs::rename(new, &program).unwrap();
+        program
+    }
+
+    /// The same command with another program.
+    fn by(program: &Path, c: &Command) -> Command {
+        let mut other = Command::new(program);
+        other.args(c.get_args());
+        for (key, value) in c.get_envs() {
+            match value {
+                Some(value) => other.env(key, value),
+                None => other.env_remove(key),
+            };
+        }
+        other
+    }
+
+    /// `run` by `program` beside the test, once its task is queued, and the id of the task.
+    fn run_by(e: &Env, program: &Path, with_manager: bool, script: &str) -> (Background, String) {
+        let args = ["run", "-g", "test", "--", "sh", "-c", script];
+        let mut run = Background::start(if with_manager {
+            by(program, e.command().args(args))
+        } else {
+            by(program, &detaching(e, &args))
+        });
+        let note = first_note(&mut run);
+        let id = note.strip_prefix("qrun: queued task ").expect(&note);
+        (run, id.split(' ').next().unwrap().to_string())
+    }
+
+    /// The daemon dies after an upgrade, and only commands from before the upgrade are there to start the next one.
+    /// `with_manager` is as in `status`.
+    #[test]
+    fn a_wait_from_before_an_upgrade_starts_the_new_program() {
+        for (name, with_manager) in [
+            ("qrun", true),
+            ("qrun", false),
+            // What the system adds to the path of a file that is gone can also be the end of a name.
+            ("qrun- (deleted)", false),
+        ] {
+            let e = Env::new("upgrade");
+            let program = install(&e, name);
+            let (first, id) = run_by(&e, &program, with_manager, "sleep 60");
+            e.wait_for_state(&id, "Running");
+            let (second, _) = run_by(&e, &program, with_manager, "sleep 1; echo second");
+            let daemon = e.daemon_pid().unwrap();
+            install(&e, name);
+            signal(&daemon, "-KILL");
+
+            let o = first.output();
+            assert_eq!(o.status.code(), Some(137), "{}{}", out(&o), err(&o));
+            let pid = e.daemon_pid().expect("a new daemon");
+            let runs = std::fs::read_link(format!("/proc/{pid}/exe")).unwrap();
+            assert_eq!(runs, program);
+            let o = second.output();
+            assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+            assert!(out(&o).contains("second\n"), "{}", out(&o));
+        }
+    }
+
+    /// Nothing is started as a daemon that is not qrun, and the job stays in the queue.
+    #[test]
+    fn a_wait_whose_program_is_gone_says_so() {
+        let e = Env::new("gone");
+        let asked = e.home.join("asked");
+        let script =
+            |rest: &str| format!("#!/bin/sh\necho \"$@\" >>'{}'\n{rest}\n", asked.display());
+        let other = script("echo another program");
+        let hangs = script("exec sleep 60");
+        for (file, reason) in [
+            (None, "No such file or directory"),
+            (Some(""), "Permission denied"),
+            (Some(&other[..]), "is not qrun any more"),
+            (Some(&hangs), "is not qrun any more"),
+        ] {
+            let program = install(&e, "qrun");
+            let blocker = e.submit("test", "sleep 60");
+            e.wait_for_state(&blocker, "Running");
+            let (run, id) = run_by(&e, &program, true, "echo mine");
+            let daemon = e.daemon_pid().unwrap();
+            std::fs::remove_file(&program).unwrap();
+            match file {
+                None => {}
+                Some("") => std::fs::create_dir(&program).unwrap(),
+                Some(text) => {
+                    // A shell writes it, for the same reason as in `install`.
+                    let write = "printf %s \"$1\" >\"$2\" && chmod +x \"$2\"";
+                    let mut c = Command::new("sh");
+                    c.args(["-c", write, "sh", text]).arg(&program);
+                    assert!(c.status().unwrap().success());
+                }
+            }
+            signal(&daemon, "-KILL");
+
+            let o = run.output();
+            assert_one_error_line(&o, 2);
+            for part in [
+                reason,
+                program.to_str().unwrap(),
+                "since this command began",
+            ] {
+                assert!(err(&o).contains(part), "{part} is not in {}", err(&o));
+            }
+            assert!(e.daemon_pid().is_none());
+            e.assert_wait(&id, 0, "mine\n");
+            e.assert_wait(&blocker, 137, KILLED);
+            if file == Some("") {
+                std::fs::remove_dir(&program).unwrap();
+            }
+        }
+        let asked = std::fs::read_to_string(asked).unwrap();
+        assert_eq!(asked, "--version\n--version\n");
+    }
+
     #[test]
     fn a_detached_daemon_that_ends_without_a_word_is_noticed_at_once() {
         let e = Env::new("at-once");

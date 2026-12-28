@@ -13,6 +13,7 @@ use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 /// How long a command waits for a daemon it started.
@@ -296,8 +297,20 @@ pub fn unreadable_queues() -> Option<String> {
     found.then(|| format!("{}*", file(start).display()))
 }
 
+/// Find out the path of this program, from which it will start a daemon, perhaps hours later. Once the file was
+/// replaced, Linux gives the path with ` (deleted)` after it, and nobody can tell that from a name that ends so.
+pub fn remember_program() {
+    let _ = program();
+}
+
+fn program() -> std::result::Result<PathBuf, String> {
+    static PROGRAM: OnceLock<std::result::Result<PathBuf, String>> = OnceLock::new();
+    let find = || std::env::current_exe().map_err(|e| e.to_string());
+    PROGRAM.get_or_init(find).clone()
+}
+
 /// How `qrun daemon` is launched, with nothing of the caller in it.
-fn definition() -> io::Result<Daemon> {
+fn definition() -> std::result::Result<Daemon, String> {
     let mut env = vec![
         ("HOME", config::user_home().into_os_string()),
         ("PATH", "/usr/bin:/bin:/usr/sbin:/sbin".into()),
@@ -310,7 +323,7 @@ fn definition() -> io::Result<Daemon> {
         env.push((lost::HOME_OF_USER, "1".into()));
     }
     Ok(Daemon {
-        exe: std::env::current_exe()?,
+        exe: program()?,
         dir: config::daemon_dir(),
         log: config::daemon_log(),
         env,

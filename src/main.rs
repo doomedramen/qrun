@@ -106,6 +106,8 @@ fn short_usage_error(e: &mut clap::Error) {
 }
 
 fn main() {
+    // First of all: an upgrade can replace the file at any time.
+    daemon::remember_program();
     let cli = Cli::try_parse().unwrap_or_else(|mut e| {
         short_usage_error(&mut e);
         // The text of --help and --version counts as an error here, but goes to stdout.

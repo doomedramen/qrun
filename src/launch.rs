@@ -6,10 +6,15 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
+
+/// How long a program may take to say its version.
+const VERSION_LIMIT: Duration = Duration::from_secs(5);
 
 /// The daemon to launch: a program, and what it needs to know.
 pub struct Daemon {
@@ -67,6 +72,9 @@ pub fn launch(daemon: &Daemon, waits: bool) -> Result<Launched, String> {
     if let Some(pid) = (!macos).then(|| lost::daemon(&daemon.dir)).flatten() {
         return Ok(Launched::Running(pid));
     }
+    if !macos && !is_this_program(&daemon.exe) {
+        check_program(&daemon.exe)?;
+    }
     let killed = || match sandbox::fate(waits) {
         Fate::Killed => Some(sandbox::explain(
             "a daemon started here would be killed when this command ends, and its jobs with it",
@@ -85,6 +93,46 @@ pub fn launch(daemon: &Daemon, waits: bool) -> Result<Launched, String> {
             .map_err(|e| format!("cannot start it: {e}")),
         Way::Nowhere(reason) => Err(reason),
     }
+}
+
+/// Whether the file at `exe` is still the one that this process runs. Only on Linux.
+fn is_this_program(exe: &Path) -> bool {
+    let identity = |path: &Path| fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
+    // This link leads to the file itself, also when its path is gone.
+    let own = identity(Path::new("/proc/self/exe"));
+    own.is_some() && own == identity(exe)
+}
+
+/// An error if the file that has taken the place of this program is not a qrun, of whatever version: as a daemon it
+/// could do anything.
+fn check_program(exe: &Path) -> Result<(), String> {
+    let since = "it was replaced or removed since this command began";
+    let mut child = Command::new(exe)
+        .arg("--version")
+        .current_dir("/")
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("cannot start {}: {e}; {since}", exe.display()))?;
+    let pid = child.id();
+    let (done, answer) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut start = [0; 5];
+        let read = child.stdout.take().map(|mut o| o.read_exact(&mut start));
+        let _ = child.wait();
+        done.send(matches!(read, Some(Ok(()))) && start == *b"qrun ")
+    });
+    match answer.recv_timeout(VERSION_LIMIT) {
+        Ok(true) => return Ok(()),
+        Ok(false) => {}
+        // SAFETY: kill takes no pointers. The process is our child, and the thread still waits for it.
+        Err(_) => unsafe {
+            libc::kill(pid as libc::pid_t, libc::SIGKILL);
+        },
+    }
+    Err(format!("{} is not qrun any more; {since}", exe.display()))
 }
 
 /// What a command prints, or the first line of its error.
