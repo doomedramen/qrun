@@ -53,4 +53,5 @@ The human asked for the name of the repository in the list of tasks. These are t
 - A worktree of a submodule has the name of the submodule, because it does not lie in the project.
 - A job in the folder of a bare repository itself has no project; its directory says the name.
 - Without a terminal a directory outside a repository often has less than the 28 columns from before.
+- In a narrow window two worktrees whose names differ only in the part that is cut look the same: `add-payment-page/cart` and `fix-payment-page/cart` in 80 columns.
 - Updated: [status](../features/status.md), [architecture](../architecture.md), [knowledge](../knowledge.md), the README.

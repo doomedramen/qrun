@@ -51,7 +51,7 @@ place in it:
 - A worktree is shown by its last folder. If another worktree of the project in the table has the same one, as many folders before it are
   shown as it takes to differ.
 - In a directory that is too long, the part below the folder of the worktree goes first: `fix-login/…/core`, then `…x-login/…`. Where folders
-  before it are shown, the first of them goes last, because it tells the two apart: `feature/…`.
+  before it are shown, the first of them goes last, because it mostly tells the two apart: `feature/…`. Folders that differ only in the part that is cut look the same in a narrow window; a wider one or `--json` tells them apart.
 - Without a project, `PROJECT` is `-` and `DIR` the whole directory, with the home directory shown as `~`. That is so outside a
   repository, where git's files cannot be read or lead nowhere, and for a job that qrun has not noted down: one of an older qrun, until a
   `run` or `submit` attaches to it, or of somebody else's pueue.
