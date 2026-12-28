@@ -1,0 +1,153 @@
+# Using qrun
+
+For people and agents who use qrun: what the [README](../README.md) leaves out. What agents need on top of it is in
+[Agents and sandboxes](agents.md), what the daemon needs from the system in [Installing and running](installing.md). The exact behaviour, for whoever
+builds qrun, is in the [feature docs](features/).
+
+## Commands
+
+```sh
+qrun run [-g GROUP] [--tail N] [-C DIR] -- CMD...   # queue, wait, print the end of the output, exit with the job's code
+qrun submit [-g GROUP] [-C DIR] -- CMD...           # queue, print only the task id
+qrun wait ID [--tail N]                             # wait until it is done; same output and exit code as run
+qrun status [--json]                                # queued and running jobs
+qrun status --watch                                 # the same as a live table, for a person at a terminal, until Ctrl-C
+qrun log ID [--print]                               # path of the log (or print it)
+qrun cancel ID                                      # cancel a queued or running task
+qrun instructions                                   # print the block for agents
+```
+
+- `-g GROUP`: another queue ([Groups](#groups)).
+- `--tail N`: print the last N lines, not the last 60.
+- `-C DIR`: run the job in this directory, not in the current one.
+
+## What run and wait print
+
+`run` and `submit` first say on stderr where the job stands: `qrun: queued task 12 in group heavy, 2 ahead`. Without `, 2 ahead` it starts
+at once.
+
+`run` and `wait` then print a header line, the last lines of the output and a result line:
+
+- At most 500 characters of a line are printed, half from its start and half from its end, and without `--tail` at most 25,000 characters in all.
+- Only the result line names the full log.
+- There is no colour unless stdout is a terminal (and `NO_COLOR` is unset).
+
+A task that is cancelled while it is still queued gives:
+
+```
+qrun: no output
+qrun: task 12 cancelled (exit 130), waited 3m12s, ran 0s, no log
+```
+
+## Exit codes
+
+| Code | Means |
+|---|---|
+| the job's own | The job ran. A reader that closes the output early (`\| head`, `\| grep -q`) does not change the code. |
+| 130 | The task was cancelled before it ran. |
+| 137, `killed` | A cancel or any signal ended the job, also a segfault of its own. On Linux such a segfault can be `failed (exit 139)`. |
+| 125 | An error of qrun itself, a wrong call included. Or the job could not be started when its turn came, for example because its directory was deleted: then the result line says `not started`. |
+| 2 | The daemon, the background process that runs the jobs, cannot be started or reached. |
+
+A job can end with 2, 125, 130 or 137 too. The result line tells the two apart.
+
+## How a job runs
+
+- It runs in the caller's directory with the caller's environment (`CARGO_TARGET_DIR` and the like). A variable that is not UTF-8 is left out.
+- Its input is empty: what is piped into `qrun run` does not reach it.
+- Arguments arrive as written, so `qrun run -- sh -c 'echo "a b"'` works. The whole command can have about 128 KiB on Linux and 1 MB on macOS; a
+  longer one is `not started` when its turn comes.
+- It is over when its first process ends. What it leaves running in the background, such as a server or a watcher, is killed then, before the
+  next job starts, and nothing is printed about it. `&` or `nohup` does not prevent that. To leave something running on purpose, detach it in the job:
+  - macOS: `qrun run -- sh -c 'set -m; CMD &'`
+  - Linux: `qrun run -- setsid -w sh -c 'CMD &'`
+- On Linux, `> /dev/stderr` or `> /dev/stdout` in a job empties its log: what it printed before is lost, but the exit code stays right. Write `>&2`
+  instead, which is safe. macOS is not affected.
+
+### Docker
+
+- `qrun cancel` ends `docker run`, but not its container, which works on beside the next job until you end it. So name it,
+  `qrun run -- docker run --rm --name NAME ...`, and end it with `docker kill NAME`: once the container runs, instead of the cancel, or after it.
+  A job that is still queued needs the cancel.
+- `timeout 600 docker run ...` may not end the container either, and the job then runs past the limit: the first process in a container ignores
+  SIGTERM unless it handles it. Use `timeout 600 docker run --init ...`, which works unless the program itself ignores SIGTERM. Leave out `-k`: it ends
+  the job, but a container that ignored SIGTERM goes on beside the next one.
+
+## The same command twice
+
+If a job with the same command, directory and group is queued or running, `run` and `submit` attach to it and queue nothing. A note on stderr says so:
+
+```
+qrun: identical command already queued, attached to task 12, 3 ahead
+qrun: identical command already running for 3m05s, attached to task 12; it does not see later changes
+```
+
+The environment is not compared: a call with another value of a variable gets the result of the first. Put a variable that matters into the command:
+`qrun run -- MODE=new CMD`.
+
+## When a wait is stopped
+
+If `run` or `wait` is stopped, for example by a time limit of an agent's harness, the job stays queued or running. `qrun wait ID` gives its result, also
+after its end, and `qrun cancel ID` ends it. SIGTERM, SIGINT and SIGHUP make the stopped command say so:
+
+```
+qrun: stopped waiting; task 12 goes on: qrun wait 12 prints its result, qrun cancel 12 ends it
+```
+
+The same command again attaches only while the job is unfinished. After that it is queued anew, and a second note names the result that nobody has read:
+`qrun: task 12, the same command, finished 2m05s ago; qrun wait 12 prints its result`.
+
+## status
+
+It shows queued and running jobs. `PROJECT` is the folder of the git repository that the job runs in, and `DIR` the worktree or the folder in it (`.` is the
+project itself). `(nobody waits)` before a command means that each `run` or `wait` for that job was stopped. The job goes on, and its caller may still come back for
+the result.
+
+When stdout is not a terminal and nothing has changed since the table was last printed, less than 5 minutes ago, it prints one line instead. `status --json` always prints everything.
+
+```
+qrun: 1 running, 2 queued, no change since 20s ago; do not poll, a wait returns when its task is done
+```
+
+`status --watch` draws the table again every second. An agent gets an error that points to `qrun wait ID`.
+
+## Logs and results
+
+- Full logs are in `~/.cache/qrun/logs/`, named `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` after the creation time in UTC, each with a `.json` that has the
+  result. They are deleted after 7 days.
+- A finished job whose result nobody has read is kept too, and deleted 7 days after its end.
+- `wait` for a job whose result was read before answers from the saved result. Its first line then says which job that was:
+  `qrun: saved result of task 12, created 2026-12-18 21:15:00: cargo test --release`. `log` says the same, on stderr unless `--print` is given.
+- `log` of a job that has not ended gives the path of a copy of the output so far. That file does not grow; call `log` again for a newer copy.
+- An ID is never given to another job, so `wait`, `log` and `cancel` cannot hit the wrong one.
+
+## Groups
+
+A group is a queue of its own, with a limit on how many of its jobs run at once. Without `-g`, a job goes into the group `heavy`, whose limit is 1.
+Other limits stand in `~/.config/qrun/config.toml`:
+
+```toml
+[groups]
+gpu = 1
+cpu = 2
+```
+
+- **Groups do not hold each other up**: a job in `gpu` runs at the same time as one in `heavy`. So jobs that must not disturb each other, such as a
+  benchmark and anything else heavy, belong in the same group, one with a limit of 1. In `cpu` above, two jobs run at once.
+- A group is made on first use. One that is not in the file has a limit of 1.
+- An edit of the file takes effect on the next `run` or `submit` in that group. Lowering a limit does not stop running jobs.
+- A limit is a whole number of 1 or more that fits in 32 bits. Anything else is an error (exit 125), and nothing is queued.
+
+## Settings
+
+| Variable | Sets |
+|---|---|
+| `QRUN_GROUP` | the group for calls without `-g` |
+| `QRUN_CONFIG` | another config file |
+| `QRUN_HOME` | one directory for everything but the config file: logs and the daemon's files. Each `QRUN_HOME` has a daemon and a queue of its own |
+
+An empty variable counts as not set.
+
+Without `QRUN_HOME` a user has one queue, whatever `HOME` says: `~` in the paths of qrun is the home folder in the user database. `HOME` counts only
+for a user without a usable folder there, as in some containers and for many system accounts. Root under a `sudo` that keeps `HOME` has a queue of its
+own, and qrun says so. To keep a trial apart, or in a sandbox that can write only to a `HOME` of its own, set `QRUN_HOME`.

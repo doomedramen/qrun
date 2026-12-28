@@ -244,14 +244,14 @@ That keeps one agent's sandbox from trapping another agent's job.
 By default the sandboxes of Claude Code and Codex keep qrun from its daemon, also when the
 daemon runs ([finding](../research/2026-12-24-agent-sandboxes.md)). To use qrun there, the
 user lets the command `qrun` itself run outside the sandbox. The README gives the setting
-for each harness and says what it opens: `qrun run -- ANYTHING` then runs anything with
+for each harness, and [Agents and sandboxes](../agents.md) says what it opens: `qrun run -- ANYTHING` then runs anything with
 the user's full access.
 
 Where that is not done, a command ends at once with a line that says so (see "Errors"). `status` needs only the
 socket, so it works where a sandbox closes just the files.
 
 A sandboxed agent that can reach the daemon's socket can do the same. In Codex with
-network access on, nobody has to allow that. The README says so. The daemon's directory
+network access on, nobody has to allow that ([Agents and sandboxes](../agents.md) says so). The daemon's directory
 has mode 0700, which keeps out other users, but not an agent that runs as the same user.
 
 ## When the daemon goes away

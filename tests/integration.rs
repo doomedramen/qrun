@@ -4815,7 +4815,7 @@ fn the_job_beside_a_finished_one_is_not_touched() {
     assert_eq!(beside.processes(), [""; 0]);
 }
 
-/// How the README says that a job leaves something running on purpose, for `sh`.
+/// How `docs/using.md` says that a job leaves something running on purpose, for `sh`.
 const DETACH: &str = if cfg!(target_os = "macos") {
     "set -m; CMD &"
 } else {
@@ -4825,9 +4825,9 @@ const DETACH: &str = if cfg!(target_os = "macos") {
 /// Neither the end of the job, nor the next job, nor the end of a daemon ends it, and nobody waits for it.
 #[test]
 fn a_job_can_leave_something_running_on_purpose() {
-    let readme = concat!(env!("CARGO_MANIFEST_DIR"), "/README.md");
-    let readme = std::fs::read_to_string(readme).unwrap();
-    assert!(readme.contains(DETACH), "the README does not say {DETACH}");
+    let page = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/using.md");
+    let page = std::fs::read_to_string(page).unwrap();
+    assert!(page.contains(DETACH), "docs/using.md does not say {DETACH}");
     let e = Env::new("onpurpose");
     let mut detached = vec![];
     // Alone, and as a part of a script.

@@ -21,13 +21,13 @@ Prints the block of Markdown that teaches an AI agent to use qrun, to add to a p
 
 ## The text
 
-`src/instructions.md` holds it, and it is built into the program. The README shows the same text under "For agents". Change both
+`src/instructions.md` holds it, and it is built into the program. The README shows the same text under "What the agents are told". Change both
 together: a test names the first line that differs.
 
 ## After an upgrade
 
 The block of a new version can differ from the one that a project has. qrun does not look for an older block and writes into no file by
-itself, so whoever upgrades replaces the old section. Added below it, the new one would stand beside rules that contradict it. The README
+itself, so whoever upgrades replaces the old section. Added below it, the new one would stand beside rules that contradict it. [Agents and sandboxes](../agents.md#the-block-in-agentsmd)
 says how to replace it.
 
 `>>` adds to the file as it is. Without the `echo`, the heading would land on the last line of `AGENTS.md` if that has no newline at its end.

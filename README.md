@@ -1,261 +1,207 @@
 # qrun
 
-A small CLI that lets AI coding agents (and people) queue heavy jobs on one machine
-with very little token use. It is a thin layer over [pueue](https://github.com/Nukesor/pueue):
-pueue does the queueing and runs the jobs, qrun adds terse output, queue-wait vs run-time
-accounting, dedupe, and log files.
+qrun is a queue for heavy commands on one machine, made for AI coding agents. However many agents ask, it runs one
+benchmark or test suite at a time.
 
-What it does for an agent:
+Without it, agents get in each other's way. None of them knows that another has just started a benchmark too. The two
+slow each other down, and both agents report wrong numbers. The same benchmark, started twice on a Mac with 10 cores:
 
-- Heavy jobs (test suites, benches, GPU runs) run one at a time in each group (or as many as its limit allows).
-- The agent sees the last N lines of output, not thousands, and one result line.
-- Time spent waiting in the queue is reported separately from the job's run time.
-- An identical command already queued or running is attached to, not queued twice.
+| | First run | Second run |
+|---|---|---|
+| alone | 3.0 s | |
+| both at the same moment | 5.8 s | 5.9 s |
+| both at the same moment, through qrun | 3.1 s | 3.0 s |
+
+(One run of [this script](https://github.com/doomedramen/qrun/blob/main/scripts/overlap-demo.sh), which you can try yourself.)
+
+An agent puts `qrun run --` in front of the command. Here two agents, in two projects, do that at the same moment.
+The first one gets back:
+
+```
+$ qrun run -- ./bench.sh
+qrun: queued task 11 in group heavy
+qrun: 1 line
+real 3.26
+qrun: task 11 ok (exit 0), waited 0.3s, ran 3.3s, log /Users/me/.cache/qrun/logs/20261228-174924.484432Z-11.log
+```
+
+The second one waits for its turn, and its result is just as good:
+
+```
+$ qrun run -- ./bench.sh
+qrun: queued task 12 in group heavy, 1 ahead
+qrun: 1 line
+real 3.24
+qrun: task 12 ok (exit 0), waited 3.5s, ran 3.3s, log /Users/me/.cache/qrun/logs/20261228-174924.596066Z-12.log
+```
+
+- **One queue for all your projects.** It belongs to you as a user of the machine, not to a project or an agent.
+- **Little to read.** An agent gets the last 60 lines and one line with the result, not thousands of lines. The full
+  output is in the log.
+- **The exit code is the job's own**, so scripts work as before.
+- **Waiting is not slowness.** `waited` is the time in the queue, `ran` the time of the job.
+- **The same command twice runs once.** If it is still queued or running in the same folder, the second caller gets the
+  result of the first.
+
+It is for you if several agents, or you and an agent, run tests, benchmarks or GPU jobs on the same Mac or Linux machine.
 
 ## Install
 
 ```sh
-cargo install --path . --locked
+curl -LsSf https://github.com/doomedramen/qrun/releases/latest/download/install.sh | sh
 ```
 
-That is all: there is nothing else to install and no service to start. pueue's daemon is built into
-qrun, and the first command that needs it starts it. It is private to qrun, and a pueue you use
-yourself is left alone.
-
-The daemon keeps running in the background and ends by itself once it has had nothing to do for 10
-minutes; the next qrun command starts it again. `kill $(cat ~/.local/state/qrun/pueue.pid)` stops it
-at once, which kills the running jobs; queued jobs are kept and go on with the next qrun command. If it
-cannot be started or does not answer, qrun prints one line with the reason and the path of the daemon's log, and exits
-with code 2.
-
-On macOS, a job that reads in Documents, Desktop, Downloads or iCloud Drive, or on a removable or network
-volume, needs a permission for `qrun` itself; that of your terminal does not count. If macOS asks about
-`qrun`, the job waits for your answer. If a job fails with `Operation not permitted`, allow `qrun` in
-System Settings, Privacy & Security, under Files & Folders, or under Full Disk Access if it is not listed
-there. Every job of qrun can then read there. macOS may ask again after an upgrade. A project in another
-folder needs none of this.
-
-The same goes for a job that records the screen, and very likely for one that watches the keyboard or controls other
-apps: macOS asks about `qrun`, not about the program that needs it, and a yes holds for every job of every agent. If you
-do not want that, answer no and run that program directly, outside the queue.
-
-A logout ends the daemon and kills the running jobs, on macOS and on Linux with systemd. On Linux that is about 10
-seconds after your last session has closed, so also when you run `qrun submit` over SSH and disconnect. To let
-jobs go on after a logout there, run `loginctl enable-linger` once.
-
-On Linux the daemon is started by your systemd user manager if there is one, which needs systemd 243 or newer.
-Without one, as in most containers, it is an ordinary background process.
-
-### Upgrade
-
-Install the new version as above, also while jobs run; nothing has to be stopped. If a project has the block for agents in its
-`AGENTS.md`, replace the block there ([how](#for-agents)). A daemon that the old version
-started finishes the jobs it holds, and those that the new version gives it. It ends by itself after
-10 minutes without a job, and the next command starts the new one. No qrun command ever stops it, so
-no upgrade costs anybody a job.
-
-If you put the binary in place by hand, use `mv` or `install`, not `cp`. On macOS, `cp` over a `qrun` whose daemon is running breaks the file: every `qrun`
-command then ends at once with exit 137 and prints nothing. No job was killed, and stopping the daemon does not help. The cure, in the folder of `qrun`:
-`cp qrun fresh && mv fresh qrun`.
-
-A daemon from before qrun could do this does not end by itself: it runs, and works with the new
-version, until you stop it as above or the machine restarts. Stop it while `qrun status` says
-`queue empty`.
-
-### Renamed from agentq
-
-This tool was called `agentq` up to v0.1.0. To switch:
-
-- Install `qrun` as above.
-- Move `~/.config/agentq/config.toml` to `~/.config/qrun/config.toml`. The old directories and
-  the old `AGENTQ_*` environment variables are not read.
-- Switch while the queue is empty: the two binaries do not see each other's saved results.
-- Old logs stay in `~/.cache/agentq`.
-
-## Commands
+This puts one program, `qrun`, into `~/.local/bin`. Or build it yourself, with Rust 1.89 or newer:
 
 ```sh
-qrun run [-g GROUP] [--tail N] [-C DIR] -- CMD...   # queue, wait, print tail, exit with the job's code
-qrun submit [-g GROUP] [-C DIR] -- CMD...           # queue, print only the task id
-qrun wait ID [--tail N]                             # block until done; same output and exit code as run
-qrun status [--json]                                # queued/running: id, group, state, waited, ran, project, dir, command
-qrun log ID [--print]                               # path of the log (or print it)
-qrun cancel ID                                      # cancel a queued or running task
-qrun instructions                                   # print the block for agents (see "For agents")
+cargo install --locked qrun
 ```
 
-`run` and `submit` first say on stderr where the job stands. Without `, 2 ahead` it starts at once:
+Then check that it is there:
 
-```
-qrun: queued task 12 in group heavy, 2 ahead
-```
-
-`run` and `wait` print one header line, the last N lines (default 60) of output and a result
-line. At most 500 characters of a line are printed, half from its start and half from its end, and
-without `--tail` at most 25,000 in all. Only the result line names the full log:
-
-```
-qrun: last 60 of 812 lines
-...
-qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log /Users/me/.cache/qrun/logs/20261218-211500.482913Z-12.log
+```sh
+qrun --version
 ```
 
-The exit code is the job's own. If the task is cancelled while it is still queued, the exit code is 130 and
-the output is:
+It prints `qrun` and the version. Do not skip this in a script or a Dockerfile: if the download fails, `curl ... | sh`
+prints an error but still ends with exit 0. If the shell does not find `qrun`:
+
+- An error from `curl`, or a line `qrun was not installed: ...`, says what went wrong. Run the install command again.
+- Otherwise its folder is not on your `PATH`. The last lines of the installer have a line and the file to put it into. Do that once, so that
+  your agents find `qrun` too, and restart them. For the shell you are in, run the line itself:
+  `export PATH="$HOME/.local/bin:$PATH"` (`$HOME/.cargo/bin` after `cargo install`).
+
+There is nothing to configure and no service to start. The first command starts a small background process, which ends
+by itself after 10 minutes without a job.
+
+`qrun` is also the name of a command of [Qlib](https://github.com/microsoft/qlib). In a Python environment that has Qlib,
+you get that one while the environment is active.
+
+## Run a first job
 
 ```
-qrun: no output
-qrun: task 12 cancelled (exit 130), waited 3m12s, ran 0s, no log
+$ qrun run -- echo hello
+qrun: queued task 13 in group heavy
+qrun: 1 line
+hello
+qrun: task 13 ok (exit 0), waited 0.2s, ran 0.3s, log /Users/me/.cache/qrun/logs/20261228-174931.520439Z-13.log
 ```
 
-If the job cannot be started when its turn comes, for example because its directory was deleted, the exit
-code is 125 and the result line says `not started`.
+`heavy` is the name of the queue that every job goes into if you do not say otherwise. What you will use most:
 
-Errors of qrun itself, a wrong call included, exit with 125; a daemon that cannot be started or reached exits with 2.
-A reader that closes the output early (`| head`, `| grep -q`) does not change the exit code.
-
-Behaviour notes:
-
-- The job runs in the caller's directory (or `-C DIR`) with the caller's environment
-  (`CARGO_TARGET_DIR` and friends are passed through). A variable that is not UTF-8 is left out.
-- A job has an empty input: what is piped into `qrun run` does not reach it.
-- A job is over when its first process ends. What it leaves running in the background, such as a server or a watcher, is
-  killed then, before the next job starts, and nothing is printed about it. `&` or `nohup` does not prevent that. To
-  leave something running on purpose, detach it in the job:
-  - macOS: `qrun run -- sh -c 'set -m; CMD &'`
-  - Linux: `qrun run -- setsid -w sh -c 'CMD &'`
-- `qrun cancel` ends `docker run`, but not its container, which works on beside the next job until you end it. So name it,
-  `qrun run -- docker run --rm --name NAME ...`, and end it with `docker kill NAME`: once the container runs, instead of
-  the cancel, or after it. A job that is still queued needs the cancel.
-- `timeout 600 docker run ...` may not end the container either, and the job then runs past the limit: the first process in
-  a container ignores SIGTERM unless it handles it. Use `timeout 600 docker run --init ...`, which works unless the program
-  itself ignores SIGTERM. Leave out `-k`: it ends the job, but a container that ignored SIGTERM goes on beside the next one.
-- On Linux, `> /dev/stderr` or `> /dev/stdout` in a job empties its log: what it printed before is lost, but
-  the exit code stays right. Write `>&2` instead, which is safe. macOS is not affected.
-- Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as written. The whole command can have
-  about 128 KiB on Linux and 1 MB on macOS; a longer one is `not started` when its turn comes.
-- `killed (exit 137)` means a cancel or any signal, also a segfault of the job itself. On Linux such a segfault
-  can be `failed (exit 139)` instead.
-- Dedupe: same command, directory and group while queued or running means attach to that task.
-  A note on stderr says so: `qrun: identical command already queued, attached to task 12, 3 ahead`, or for a
-  job that has started
-  `qrun: identical command already running for 3m05s, attached to task 12; it does not see later changes`.
-  The environment is not compared: a call with another value of a variable gets the result of the first. Put a variable
-  that matters into the command: `qrun run -- MODE=new CMD`.
-- A task id is never given to another task, so `wait`, `log` and `cancel` cannot hit the wrong job.
-- Finished tasks are removed from the daemon once their result is read. Full logs stay in
-  `~/.cache/qrun/logs/` (named `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log`, the creation time in UTC, plus a
-  `.json` with the result) and are pruned after 7 days. A finished task whose result nobody has read
-  stays in the daemon, and is removed with its output 7 days after its end. `wait` on an already collected task answers
-  from the saved result, and its first line then says which task that was:
-  `qrun: saved result of task 12, created 2026-12-18 21:15:00: cargo test --release`.
-  `log` says the same, on stderr unless `--print` is given.
-- If `run` or `wait` is stopped (for example by an agent harness timeout) the task stays queued or running, and `qrun wait ID`
-  gives its result, also after its end. `qrun cancel ID` ends it. SIGTERM, SIGINT and SIGHUP make it say so:
-  `qrun: stopped waiting; task 12 goes on: qrun wait 12 prints its result, qrun cancel 12 ends it`. The same command again attaches only while the task is
-  unfinished. After that it is queued anew, and a second note names the result that nobody has read:
-  `qrun: task 12, the same command, finished 2m05s ago; qrun wait 12 prints its result`.
-- `log` of a task that has not ended gives the path of a copy of the output so far. That file does not grow; call `log` again
-  for a newer copy.
-- `status` shows queued and running tasks. When stdout is not a terminal and nothing has changed since
-  the table was last printed, less than 5 minutes ago, it prints one line instead:
-  `qrun: 1 running, 2 queued, no change since 20s ago; do not poll, a wait returns when its task is done`.
-  `status --json` always prints everything.
-  `PROJECT` is the folder of the git repository that the job runs in, and `DIR` the worktree or the folder in it (`.` is the project itself).
-  `(nobody waits)` before a command means that each `run` or `wait` for that job was stopped. The job goes on, and its caller may still
-  come back for the result.
-- `status --watch` is for a person at a terminal: the table, drawn again every second until Ctrl-C. An agent gets an error
-  that points to `qrun wait ID`.
-- Under Gemini CLI, which sets `GEMINI_CLI=1`, `run` and `wait` print a short line on stderr every 4 minutes, because it
-  cancels a command that is silent for 5, and a repeated `status` gets the one line at a terminal too.
-- Output has no colour unless stdout is a terminal (and `NO_COLOR` is unset).
-- `QRUN_GROUP` sets the default group; `QRUN_CONFIG` names another config file.
-  `QRUN_HOME` names one directory for everything but the config file: logs and the
-  daemon's files. Each `QRUN_HOME` has a daemon and a queue of its own. An empty variable counts as not set.
-- Without `QRUN_HOME` a user has one queue, whatever `HOME` says: `~` in the paths of qrun is the home folder in
-  the user database. `HOME` counts only for a user without a usable folder there, as in some containers and for
-  many system accounts. Root under a `sudo` that keeps `HOME` has a queue of its own, and qrun says so. To keep
-  a trial apart, or in a sandbox that can write only to a `HOME` of its own, set `QRUN_HOME`.
-
-## Groups
-
-Limits live in `~/.config/qrun/config.toml`:
-
-```toml
-[groups]
-gpu = 1
-cpu = 2
+```sh
+qrun run -- CMD...      # queue CMD, wait, print the end of its output, exit with its exit code
+qrun submit -- CMD...   # queue CMD and go on; prints its number, the ID
+qrun wait ID            # wait for that job, then print and exit as run does
+qrun status             # what is queued and running
+qrun cancel ID          # end a job, queued or running
 ```
 
-A missing group is created with its limit on first use. Groups not in the file get a
-limit of 1. The default group is `heavy` (limit 1).
+`qrun status --watch` shows the queue live, for a person at a terminal. All commands, options and settings, and how to run more than one job at
+a time, are in [Using qrun](https://github.com/doomedramen/qrun/blob/main/docs/using.md).
 
-Groups do not hold each other up: a job in `gpu` runs at the same time as one in `heavy`. So jobs that must not
-disturb each other, such as a benchmark and anything else heavy, belong in the same group, one with a limit of 1
-(in `cpu` above, two jobs run at once).
+## Give it to your agents
 
-The file wins: an edit takes effect on the next `run` or `submit` in that group, also when
-the group already exists. Lowering a limit does not stop running jobs. A limit is a whole
-number of 1 or more that fits in 32 bits; anything else is an error (exit 125) and nothing
-is queued.
-
-## Sandboxed agents
-
-The sandboxes of Claude Code and Codex keep qrun from its daemon. Let the command `qrun` itself run
-outside the sandbox:
-
-- Claude Code, in `~/.claude/settings.json`: `{"sandbox": {"excludedCommands": ["qrun *"]}}`
-- Codex, in `~/.codex/rules/default.rules`: `prefix_rule(pattern = ["qrun"], decision = "allow")`, then restart Codex
-- Antigravity CLI, in `~/.gemini/antigravity-cli/settings.json`: `{"permissions": {"allow": ["command(qrun)"]}}`, on a
-  business or enterprise account `unsandboxed(qrun)`. With `command(qrun)` the agent may run qrun outside the sandbox
-  without a question; the [docs](https://antigravity.google/docs/permissions) do not promise that it always does.
-- Grok Build, the desktop app that was called Cursor: add `qrun` to the terminal allowlist. Its
-  [docs](https://docs.grok.com/build/agents-window/agent/security/run-modes.md) promise that allowlisted commands run outside
-  the sandbox only in Auto-review mode; in Allowlist mode with sandboxing on they can run inside it.
-
-This opens a lot: `qrun run -- ANYTHING` then runs anything with your full access, because the daemon
-and its jobs run outside every sandbox. In Codex, `decision = "prompt"` asks you each time.
-
-Codex with network access on can reach a running daemon with no setting at all, and so can run
-commands outside its sandbox. Any daemon that runs commands, such as Docker's, has the same gap.
-
-A command that a sandbox blocks ends at once with exit 2 and `qrun: a sandbox blocks qrun: ...`. Nothing is
-queued then.
-
-On Linux, a sandbox that can write to qrun's folder kills a daemon that is started in it, and its jobs. qrun then starts
-none, or warns. In Codex it cannot see this if anything stands around the call (`cd DIR; qrun submit`, `2>&1`, a pipe,
-`timeout`): `submit` prints an id, and the job is lost. The settings above prevent it.
-
-The settings match only a plain call. Agents should write `qrun run -C DIR -- CMD`, not
-`cd DIR && qrun run`, and use no redirections.
-
-## For agents
-
-This adds the block below to a project's `AGENTS.md`:
+An agent uses qrun when its instructions say so. In your project's folder, this adds them to the end of `AGENTS.md`:
 
 ```sh
 (echo; qrun instructions) >> AGENTS.md
 ```
 
-The `echo` keeps the heading of the block on a line of its own, also if the last line of the file has no newline at its end.
+The text is at the end of this page. Agents that are already running have to be restarted to see it.
 
-After an upgrade of qrun, replace the old block: first delete it from `AGENTS.md`, from the line `## Heavy jobs: use qrun` (`use agentq`
-in a very old one) to the next heading or the end of the file, then run the command again. If you only run the command again, the file
-holds two sets of rules that contradict each other.
+| Harness | Reads `AGENTS.md` | Wakes the agent when a wait ends | Sandbox |
+|---|---|---|---|
+| Claude Code | yes, if there is no `CLAUDE.md` | yes | setting 1 |
+| Codex | yes | no | setting 2 |
+| Antigravity CLI | yes | yes | setting 3 |
+| Grok Build, the app (Cursor until 2026-11-30) | yes | not known | setting 4 |
+| Grok Build in the terminal, `grok` | yes | yes | off by default |
+| Gemini CLI | only with a setting | no | off by default |
+| OpenCode | yes | yes | has none |
+| Copilot CLI | yes | yes | off by default |
 
-Claude Code reads `AGENTS.md` from v2.1.277 on, and only where there is
-no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the directory or above it (your own `~/.claude/CLAUDE.md` does not
-count). Where there is one, or with an older version, import the file in `CLAUDE.md` with the line `@AGENTS.md`.
+- **Claude Code**: if the project has a `CLAUDE.md`, add the line `@AGENTS.md` to it.
+- **Gemini CLI** reads only `GEMINI.md`. To make it read both, put this into `~/.gemini/settings.json`:
+  `{"context": {"fileName": ["AGENTS.md", "GEMINI.md"]}}`
+- **A very long `AGENTS.md`**: move the block near the top. Codex reads 32 KiB of all such files together, and Antigravity CLI
+  24,000 bytes of each file. What is cut is the end, where the command above puts the block.
+- **Not woken**: the block tells those agents to wait in the foreground.
 
-What the block leaves out, for you:
+### Settings for sandboxes
 
-- The settings it names are explained in [Sandboxed agents](#sandboxed-agents). Read there what they open.
-- `timeout`: macOS 27 and Linux have it. If your macOS says `timeout: command not found`, `brew install coreutils` installs it.
-- `/usr/bin/time`: macOS has it. On Ubuntu and Debian install the package `time`, or use `bash -c 'time -p CMD'`.
-- Codex: a message from you ends the long wait of the block early, one from a subagent does not.
-- Grok Build, the desktop app that was called Cursor: its docs do not say that it wakes the agent when a background
-  command ends. A user of its sister product Grok Bot [reports](https://forum.cursor.com/t/grok-bot-local-execution-background-shell-exits-but-agent-chat-often-not-woken-silent-miss/176625)
-  that this often fails, and that the app has the same fault. So the block has its agent wait in the foreground.
+A sandbox keeps `qrun` from its queue. A blocked command queues nothing and says `qrun: a sandbox blocks qrun`. If your agents run
+in one, let the command `qrun` out:
+
+1. Claude Code, if you turned its sandbox on, in `~/.claude/settings.json`: `{"sandbox": {"excludedCommands": ["qrun *"]}}`
+2. Codex, in `~/.codex/rules/default.rules`: `prefix_rule(pattern = ["qrun"], decision = "allow")`. Then restart Codex.
+3. Antigravity CLI, in `~/.gemini/antigravity-cli/settings.json`: `{"permissions": {"allow": ["command(qrun)"]}}`, with a business or enterprise
+   account `unsandboxed(qrun)`.
+4. Grok Build, the app: add `qrun` to the terminal allowlist.
+
+If the file already has settings, add this to them. **Know what it opens**: jobs run outside the sandbox, so an agent can then run any command with your full
+access, as `qrun run -- ANYTHING`. More on this, and on each harness, is in
+[Agents and sandboxes](https://github.com/doomedramen/qrun/blob/main/docs/agents.md).
+
+## Wait, do not poll
+
+Agents like to look every few seconds whether a job is done. With qrun that is never needed:
+
+- **There is nothing to see.** `qrun run` and `qrun wait` print no output of the job until it ends, and return within a second of
+  its end.
+- **Every look costs.** For each one the model has to answer again, with the whole conversation as its input. A wait of
+  an hour is one command. While it waits, the model does nothing.
+- **Nothing is lost if the wait is cut off**, for example by a time limit of the harness. The job goes on, and `qrun wait ID` waits for it again.
+
+So an agent makes one call and stays with it, or ends its turn if its harness wakes it. The block for agents says how to do that in each harness.
+
+## Benchmarks you can trust
+
+- qrun keeps queued jobs apart, not what runs beside the queue. A build of another agent
+  [made a benchmark take 1.3 to 2.2 times as long](https://github.com/doomedramen/qrun/blob/main/docs/research/2026-12-27-a-build-beside-the-benchmark.md).
+  In a project that benchmarks, tell all agents to queue their builds too.
+- Compare two versions in one job, in turns: `qrun run -- sh -c 'for i in 1 2 3; do ./old; ./new; done'`. `hyperfine A B` finishes A before it
+  starts B, and the machine can change in between.
+- On a Mac, turn Low Power Mode off. Battery alone did no harm in
+  [the one test we found](https://eclecticlight.co/2021/12/08/do-m1-pro-and-max-cpus-run-slower-on-battery/).
+
+## Systems, upgrading, removing
+
+qrun is tested on macOS (Apple silicon and Intel) and Linux (x86-64 and ARM). It does not run on Windows.
+
+**Upgrade** with the install command, also while jobs run: they go on. Then replace the block in your `AGENTS.md`
+([how](https://github.com/doomedramen/qrun/blob/main/docs/agents.md)).
+
+**Remove** it once `qrun status` says `qrun: queue empty`. The first line stops the background process:
+
+```sh
+kill "$(cat ~/.local/state/qrun/pueue.pid)"
+rm ~/.local/bin/qrun    # or: cargo uninstall qrun
+rm -r ~/.local/state/qrun ~/.cache/qrun
+rm -rf ~/.config/qrun   # your settings, if you made any
+```
+
+Then delete the block from your `AGENTS.md` and the sandbox setting. [Installing and running](https://github.com/doomedramen/qrun/blob/main/docs/installing.md)
+has the rest: how to replace the block, permissions on macOS, what a logout does, and qrun in containers.
+
+## When something else fits better
+
+- Your agents mostly build, and the machine has room for several builds at once: [qex](https://github.com/stephenc/qex) and
+  [busybee](https://github.com/githappens/busybee) share out the cores (qex also the memory), so more gets done. In busybee a command that it does not
+  know runs alone. In qex two benchmarks can run side by side, unless one of them claims the whole machine.
+- Your agents can use a queue only through MCP: [agent-task-queue](https://github.com/block/agent-task-queue). It also runs one job at a time in each queue.
+  For a long job the agent asks again, at least every 30 seconds.
+- You queue jobs for yourself: [pueue](https://github.com/Nukesor/pueue) can pause jobs, start them at a set time or after one another, and runs on Windows too. qrun
+  is built on it. [Task Spooler](https://viric.name/soft/ts/) is a small queue for Unix that can send the output by e-mail.
+
+## Bugs and ideas
+
+Open an [issue](https://github.com/doomedramen/qrun/issues) with the version, the system and the steps, and nothing private from the project you found it in. An
+agent asks its human before it posts.
+
+## What the agents are told
+
+`qrun instructions` prints this:
 
 ```markdown
 ## Heavy jobs: use qrun
@@ -302,3 +248,7 @@ that runs at the same time, so it does not keep a benchmark undisturbed: leave `
   `~/.codex/rules/default.rules`; Antigravity CLI `command(qrun)` under `permissions.allow` in
   `~/.gemini/antigravity-cli/settings.json`; Grok Build (once Cursor) `qrun` in its allowlist.
 ```
+
+## Licence
+
+[MIT](https://github.com/doomedramen/qrun/blob/main/LICENSE)

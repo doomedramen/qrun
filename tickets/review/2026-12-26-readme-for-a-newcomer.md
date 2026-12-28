@@ -20,35 +20,35 @@ example, and has a section on the old name. It is also the page on crates.io, wh
 
 ## Acceptance criteria
 
-- [ ] The first screen says, without knowledge of pueue: the problem (several agents on one machine run benchmarks or test suites at the same time
+- [x] The first screen says, without knowledge of pueue: the problem (several agents on one machine run benchmarks or test suites at the same time
       and get wrong or slow results), what qrun does about it, and for whom. An example shows two callers and what each gets back.
-- [ ] Then, in this order: install in one command (the script, and `cargo install --locked qrun`), a first job with its output, giving it to your agents
+- [x] Then, in this order: install in one command (the script, and `cargo install --locked qrun`), a first job with its output, giving it to your agents
       (`qrun instructions`), the settings for sandboxes.
-- [ ] The step after the install command is `qrun --version`, on a line of its own, with what to do if it is not found. A download that fails prints an error, but
+- [x] The step after the install command is `qrun --version`, on a line of its own, with what to do if it is not found. A download that fails prints an error, but
       `curl ... | sh` still ends with exit 0, so an agent or a Dockerfile takes it for done.
-- [ ] A table with a line for each harness (Claude Code, Codex, Grok Build, which was Cursor until 2026-11-30, Antigravity CLI, Gemini CLI, OpenCode, Copilot CLI): the file the block goes into, the sandbox
+- [x] A table with a line for each harness (Claude Code, Codex, Grok Build, which was Cursor until 2026-11-30, Antigravity CLI, Gemini CLI, OpenCode, Copilot CLI): the file the block goes into, the sandbox
       setting if there is one, and whether it wakes the agent when a wait ends. Each entry is from the current docs of the
       harness or was tried; the log says which. What is not known is called that.
-- [ ] It says that Gemini CLI reads only `GEMINI.md` unless `context.fileName` in its settings names `AGENTS.md`, and that in a very long `AGENTS.md` the block belongs near the
+- [x] It says that Gemini CLI reads only `GEMINI.md` unless `context.fileName` in its settings names `AGENTS.md`, and that in a very long `AGENTS.md` the block belongs near the
       top: Codex cuts what goes over 32 KiB in all, Antigravity CLI over 24,000 bytes in a file, and both cut the end, which is where `>>` puts it.
-- [ ] It says why an agent should wait and not poll, which is what the human's agents got wrong most.
-- [ ] A person who wants trustworthy benchmarks finds, in at most five lines near the block for agents: the queue keeps jobs apart, not what runs beside it, and one
+- [x] It says why an agent should wait and not poll, which is what the human's agents got wrong most.
+- [x] A person who wants trustworthy benchmarks finds, in at most five lines near the block for agents: the queue keeps jobs apart, not what runs beside it, and one
       build of another agent can double a benchmark's time, so in a project that benchmarks tell all agents to queue their builds too; let two versions take turns in one
       job (A B A B), because `hyperfine A B` finishes A before it starts B; on a Mac, Low Power Mode is off (battery alone did no harm in the one test found).
       It agrees with the block, which `2026-12-27-block-says-a-build-disturbs-a-benchmark.md` changes, and does not repeat it word for word.
-- [ ] The commands, groups and settings stay complete, in the README or in a page it links to. No fact is in two places, except the block for agents.
+- [x] The commands, groups and settings stay complete, in the README or in a page it links to. No fact is in two places, except the block for agents.
       Nothing true today is lost: the log names where each section went.
-- [ ] The section "Renamed from agentq" is gone.
-- [ ] It says on which systems qrun is tested, how to upgrade, how to remove it (the binary, the daemon, its folders), and that `qrun` in an active
+- [x] The section "Renamed from agentq" is gone.
+- [x] It says on which systems qrun is tested, how to upgrade, how to remove it (the binary, the daemon, its folders), and that `qrun` in an active
       Python environment with Qlib is another program (`tickets/needs-input/2026-12-26-keep-the-name-qrun.md`, or where that ticket is now).
-- [ ] A short paragraph on when something else fits better, with pueue and task-spooler, and `qex`, which shares cores and memory
+- [x] A short paragraph on when something else fits better, with pueue and task-spooler, and `qex`, which shares cores and memory
       out among agents. Fair and checked against their own pages.
-- [ ] One line says where bugs and ideas go: a GitHub issue at https://github.com/doomedramen/qrun/issues, with the version, the system and the steps, and nothing
+- [x] One line says where bugs and ideas go: a GitHub issue at https://github.com/doomedramen/qrun/issues, with the version, the system and the steps, and nothing
       private from the project it was found in; an agent asks its human before it posts. Not in the block for agents, which stays short.
-- [ ] Every link works on crates.io: none is relative.
-- [ ] Every command and output in it was run with the build of the branch. The ones that need the release (the script's address, crates.io)
+- [x] Every link works on crates.io: none is relative.
+- [x] Every command and output in it was run with the build of the branch. The ones that need the release (the script's address, crates.io)
       are listed in the log for `2026-12-26-rehearse-the-release.md`.
-- [ ] A fresh agent that gets only the README installs qrun from a local build, runs a job, waits for one and puts the block into a project.
+- [x] A fresh agent that gets only the README installs qrun from a local build, runs a job, waits for one and puts the block into a project.
       Where it had to guess is mended. The log has its questions.
 
 ## Notes
@@ -72,3 +72,28 @@ example, and has a section on the old name. It is also the page on crates.io, wh
 - 2026-12-27: criterion on trustworthy benchmarks added by the research turn on benchmark isolation (`docs/research/2026-12-27-a-build-beside-the-benchmark.md`).
 - 2026-12-27: blocked by the ticket that puts the advice on builds and comparisons into the block (the human, 2026-12-27).
 - 2026-12-28 (orchestrator): criterion on where bugs and ideas go added, after the human's decision.
+- 2026-12-28 (implementer): the README is new, with three pages behind it, `docs/using.md`, `docs/agents.md` and `docs/installing.md`
+  ([decision](../../docs/decisions/2026-12-28-the-readme-has-three-pages-behind-it.md), agent-made).
+  - **Where the old sections went.** What it does, Install, Upgrade: README, the depth (daemon, macOS permissions, logouts, systemd, `cp`, old daemons) in `installing.md`.
+    Commands, Behaviour notes, Groups, `QRUN_*`: `using.md`. Sandboxed agents, For agents: the settings and the table in the README, what they open and the notes on each
+    harness in `agents.md`. The block: README, unchanged. "Renamed from agentq": gone.
+  - **Numbers.** 3.0 s, 5.8 s, 5.9 s, 3.1 s, 3.0 s: `milestones/1-agreed-behaviour/REPORT.md`, number 9. The demo was not run again (it loads every core).
+    1.3 to 2.2 times: `docs/research/2026-12-27-a-build-beside-the-benchmark.md`.
+  - **Outputs.** The two callers and the first job were run with the build of this branch and a `QRUN_HOME` of their own; the script is a loop of 3 seconds in awk. Only
+    the folder of the logs was replaced by `/Users/me/.cache/qrun/logs`. Also run: `submit`, `wait`, `status`, `log`, `cancel` (an ID that does not exist), `--tail`, `-C`, the A B A B line, `(echo; qrun instructions)`, and
+    `curl ... | sh` with an address that refuses: an error from curl, exit 0.
+  - **The table**, each page read on 2026-12-28: Claude Code (code.claude.com: memory, tools-reference, settings-reference; sandbox off unless set); Codex 0.180.0
+    (docs on AGENTS.md, rules and sandboxing; source `agents_md.rs`, which cuts the end, and `features/src/lib.rs`: nothing wakes the agent when a command ends);
+    Antigravity CLI 1.6.4 (docs on permissions, rules and sandbox; changelog: "background-task wakeups"); Grok Build (docs on rules, run modes, project rules and
+    sandbox; guide on background tasks; the app: not known, as in the research of 2026-12-27); Gemini CLI (`configuration.md`: `silent`, `context.fileName`; README);
+    OpenCode v2 (rules, tools); Copilot CLI 1.0.129 (custom instructions, local sandbox settings, changelog: a turn starts when a background command finishes). No harness was run.
+  - **Other tools**, their own pages on 2026-12-28: qex, busybee (runs a command that it does not know alone, which the research did not say), agent-task-queue, pueue, Task Spooler; Qlib's `pyproject.toml` has the command `qrun`.
+  - **Links.** All answer with 200 but four: `releases/latest/download/install.sh` (there is no release yet) and the three new pages, which are on GitHub after the merge.
+  - **The fresh agent** (Haiku, only the README, its own home and `QRUN_HOME`, `install.sh` from a folder of local archives) installed qrun, ran a job, submitted and waited for one with 2 commands,
+    saw "1 ahead" and added the block. It asked or guessed: what the group `heavy` is; whether to edit the shell's file for `PATH`; how to replace the block after an upgrade; how
+    to see that the queue is empty; how to write A B A B; why `submit` prints a line before the number. All six are mended in the README. Left as they are: whether its Codex has `exec` and how long Gemini
+    CLI lets a command run, which the block and `docs/agents.md` cover. No second round: the changes were single sentences.
+  - **For `2026-12-26-rehearse-the-release.md`**, not possible before the release: the `curl ... | sh` line with the public address; `cargo install --locked qrun`; the README as crates.io shows it
+    (tables, links); "Remove" with the real folders and `cargo uninstall qrun` (here it was tried with a `QRUN_HOME`: the daemon ended, nothing was left but launchd's entry); the upgrade with
+    the install command while a job runs, as a user does it.
+  - The row on `status` in `docs/using.md` has the columns PROJECT and DIR of `2026-12-27-status-names-the-project`, which is not in this branch. It is right once that is merged.

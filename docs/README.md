@@ -13,6 +13,7 @@ disagree, the docs are right (L1).
 | [`knowledge.md`](knowledge.md) | What is in scope and out of scope, and every feature, piece of functionality, idea and rejected option, each with a short explanation. |
 | [`open-questions.md`](open-questions.md) | Questions still to put to the human while the project is being specified. Empty once the spec is signed off. |
 | `assets/` | Sketches, diagrams and mockups that explain an agreed item, linked from the doc they belong to. |
+| [`using.md`](using.md), [`agents.md`](agents.md), [`installing.md`](installing.md) | For people who use qrun: what the [README](../README.md) leaves out. |
 | [`architecture.md`](architecture.md) | The parts, how they fit, the stack, and the constraints. |
 | `features/<name>.md` | One file per feature: behaviour, inputs and outputs, states, errors, acceptance. |
 | [`decisions/`](decisions/README.md) | Decisions, who made them, and the decision procedure. |
@@ -34,7 +35,9 @@ The values a ticket's `area` field may take. Add an area here before using it.
 
 - Write what is true or required now, in the present tense. History belongs in
   decisions and tickets.
-- One fact lives in one place. Link to it from elsewhere; do not copy it.
+- One fact lives in one place. Link to it from elsewhere; do not copy it. The README and its three pages for users are one place, and the
+  docs for whoever builds qrun another ([decision](decisions/2026-12-28-the-readme-has-three-pages-behind-it.md)): change both together.
+- The README is also the page on crates.io: no relative links in it.
 - A feature doc is complete when an implementer could build the feature from it and a
   reviewer could check the result against it.
 - A feature doc ends with "Works when": for each section of the doc, the names of the tests that
