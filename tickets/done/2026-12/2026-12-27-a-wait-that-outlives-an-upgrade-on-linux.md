@@ -1,6 +1,6 @@
 ---
 title: On Linux, let a wait that goes on through an upgrade start the daemon again
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: daemon
@@ -70,3 +70,7 @@ fails. So it is done before.
   - What does not answer with `qrun ...` in 5 seconds may still be a slow qrun, so the line is now `PATH does not answer as qrun; ...` in both cases (code, test, doc). The entry above has the old words.
   - Checks: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass on both systems, `cargo test --test docs` on the Mac: 5 passed. In the Linux machine, through the queue (task 1254, exit 0):
     `timeout 300 cargo test --test integration -- a_wait_whose_program_is_gone_says_so`, 1 passed. No full suites after this change; the merger runs them.
+- 2026-12-28 (merger): merged and closed. Review verdict: approve with changes; the changes are in the commit "After review". What changed: on Linux, a `run` or `wait` that goes on through an upgrade
+  starts the daemon again from the file at the path. Checks on the top of the stack, after a rebase onto `main`: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` passed
+  on macOS and Linux. `scripts/q run -g heavy -- gtimeout 600 cargo test` on macOS: task 1268, exit 0 (264 integration and 135 unit tests). On Linux, `timeout 600 cargo test` through the queue: task 1267,
+  exit 0 (269 integration and 134 unit tests).
