@@ -150,24 +150,22 @@ Agents like to look every few seconds whether a job is done. With qrun that is n
 - **There is nothing to see.** `qrun run` and `qrun wait` print no output of the job until it ends, and return within a second of
   its end.
 - **Every look costs.** For each one the model has to answer again, with the whole conversation as its input. A wait of
-  an hour is one command. While it waits, the model does nothing.
+  an hour is one command. While it waits, the model does nothing, so waiting costs nothing.
 - **Nothing is lost if the wait is cut off**, for example by a time limit of the harness. The job goes on, and `qrun wait ID` waits for it again.
 
 So an agent makes one call and stays with it, or ends its turn if its harness wakes it. The block for agents says how to do that in each harness.
 
 ## Benchmarks you can trust
 
-- qrun keeps queued jobs apart, not what runs beside the queue. A build of another agent
-  [made a benchmark take 1.3 to 2.2 times as long](https://github.com/doomedramen/qrun/blob/main/docs/research/2026-12-27-a-build-beside-the-benchmark.md).
+- qrun keeps queued jobs apart, not what runs beside the queue. A build of another agent [made a benchmark take 1.3 to 2.2 times as long](https://github.com/doomedramen/qrun/blob/main/docs/research/2026-12-27-a-build-beside-the-benchmark.md).
   In a project that benchmarks, tell all agents to queue their builds too.
-- Compare two versions in one job, in turns: `qrun run -- sh -c 'for i in 1 2 3; do ./old; ./new; done'`. `hyperfine A B` finishes A before it
-  starts B, and the machine can change in between.
-- On a Mac, turn Low Power Mode off. Battery alone did no harm in
-  [the one test we found](https://eclecticlight.co/2021/12/08/do-m1-pro-and-max-cpus-run-slower-on-battery/).
+- Compare two versions in one job, in turns: `qrun run -- sh -c 'for i in 1 2 3; do ./old; ./new; done'`.
+  `hyperfine A B` finishes A before it starts B, and the machine can change in between.
+- On a Mac, turn Low Power Mode off. Battery alone did no harm in [the one test we found](https://eclecticlight.co/2021/12/08/do-m1-pro-and-max-cpus-run-slower-on-battery/).
 
 ## Systems, upgrading, removing
 
-qrun is tested on macOS (Apple silicon and Intel) and Linux (x86-64 and ARM). It does not run on Windows.
+qrun is tested on macOS (Apple silicon and Intel) and Linux (x86-64 and ARM). Windows is not supported.
 
 **Upgrade** with the install command, also while jobs run: they go on. Then replace the block in your `AGENTS.md`
 ([how](https://github.com/doomedramen/qrun/blob/main/docs/agents.md)).
@@ -182,7 +180,7 @@ rm -rf ~/.config/qrun   # your settings, if you made any
 ```
 
 Then delete the block from your `AGENTS.md` and the sandbox setting. [Installing and running](https://github.com/doomedramen/qrun/blob/main/docs/installing.md)
-has the rest: how to replace the block, permissions on macOS, what a logout does, and qrun in containers.
+has the rest: permissions on macOS, what a logout does, and qrun in containers.
 
 ## When something else fits better
 
