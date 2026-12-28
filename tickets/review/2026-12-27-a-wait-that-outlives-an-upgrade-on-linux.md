@@ -65,3 +65,8 @@ fails. So it is done before.
   - **By hand on macOS**, with nothing, a folder and a script at the path: exit 2 after about 10 seconds, `no answer in 10s: cannot connect to ...`, without the path, and the script was run. Left as it is, documented, and filed as `2026-12-28-macos-does-not-say-that-the-program-is-gone.md`.
   - **Checks.** `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass on both systems. `scripts/q run -g heavy -- gtimeout 600 cargo test --no-fail-fast` on macOS: task 1236, exit 0, 257 integration and 130 unit tests. The same in the Linux machine with
     `timeout 600`: task 1235, exit 0, 262 and 129.
+- 2026-12-28 (implementer), after the review:
+  - `docs/features/daemon.md`, "After an upgrade", says that on Linux the path is that of the file and not of a link that led to it. Filed `2026-12-28-follow-the-link-that-led-to-the-program.md` (P3) for that case.
+  - What does not answer with `qrun ...` in 5 seconds may still be a slow qrun, so the line is now `PATH does not answer as qrun; ...` in both cases (code, test, doc). The entry above has the old words.
+  - Checks: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass on both systems, `cargo test --test docs` on the Mac: 5 passed. In the Linux machine, through the queue (task 1254, exit 0):
+    `timeout 300 cargo test --test integration -- a_wait_whose_program_is_gone_says_so`, 1 passed. No full suites after this change; the merger runs them.

@@ -7654,8 +7654,8 @@ mod linux {
         for (file, reason) in [
             (None, "No such file or directory"),
             (Some(""), "Permission denied"),
-            (Some(&other[..]), "is not qrun any more"),
-            (Some(&hangs), "is not qrun any more"),
+            (Some(&other[..]), "does not answer as qrun"),
+            (Some(&hangs), "does not answer as qrun"),
         ] {
             let program = install(&e, "qrun");
             let blocker = e.submit("test", "sleep 60");

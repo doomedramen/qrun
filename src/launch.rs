@@ -132,7 +132,10 @@ fn check_program(exe: &Path) -> Result<(), String> {
             libc::kill(pid as libc::pid_t, libc::SIGKILL);
         },
     }
-    Err(format!("{} is not qrun any more; {since}", exe.display()))
+    Err(format!(
+        "{} does not answer as qrun; {since}",
+        exe.display()
+    ))
 }
 
 /// What a command prints, or the first line of its error.

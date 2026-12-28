@@ -365,13 +365,15 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   that says so, and that it ends 10 minutes after its last job, exit 2. Its queue is not touched.
 - A `run` or `wait` from before the upgrade goes on as ever. If the daemon goes away during that time, it starts the next one from
   the file that is now at the path that it was started from itself:
+  - On Linux that is the file itself, not a link that led to it: if an upgrade turns the link to another file, the old file is started if it is
+    still there, and if not, the command ends as for "Nothing" below.
   - A newer or older qrun: that one runs as the daemon, and the command goes on waiting.
   - A qrun whose daemon it cannot talk to: the line of the point above, exit 2. A queued job stays in the queue, and goes on with the next command
     of the qrun that is installed now. Until such a command comes, nothing in the queue starts.
   - Nothing, a folder, or a file that cannot be run: one line, exit 2, and a queued job stays in the queue: `qrun: the daemon is not
     available: cannot start PATH: No such file or directory (os error 2); it was replaced or removed since this command began, log ...`.
   - Another program: on Linux the file is asked for its `--version` first, if it is not the one that the command itself runs. If the answer does
-    not begin with `qrun `, or takes more than 5 seconds, it is not started as the daemon: `PATH is not qrun any more; it was replaced or
+    not begin with `qrun `, or takes more than 5 seconds, it is not started as the daemon: `PATH does not answer as qrun; it was replaced or
     removed since this command began`, exit 2, and a queued job stays in the queue.
   - macOS does neither of the last two: it has launchd start whatever is at the path, and the line comes after 10 seconds and does not name
     the path: `no answer in 10s: cannot connect to ...`, exit 2. A queued job stays in the queue there too.
