@@ -80,3 +80,9 @@ from the rules below, and it wins (L15).
   `local.md` wins. The briefs use the loop's names for files, ticket states and ticket
   fields; where `local.md` gives one a different name here, use that name. Anything
   `local.md` does not mention follows this file exactly.
+- **L16. Tell the makers of the tools.** Two tools here have makers who are not this
+  project: the loop itself (these rules, the briefs, the skills) and the queue named in
+  `[heavy]`. When you find a bug in one of them, or have an idea that would make it
+  better, write it up as `tickets/README.md`, "Issues for the tools", says, then carry
+  on. Only the orchestrator posts it, and only after the human has said yes to the exact
+  text. Bugs and ideas about this project follow L4 and `docs/knowledge.md` as always.

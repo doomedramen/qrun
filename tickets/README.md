@@ -58,7 +58,8 @@ Copy [`TEMPLATE.md`](TEMPLATE.md).
 - **Question**: only in `needs-input/`. The question, the options considered, and the
   option the agent would choose.
 - **Answer**: written by the human, under `## Answer`. The loop moves an answered
-  ticket back to `open/` by itself.
+  ticket back to `open/` by itself, except one with an `## Issue` (below).
+- **Issue**: only in a ticket about one of the loop's tools. See "Issues for the tools".
 - **Log**: dated entries. The closing entry names what changed and the evidence
   (command and result, commit hash).
 
@@ -82,3 +83,33 @@ A ticket whose `blocked-by` names a ticket that is not in `done/` is skipped.
 
 Before filing, search this folder for an existing ticket on the same thing. If one
 exists, add to its log and do not file a second one.
+
+## Issues for the tools
+
+A bug or an idea about one of the loop's own tools (L16) is reported to its makers as a
+GitHub issue:
+
+| Tool | Repository |
+|---|---|
+| The loop: its rules, briefs and skills | <https://github.com/doomedramen/the-loop> |
+| `qrun`, the queue | <https://github.com/doomedramen/qrun> |
+
+If this project is itself one of these repositories, file an ordinary ticket for that
+tool.
+
+1. Search `tickets/` and the repository's open and closed issues. If it is already
+   there, stop.
+2. File a ticket in `tickets/needs-input/` with the text under `## Issue`. If your brief
+   lets you write no files, put the facts in your report, and the orchestrator files it.
+   - The first line is `Repository:` with the address, the second `Title:`.
+   - **A bug**: the tool's version, the system, the steps to see it, what happened and
+     what you expected. Say so if you saw it only once.
+   - **An idea**: begin the title with `Idea:`. Say what was hard, what would help, and
+     what it would cost.
+3. Under `## Question`, ask whether it may be posted, and say in one line why it is
+   worth it.
+
+**The issue is public, and it appears under the human's name.** Describe the problem
+with a small made-up example. Leave out everything that belongs to this project or its
+people: names, paths, addresses, code, logs, and values of settings. Search terms
+follow the same rule.

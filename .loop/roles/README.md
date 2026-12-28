@@ -22,8 +22,11 @@ The config holds family names only, never a version. A family name means the new
 model of that family that the harness offers. Where a harness needs a full model ID,
 resolve the family to its newest version when you dispatch.
 
-Suggested starting points. They are suggestions: families get renamed, and the human's
-answer always wins.
+Suggested starting points. When you ask the human, offer the table's values for your
+harness as the recommended answer: put them first and mark them as the recommendation.
+A preference the human has stated elsewhere, such as a standing rule about which model
+does which work, becomes a second option, named as theirs. Families get renamed, and
+the human's answer always wins.
 
 | Role | Claude | Codex | Effort |
 |---|---|---|---|
