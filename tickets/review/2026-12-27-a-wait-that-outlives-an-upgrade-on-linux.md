@@ -1,6 +1,6 @@
 ---
 title: On Linux, let a wait that goes on through an upgrade start the daemon again
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: daemon
