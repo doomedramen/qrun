@@ -57,7 +57,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 - **Look at**: every command, run with real jobs the way an agent would. Count the
   output.
 - **Looking for**: anything wrong, confusing, or wordier than it needs to be.
-- **Last run**: 2026-12-26
+- **Last run**: 2026-12-28
 
 ### Races and identity
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-28, track use it as an agent: do agents that get only the block for agents do what it says, and do they poll? [Finding](2026-12-28-five-agents-with-only-the-block.md)
 - 2026-12-27, track the pueue boundary: what can later versions no longer change once 0.2.0 is out, and what happens when a second version, also one with another pueue, meets it? [Finding](2026-12-27-what-0-2-0-fixes-for-good.md)
 - 2026-12-27, track benchmark isolation: what is most likely to spoil a benchmark for a stranger who follows our text, although no two jobs overlap? [Finding](2026-12-27-a-build-beside-the-benchmark.md)
 - 2026-12-27, track agent harness conventions: is what we tell people about each harness still true, and does one of them make a wait cheaper or more certain now? [Finding](2026-12-27-one-wait-in-one-turn.md)
