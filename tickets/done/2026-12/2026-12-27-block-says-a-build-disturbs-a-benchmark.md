@@ -1,6 +1,6 @@
 ---
 title: Tell every agent in the block that its build disturbs a benchmark, and to compare versions in turns
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: docs
@@ -54,3 +54,4 @@ The human decided on 2026-12-27 to add both pieces before the release
   - Checks: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: exit 0. `cargo test --test docs`: 5 passed.
   - Suite on macOS, on 85f75ca: `scripts/q run -g heavy -- gtimeout 600 cargo test`: job 1221, `ok (exit 0), waited 39m41s, ran 1m31s`, no test
     failed. Linux was not run here; that is left to the merger.
+- 2026-12-28: merged and done. Review approved, with its one wording point made (b45aace). The block says that a build outside the queue slows a benchmark, and to compare versions in one job and in turns. On the stack with the install script (a75ff01): `gtimeout 600 cargo test` on macOS exit 0 (task 1232); `cargo clippy --all-targets -- -D warnings` and `timeout 600 cargo test` on Linux (`qrun-linux`) exit 0 (task 1231); `cargo build`, clippy, `cargo fmt --check`, `cargo test --no-run` exit 0.

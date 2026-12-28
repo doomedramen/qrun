@@ -25,6 +25,8 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- `scripts/install.sh` installs a released binary with one command, safely while the daemon runs; the release workflow writes it into the draft and tries it on the four systems.
+- The block for agents says that a build outside the queue slows a benchmark, and that versions are compared in one job and in turns.
 - On Linux, a user of a directory service keeps one queue also while the service is down, through the daemon that runs in the home folder of the user database.
 - A workflow builds the four release binaries, runs a job with each and, on a tag `v*`, puts them into a draft release; it publishes nothing.
 - A stopped `run` or `wait` that gets no time for its line still writes it if stderr takes it; two tests no longer fail on a busy machine.

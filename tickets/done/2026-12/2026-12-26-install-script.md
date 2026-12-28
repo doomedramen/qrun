@@ -1,6 +1,6 @@
 ---
 title: Install a released binary with one command, safely while the daemon runs
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: release
@@ -93,3 +93,4 @@ Where the script lies, where it installs to and what it leaves alone is decided 
     `curl` 8.7.1 has a limit already (`--speed-time 60`): a server that says nothing, and one that stops after 3 bytes, were given up after 60 s and 63 s, exit 28.
   - `shellcheck` on `scripts/install.sh`: nothing. `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run`: exit 0.
   - `gtimeout 300 cargo test --test install --test release` on macOS: exit 0, 6 and 2 tests (task 1222). The full suites on both systems are left to the merger.
+- 2026-12-28: merged and done. Review approved. Installs a released binary with `scripts/install.sh`, written and tried by the release workflow. On the stack of both branches (a75ff01): `gtimeout 600 cargo test` on macOS exit 0 (task 1232); `cargo clippy --all-targets -- -D warnings` and `timeout 600 cargo test` on Linux (`qrun-linux`) exit 0 (task 1231); `cargo build`, clippy, `cargo fmt --check`, `cargo test --no-run` exit 0.
