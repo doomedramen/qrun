@@ -1,6 +1,6 @@
 ---
 title: Have the test for the memory of qrun measure qrun, also on a busy machine
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: tests
