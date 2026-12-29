@@ -1,6 +1,6 @@
 ---
 title: End a cancelled job as a whole also where /proc hides other users' processes
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: daemon
