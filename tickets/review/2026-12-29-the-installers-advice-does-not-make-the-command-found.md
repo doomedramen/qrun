@@ -1,6 +1,6 @@
 ---
 title: Give advice in the installer that makes qrun found in a new terminal
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: release
