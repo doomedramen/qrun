@@ -670,9 +670,9 @@ impl Running {
     pub fn at(daemon_dir: &Path, group: &str, worker: &str) -> Option<Running> {
         let boot = platform::boot();
         let dirs = fs::read_dir(daemon_dir.join("jobs")).ok()?.flatten();
-        let mut dirs = dirs.filter(is_of_a_daemon).map(|e| e.path());
+        let mut dirs = dirs.map(|e| e.path());
         // The others are those of daemons that have ended.
-        let dir = dirs.find(|d| d.extension().is_none_or(|e| e != "ended"))?;
+        let dir = dirs.find(|d| d.is_dir() && d.extension().is_none_or(|e| e != "ended"))?;
         let name = dir.file_name()?.to_str()?;
         let family = family_of(name, boot.as_deref())?;
         let daemon: i32 = name.rsplit('.').next()?.parse().ok()?;
@@ -745,30 +745,6 @@ fn family_of(dir_name: &str, boot: Option<&str>) -> Option<Option<u64>> {
     }
 }
 
-/// Whether this is the directory of a daemon, by its whole name: somebody else's in `jobs/` is not deleted.
-fn is_of_a_daemon(entry: &fs::DirEntry) -> bool {
-    let name = entry.file_name();
-    entry.file_type().is_ok_and(|t| t.is_dir()) && name.to_str().is_some_and(is_name_of_a_daemon)
-}
-
-/// `BOOT.FAMILY.PID`, also with `.ended`. A boot that is known begins with a UUID on both systems.
-fn is_name_of_a_daemon(name: &str) -> bool {
-    let parts: Vec<&str> = name.trim_end_matches(ENDED).split('.').collect();
-    let [boot, family, pid] = parts[..] else {
-        return false;
-    };
-    let is_uuid = |text: &str| {
-        text.chars().enumerate().all(|(at, c)| match at {
-            8 | 13 | 18 | 23 => c == '-',
-            _ => c.is_ascii_hexdigit(),
-        })
-    };
-    let is_number = |text: &str| text.parse::<u64>().is_ok();
-    (boot == UNKNOWN || boot.get(..36).is_some_and(is_uuid))
-        && (family == UNKNOWN || is_number(family))
-        && is_number(pid)
-}
-
 /// End what the daemons before this one left running, and make the directory for the records of this
 /// one's jobs. The caller holds the lifetime lock and has not started pueue, which overwrites the
 /// queue file. What fails here is done again by the next daemon. `killed` is that of `Left::settle`.
@@ -778,11 +754,10 @@ pub fn take_over(daemon_dir: &Path, killed: bool) -> Result<PathBuf, String> {
     fs::create_dir_all(&jobs).map_err(failed)?;
     let mut old = vec![];
     for entry in fs::read_dir(&jobs).map_err(failed)? {
-        let entry = entry.map_err(failed)?;
-        if !is_of_a_daemon(&entry) {
+        let path = entry.map_err(failed)?.path();
+        if !path.is_dir() {
             continue;
         }
-        let path = entry.path();
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         // From here on a job that is just starting finds no place for its record, and ends.
         let ended = jobs.join(format!("{}{ENDED}", name.trim_end_matches(ENDED)));
@@ -1718,33 +1693,6 @@ mod tests {
         // A directory in the place of the file.
         fs::create_dir(dir.0.join("12345678")).unwrap();
         assert!(records(&dir.0).is_err());
-    }
-
-    #[test]
-    fn a_directory_is_a_daemons_only_by_its_whole_name() {
-        let uuid = "0ad97ffa-946e-4cc8-a18e-c847056695d6";
-        let boot = platform::boot().expect("the boot of this machine");
-        for boot in [&*boot, uuid, &format!("{uuid}-12"), UNKNOWN] {
-            for family in ["7", UNKNOWN] {
-                let name = format!("{boot}.{family}.1");
-                assert!(is_name_of_a_daemon(&name), "{name}");
-                assert!(is_name_of_a_daemon(&format!("{name}{ENDED}")), "{name}");
-            }
-        }
-        let short = &uuid[1..];
-        for name in [
-            "parser",
-            "1.2.3",
-            "release-1.2.3",
-            "old.ended",
-            uuid,
-            &format!("{uuid}.7"),
-            &format!("{uuid}.7.1.bak"),
-            &format!("{uuid}.7.x"),
-            &format!("{short}.7.1"),
-        ] {
-            assert!(!is_name_of_a_daemon(name), "{name}");
-        }
     }
 
     #[test]

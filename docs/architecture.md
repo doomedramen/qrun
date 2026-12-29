@@ -235,8 +235,9 @@ table of `status`, `~` is the caller's `HOME`, as in the caller's shell.
 
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,
 `status-last`, `lock`, and the daemon's files in `daemon/`. That can be a folder with files of somebody else. So what qrun finds by listing `logs/`,
-`waits/`, `waited/`, `projects/` or `jobs/` it deletes only if the whole name is one that it gives
-([decision](decisions/2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md)). `QRUN_GROUP` sets the
+`waits/`, `waited/` or `projects/` it deletes only if the whole name is one that it gives
+([decision](decisions/2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md)). A new daemon takes every folder in `jobs/` for that of an earlier
+daemon, ends its jobs and deletes it. `QRUN_GROUP` sets the
 default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not set when it is empty.
 `GEMINI_CLI`, which Gemini CLI sets to `1`, changes what [run](features/run.md) and [status](features/status.md) print
 ("Under Gemini CLI" there).

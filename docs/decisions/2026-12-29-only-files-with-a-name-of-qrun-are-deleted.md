@@ -14,7 +14,7 @@
 2. The names from before 2026-12-24, `YYYYMMDD-HHMMSS-ID` in local time, stay. This overturns "They are pruned after 7 days like the rest" in
    [the decision on names in UTC](2026-12-24-saved-result-names-in-utc.md).
 3. What qrun finds by listing a folder it deletes only if it is a file of the user who runs it: no link and no folder. The exception
-   is the folder of a daemon that has ended, in `jobs/`. It goes with what is in it, and is known by its whole name too.
+   is `jobs/`: a new daemon ends the jobs of every folder there and deletes it, whatever its name.
 
 ## Why
 
@@ -28,8 +28,6 @@
 - Pruning an old name if the `.json` beside it reads like a result of qrun: certain enough, but it is code for files that nobody outside this
   project has, and a `.log` without its `.json` would stay all the same.
 - A mark in `logs/` that says qrun made the folder: files that others put there later would still be deleted.
-- Leaving out a daemon's folder of another user as well: jobs of that daemon could still run, and the next job would start beside them. The
-  daemon does not start if it cannot take such a folder over.
 
 ## Consequences
 

@@ -43,19 +43,21 @@ P1, although no job is harmed: it destroys a user's files for good, the setting 
   `saved_files` both use it. `prune_logs` also asks `daemon::is_own_file`: a plain file of this user, looked at without following links.
   - **The older form** (`YYYYMMDD-HHMMSS-ID`) is no longer pruned. The decision on names in UTC wanted it, but nothing in such a name says that it is qrun's, and no release wrote it. New decision, to review:
     `2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md`. From the time of agentq there is only this form, in `~/.cache/agentq/logs`, which qrun never prunes.
-  - **Every other place that deletes something** (`rg 'remove_file|remove_dir|rename|set_len|truncate' src`, without the tests). Three went by less than the whole name and are repaired here:
-    - `jobs::take_over`, at each start of a daemon, renamed and deleted *every* folder in `$QRUN_HOME/daemon/jobs/`, with all that was in it. Now only `BOOT.FAMILY.PID`, also with `.ended`, where `BOOT` begins with a UUID or is
-      `unknown`. `Running::at` skips other folders too, which now stay there. No check of the owner here, on purpose: the jobs of that daemon could still run (see the decision).
+  - **Every other place that deletes something** (`rg 'remove_file|remove_dir|rename|set_len|truncate' src`, without the tests). Three go by less than the whole name. Two are repaired here:
+    - Not repaired: `jobs::take_over`, at each start of a daemon, renames and deletes *every* folder in `$QRUN_HOME/daemon/jobs/`, with all that is in it, whoever made it. A repair was in 1bcc19e and is out again after the review (below).
+      Ticket: `2026-12-29-foreign-folders-in-the-daemons-jobs-are-deleted.md`.
     - `deadlock::wait_of` deleted any unlocked file in `waits/` whose name begins with two numbers (`2026-12-notes.md`). Now only `JOB-TASK-PID`, and only a file of this user.
     - `waited::delete_all_but` (`waited/`, `projects/`) took `007` and `+9` for ids, and links. Now only the exact number, and only a file of this user.
   - The rest names its file itself and lists no folder, so it touches only qrun's own names; the owner is not asked there. `cmd`: `.part`, `.log` and `.json` of the task at hand (`save_output`, `save_result`, `result_without_log`, `stop`).
     `waited::forget`, `project::forget`: the file of one task. `deadlock::Wait`: its own. `results`: the reserve and the notes, `jobs::end_left` and `tidy`: records by number, all in the folder that this daemon made. `jobs`: `state.json.qrun`; an unreadable
     `state.json` is renamed, not deleted. `launch`: `launchd.plist`, `launchd.trial.plist`. `daemon`: `pueue.pid`; `daemon.lock` and a `daemon.log` over 1 MB are emptied. pueue itself: its socket, `pueue.pid`, and in `task_logs/` the output of
     a task by its id.
-  - Evidence: `files_that_qrun_did_not_write_stay` fails if the name is not checked in `prune_logs` (`notes.txt` gone), if the kind of file is not (the link gone), and if `take_over` takes every folder (`main.rs` gone); each tried alone.
-    The five unit tests `only_a_name_that_qrun_gives_is_a_saved_file`, `a_file_of_another_user_is_not_our_own`, `a_directory_is_a_daemons_only_by_its_whole_name`, `a_wait_counts_only_while_its_process_holds_it` and
+  - Evidence: `files_that_qrun_did_not_write_stay` fails if the name is not checked in `prune_logs` (`notes.txt` gone) and if the kind of file is not (the link gone); each tried alone.
+    The four unit tests `only_a_name_that_qrun_gives_is_a_saved_file`, `a_file_of_another_user_is_not_our_own`, `a_wait_counts_only_while_its_process_holds_it` and
     `only_the_files_of_tasks_that_are_gone_are_deleted` fail with the checks weakened. That an old log, result and `.part` go (`saved_files_are_deleted_after_a_week`) also held before.
-  - Not tested: pruning beside a file of another user (that needs root; only the check itself is tested), and `Running::at` beside a foreign folder. Not run on Linux; nothing in it depends on the system but the form of `BOOT`, read in the code.
-  - Checks on macOS: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build`: exit 0. `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, 440 passed, 0 failed, 4m39s.
-  - For the merger: `2026-12-29-hidden-proc-lets-a-cancelled-job-go-on` may change `BOOT`. It has to go on beginning with the boot's UUID, or `is_name_of_a_daemon` has to follow, else a new daemon leaves the jobs of a dead one running.
-    `a_directory_is_a_daemons_only_by_its_whole_name` checks the real boot of the machine.
+  - Not tested: pruning beside a file of another user (that needs root; only the check itself is tested). Not run on Linux; nothing in it depends on the system.
+  - Checks on macOS: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build`: exit 0. `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, 440 passed, 0 failed, 4m39s. That was at 1bcc19e, before the review.
+- 2026-12-29, review: approve with changes. The part about `daemon/jobs/` comes out before the merge, the rest is sound. `2026-12-29-hidden-proc-lets-a-cancelled-job-go-on` names that folder `BOOT.FAMILY.SPACE.PID` on Linux, and
+  `is_name_of_a_daemon` took only three parts. Both merge cleanly, no test notices, and a new daemon then runs its job beside the living old one (the reviewer tried it).
+- 2026-12-29, implementer: `src/jobs.rs` is as on `main` again. The foreign folder is out of `files_that_qrun_did_not_write_stay`; architecture and decision say that a new daemon takes every folder in `jobs/`. The entry above is corrected.
+  On macOS, all exit 0: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; the four unit tests above; `cargo test --test integration` with the five tests on pruning and saved results; `cargo test --test docs` (5). No full suite, as the review asked.

@@ -6426,10 +6426,6 @@ fn files_that_qrun_did_not_write_stay() {
     let time = std::time::SystemTime::now() - Duration::from_secs(30 * 24 * 3600);
     let opened = File::open(logs.join(folder)).unwrap();
     opened.set_modified(time).unwrap();
-    // Where a daemon keeps the records of its jobs, and deletes those of the one before.
-    let source = e.daemon_file("jobs").join("release-1.2.3/main.rs");
-    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
-    std::fs::write(&source, "mine").unwrap();
 
     let o = e.qrun(&["log", "7"]);
     assert_eq!(err(&o), "qrun: no log for task 7\n");
@@ -6442,7 +6438,6 @@ fn files_that_qrun_did_not_write_stay() {
         assert_eq!(text.ok().as_deref(), Some("mine"), "{name}");
     }
     assert!(logs.join(link).is_symlink() && logs.join(folder).is_dir());
-    assert_eq!(std::fs::read_to_string(&source).unwrap(), "mine");
 }
 
 fn write_aged(path: &Path, hours: u64) {
