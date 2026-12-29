@@ -64,3 +64,4 @@ or a job that was really late or had another number of `sleep` processes than ex
     The `a_job_` tests, ten rounds in a job: nine passed, one was hung up in the same way. The cause is in the tests: `git commit` left its upkeep process behind while another test kept something
     stopped, and macOS then sends SIGHUP to the whole job. The `git` helper now sets `maintenance.auto=false`. Numbers, and what is left open for the first run:
     `tickets/open/2026-12-29-a-queued-suite-was-killed-and-nobody-knows-by-whom.md`. It does not explain the failure of this ticket: there only one job stood still, and the suite went on.
+  - Mac, full suite once more, with the line for git: exit 0, 264 integration tests passed, none failed (task 1313, 1m52s).
