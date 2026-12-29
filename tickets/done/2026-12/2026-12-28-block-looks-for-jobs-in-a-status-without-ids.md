@@ -1,6 +1,6 @@
 ---
 title: Send an agent that looks for jobs to cancel to a status that shows their ids
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: cli
@@ -76,3 +76,7 @@ shows every task with its id, directory and command.
   - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: no findings. `cargo test --test docs`: 5 passed, among them
     `the_readme_shows_the_instructions_that_qrun_prints`.
   - Full suite at f0534f7: `scripts/q run -g heavy -- gtimeout 600 cargo test`: task 1298 ok (exit 0), ran 1m33s, 419 passed, 0 failed, 0 ignored.
+- 2026-12-29 (merger): closed and merged. The block for agents says to look at `qrun status --json` for the jobs to cancel.
+  Review verdict: approve. Checks on the two branches stacked and rebased onto main (top bdc8815): `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
+  `cargo test --no-run`, each exit 0; `scripts/q run -g heavy -- gtimeout 600 cargo test` on macOS, exit 0 (task 1311, integration 264 passed). On Linux
+  clippy, exit 0, and `timeout 600 cargo test`, exit 0 (task 1312, integration 269 passed, `a_number_from_another_container_is_not_named` among them).

@@ -1,6 +1,6 @@
 ---
 title: Do not name a process of another container in the advice of a job without a record
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: daemon
@@ -53,3 +53,7 @@ a `kill`. Found by reading the code, not tried.
 - 2026-12-29 (implementer): a correction to the entry above about the first run on macOS. It ran at `cd5bf5f`, and the implementer's own `cargo build`
   replaced `target/debug/qrun` about 17 s after it had begun. So the load is not the only thing that can have made the two tests fail. The
   new ticket says so now.
+- 2026-12-29 (merger): closed and merged. No line that can be read in another container names the daemon's process number; it names the file that holds it.
+  Review verdict: approve with changes, done in the branch. Checks on the two branches stacked and rebased onto main (top bdc8815): `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
+  `cargo test --no-run`, each exit 0; `scripts/q run -g heavy -- gtimeout 600 cargo test` on macOS, exit 0 (task 1311, integration 264 passed). On Linux
+  clippy, exit 0, and `timeout 600 cargo test`, exit 0 (task 1312, integration 269 passed, `a_number_from_another_container_is_not_named` among them).
