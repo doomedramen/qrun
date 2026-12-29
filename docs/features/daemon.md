@@ -112,7 +112,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   - One daemon serves all callers, and jobs see the files that it sees. If it runs already, outside a service that has a `/tmp` of its own,
     a job from a folder in that `/tmp` is `not started (exit 125)`, with the line `qrun: task 7 cannot start in
     /tmp/work: No such file or directory`. If there is a folder at the same path outside, the job runs in that one.
-  - A user manager that hangs is given up after 10 seconds, and the daemon is a detached process.
+  - A user manager that hangs is given up after 10 seconds, and the daemon is a detached process. If the system's own systemd
+    does not answer either, the start can take 20 seconds, and the line about the service is missing.
   - The detached daemon is no descendant of the command that started it, also not of a blocked `run` or `wait` that
     starts it again. Some agent harnesses stop a command together with all its descendants, and the daemon and all jobs go
     on then.

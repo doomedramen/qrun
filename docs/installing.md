@@ -43,7 +43,8 @@ service's limits, and when the service ends, systemd kills it with all jobs, als
 
 A service with files of its own, as with `PrivateTmp=yes`, needs one thing more: `Environment=XDG_RUNTIME_DIR=/run/user/UID` in the service, with the number that `id -u`
 prints. Do that only if its jobs need none of those files, such as a folder in its `/tmp`: the daemon then runs outside the service and
-does not see them. If they need them, use `qrun run`, so that the service does not end before its job.
+does not see them. `ProtectHome=yes` and `ProtectHome=tmpfs` hide `/run/user` as well, so the variable alone does nothing there: use `ProtectHome=tmpfs` together with
+`BindPaths=/run/user/UID`, or `qrun run`. If the jobs need the files of the service, use `qrun run`, so that the service does not end before its job.
 
 When the first process of a container ends, everything in it is killed. So in `docker run IMAGE ...` use `qrun run`, not `qrun submit`.
 

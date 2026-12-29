@@ -69,3 +69,5 @@ of the loop never replaces this file, and the human may edit it at any time.
   - To try qrun there without a systemd user manager, unset one variable and point the other to nothing:
     `env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=/nonexistent qrun ...`. With both unset, qrun finds the manager by
     itself, and with only the second one changed, systemd can still answer.
+  - On `qrun-linux` the file `/run/systemd/system/service.d/zzz-lxc-service.conf` silently turns off `PrivateTmp`, `ProtectHome`, `ProtectSystem` and more, also
+    with `systemd-run -p`. A drop-in for the unit named `zzzz.conf` gets past it.

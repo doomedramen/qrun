@@ -103,3 +103,9 @@ With `Environment=XDG_RUNTIME_DIR=/run/user/UID` in the service the job ended wi
     280 in `tests/integration.rs`, with a lingering user manager), `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast` (job 1415: 148 and 273).
     `cargo clippy --all-targets -- -D warnings` clean on both, `cargo fmt --check` clean.
   - Not tried: a machine whose `/proc` hides the processes of others (`hidepid`). By reading only: the manager cannot be looked at there, and the daemon stays in the service, with the line.
+- 2026-12-29 (second review, approved with changes to the words). What the review tried, with a user with UID 1033 and systemd 255:
+  - With 22 settings of a service, the number of the mount at `/` differed exactly when the link `ns/mnt` did.
+  - `PrivateTmp=yes` with the job in the service's own `/tmp`: exit 0. User manager stopped: 10.8 s. User manager just restarted, `MainPID` 0, and no `systemctl`: all right.
+  - The system's own systemd does not answer either: 20.7 to 20.9 s and no line, the job ran. `ProtectHome=` hides `/run/user`, so the variable does nothing there;
+    `ProtectHome=tmpfs` with `BindPaths=/run/user/UID` works, `ProtectHome=yes` with it does not. Both are in the docs now, and the mend is filed as
+    `2026-12-29-the-line-about-a-service-names-a-cure-that-does-nothing-there.md`.
