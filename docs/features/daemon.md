@@ -224,10 +224,21 @@ is ended as everywhere else, by `cancel` and after a crash. ([Decision](../decis
 - In a container one case is left: the daemon was killed, the first process of its job has ended since, something of the job lives on, and no process
   of the user is older than the job. Then qrun cannot tell whether the container was started again. It ends nothing, and no job starts before
   that is gone, with the line of "After a crash".
-- What the job has started as another user (`sudo`) is hidden, and so is a process of the same user with another primary group (`newgrp`). In the
-  job's process group it is treated like any program that cannot be ended. In a group of its own it is not found: nothing names it, and the next job
-  starts beside it, also after a crash.
+- Hidden is what the job has started as another user (`sudo`), a setuid program, also one that the user may end, and a process of the same user with
+  another primary group (`newgrp`). In the job's process group it is treated like any program: ended if the user may end it. Outside of it, below
+  `timeout` in a shell or alone in a group of its own (`set -m; PROG &`):
+  - After `cancel` it goes on beside the next job, and nothing names it. `timeout` and what it has started are ended if the user may end them; a
+    setuid program that leads its own group is not, although it would be without `hidepid`.
+  - After a crash no job starts before it is gone: one line, exit 2, as in "After a crash". It names the process group, with
+    `sudo pgrep -lf -g N` and `sudo kill -s KILL -- -N`. Without `sudo`, `kill` ends only a part of the group and does not say so, and the next job then starts
+    beside the rest. Until the group is gone, what qrun can stop of the job stays stopped. This too is so for a setuid program that would be ended without `hidepid`.
+    It needs Linux 5.3 and a kernel that names the children of a process (`/proc/PID/task/PID/children`, as those of Debian and Ubuntu do), and the process
+    that has started the hidden one must live. Otherwise nothing names it, and the next job starts beside it.
 - The daemon of an older qrun ends the process group of its job only. It goes away by itself (see [After an upgrade](#after-an-upgrade)).
+
+A command in a PID namespace of its own that sees the `/proc` from outside (`unshare --pid --fork` without `--mount-proc`) cannot tell which processes the
+numbers mean. After a crash it ends nothing, and no job starts before the job is gone or a command from outside has ended it.
+`cancel` from there ends the process group of the job only, and what `timeout` below a shell runs goes on beside the next job.
 
 Where `/proc` is not mounted, no daemon starts: one line, exit 2. Where only the boot id is hidden (`/proc/sys/kernel/random/boot_id`), and
 with it both marks of the start of the system, `cancel` ends the process group of a job only, and after a crash no job starts before that
@@ -387,7 +398,8 @@ Queued jobs are kept, as above.
   at it with `pgrep -lf -g N`, then end it with `kill -s KILL -- -N`, with `sudo` if needed. Where Linux
   has no `pgrep` (a small container), `grep -w "^NSpgid:.N" /proc/[0-9]*/status` names the processes of
   group N, and `/proc/PID/cmdline` says what each one runs. For a process that the job has started in
-  another group, the line names that process: `ps -p N`, then `kill -s KILL N`. Until it is gone, every command that
+  another group, the line names that process: `ps -p N`, then `kill -s KILL N` (its group where
+  [`/proc` hides it](#where-proc-hides-processes)). Until it is gone, every command that
   needs the queue prints the line, and what the process was found through stays stopped, with all of the job's own
   process group.
 - A job that runs a setuid program which the user may end (`top` on macOS) is ended like any other. One that
@@ -587,8 +599,9 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 
 "Where `/proc` hides processes": `a_job_is_ended_as_a_whole_where_the_first_process_is_hidden` (Linux, where the user may make a user and a
 mount namespace). In `src/jobs.rs`: `a_hidden_boot_is_known_by_its_pid_namespace`, `nothing_is_known_of_a_daemon_whose_boot_is_not`,
-`an_older_qrun_reads_the_name_of_the_directory`, and on Linux `the_pid_namespace_can_be_read` and
-`only_a_process_that_is_older_than_a_job_shows_that_nothing_was_restarted`. A real `hidepid`, and a container that is started again, were tried by hand:
+`an_older_qrun_reads_the_name_of_the_directory`, and on Linux `the_pid_namespace_can_be_read`,
+`only_a_process_that_is_older_than_a_job_shows_that_nothing_was_restarted` and
+`a_hidden_process_outside_the_group_of_the_job_is_named_by_its_group`. A real `hidepid`, and a container that is started again, were tried by hand:
 the tests have no other user.
 
 "What a job leaves running": `what_a_finished_job_leaves_is_ended_with_it`,

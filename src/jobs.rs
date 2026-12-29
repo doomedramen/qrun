@@ -450,6 +450,8 @@ enum Stays {
     /// It has left the process group of the job.
     Process(i32),
     Group(i32),
+    /// A process group that the job has started, with a process in it that the system hides (`hidepid`).
+    Hidden(i32),
     /// Nobody can tell whether this process group is the job.
     Unknown(i32),
 }
@@ -469,6 +471,14 @@ impl Stays {
                 format!("pgrep -lf -g {pgid}"),
                 format!("-- -{pgid}"),
             ),
+            // Without `sudo`, `kill` ends what the user can see, says nothing of the rest, and that is lost then.
+            Stays::Hidden(pgid) => {
+                return format!(
+                    "cannot end process group {pgid}, which a job of a daemon that died has started and /proc hides \
+                     in part; no job starts before it is gone: look at it with `sudo pgrep -lf -g {pgid}`, then end \
+                     it with `sudo kill -s KILL -- -{pgid}`"
+                )
+            }
             Stays::Unknown(pgid) => (
                 format!("cannot tell whether process group {pgid} is a job of a daemon that died"),
                 format!("pgrep -lf -g {pgid}"),
@@ -485,7 +495,9 @@ impl Stays {
     fn left(&self) -> String {
         let what = match self {
             Stays::Process(pid) => format!("cannot end process {pid}, which"),
-            Stays::Group(pgid) => format!("cannot end process group {pgid}, which"),
+            Stays::Group(pgid) | Stays::Hidden(pgid) => {
+                format!("cannot end process group {pgid}, which")
+            }
             Stays::Unknown(pgid) => {
                 format!("cannot tell whether process group {pgid} is what")
             }
@@ -595,7 +607,7 @@ fn end(job: &mut Job, family: Option<u64>, deadline: Instant) -> bool {
                 match tree::end_rest(pgid, |_| is_job(), hold, deadline) {
                     Ok(Some(p)) if p.group != pgid => {
                         job.stays = Some(match p.state {
-                            tree::State::Hidden => Stays::Group(p.group),
+                            tree::State::Hidden => Stays::Hidden(p.group),
                             _ => Stays::Process(p.pid),
                         });
                         if !hold {
@@ -1316,7 +1328,7 @@ mod tests {
 
             assert_ne!(hidden.group, pgid);
             assert_eq!(hidden.group == hidden.pid, name == "alone");
-            let named = (Err(Stays::Group(hidden.group)), true);
+            let named = (Err(Stays::Hidden(hidden.group)), true);
             assert_eq!(tries, [named; 2], "{name}");
             assert!(still, "{name}");
             assert_eq!((last, after), (Ok(true), (false, false)), "{name}");

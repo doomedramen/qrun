@@ -81,3 +81,22 @@ P1: jobs overlap, each time, in a lasting setting of the servers that several pe
     `timeout 600 cargo test --no-fail-fast`: exit 0 (task 1383, 145 unit and 279 integration tests), the new test among them and not skipped.
   - Seen on the way: started with `orb` from a background command and without `setsid`, `no_record_names_a_group_that_must_not_be_ended` failed once, at
     `may_end(own + 1)`. The process group then most likely lies outside the machine and reads as 0. With `setsid -w` it passes. Not touched.
+- 2026-12-29: the review rejected the branch. Its reasons, and what was done:
+  1. *With the same `BOOT` and another `SPACE` the job counted as gone, so a crash followed by a command under `unshare --pid --fork` overlapped; and `stat` of
+     `/proc/self/ns/pid` changes at each look in gVisor.* Such a job is now not known: no signal, exit 2. `space` reads the link. One step further than asked: with
+     `hidepid` `BOOT` is hidden, and there the same command would still have overlapped. So another `SPACE` alone means "gone" only on another boot id, or if no process is
+     older than the newest record. Rule 1 of the decision and the unit test are corrected.
+  2. *Setuid programs are hidden too.* In the docs, for `cancel` and for a crash.
+  3. *A hidden program of another user overlaps silently after a crash.* Done here, and the ticket is closed
+     (`tickets/done/2026-12/2026-12-29-a-hidden-program-of-another-user-is-not-named.md`, which says why not by `kill(-GROUP, 0)`): some 60 lines that send no signal and run
+     only after a crash. The next job waits, and the line names the group. It covers the setuid program of point 2 after a crash as well.
+  4. *Two containers that share a `QRUN_HOME`.* Ticket `2026-12-29-containers-that-share-a-queue-overlap.md`.
+  - **Tried** in `ubuntu:24.04` containers as before (user `bob`, `root` without a password), `hidepid` 0 and 2, 1 of 1 each:
+    `cancel` and crash with the jobs of the entry above: 0 lines during the next job. Crash, then `unshare --pid --fork` as the next command: exit 2, `cannot tell whether
+    process group 278 is a job of a daemon that died`; the next command without `unshare` ended the job and ran. Crash with
+    `sh -c "timeout 60 su root --session-command='exec sleep 61'; true"`: exit 2 twice, naming the process (0) or the group (1 and 2); after the `kill` of the line the
+    next job ran. A setuid program with `set -m; PROG & wait`: ended with 0; with 2 it goes on after `cancel`, and after a crash its group is named.
+    A container with `hidepid=2` started again with a hidden process of root under the number of the record, and another inode: the next job ran, that process lived.
+  - `cancel` from under `unshare --pid` ends the process group only, on `main` as well (tried with both): in the docs and in the new ticket.
+  - **The new test and the changed one fail without the change** (Linux): `a_hidden_process_outside_the_group_of_the_job_is_named_by_its_group`,
+    `a_hidden_boot_is_known_by_its_pid_namespace`.

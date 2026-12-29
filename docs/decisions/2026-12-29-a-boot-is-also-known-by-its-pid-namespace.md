@@ -14,17 +14,19 @@ On Linux the directory of a daemon in `jobs/` is named `BOOT.FAMILY.SPACE.PID`, 
 
 - `BOOT` stays as it was: the machine's boot id and the start of the first process, which tells one start of a container from the next. It is
   `unknown` where `/proc/1/stat` is hidden (`hidepid`).
-- `SPACE` is the boot id and the number of the PID namespace (the inode of `/proc/self/ns/pid`). Every process may read both. If one cannot be read,
+- `SPACE` is the boot id and the number of the PID namespace, from the text of the link `/proc/self/ns/pid` (`pid:[N]`). Every process may read both. If one cannot be read,
   the name has no such part.
 
 **Whether the records are of this boot**, by what both the writer and the reader know:
 
-1. If either mark differs, the system was started again or it is another container. No process of those jobs is here, and nothing gets a signal.
-2. If `BOOT` is the same, it is this boot, as before.
+1. If `BOOT` differs, the system was started again or it is another container. No process of those jobs is here, and nothing gets a signal. The same holds
+   if `BOOT` cannot be compared and `SPACE` differs, unless it is the same machine (the boot id in it) and a process lives that started no later than the
+   newest record of that daemon.
+2. If `BOOT` is the same, it is this boot, as before, unless `SPACE` differs.
 3. If only `SPACE` can be compared and is the same, it is this boot
    - on the machine itself, whose namespace has a number of its own that is never given again (4026531836);
    - in a container, if a process lives that started no later than the newest record of that daemon.
-4. Otherwise it is not known: nothing gets a signal, and no job starts before the group is gone, as before.
+4. Otherwise, so also if only the namespace is another one, it is not known: nothing gets a signal, and no job starts before the group is gone, as before.
 
 ## Why
 
@@ -39,7 +41,24 @@ On Linux the directory of a daemon in `jobs/` is named `BOOT.FAMILY.SPACE.PID`, 
 - `BOOT.FAMILY` first and `PID` last, because an older qrun takes the first two parts and the last one. It reads the new names as it reads its own, and
   a new qrun reads the old ones.
 
+- Another namespace alone does not say that the jobs are gone. A command under `unshare --pid --fork` has one of its own and still sees the jobs in the
+  `/proc` from outside: the next job would start beside the old one. The numbers in the records are those of
+  the other namespace, so nothing gets a signal by them either.
+- The text of the link and not `stat`: by the public source of gVisor (releases 20240513 and 20250127, not run), `stat` gives another inode at each look there.
+
+**A hidden process that the job has started outside its process group** holds up the next job after a crash, and its group is named. Before the first signal
+that ends anything, qrun asks the kernel for the children of each stopped process of the job (`/proc/PID/task/TID/children`), which `hidepid` does not
+filter, and whether one that is not in `/proc` still runs (`pidfd_open` and `poll`, which need no right to it). It gets no signal. All of the job stays stopped,
+because the hidden process is found only by the one that has started it.
+
+- The group is named and not the process: what a hidden `su` or `sudo` has started is in the group and cannot be found once that one is ended.
+- After `cancel` nothing changes: what cannot be ended goes on there too without `hidepid`.
+
 ## Alternatives considered
+
+- **Ask with `kill(-GROUP, 0)` whether somebody is left, once the group's leader is ended.** The answer is yes, not EPERM, as long as the leader is
+  there with its exit code only, so until its stopped parent has ended as well. Then nothing is left by which the next command could know of the group, and it
+  would start the job after all. It would need a record of its own on the disk.
 
 - **`SPACE` in the place of a `BOOT` that is hidden.** The third point under "Why", and an older qrun would take it for another boot.
 - **`btime` in `/proc/stat`.** It moves with the clock, and in a container it is that of the machine.
@@ -55,4 +74,8 @@ On Linux the directory of a daemon in `jobs/` is named `BOOT.FAMILY.SPACE.PID`, 
   The same line comes after a restart of such a container if its `SPACE` is the same again and a process group of somebody else, whose first process
   has ended, has got the old number.
 - A daemon of an older qrun that runs with `hidepid` has only the old name, `unknown.FAMILY.PID`. For its jobs all is as before until it has ended.
+- After a crash, a setuid program that the user may end is named too if it runs outside the job's process group, although without `hidepid` it is ended. It can
+  have started what the user may not end.
+- Two containers with `hidepid` that share a `QRUN_HOME`: a process group in the one that has the number of a job in the other can hold up the next job there.
+  It gets no signal. Before this decision it was so too.
 - Updated: [daemon](../features/daemon.md) ("Where `/proc` hides processes").
