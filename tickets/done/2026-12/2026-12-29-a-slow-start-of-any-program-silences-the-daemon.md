@@ -1,6 +1,6 @@
 ---
 title: Keep the daemon answering on macOS while some other program is slow to start
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: daemon
@@ -80,3 +80,4 @@ P2, and before the release: newly built programs are what qrun's users run all d
     Test: `what_is_ending_at_the_last_moment_is_waited_for`.
   - `SlowStart` closes the files that it got from the test process: it kept the pipes of other tests open.
 - 2026-12-29, implementer: `docs/features/daemon.md` now says exactly which process that is still ending is waited for in the half second, and which is named. No code changed.
+- 2026-12-29, closed by the merger: the list of processes on macOS waits for none of them. Review: approved with changes, made. On top of the stack of seven branches: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; `gtimeout 600 cargo test --no-fail-fast` on macOS 465 passed, 0 failed (task 1424); `timeout 600 cargo test --no-fail-fast` on Linux 467 passed, 0 failed, clippy exit 0 (task 1423).

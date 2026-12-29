@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- On macOS the daemon keeps answering, and ends a job in time, while some program is slow to start.
 - A line is printed when only a code for the terminal comes after its carriage return.
 - `run` and `submit` refuse a script given on standard input (exit 125), where they reported ok for a script that never ran.
 - Pruning old logs and results deletes only files that have a name qrun gives, so that other files in those folders stay.
