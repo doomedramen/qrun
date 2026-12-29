@@ -2428,6 +2428,8 @@ fn a_job_keeps_its_project_when_the_folder_is_gone() {
     e.git("shop", &["worktree", "add", "-q", "../login"]);
     let first = e.submit_in(&e.folder("login"), &["sleep", "60"]);
     let second = e.submit_in(&e.folder("login"), &["sleep", "61"]);
+    // Without its folder it would not start.
+    e.wait_for_state(&first, "Running");
     for folder in ["shop", "login"] {
         std::fs::remove_dir_all(e.home.join(folder)).unwrap();
     }
