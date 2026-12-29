@@ -95,6 +95,9 @@ result line is green on exit 0 and red otherwise, when colour is on.
 - any signal that ended the first process of the job, also one that the job caused itself, such as a segfault
   or an abort, or one from the system when memory ran out. Which signal it was is not known: the exit code is
   137 for all of them;
+- on macOS, the system: if something in the job is stopped (SIGSTOP) when a process of the job whose parent has already
+  ended ends too, macOS can send SIGHUP to the whole job. `git commit` can leave such a process behind; with
+  `-c maintenance.auto=false` it does not;
 - the end of the daemon while the job ran ([daemon](daemon.md)).
 
 If a signal ends a program that a shell waits for, and not the shell, the exit code is that of the shell, 128

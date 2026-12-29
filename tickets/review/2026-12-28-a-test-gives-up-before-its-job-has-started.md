@@ -65,3 +65,11 @@ or a job that was really late or had another number of `sleep` processes than ex
     stopped, and macOS then sends SIGHUP to the whole job. The `git` helper now sets `maintenance.auto=false`. Numbers, and what is left open for the first run:
     `tickets/open/2026-12-29-a-queued-suite-was-killed-and-nobody-knows-by-whom.md`. It does not explain the failure of this ticket: there only one job stood still, and the suite went on.
   - Mac, full suite once more, with the line for git: exit 0, 264 integration tests passed, none failed (task 1313, 1m52s).
+- 2026-12-29: review: approve with changes. It repeated the hang-up of a whole job with a daemon of its own: 12 of 13 jobs with something stopped, 0 of 13 with nothing stopped, 0 of 10 with the daemon in a
+  session of its own. It also found that a command waits for the lock without a limit and without a word.
+- 2026-12-29 (implementer): the points of the review.
+  - The ticket on the killed run is P3 now, with a title, problem and criteria that fit what is known: `tickets/open/2026-12-29-a-queued-suite-was-killed-and-nobody-knows-by-whom.md`.
+    `docs/features/run.md` names the system among those that can have killed a job.
+  - New ticket: `tickets/open/2026-12-29-a-command-waits-for-the-lock-without-a-word.md`.
+  - `job X has not started` now also prints state, times, result and output of each task, and the processes of the test. Both messages were provoked and read.
+  - One cause of the first failure (`a_job_does_not_go_on_while_it_is_ended`) is not ruled out: this one job may have ended early, because its state was not recorded then. The next failure will show it.

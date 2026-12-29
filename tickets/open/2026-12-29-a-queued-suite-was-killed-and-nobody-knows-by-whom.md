@@ -1,8 +1,8 @@
 ---
-title: Find out who killed a queued test run on the Mac
+title: On macOS a job with something stopped in it can be hung up by the system
 status: open
 milestone: 3. Released
-priority: P1
+priority: P3
 area: daemon
 created: 2026-12-29
 raised-by: agent
@@ -13,30 +13,33 @@ rejections: 0
 
 ## Problem
 
-`scripts/q run -g heavy -- gtimeout 600 cargo test`, from the worktree of `2026-12-28-a-test-gives-up-before-its-job-has-started`:
+On macOS a job can be killed though nobody ended it. If something in it is stopped (SIGSTOP) when a process of the job ends, or leaves with `setsid`, whose parent has already ended, macOS takes the
+job's process group for orphaned and sends SIGHUP to all of it. `git commit` can leave such a process behind, for its upkeep. qrun then says `killed (exit 137)`, as for every signal.
 
-```
-qrun: task 1299 killed (exit 137), waited 1h33m23s, ran 54s
-```
+It happens only in jobs: the daemon runs in the session of launchd, so launchd counts as a parent from the same session. From a shell it was never seen.
 
-Every test that had ended was ok. The agent that queued it ended nothing. A job that is killed without a reason is a lost job, so this is P1 until it is known whether qrun did it.
+| what ran | jobs or rounds killed |
+|---|---|
+| a process whose parent has ended ends or calls `setsid`, beside a stopped one | 10 of 10 |
+| the same with nothing stopped | 0 of 10 |
+| three `git commit` beside a stopped process | 18 of 40 |
+| the same with nothing stopped, or with `maintenance.auto=false` | 0 of 40 each |
+| the review, with a daemon of its own: something stopped in the job | 12 of 13 |
+| the review: nothing stopped | 0 of 13 |
+| the review: the daemon in a session of its own | 0 of 10 |
 
-What is known, from macOS's own log (`log show`), the log of the daemon and the folders of the interrupted tests:
+A daemon in a session of its own on macOS would end this: 0 of 10 instead of 10 of 10.
 
-- `cargo` and the test program ended within 3 ms of each other, at 04:24:11.516 to 04:24:11.519. So the signal went to the whole group, or to `gtimeout`,
-  which passes SIGTERM, SIGINT and SIGHUP on to its group. Which signal it was is not known: the result is 137 for all of them.
-- The shared daemon did not end or start again: it noted the result and started the next job in the same second.
-- No `qrun cancel`: from 04:23:50 on every `qrun` process that macOS logged was one of the suite's own. (Commands of other worktrees do show in that log two minutes earlier.)
-- No crash report and no report of low memory from that time.
-- Running at that moment were the tests with the folders `killed`, `other`, `wait`, `watch`, `watchend`, `watchfit`, `watchlast`, `watchsil`; `watchnod` and `projonce` had just begun.
-
-Found since (see the log): macOS sends such a signal, SIGHUP, to a whole job when a `git commit` in it leaves its upkeep process behind while something in the same process group is stopped.
-The tests did both. For this run it is very likely and not proven: the last file of the interrupted `projonce` was written by its `git commit` at 04:24:11.515, 1 to 4 ms before the end, but which process was stopped then is not known.
+Our own tests met it: one round of them certainly, and very likely the full run of task 1299 (killed after 54 s). They no longer leave such a process behind. `docs/features/run.md` names this way to be
+killed. P3 because a job seldom has something stopped in it.
 
 ## Acceptance criteria
 
-- [ ] It is known who sent the signal, or it is shown that no process of qrun and no test can have done it.
-- [x] If qrun did it, it is fixed with a test that failed before. If a test did it, that test signals only what it has started itself.
+- [ ] It is decided, with a record in `docs/decisions/`, whether the daemon gets a session of its own on macOS or this stays as documented. The record answers:
+  - what launchd does with it. The daemon leads its process group when launchd starts it, so it cannot call `setsid` itself; it would have to start a second process, while launchd and `src/launch.rs` know
+    the daemon by the number of the first;
+  - what becomes of `docs/decisions/2026-12-25-a-job-is-ended-from-the-outside-in.md`, whose order of ending a job is there because of this signal, and of a daemon of an older qrun beside a new command.
+- [ ] If the daemon gets one, a test on macOS shows a job that goes on in the first case of the table and fails without the change, and the sentence in `docs/features/run.md` goes.
 
 ## Log
 
@@ -49,3 +52,5 @@ The tests did both. For this run it is very likely and not proven: the last file
   - the tests with `project` in their name, beside a stopped process: 8 of 12 rounds hung up. With `maintenance.auto=false` in the `git` helper of `tests/integration.rs`: 0 of 12. That is the repair, on the same branch.
 - 2026-12-29: left open for whoever triages it: the first criterion for the first run, and whether `docs/features/run.md` should say that a user's own job can be hung up this way on macOS
   (a commit while something in the job is stopped). No signal of qrun is part of it.
+- 2026-12-29: the review of `2026-12-28-a-test-gives-up-before-its-job-has-started.md` repeated it (the last three rows of the table). P1 to P3, title, problem and criteria changed to what is known now.
+  About task 1299 stays known: no `qrun cancel`, no restart of the daemon, no crash report; the last file of a test was written by its `git commit` 1 to 4 ms before the end. Which process was stopped is not known.

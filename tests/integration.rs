@@ -3973,7 +3973,11 @@ impl Env {
             pgid = std::fs::read_to_string(self.home.join(name)).unwrap_or_default();
             pgid.ends_with('\n')
         });
-        assert!(noted, "job {name} has not started");
+        assert!(
+            noted,
+            "job {name} has not started; {}",
+            self.what_became("")
+        );
         // A shell that could not start `ps` has noted an empty line.
         let known = pgid.trim().parse::<i32>().is_ok();
         assert!(known, "job {name} has noted {pgid:?} as its group");
@@ -3982,20 +3986,35 @@ impl Env {
 
     /// Wait until so many `sleep` run in the process group of a job. If they do not, the message says what became of
     /// the job.
-    fn wait_for_sleeps(&self, id: &str, group: &JobGroup, number: usize) {
+    fn wait_for_sleeps(&self, group: &JobGroup, number: usize) {
         if within_10s(|| group.sleeps() == number) {
             return;
         }
-        let home = self.home.to_str().unwrap();
-        let run = listed(|n, l| n.first() == Some(&&*group.0) || l.contains(home));
-        let printed = out(&self.qrun(&["log", "--print", id]));
         panic!(
-            "{} and not {number} sleep in group {} after 10s; task {id} is {:?} and has printed {printed:?}; these \
-             run:\n{run}",
+            "{} and not {number} sleep in group {} after 10s; {}",
             group.sleeps(),
             group.0,
-            self.task_state(id),
+            self.what_became(&group.0)
         );
+    }
+
+    /// For the message of a test that fails: state and output of its tasks, and the processes that name its folder or
+    /// are in this group.
+    fn what_became(&self, group: &str) -> String {
+        let state = self.state();
+        let tasks = state["tasks"].as_object().into_iter().flatten();
+        let tasks = tasks.map(|(_, task)| {
+            let id = number(task);
+            let printed = out(&self.qrun(&["log", "--print", id]));
+            format!(
+                "task {id} is {} and has printed {printed:?}; ",
+                task["status"]
+            )
+        });
+        let tasks: String = tasks.collect();
+        let home = self.home.to_str().unwrap();
+        let run = listed(|n, l| n.first() == Some(&group) || l.contains(home));
+        format!("{tasks}these run:\n{run}")
     }
 
     /// Kill the daemon, so that it cannot stop its jobs. Returns once it is gone.
@@ -4173,7 +4192,7 @@ fn a_job_does_not_go_on_while_it_is_ended() {
                 };
                 let id = e.submit_bash("test", &script);
                 let group = e.job_group("a");
-                e.wait_for_sleeps(&id, &group, sleeps);
+                e.wait_for_sleeps(&group, sleeps);
                 let next = e.submit("test", &e.check_alone("a"));
 
                 e.end_job(&id, how);
