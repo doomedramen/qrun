@@ -231,11 +231,14 @@ disturb the next job, so it is ended with the job.
     it looks just like what `timeout` does. `set -m; (CMD &)` detaches it from that, too.
 - What cannot be ended within 3 seconds, such as a program that runs as another user, is left alone and
   holds nothing up. One line in the daemon's log names its process group. The other processes of the job are ended all the
-  same. In these 3 seconds the daemon starts no job in any group and answers no command. They are the limit for all jobs
+  same. The line is written only if it is still there up to half a second later: the last signal may have been sent just then.
+  In all this time the daemon starts no job in any group and answers no command. The 3 seconds are the limit for all jobs
   that end together, not for each one: each gets its share, and those that were late get what the others did not need.
   Only when the queue cannot be saved do the 3 seconds count again for each of these jobs. The daemon ends then anyway.
   ([Decision](../decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md),
   [the time that is left](../decisions/2026-12-26-late-jobs-get-the-time-that-is-left.md).)
+- None of this waits for a program that has nothing to do with the job, such as one that macOS is slow to start.
+  ([Decision](../decisions/2026-12-29-the-list-of-processes-on-macos-waits-for-none-of-them.md).)
 - ([How](../decisions/2026-12-25-a-finished-job-is-cleaned-up-as-pueue-notes-its-end.md).)
 
 ## Sandboxed agents
@@ -509,7 +512,10 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `a_process_that_is_ending_is_waited_for` (macOS), `what_cannot_be_ended_of_a_finished_job_is_given_up`,
 `the_job_of_a_process_that_cannot_be_ended_is_ended`, `jobs_that_end_together_share_the_time`,
 `what_hangs_while_it_ends_is_waited_for_in_all_of_the_time`,
-`the_log_names_what_a_finished_job_has_left_running`.
+`what_was_ended_at_the_last_moment_is_not_said_to_stay`,
+`what_a_job_has_left_is_ended_while_another_program_is_slow_to_start` (macOS),
+`the_log_names_what_a_finished_job_has_left_running`. In `src/tree.rs`, macOS only:
+`a_list_of_processes_that_was_cut_short_is_not_used`, `a_call_that_does_not_come_back_is_not_waited_for`.
 
 "Sandboxed agents": `a_job_is_outside_the_sandbox_that_started_the_daemon` (macOS),
 `a_blocked_socket_is_no_daemon_that_does_not_run`, `files_closed_by_a_sandbox_are_said_before_a_job_is_queued` (macOS; also that

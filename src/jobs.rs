@@ -25,6 +25,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 /// How long to wait for processes that were ended to be gone.
 const END_LIMIT: Duration = Duration::from_secs(3);
+/// How long what was killed at the very end of that time may take to be gone.
+const GONE_LIMIT: Duration = Duration::from_millis(500);
 const POLL: Duration = Duration::from_millis(20);
 const TIDY_EVERY: Duration = Duration::from_secs(3600);
 /// A record younger than this is never tidied away: its process group may just have started.
@@ -451,6 +453,15 @@ impl Stays {
     fn is_left(&self) {
         let _ = out::stderr(self.left());
     }
+
+    fn is_there(&self) -> bool {
+        match self {
+            Stays::Process(pid) => tree::look(*pid).is_some_and(|p| p.state != tree::State::Ended),
+            Stays::Group(pgid) | Stays::Unknown(pgid) => {
+                group(*pgid).map_or(true, |all| all.iter().any(|p| !p.ending))
+            }
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -597,8 +608,22 @@ fn end_all(jobs: &mut [Job], deadline: Instant, end: impl Fn(&mut Job, Instant) 
 fn end_all_left(records: &[&Record], end: impl Fn(&mut Job, Instant) -> bool) {
     let mut jobs: Vec<Job> = records.iter().map(|r| Job::new(r, false)).collect();
     end_all(&mut jobs, Instant::now() + END_LIMIT, end);
-    let stay = jobs.iter().filter_map(|j| j.stays);
-    stay.for_each(|stays| stays.is_left());
+    let stay = still_there(&jobs, GONE_LIMIT);
+    stay.iter().for_each(Stays::is_left);
+}
+
+/// What stays of these jobs, also after this time. The last signal may have been sent just as the time was up, so
+/// that `end` did not see what came of it.
+fn still_there(jobs: &[Job], limit: Duration) -> Vec<Stays> {
+    let until = Instant::now() + limit;
+    let mut stay: Vec<Stays> = jobs.iter().filter_map(|j| j.stays).collect();
+    loop {
+        stay.retain(Stays::is_there);
+        if stay.is_empty() || Instant::now() > until {
+            return stay;
+        }
+        std::thread::sleep(POLL);
+    }
 }
 
 /// Whether the first process of a job of this daemon has ended, also if its exit code was not read yet. When in
@@ -878,8 +903,8 @@ mod platform {
     /// `sudo` or `top`, not the start. `sysctl` tells that of every process
     /// ([decision](../docs/decisions/2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md)).
     ///
-    /// `proc_pidinfo` finds a process no more as soon as it begins to end, up to some 40 ms before its files are closed.
-    /// `sysctl` shows it until then.
+    /// Asked like this, `proc_pidinfo` finds a process no more as soon as it begins to end, up to some 40 ms before its files
+    /// are closed. `tree::look` shows it until then.
     pub fn process(pid: i32) -> Option<Process> {
         // Before the other call, which then shows that the process still lived.
         let family = family(pid);
@@ -902,7 +927,7 @@ mod platform {
                 Some(p) if p.state == tree::State::Ended => return None,
                 None if ending => return None,
                 // Without a start nobody can tell whose it is.
-                found => (found.map(|p| p.start / 1_000_000), ending),
+                _ => (tree::started(pid), ending),
             }
         };
         Some(Process {
@@ -915,22 +940,8 @@ mod platform {
 
     /// The processes that live, and the numbers of those that have ended.
     pub fn group(pgid: i32) -> io::Result<(Vec<Process>, Vec<i32>)> {
-        // <sys/proc_info.h>
-        const PROC_PGRP_ONLY: u32 = 2;
-        let mut pids = vec![0i32; 1024];
-        loop {
-            let size = std::mem::size_of_val(&pids[..]) as i32;
-            let to = pids.as_mut_ptr().cast::<c_void>();
-            // SAFETY: the buffer has the given size.
-            let got = unsafe { libc::proc_listpids(PROC_PGRP_ONLY, pgid as u32, to, size) };
-            if got < size {
-                pids.truncate(got.max(0) as usize / std::mem::size_of::<i32>());
-                break;
-            }
-            pids = vec![0; pids.len() * 2];
-        }
         let (mut living, mut ended) = (vec![], vec![]);
-        for pid in pids.into_iter().filter(|p| *p > 0) {
+        for pid in tree::pids(Some(pgid)) {
             match process(pid) {
                 Some(p) => living.push(p),
                 None => ended.push(pid),
@@ -1213,6 +1224,111 @@ mod tests {
         assert_eq!(again, (true, 1));
         assert_eq!(ended, (false, 2, 2));
         assert_eq!(beside, None);
+    }
+
+    /// A program that does not get beyond its start until this is dropped: the system opens a FIFO for it, which nobody
+    /// writes to. Meanwhile `sysctl` lists the processes for nobody on this machine, so not for long.
+    #[cfg(target_os = "macos")]
+    struct SlowStart {
+        starts_it: i32,
+        pid: i32,
+    }
+
+    #[cfg(target_os = "macos")]
+    impl SlowStart {
+        fn new(dir: &Path) -> SlowStart {
+            use std::os::unix::ffi::OsStrExt;
+            let fifo = std::ffi::CString::new(dir.join("fifo").as_os_str().as_bytes()).unwrap();
+            let program = c"/usr/bin/true".as_ptr();
+            let args = [program.cast_mut(), std::ptr::null_mut()];
+            // SAFETY: the pointers are to locals, and the new process makes only calls to the system and ends without
+            // coming back.
+            let starts_it = unsafe {
+                assert_eq!(libc::mkfifo(fifo.as_ptr(), 0o600), 0);
+                let mut open = std::mem::zeroed();
+                libc::posix_spawn_file_actions_init(&mut open);
+                libc::posix_spawn_file_actions_addopen(&mut open, 0, fifo.as_ptr(), 0, 0);
+                let forked = libc::fork();
+                if forked == 0 {
+                    // Also if the test is killed.
+                    libc::alarm(60);
+                    let (mut pid, none) = (0, std::ptr::null());
+                    let env = args[1..].as_ptr();
+                    libc::posix_spawn(&mut pid, program, &open, none, args.as_ptr(), env);
+                    libc::_exit(0);
+                }
+                libc::posix_spawn_file_actions_destroy(&mut open);
+                forked
+            };
+            assert!(starts_it > 0);
+            let mut slow = SlowStart { starts_it, pid: 0 };
+            let limit = Instant::now() + Duration::from_secs(30);
+            while slow.pid == 0 {
+                assert!(Instant::now() < limit, "nothing is started");
+                std::thread::sleep(POLL);
+                // <sys/proc_info.h>
+                const PROC_PPID_ONLY: u32 = 6;
+                let to = (&raw mut slow.pid).cast();
+                // SAFETY: the buffer is a field of the given size.
+                unsafe { libc::proc_listpids(PROC_PPID_ONLY, starts_it as u32, to, 4) };
+            }
+            slow
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    impl Drop for SlowStart {
+        fn drop(&mut self) {
+            // SAFETY: our child, which has not been waited for.
+            unsafe {
+                libc::kill(self.starts_it, libc::SIGKILL);
+                libc::waitpid(self.starts_it, std::ptr::null_mut(), 0);
+            }
+        }
+    }
+
+    /// The daemon holds pueue's lock while it does this, so it would answer nobody.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn what_a_job_has_left_is_ended_while_another_program_is_slow_to_start() {
+        let dir = Dir::new("qrun-unit-slow-start");
+        let place = dir.0.join("jobs");
+        fs::create_dir(&place).unwrap();
+        let (_, left) = left_by_a_job(&place);
+        let slow = SlowStart::new(&dir.0);
+        let (pid, by) = (slow.pid, slow.starts_it);
+        let (to, from) = std::sync::mpsc::channel();
+        let ends = std::thread::spawn(move || {
+            let all = tree::all().unwrap();
+            end_left(&place, || (), |_| true);
+            let _ = to.send((all, lives(left)));
+        });
+        // Without a limit it would be as long as the other program takes.
+        let done = from.recv_timeout(Duration::from_secs(20));
+        drop(slow);
+        ends.join().unwrap();
+
+        let (all, left_lives) = done.expect("it waits for the other program");
+        assert!(!left_lives);
+        // It is in the list as well: it could be a part of the job.
+        let found = all.iter().find(|p| p.pid == pid).map(|p| p.parent);
+        assert_eq!(found, Some(by));
+    }
+
+    /// The signal is sent as the time is up: nobody knows yet what comes of it.
+    #[test]
+    fn what_was_ended_at_the_last_moment_is_not_said_to_stay() {
+        let dir = Dir::new("qrun-unit-last-moment");
+        let (pgid, pid) = left_by_a_job(&dir.0);
+        let record = &records(&dir.0).unwrap()[0];
+        let family = platform::family(std::process::id() as i32);
+        let mut jobs = [Job::new(record, false)];
+        super::end(&mut jobs[0], family, Instant::now());
+        let late = jobs[0].stays;
+        let stay = still_there(&jobs, Duration::from_secs(60));
+
+        assert_eq!(late, Some(Stays::Group(pgid)));
+        assert_eq!((stay, lives(pid)), (vec![], false));
     }
 
     /// One process of the group acts as one of another user. The others are ended all the same.
@@ -1614,7 +1730,7 @@ mod tests {
     #[test]
     fn a_process_of_another_user_is_known_by_its_family_and_start() {
         let launchd = platform::process(1).unwrap();
-        let start = tree::look(1).unwrap().start / 1_000_000;
+        let start = tree::started(1).unwrap();
         assert!(launchd.family.is_some() && !launchd.ending);
         assert_eq!(launchd.start, Some(start));
         let r = record(100, "g", "0", start);
@@ -1630,8 +1746,8 @@ mod tests {
         assert_eq!(is(family + 1), Whose::Unknown);
         // Of one of our own both calls tell the same.
         let own = platform::process(std::process::id() as i32).unwrap();
-        let looked = tree::look(own.pid).unwrap();
-        assert_eq!(own.start, Some(looked.start / 1_000_000));
+        assert!(own.start.is_some());
+        assert_eq!(own.start, tree::started(own.pid));
     }
 
     /// A process that has ended by the time it is looked at may have started another one after the list was made.

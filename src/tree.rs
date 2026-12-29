@@ -32,7 +32,8 @@ pub struct Process {
     pub pid: i32,
     pub parent: i32,
     pub group: i32,
-    /// In a unit of the platform's own.
+    /// Tells it from others that have had its number: on Linux when it was started, on macOS a number that the system
+    /// gives only once.
     pub start: u64,
     pub state: State,
 }
@@ -51,6 +52,8 @@ struct Member {
 #[cfg(not(target_os = "macos"))]
 pub use platform::state;
 pub use platform::{all, look};
+#[cfg(target_os = "macos")]
+pub use platform::{pids, started};
 
 #[cfg(test)]
 thread_local! {
@@ -482,80 +485,158 @@ impl Drop for Uninterrupted {
 mod platform {
     use super::*;
 
-    /// `struct kinfo_proc` of <sys/sysctl.h>, which `libc` does not have. Unlike `proc_pidinfo` it also tells
-    /// of setuid programs and of zombies.
+    /// `struct kinfo_proc` of <sys/sysctl.h>, which `libc` does not have.
     type Info = [u32; 162];
-    const SIZE: usize = std::mem::size_of::<Info>();
 
-    fn process(info: &Info) -> Process {
+    /// What `sysctl` says of a process, or `None` if there is none with this number. For this it waits until the process
+    /// has started, which can take minutes, and in the list of all processes for each of them. So it is asked only for
+    /// what `proc_pidinfo` does not tell, about one process, and not for longer than this.
+    /// ([decision](../docs/decisions/2026-12-29-the-list-of-processes-on-macos-waits-for-none-of-them.md)).
+    fn ask(pid: i32) -> Option<Info> {
+        limited(Duration::from_secs(1), move || {
+            let mut name = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
+            let mut info: Info = [0; 162];
+            let mut size = std::mem::size_of::<Info>();
+            // SAFETY: the pointers are to locals of the given sizes.
+            let r = unsafe {
+                let (len, to) = (name.len() as u32, info.as_mut_ptr().cast());
+                let none = std::ptr::null_mut();
+                libc::sysctl(name.as_mut_ptr(), len, to, &mut size, none, 0)
+            };
+            (r == 0 && size == std::mem::size_of::<Info>()).then_some(info)
+        })
+        .flatten()
+    }
+
+    /// What this returns, or `None` if it takes longer. It then goes on in a thread of its own.
+    pub(super) fn limited<T: Send + 'static>(
+        limit: Duration,
+        run: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<T> {
+        let (to, from) = std::sync::mpsc::channel();
+        let thread = std::thread::Builder::new().spawn(move || _ = to.send(run()));
+        thread.ok().and_then(|_| from.recv_timeout(limit).ok())
+    }
+
+    /// `p_starttime`, in microseconds.
+    fn start(info: &Info) -> u64 {
+        let seconds = u64::from(info[0]) | u64::from(info[1]) << 32;
+        seconds * 1_000_000 + u64::from(info[2])
+    }
+
+    /// When a process was started, in seconds, also one of another user, of which `proc_pidinfo` does not tell it.
+    pub fn started(pid: i32) -> Option<u64> {
+        ask(pid).map(|info| start(&info) / 1_000_000)
+    }
+
+    fn state(stat: u32) -> State {
         // <sys/proc.h>
-        const SSTOP: u8 = 4;
-        const SZOMB: u8 = 5;
-        let start = u64::from(info[0]) | u64::from(info[1]) << 32;
-        Process {
-            // `p_pid`, `e_ppid`, `e_pgid`, then `p_starttime` in microseconds and `p_stat`.
-            pid: info[10] as i32,
-            parent: info[140] as i32,
-            group: info[141] as i32,
-            start: start * 1_000_000 + u64::from(info[2]),
-            state: match info[9].to_ne_bytes()[0] {
-                SZOMB => State::Ended,
-                SSTOP => State::Stopped,
-                _ => State::Runs,
-            },
+        match stat {
+            4 => State::Stopped,
+            5 => State::Ended,
+            _ => State::Runs,
         }
     }
 
-    fn ask(name: &mut [i32], to: &mut [Info]) -> io::Result<usize> {
-        let mut size = std::mem::size_of_val(to);
-        // SAFETY: the pointers are to slices of the given sizes.
-        let r = unsafe {
-            let (len, to) = (name.len() as u32, to.as_mut_ptr().cast());
-            libc::sysctl(
-                name.as_mut_ptr(),
-                len,
-                to,
-                &mut size,
-                std::ptr::null_mut(),
-                0,
-            )
-        };
-        if r == 0 {
-            Ok(size / SIZE)
-        } else {
-            Err(io::Error::last_os_error())
+    /// Fill `to` by `proc_pidinfo`, for a process that is ending or a zombie as well.
+    fn info<T>(pid: i32, flavor: i32, to: &mut T) -> io::Result<()> {
+        let size = std::mem::size_of::<T>() as i32;
+        // SAFETY: `to` has the given size, and is plain numbers.
+        let got = unsafe { libc::proc_pidinfo(pid, flavor, 1, (&raw mut *to).cast(), size) };
+        if got == size {
+            return Ok(());
         }
+        Err(io::Error::last_os_error())
     }
 
-    pub fn all() -> io::Result<Vec<Process>> {
-        list(&mut [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL])
+    /// The number that the system gives a process for life, and to no other one before a restart of the machine.
+    fn unique(pid: i32) -> io::Result<u64> {
+        // `struct proc_uniqidentifierinfo` of <sys/proc_info.h> in the kernel's sources; not in the SDK.
+        const PROC_PIDUNIQIDENTIFIERINFO: i32 = 17;
+        let mut ids = [0u64; 7];
+        info(pid, PROC_PIDUNIQIDENTIFIERINFO, &mut ids)?;
+        Ok(ids[2])
     }
 
-    /// The processes of a group, or none if they cannot be read.
-    pub fn group(group: i32) -> Vec<Process> {
-        let name = &mut [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PGRP, group];
-        list(name).unwrap_or_default()
-    }
-
-    fn list(name: &mut [i32]) -> io::Result<Vec<Process>> {
-        let mut infos: Vec<Info> = vec![[0; 162]; 2048];
+    fn read(pid: i32) -> io::Result<Process> {
         loop {
-            match ask(name, &mut infos) {
-                Ok(n) => return Ok(infos[..n].iter().map(process).collect()),
-                Err(e) if e.raw_os_error() == Some(libc::ENOMEM) => {
-                    infos = vec![[0; 162]; infos.len() * 2];
-                }
-                Err(e) => return Err(e),
+            let start = unique(pid)?;
+            // SAFETY: the struct is plain numbers.
+            let mut found: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
+            info(pid, libc::PROC_PIDT_SHORTBSDINFO, &mut found)?;
+            // Otherwise the number has changed hands in between.
+            if unique(pid)? == start {
+                return Ok(Process {
+                    pid,
+                    parent: found.pbsi_ppid as i32,
+                    group: found.pbsi_pgid as i32,
+                    start,
+                    state: state(found.pbsi_status),
+                });
             }
         }
     }
 
     /// `None` if there is no such process.
     pub fn look(pid: i32) -> Option<Process> {
-        let mut name = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
-        let mut info = [[0; 162]; 1];
-        let found = ask(&mut name, &mut info).ok()?;
-        (found == 1).then(|| process(&info[0]))
+        match read(pid) {
+            Ok(found) => Some(found),
+            Err(e) if e.raw_os_error() == Some(libc::ESRCH) => None,
+            // Something keeps us from asking. It is not to be missed for that.
+            Err(_) => ask(pid).map(|info| Process {
+                // `e_ppid`, `e_pgid` and `p_stat`.
+                pid,
+                parent: info[140] as i32,
+                group: info[141] as i32,
+                start: start(&info),
+                state: state(info[9] & 0xff),
+            }),
+        }
+    }
+
+    /// The numbers of all processes, or of those of one process group, zombies included. None if they cannot be read.
+    pub fn pids(group: Option<i32>) -> Vec<i32> {
+        // <sys/proc_info.h>
+        const PROC_ALL_PIDS: u32 = 1;
+        const PROC_PGRP_ONLY: u32 = 2;
+        let (which, of) = group.map_or((PROC_ALL_PIDS, 0), |g| (PROC_PGRP_ONLY, g as u32));
+        let mut pids = vec![0i32; 4096];
+        loop {
+            let size = std::mem::size_of_val(&pids[..]) as i32;
+            // SAFETY: the buffer has the given size.
+            let got = unsafe { libc::proc_listpids(which, of, pids.as_mut_ptr().cast(), size) };
+            if got < size {
+                pids.truncate(got.max(0) as usize / std::mem::size_of::<i32>());
+                pids.retain(|p| *p > 0);
+                return pids;
+            }
+            pids = vec![0; pids.len() * 2];
+        }
+    }
+
+    pub fn all() -> io::Result<Vec<Process>> {
+        for _ in 0..10 {
+            if let Some(pids) = whole(pids(None)) {
+                let mut all: Vec<Process> = pids.into_iter().filter_map(look).collect();
+                let known: BTreeSet<i32> = all.iter().map(|p| p.pid).collect();
+                let groups: BTreeSet<i32> = all.iter().map(|p| p.group).collect();
+                // Zombies come last in the list, so some can be missing. What they led is found by them.
+                all.extend(groups.difference(&known).filter_map(|g| look(*g)));
+                return Ok(all);
+            }
+        }
+        Err(io::Error::other("the processes cannot be listed"))
+    }
+
+    /// The system makes room for 20 processes more than there are, and leaves out the oldest ones if even more have come
+    /// before it goes through them. The oldest is launchd.
+    pub(super) fn whole(pids: Vec<i32>) -> Option<Vec<i32>> {
+        pids.contains(&1).then_some(pids)
+    }
+
+    /// The processes of a group, or none if they cannot be read.
+    pub fn group(group: i32) -> Vec<Process> {
+        pids(Some(group)).into_iter().filter_map(look).collect()
     }
 }
 
@@ -735,6 +816,23 @@ mod tests {
             found
         });
         assert_eq!(of, [(true, false), (false, true)]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_call_that_does_not_come_back_is_not_waited_for() {
+        let (_open, never) = std::sync::mpsc::channel::<()>();
+        let limit = Duration::from_millis(10);
+        assert_eq!(platform::limited(limit, move || never.recv().is_ok()), None);
+        assert_eq!(platform::limited(Duration::from_secs(60), || 5), Some(5));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_list_of_processes_that_was_cut_short_is_not_used() {
+        assert_eq!(platform::whole(vec![7, 5]), None);
+        assert_eq!(platform::whole(vec![7, 5, 1]), Some(vec![7, 5, 1]));
+        assert!(platform::whole(pids(None)).is_some());
     }
 
     fn sleep() -> Child {
