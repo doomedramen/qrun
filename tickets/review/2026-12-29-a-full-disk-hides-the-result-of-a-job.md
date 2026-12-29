@@ -1,6 +1,6 @@
 ---
 title: On a full disk, give a finished job's result and say what is wrong
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: logs
