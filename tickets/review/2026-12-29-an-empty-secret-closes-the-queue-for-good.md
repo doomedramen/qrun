@@ -27,9 +27,9 @@ itself through that file.
 
 ## Acceptance criteria
 
-- [ ] A daemon that starts and finds `shared_secret` empty has a new one made. The test with an empty file fails without the change.
-- [ ] If the file is missing while a daemon lives, the line says how to end that daemon, as for a missing socket (`unreachable` in `src/daemon.rs`), and a test shows it.
-- [ ] `docs/features/daemon.md` says both.
+- [x] A daemon that starts and finds `shared_secret` empty has a new one made. The test with an empty file fails without the change.
+- [x] If the file is missing while a daemon lives, the line says how to end that daemon, as for a missing socket (`unreachable` in `src/daemon.rs`), and a test shows it.
+- [x] `docs/features/daemon.md` says both.
 
 ## Notes
 
@@ -39,3 +39,16 @@ itself through that file.
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-29: implemented (macOS).
+  - `make_secret` in `src/daemon.rs`, called in `run` under the lifetime lock and before the first thread: a `shared_secret` below 512 bytes is deleted if
+    it is an ordinary file of the user, and pueue's `init_shared_secret` makes a new one under umask 077 (pueue asks for 0640). A failed write leaves no file.
+  - `launch_and_wait`: a missing or empty secret under a living daemon gives the line of `unreachable`. A daemon of an older qrun that hangs with an
+    empty secret is named too, and the next one replaces the file.
+  - A secret cut short but not empty: pueue reads it, both sides agree, and everything works, but it is weaker. Replaced too
+    ([decision](../../docs/decisions/2026-12-29-a-secret-that-is-cut-short-is-replaced.md)).
+  - Certificate and key of pueue: tried with a `QRUN_HOME` of its own, both files empty and then the key missing: `qrun run -- echo` exit 0 each time.
+    qrun's daemon listens on a Unix socket and does not read them. No ticket.
+  - `cargo test --test integration -- secret a_command_leaves_the_log`: passes. With `src/daemon.rs` of `main` all four fail; the one with the empty file with
+    `no answer in 10s ... failed to fill whole buffer`. Each of these changes makes a test fail: the umask not put back, the
+    rest of a failed write kept, a link followed.
+  - The full disk is played by a limit on the size of files (100 of 512 bytes get written). A real full disk was not tried, nor was Linux.

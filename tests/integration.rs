@@ -7042,20 +7042,25 @@ fn a_daemon_replaces_only_a_secret_that_is_cut_short() {
     let e = Env::new("secret");
     let path = e.daemon_file("shared_secret");
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-    let mut last = assert_whole_secret(&path);
+    let mut last = std::fs::read(&path).unwrap();
+    let mut umasks = BTreeSet::new();
     for length in [0, 4, 511] {
         e.stop_daemon();
         std::fs::write(&path, &last[..length]).unwrap();
-        let o = e.run(&[], &["echo", "hi"]);
+        let o = e.run(&[], &["sh", "-c", "umask"]);
         assert_eq!(o.status.code(), Some(0), "{length}: {}", err(&o));
+        umasks.insert(out(&o).lines().nth(1).unwrap().to_string());
         let new = assert_whole_secret(&path);
         assert_ne!(new[..4], last[..4], "{length}");
         last = new;
     }
     // A whole one stays.
     e.stop_daemon();
-    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let o = e.run(&[], &["sh", "-c", "umask"]);
     assert_eq!(std::fs::read(&path).unwrap(), last);
+    // To make one changes nothing for the jobs.
+    umasks.insert(out(&o).lines().nth(1).unwrap().to_string());
+    assert_eq!(umasks.len(), 1, "{umasks:?}");
 
     // qrun makes no links, so this one is somebody's choice.
     e.stop_daemon();
