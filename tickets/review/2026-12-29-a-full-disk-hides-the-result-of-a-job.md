@@ -66,3 +66,12 @@ P2 and not P1, although a job that passed ends with 125 here: `docs/features/dae
   - **The tests fail without the change**: always copying, a hard link, a move without the lease (Linux), no new time, no new mode, pueue's words, and an error in place of the
     result each made at least one of them fail.
   - Not tried: ext4 itself (it needs root to mount; tmpfs has no clones either, and the lease does not depend on the file system), HFS+, a disk that is full by quota.
+- 2026-12-29 (implementer): the checks, all before the last rebase unless it says otherwise.
+  - Full suite, first run: Linux 1 failed, macOS 2 failed and stopped by `gtimeout 600` in `tests/q.rs` at a load of up to 350. One failure was a new unit test here that took the
+    default folder of the daemon to end with `/daemon`; it is corrected. That is the reason for the second run.
+  - Second run, `cargo test --no-fail-fast` through the queue: Linux all passed (156 unit, 288 integration and the others). macOS exit 101: all 283 integration tests and the others
+    passed, 2 of 161 unit tests failed, neither in code of this ticket: `a_pipe_is_whole_only_once_its_writer_is_gone` and `what_was_ended_at_the_last_moment_is_not_said_to_stay`.
+  - The first of them fails without this change too: 8 of 8 runs of the unit tests of the old base (4b7dddb). The second one did not fail there, 0 of 8.
+  - Rebased onto `main` (82822cc) with no conflict. On macOS after that: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, `cargo test --lib` 178 passed
+    (9 of 9 runs, so neither of the two failed), `--test docs` 5 passed, and 19 integration tests about saving and logs passed. The full suites were not run again on this base, and nothing was run on Linux.
+  - Limits of the first criterion, also in `docs/features/log.md`: on HFS+, and on Linux while something that the job has detached has the output open, a copy is still made.
