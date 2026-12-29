@@ -1,13 +1,13 @@
 ---
 title: Cut long worktree names in `status` so that they stay apart
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: cli
 created: 2026-12-28
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-28-cut-worktree-names-look-alike
 rejections: 0
 ---
 
