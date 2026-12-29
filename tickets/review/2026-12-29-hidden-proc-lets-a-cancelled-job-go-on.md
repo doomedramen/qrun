@@ -137,3 +137,9 @@ P1: jobs overlap, each time, in a lasting setting of the servers that several pe
   - **Each new test fails without its part** (Linux): `from_inside` always false: `a_command_in_a_pid_namespace_of_its_own_does_not_take_a_job_for_gone`; `Job` also in another
     namespace: that one and `a_job_of_another_pid_namespace_is_told_from_somebody_else`; never `Blind`: that one and
     `a_proc_from_outside_that_hides_processes_proves_nothing`; without the family: `a_hidden_boot_is_known_by_its_pid_namespace`.
+  - The trials ran before the last change to the code: the end of the new line ("or says what to do"), comments, and one assertion in a test.
+  - **Checks, on the final code**: `cargo fmt --check` on macOS, `cargo clippy --all-targets -- -D warnings` and `cargo build` on both systems: clean.
+    Linux, `scripts/q run -g qrun-linux -- orb -m qrun-linux setsid -w bash -lc '... timeout 600 cargo test --no-fail-fast'`: exit 0 (task 1428, 285 integration tests).
+    Mac, `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast`: **exit 101** (task 1425) by one test, `input::tests::a_pipe_is_whole_only_once_its_writer_is_gone`
+    (`left: Fed, right: Whole`, load average about 80). All others passed, 278 integration tests among them. This is the known race in that test, which is being mended on a
+    branch below this one; this branch does not touch `src/input.rs`. The suite was not run again. It has to pass on the Mac once that mend is in the base.
