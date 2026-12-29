@@ -1,6 +1,6 @@
 ---
 title: Find out why two processes of a cancelled job were still there, once on macOS
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: daemon
