@@ -17,7 +17,7 @@ use crate::tail::{self, Tail, PIECE};
 use crate::tree::Uninterrupted;
 use crate::waited::{self, Waiting};
 use crate::watch::Size;
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Local, NaiveDateTime, Utc};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -87,6 +87,19 @@ fn log_name(created_at: DateTime<Utc>, id: u64) -> String {
     format!("{}Z-{id}.log", created_at.format("%Y%m%d-%H%M%S%.6f"))
 }
 
+/// The id in the name of a saved file. `None` for each name that `log_name` does not give, or `save_output` and
+/// `save_result` with it: whoever sets `QRUN_HOME` can have a `logs/` with files of their own.
+fn saved_id(name: &str) -> Option<u64> {
+    let (stem, "log" | "json" | "part") = name.rsplit_once('.')? else {
+        return None;
+    };
+    let (time, id) = stem.split_once("Z-")?;
+    let time = NaiveDateTime::parse_from_str(time, "%Y%m%d-%H%M%S%.f").ok()?;
+    let id = id.parse().ok()?;
+    // Reading takes more than is written, such as a time with fewer digits.
+    (log_name(time.and_utc(), id).strip_suffix(".log") == Some(stem)).then_some(id)
+}
+
 /// Where the log of a task is saved. Its result has the same name with the extension `json`.
 fn log_file(created_at: DateTime<Utc>, id: u64) -> PathBuf {
     config::log_dir().join(log_name(created_at, id))
@@ -127,17 +140,22 @@ fn save_output(client: &Client, t: &Task) -> Result<PathBuf> {
     Ok(path)
 }
 
-/// Delete logs and metadata older than a week.
+/// Delete the saved files that are older than a week, also what a killed qrun has left of one.
 pub fn prune_logs() {
     let Ok(entries) = fs::read_dir(config::log_dir()) else {
         return;
     };
     let cutoff = SystemTime::now() - KEEP;
     for e in entries.flatten() {
-        if let Ok(m) = e.metadata().and_then(|m| m.modified()) {
-            if m < cutoff {
-                let _ = fs::remove_file(e.path());
-            }
+        if e.file_name().to_str().and_then(saved_id).is_none() {
+            continue;
+        }
+        // Of a link, this is about the link itself.
+        let Ok(m) = e.metadata() else {
+            continue;
+        };
+        if daemon::is_own_file(&m) && m.modified().is_ok_and(|time| time < cutoff) {
+            let _ = fs::remove_file(e.path());
         }
     }
 }
@@ -317,9 +335,8 @@ fn read_meta(path: &Path) -> Option<Finished> {
 fn saved_files() -> impl Iterator<Item = (u64, PathBuf)> {
     let entries = fs::read_dir(config::log_dir()).into_iter().flatten();
     entries.flatten().filter_map(|e| {
-        let path = e.path();
-        let (_, id) = path.file_stem()?.to_str()?.rsplit_once("Z-")?;
-        Some((id.parse().ok()?, path))
+        let id = saved_id(e.file_name().to_str()?)?;
+        Some((id, e.path()))
     })
 }
 
@@ -1700,6 +1717,39 @@ mod tests {
             text.starts_with("qrun: task 5 cannot start in /a [2J : gone\n"),
             "{text:?}"
         );
+    }
+
+    #[test]
+    fn only_a_name_that_qrun_gives_is_a_saved_file() {
+        for kind in ["log", "json", "part"] {
+            let name = format!("20261218-211500.482913Z-12.{kind}");
+            assert_eq!(saved_id(&name), Some(12), "{name}");
+        }
+        let given = log_name("2026-12-18T21:15:00Z".parse().unwrap(), 0);
+        assert_eq!(saved_id(&given), Some(0));
+        for name in [
+            "notes.txt",
+            "server-2026-01.log",
+            "fooZ-7.log",
+            "20261218-211500-12.log",
+            "20261218-211500Z-12.log",
+            "20261218-211500.482Z-12.log",
+            "20261218-211500.4829130Z-12.log",
+            "20261318-211500.482913Z-12.log",
+            "20261218-251500.482913Z-12.log",
+            "2026128-211500.482913Z-12.log",
+            "20261218-211500.482913Z-012.log",
+            "20261218-211500.482913Z-+12.log",
+            "20261218-211500.482913Z-12",
+            "20261218-211500.482913Z-12.txt",
+            "20261218-211500.482913Z-12.log.gz",
+            "20261218-211500.482913Z-12 2.log",
+            "20261218-211500.482913Z-.log",
+            " 20261218-211500.482913Z-12.log",
+            "my-20261218-211500.482913Z-12.log",
+        ] {
+            assert_eq!(saved_id(name), None, "{name}");
+        }
     }
 
     #[test]

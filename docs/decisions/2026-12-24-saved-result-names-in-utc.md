@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-saved-result-line.md |
-| Status | accepted |
+| Status | accepted; "They are pruned after 7 days like the rest" is overturned by 2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md: files with a name of the old form stay |
 
 ## Decision
 

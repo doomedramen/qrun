@@ -6379,20 +6379,77 @@ fn saved_files_are_deleted_after_a_week() {
     let e = Env::new("prune");
     let logs = e.home.join("logs");
     std::fs::create_dir(&logs).unwrap();
-    let hour = Duration::from_secs(3600);
-    for (name, hours) in [("old", 7 * 24 + 1), ("young", 7 * 24 - 1)] {
-        for kind in ["log", "json"] {
-            let file = File::create(logs.join(name).with_extension(kind)).unwrap();
-            let time = std::time::SystemTime::now() - hour * hours;
-            file.set_modified(time).unwrap();
+    let (old, young) = ("20261201-080000.000000Z-3", "20261202-080000.000000Z-4");
+    let kinds = ["log", "json", "part"];
+    let path = |name: &str, kind| logs.join(format!("{name}.{kind}"));
+    for (name, hours) in [(old, 7 * 24 + 1), (young, 7 * 24 - 1)] {
+        for kind in kinds {
+            write_aged(&path(name, kind), hours);
         }
     }
-    let there =
-        |name: &str| ["log", "json"].map(|kind| logs.join(name).with_extension(kind).exists());
+    let there = |name: &str| kinds.map(|kind| path(name, kind).exists());
     let id = e.submit("test", "true");
-    assert_eq!(there("old"), [true; 2]);
+    assert_eq!(there(old), [true; 3]);
     e.assert_wait(&id, 0, "");
-    assert_eq!((there("old"), there("young")), ([false; 2], [true; 2]));
+    assert_eq!((there(old), there(young)), ([false; 3], [true; 3]));
+}
+
+/// As in a project that `QRUN_HOME` names, which can have a `logs/` of its own.
+#[test]
+fn files_that_qrun_did_not_write_stay() {
+    let e = Env::new("foreign");
+    let logs = e.home.join("logs");
+    std::fs::create_dir(&logs).unwrap();
+    // The last two are names of qrun, but not files.
+    let (link, folder) = (
+        "20261201-080000.000000Z-1.log",
+        "20261201-080000.000000Z-2.log",
+    );
+    let files = [
+        "notes.txt",
+        "server-2026-01.log",
+        "fooZ-7.log",
+        "20261201-080000-8.log",
+        "20261201-080000.000000Z-9.log.gz",
+    ];
+    for name in files {
+        write_aged(&logs.join(name), 30 * 24);
+    }
+    std::os::unix::fs::symlink("notes.txt", logs.join(link)).unwrap();
+    // The age of a link cannot be set with std.
+    let touch = Command::new("touch")
+        .args(["-h", "-t", "202612010000"])
+        .arg(logs.join(link))
+        .status();
+    assert!(touch.unwrap().success());
+    std::fs::create_dir(logs.join(folder)).unwrap();
+    let time = std::time::SystemTime::now() - Duration::from_secs(30 * 24 * 3600);
+    let opened = File::open(logs.join(folder)).unwrap();
+    opened.set_modified(time).unwrap();
+    // Where a daemon keeps the records of its jobs, and deletes those of the one before.
+    let source = e.daemon_file("jobs").join("release-1.2.3/main.rs");
+    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+    std::fs::write(&source, "mine").unwrap();
+
+    let o = e.qrun(&["log", "7"]);
+    assert_eq!(err(&o), "qrun: no log for task 7\n");
+    // Only the two names of qrun count for the id.
+    let id = e.submit("test", "true");
+    assert_eq!(id, "3");
+    e.assert_wait(&id, 0, "");
+    for name in files {
+        let text = std::fs::read_to_string(logs.join(name));
+        assert_eq!(text.ok().as_deref(), Some("mine"), "{name}");
+    }
+    assert!(logs.join(link).is_symlink() && logs.join(folder).is_dir());
+    assert_eq!(std::fs::read_to_string(&source).unwrap(), "mine");
+}
+
+fn write_aged(path: &Path, hours: u64) {
+    std::fs::write(path, "mine").unwrap();
+    let time = std::time::SystemTime::now() - Duration::from_secs(3600) * hours as u32;
+    let file = File::options().write(true).open(path).unwrap();
+    file.set_modified(time).unwrap();
 }
 
 #[test]

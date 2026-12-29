@@ -2,7 +2,7 @@
 //! other"). Every `run` and `wait` inside a job writes down which job waits for which task, and is
 //! refused if, for all that is known here, no job of the circle that it closes could end.
 use crate::config;
-use crate::daemon::Lock;
+use crate::daemon::{self, Lock};
 use crate::pueue::{Snapshot, State};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions, TryLockError};
@@ -78,12 +78,21 @@ fn going_on(dir: &Path, _lock: &Lock) -> Vec<(u64, u64)> {
 }
 
 fn wait_of(path: &Path) -> Option<(u64, u64)> {
-    let mut numbers = path.file_name()?.to_str()?.split('-');
-    let wait = (numbers.next()?.parse().ok()?, numbers.next()?.parse().ok()?);
+    let name = path.file_name()?.to_str()?;
+    let numbers: Vec<u64> = name.split('-').map_while(|n| n.parse().ok()).collect();
+    let [job, task, pid] = numbers[..] else {
+        return None;
+    };
+    // Not a date, or whatever else somebody has put here.
+    if format!("{job}-{task}-{pid}") != name {
+        return None;
+    }
     match File::open(path).ok()?.try_lock() {
-        Err(TryLockError::WouldBlock) => Some(wait),
+        Err(TryLockError::WouldBlock) => Some((job, task)),
         Ok(()) => {
-            let _ = fs::remove_file(path);
+            if fs::symlink_metadata(path).is_ok_and(|m| daemon::is_own_file(&m)) {
+                let _ = fs::remove_file(path);
+            }
             None
         }
         Err(TryLockError::Error(_)) => None,
@@ -240,6 +249,12 @@ mod tests {
         assert_eq!(wait_of(&wait.path), Some((1, 2)));
         assert_eq!(wait_of(&left), None);
         assert!(!left.exists());
+        for name in ["2026-12-notes.md", "3-4", "3-4-5-6", "2026-12-05"] {
+            let other = dir.join(name);
+            fs::write(&other, "").unwrap();
+            assert_eq!(wait_of(&other), None);
+            assert!(other.exists(), "{name}");
+        }
         let path = wait.path.clone();
         drop(wait);
         assert!(!path.exists());

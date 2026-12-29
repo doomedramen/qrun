@@ -63,6 +63,13 @@ pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     }
 }
 
+/// Whether this is a file, not a link or a folder, that belongs to this user. What qrun finds by listing a folder it
+/// deletes only then. The caller has not followed links.
+pub fn is_own_file(m: &fs::Metadata) -> bool {
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    m.is_file() && m.uid() == unsafe { libc::geteuid() }
+}
+
 /// `create_private_dir` for the daemon's directory, in a command.
 fn create_daemon_dir() -> Result<()> {
     let dir = config::daemon_dir();
@@ -593,6 +600,16 @@ pub fn run() -> Result<i32> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_file_of_another_user_is_not_our_own() {
+        // SAFETY: geteuid has no preconditions and cannot fail.
+        let root = unsafe { libc::geteuid() } == 0;
+        assert_eq!(is_own_file(&fs::metadata("/etc/passwd").unwrap()), root);
+        let own = std::env::current_exe().unwrap();
+        assert!(is_own_file(&fs::metadata(&own).unwrap()));
+        assert!(!is_own_file(&fs::metadata(own.parent().unwrap()).unwrap()));
+    }
 
     #[test]
     fn a_new_directory_is_private_and_an_existing_one_keeps_its_mode() {

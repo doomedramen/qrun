@@ -9,6 +9,7 @@
 //! `status` asks for them without taking one (`F_GETLK`; std has only locks that would have to be tried). No process
 //! id is read, so it does not matter that ids are given again, or that a container has its own.
 use crate::config;
+use crate::daemon;
 use libc::c_int;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -96,12 +97,38 @@ pub fn forget_all_but(ids: &[u64]) {
     delete_all_but(&config::waited(), ids);
 }
 
-/// Of a directory with a file for each task, named by its id.
+/// Of a directory with a file for each task, named by its id. Anything else in it stays.
 pub fn delete_all_but(dir: &Path, ids: &[u64]) {
     for file in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let id = file.file_name().to_str().and_then(|n| n.parse().ok());
-        if id.is_some_and(|id| !ids.contains(&id)) {
+        let name = file.file_name();
+        let id = name.to_str().and_then(|n| n.parse().ok());
+        // Not `007`, which is a number too.
+        let id = id.filter(|id: &u64| *id.to_string() == *name);
+        let is_own = || file.metadata().is_ok_and(|m| daemon::is_own_file(&m));
+        if id.is_some_and(|id| !ids.contains(&id)) && is_own() {
             let _ = fs::remove_file(file.path());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_files_of_tasks_that_are_gone_are_deleted() {
+        let dir = std::env::temp_dir().join(format!("qrun-unit-waited-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["7", "8", "007", "+9", "notes", "9.txt"] {
+            fs::write(dir.join(name), "").unwrap();
+        }
+        std::os::unix::fs::symlink("notes", dir.join("10")).unwrap();
+        fs::create_dir(dir.join("11")).unwrap();
+        delete_all_but(&dir, &[8]);
+        let files = fs::read_dir(&dir).unwrap().flatten();
+        let mut left: Vec<_> = files.map(|f| f.file_name()).collect();
+        left.sort();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(left, ["+9", "007", "10", "11", "8", "9.txt", "notes"]);
     }
 }

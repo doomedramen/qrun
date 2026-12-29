@@ -228,13 +228,15 @@ table of `status`, `~` is the caller's `HOME`, as in the caller's shell.
 | Path | Holds |
 |---|---|
 | `~/.config/qrun/config.toml` | Group limits. `QRUN_CONFIG` names another file. |
-| `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran or could not be started. Pruned after 7 days. Mode 0700 if qrun made the folder ([log](features/log.md), "Saved files"). |
+| `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran or could not be started. Pruned after 7 days, by the whole name; other files in it stay. Mode 0700 if qrun made the folder ([log](features/log.md), "Saved files"). |
 | `~/.cache/qrun/status-last` | The tasks and states the last printed `status` table showed, and when (see [status](features/status.md)). |
 | `~/.cache/qrun/lock` | The lock file. It may be deleted at any time, except while a qrun from before 2026-12-29 is at work: newer ones lock the daemon's directory too. |
 | `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives, with its process id in it), `jobs/` (the process groups of its jobs, and results that the queue lacks), `last-id` (the id of the newest task, written by the commands), `waits/` (the waits that go on inside jobs, written by the commands), `waited/` (a file for each unfinished or uncollected task, by which `status` knows whether its waits were stopped, written by the commands), `projects/` (a file for each such task that belongs to a project, for `status`, written by the commands), and `daemon.log` (started afresh by a new daemon when it is over 1 MB; no command deletes or empties it). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
 
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,
-`status-last`, `lock`, and the daemon's files in `daemon/`. `QRUN_GROUP` sets the
+`status-last`, `lock`, and the daemon's files in `daemon/`. That can be a folder with files of somebody else. So what qrun finds by listing `logs/`,
+`waits/`, `waited/`, `projects/` or `jobs/` it deletes only if the whole name is one that it gives
+([decision](decisions/2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md)). `QRUN_GROUP` sets the
 default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not set when it is empty.
 `GEMINI_CLI`, which Gemini CLI sets to `1`, changes what [run](features/run.md) and [status](features/status.md) print
 ("Under Gemini CLI" there).

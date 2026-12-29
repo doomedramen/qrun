@@ -121,8 +121,17 @@ because somebody deleted the `.log`, `wait` answers the same, and `log` that the
 
 ## Pruning
 
-Both are deleted once they are 7 days old. Pruning runs each time a task is
-collected. It also removes from the daemon, with its output and its environment, every
+Both are deleted once they are 7 days old, and so is a `.part` with the same name, the unfinished copy that a killed qrun leaves.
+Pruning runs each time a task is collected.
+
+Only qrun's own files are deleted. The whole name has to be one that qrun gives, `YYYYMMDD-HHMMSS.UUUUUUZ-ID` with `.log`, `.json` or
+`.part`, and it has to be a file that belongs to you. Everything else in `logs/` stays, however old: other names, folders, links and
+what a link points to, and files of another user. So `QRUN_HOME` can be a folder that has a `logs/` already. A file with another name
+is not taken for a saved result either, and its number does not count for the next id. The names of a qrun from before 2026-12-24,
+`YYYYMMDD-HHMMSS-ID`, stay too: other programs name their logs like that.
+([Decision](../decisions/2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md).)
+
+Pruning also removes from the daemon, with its output and its environment, every
 finished task that nobody collected and that ended more than 7 days ago. Until then `wait` and
 `log` answer for it as usual. A queued or running task is never touched, however old.
 
@@ -158,7 +167,8 @@ hand for the [decision](../decisions/2026-12-24-a-job-can-empty-its-own-log-on-l
 `wait_log_and_cancel_leave_a_later_job_alone`, `the_newest_of_several_saved_results_with_one_id_counts`,
 `a_result_whose_log_was_deleted_is_gone`.
 
-"Pruning": `saved_files_are_deleted_after_a_week`,
+"Pruning": `saved_files_are_deleted_after_a_week`, `files_that_qrun_did_not_write_stay`,
 `a_finished_task_that_nobody_collected_is_removed_after_a_week`,
 `pruning_leaves_queued_and_running_tasks_alone_however_old`. In `src/cmd.rs`:
-`only_a_task_that_ended_more_than_a_week_ago_is_old`.
+`only_a_task_that_ended_more_than_a_week_ago_is_old`, `only_a_name_that_qrun_gives_is_a_saved_file`. In `src/daemon.rs`:
+`a_file_of_another_user_is_not_our_own`.
