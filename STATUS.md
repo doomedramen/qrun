@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- The installer's advice names every start file that makes `qrun` found in a new terminal, and it refuses a folder whose name goes wrong in `PATH`.
 - Long worktree names in `status` are cut in the middle, and a leading date first, so that they stay apart.
 - `status --watch` names a daemon that runs and cannot be reached, where it called the queue empty.
 - `status` and the line of a saved result show control characters of a command or a path as spaces.

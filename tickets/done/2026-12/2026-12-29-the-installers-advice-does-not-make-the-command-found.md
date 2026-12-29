@@ -1,6 +1,6 @@
 ---
 title: Give advice in the installer that makes qrun found in a new terminal
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: release
@@ -66,3 +66,4 @@ gives an `export` line that does not work.
     fails at `bash -ic`, and its message shows the hint in stdout, so the case of the merge was there.
   - **macOS** (bash and zsh, no fish): `cargo test --test install`: 7 passed. With the login file of bash left out it fails at `bash -lc`, with `.zshenv` left out at `zsh -c`.
   - `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: exit 0. No full suite, as the brief said.
+- 2026-12-29, closed by the merger: the installer's advice names every file that makes qrun found. Review: approved with changes, made. On top of the stack of seven branches: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; `gtimeout 600 cargo test --no-fail-fast` on macOS 465 passed, 0 failed (task 1424); `timeout 600 cargo test --no-fail-fast` on Linux 467 passed, 0 failed, clippy exit 0 (task 1423).
