@@ -1,6 +1,6 @@
 ---
 title: Let the table of `status` show no code for the terminal that stands in a command
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: cli
