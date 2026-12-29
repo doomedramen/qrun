@@ -174,6 +174,14 @@ sits behind hours of other projects' jobs. It changes the order only: the runnin
 overlap. For people only: the block for agents does not name it, because agents that bump their own jobs would make the
 order mean nothing. ([Ticket](../tickets/draft/2026-12-29-bump-a-waiting-job.md).)
 
+### Pause the queue and let it go on
+
+Chosen 2026-12-29, for right after 0.2.0. `qrun pause` lets the running jobs finish and starts no other until `qrun resume`, for the case
+that a person needs a quiet machine for a while. Jobs can still be queued, and keep their order. It is for the whole queue, or with `-g` for one
+group, and `--for 1h` ends it by itself, so that a forgotten pause does not hold everybody up. `status` and the commands that wait say that
+the queue is paused. For people only, like `bump`: the block for agents does not name it.
+([Ticket](../tickets/draft/2026-12-29-pause-and-resume-the-queue.md).)
+
 ## Out of scope
 
 ### Using a pueue the user has installed
