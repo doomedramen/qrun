@@ -81,3 +81,4 @@ release: later an older and a newer qrun have to agree on the lock.
     3 of 25 failed with the change and 1 of 25 without, and in turns with a limit of 60 s 0 of 20 each, 4.45 s and 4.49 s on average. Filed as `2026-12-29-two-linux-tests-fail-on-a-busy-machine.md`. 1365 (Linux),
     `a_log_is_never_held_in_memory`, known in `2026-12-29-memory-test-measures-the-test-program.md`. The repeats on the busy machine held the Linux group for 8 min 51 s, more than the 5 minutes allowed.
   - **For `2026-12-29-a-command-waits-for-the-lock-without-a-word.md`**: `lock` now has two places where it can wait, one after the other.
+- 2026-12-29: review: approve with changes, two wordings in the docs and no code. Both done: the row of `lock` in `docs/architecture.md`, and what a bad config leaves behind in `docs/features/groups.md`. `cargo test --test docs`: 5 passed.

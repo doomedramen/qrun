@@ -53,7 +53,8 @@ cpu = 2
   `qrun: bad config: cannot read PATH: REASON`, exit 125. `REASON` is the system's.
 - The static Linux build cannot look up the home folder in which the file lies: one line with the reason, exit 125 with `QRUN_HOME` set, else
   exit 2 ([daemon](daemon.md), "Errors").
-- A bad config of any kind is found before anything is queued.
+- A bad config of any kind is found before anything is queued. On a new machine it leaves the daemon's directory behind, empty, and no daemon is
+  started. If a sandbox forbids to create that directory, that is the error instead, exit 2.
 - Any other name in the file is ignored without a word, so with `[group]` in place of `[groups]` every group has limit 1
   ([decision](../decisions/2026-12-26-answers-to-the-review-pack-of-milestone-2.md)).
 - A missing config file is not an error: every group has limit 1. An empty `QRUN_CONFIG` counts as not set.
