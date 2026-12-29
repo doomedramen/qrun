@@ -242,8 +242,8 @@ fn not_recorded(client: &Client, t: &Task) -> Result<Option<String>> {
         // container, where another process has it.
         fmt::one_line(&format!(
             "did not run, because it cannot be recorded in {place}{error}; if that directory was \
-             deleted, wait until no job runs and stop the daemon with kill where it was started, perhaps in \
-             another container (its process id there is in {}); the next command starts a new one",
+             deleted, wait until no job runs and stop the daemon with kill (its process id is in {}; if it \
+             was started in another container, the number counts only there); the next command starts a new one",
             config::daemon_dir().join("pueue.pid").display()
         ))
     }))

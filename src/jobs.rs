@@ -205,8 +205,8 @@ pub fn shell_command(dir: &Path) -> Vec<String> {
         r#"set -- "$1" '{dir}'/$$
 ({stat} printf '%s\n%s %s' "$stat" "$PUEUE_WORKER_ID" "$PUEUE_GROUP") >|"$2" && [ -e "$2" ] || {{
 echo "{NOT_RECORDED}$2" >&2
-echo "{IF_DELETED}wait until no job runs and stop the daemon with kill where it was started, perhaps in another container \
-(its process id there is in ${{2%/jobs/*}}/pueue.pid); the next command starts a new one" >&2
+echo "{IF_DELETED}wait until no job runs and stop the daemon with kill (its process id is in ${{2%/jobs/*}}/pueue.pid; \
+if it was started in another container, the number counts only there); the next command starts a new one" >&2
 exit 125
 }}
 case $1 in [-+]*) exec /bin/sh -c -- "$1" </dev/null ;; esac
@@ -1948,7 +1948,11 @@ mod tests {
         let text = String::from_utf8(o.stderr).unwrap();
         assert!(text.contains("qrun: this job did not run, "), "{text}");
         let file = dir.0.join("pueue.pid");
-        let advice = format!("(its process id there is in {});", file.display());
+        let advice = format!(
+            "stop the daemon with kill (its process id is in {}; if it was started in another container, the number \
+             counts only there); ",
+            file.display()
+        );
         assert!(text.contains(&advice), "{text}");
         assert!(text.lines().last().unwrap().starts_with(IF_DELETED));
     }

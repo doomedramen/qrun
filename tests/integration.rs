@@ -5037,8 +5037,9 @@ fn a_job_does_not_run_when_the_records_were_deleted() {
     let waits = [(); 2].map(|()| e.qrun(&["wait", &id]));
     let pid_file = e.daemon_file("pueue.pid");
     let advice = format!(
-        "; if that directory was deleted, wait until no job runs and stop the daemon with kill where it was \
-         started, perhaps in another container (its process id there is in {}); the next command starts a new one",
+        "; if that directory was deleted, wait until no job runs and stop the daemon with kill (its process \
+         id is in {}; if it was started in another container, the number counts only there); the next command starts \
+         a new one",
         pid_file.display()
     );
     for (o, id) in [(&o, "0"), (&waits[0], &*id), (&waits[1], &*id)] {
@@ -7899,8 +7900,8 @@ mod linux {
         assert_eq!(err(&second), another_daemon(&e));
         assert_eq!(waited.status.code(), Some(125), "{}", err(&waited));
         let advice = format!(
-            "stop the daemon with kill where it was started, perhaps in another container (its process id there is \
-             in {}); ",
+            "stop the daemon with kill (its process id is in {}; if it was started in another container, the number \
+             counts only there); ",
             e.daemon_file("pueue.pid").display()
         );
         for text in [&printed, &out(&waited)] {

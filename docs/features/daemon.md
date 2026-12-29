@@ -343,8 +343,8 @@ Queued jobs are kept, as above.
 - A job sees nothing of what qrun does for this. A job that cannot be recorded, because the
   daemon's directory is full or its `jobs/` was deleted, does not run: it is `not started`, exit 125, and
   the line with the reason gives the shell's own error and says what to do: if the directory was deleted, stop the daemon
-  where it was started, with the number in `pueue.pid`. If the disk has no room
-  for that reason either, or the command is an older qrun, it is `failed (exit 125)`.
+  with `kill` (its process id is in `pueue.pid`; if it was started in another container, the number counts only there). If
+  the disk has no room for that reason either, or the command is an older qrun, it is `failed (exit 125)`.
 
 ([Decision](../decisions/2026-12-24-end-jobs-of-a-dead-daemon.md),
 [setuid programs](../decisions/2026-12-24-setuid-programs-and-the-kept-queue-file.md).)

@@ -45,3 +45,11 @@ a `kill`. Found by reading the code, not tried.
     (the first run under load: 395 s). The same on Linux (Ubuntu machine, `timeout 600 cargo test`): 269 passed, 0 failed, and the namespace
     test really ran there (`unshare` with its options works for that user). `cargo build`, `cargo clippy --all-targets -- -D warnings`
     (macOS and Linux) and `cargo fmt --check`: clean.
+- 2026-12-29: review verdict: approve with changes. The points, all done:
+  1. The ticket about the two Mac tests gave neither the command nor the code of the run.
+  2. In the same ticket, three commands had ended before the one that hung, not two, and what that one had printed is not known.
+  3. The advice for a job without a record read slowly for someone without containers. It is now `stop the daemon with kill (its process id
+     is in FILE; if it was started in another container, the number counts only there)`, in `src/jobs.rs`, `src/cmd.rs`, tests and docs.
+- 2026-12-29 (implementer): a correction to the entry above about the first run on macOS. It ran at `cd5bf5f`, and the implementer's own `cargo build`
+  replaced `target/debug/qrun` about 17 s after it had begun. So the load is not the only thing that can have made the two tests fail. The
+  new ticket says so now.
