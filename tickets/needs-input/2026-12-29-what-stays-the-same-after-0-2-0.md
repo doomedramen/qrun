@@ -1,0 +1,47 @@
+---
+title: Decide what qrun promises to keep the same in later versions
+status: needs-input
+milestone: 3. Released
+priority: P2
+area: docs
+created: 2026-12-29
+raised-by: agent
+owner: unassigned
+branch:
+rejections: 0
+---
+
+## Problem
+
+From 0.2.0 on, strangers build on qrun: scripts read its exit codes and `status --json`, and projects have the block for agents in their
+`AGENTS.md`. Nothing tells them what they can rely on, and nothing tells an agent that works on qrun what it may no longer change. The version number says only that
+it is not 1.0.
+
+## Question
+
+What do we promise in public?
+
+1. **A short section in `docs/using.md`** (recommended), linked from the README:
+   - These stay as they are, and if one has to change, the second number of the version goes up (0.2 to 0.3) and the notes of that release say so first: the
+     commands and their options, the exit codes, the names and meaning of the fields in `status --json` and in the saved `.json`, the three
+     `QRUN_` variables, the config file, and where the files are. New options, fields and states can come at any time.
+   - Whatever an older block for agents tells an agent to do goes on working.
+   - The text for people and agents can change in every version: scripts take the exit code and the JSON. The one exception is `submit`, which prints
+     only the ID on stdout.
+   - A newer Rust can be needed to build any new version.
+2. **The same, but only for us**, in `docs/architecture.md`. Agents keep to it, and nobody outside is promised anything.
+3. **Nothing.** Whoever builds on qrun finds out.
+
+The price of 1: a later change to one of these needs a new second number and a line in the notes. It is no promise that nothing changes: that is why the
+first release is not called 1.0. The release does not have to wait for it.
+
+## Answer
+
+## Notes
+
+- just, uv, ripgrep and cargo-nextest each say this in their own way: `docs/research/2026-12-29-what-binds-us-after-the-release.md`, part 1.
+- With 1 or 2, a test keeps the calls in the block of 0.2.0 working.
+
+## Log
+
+- 2026-12-29: filed by the research turn on CLI release practice.

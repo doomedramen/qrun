@@ -40,7 +40,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 - **Look at**: how small Rust CLIs (ripgrep, hyperfine, just) do CI, cross-platform
   binaries, Homebrew and install scripts.
 - **Looking for**: the simplest sound release path for qrun.
-- **Last run**: 2026-12-27
+- **Last run**: 2026-12-29
 
 ### Benchmark isolation
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-29, track CLI release practice: what will strangers build on from 0.2.0 on, is each of it the way we want it, and does a waiting queue survive the way to the next version and back? [Finding](2026-12-29-what-binds-us-after-the-release.md)
 - 2026-12-29, track agent harness conventions: what does each well-known harness do with a tool that takes long, and does `docs/agents.md` still say it rightly? [Finding](2026-12-29-harnesses-that-kill-a-wait.md)
 - 2026-12-29, asked for by the orchestrator: what do six bug hunters find before the first release, and what of it has to be mended first? [Finding](2026-12-29-bug-hunt-before-the-first-release.md)
 - 2026-12-29, track job queues: how do others move a job to the front or let long jobs go last, what went wrong there, and what does it mean for `bump` and `--low`? [Finding](2026-12-29-moving-a-job-to-the-front.md)

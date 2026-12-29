@@ -35,6 +35,9 @@ Second half, once the human has answered "done":
 - [ ] The transcripts are in `milestones/3-released/`, with no private names or home paths, for the review pack ("Shown by" in `ROADMAP.md`).
 - [ ] The page on crates.io shows the README with working links.
 - [ ] `docs/` no longer speaks of the release as something to come, and says where the version is raised for the next one.
+- [ ] `Cargo.toml` on `main` has a version that is not released, such as `0.3.0-dev`, from the first change after the release on. Otherwise a `qrun` built
+      from `main` also says `qrun 0.2.0`, and a bug report does not tell the two apart. `scripts/release check-tag` stops a tag that does not
+      fit. The scripts of the release are tried with such a version (`scripts/release installer`, `tests/release.rs`).
 
 ## Notes
 
@@ -43,3 +46,5 @@ Second half, once the human has answered "done":
 ## Log
 
 - 2026-12-26: filed while preparing milestone 3.
+- 2026-12-29: criterion on the version of `main` after the release added by the research turn on CLI release practice
+  (`docs/research/2026-12-29-what-binds-us-after-the-release.md`, part 4).

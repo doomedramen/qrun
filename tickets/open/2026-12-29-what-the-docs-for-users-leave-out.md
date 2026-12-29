@@ -21,11 +21,14 @@ Small things that a stranger meets and that no page for users says, or says wron
 3. `docs/using.md`, "How a job runs", leaves out the umask and the limits. With `umask 077`, files that a job makes can still be read by others. `docs/features/run.md` has the way out, `sh -c 'umask 077; CMD'`, but users do not read that.
 4. `qrun run -- time -l CMD` is `command not found` on macOS, since `time` is a word of the shell there. `/usr/bin/time -l CMD` works.
 5. An exported `SHELLOPTS` with `xtrace` puts lines of qrun's own script into the output of a job.
+6. `docs/installing.md`, "Upgrade", has only the way up. The way back works too, with jobs waiting (tried with two builds in `docs/research/2026-12-29-what-binds-us-after-the-release.md`, part 5):
+   `curl -LsSf https://github.com/doomedramen/qrun/releases/download/vVERSION/install.sh | sh`, or `cargo install --locked qrun@VERSION`.
 
 ## Acceptance criteria
 
 - [ ] `docs/features/daemon.md`, "The processes of a job", names `su -c` and `runuser -c` with the way out, and `docs/using.md`, "How a job runs", has it in one line.
 - [ ] 2 to 5 are put right in `docs/using.md`, each in a sentence. 5 may go into `docs/features/run.md` instead.
+- [ ] 6 is said in `docs/installing.md`, "Upgrade", in a sentence or two.
 - [ ] No sentence is added to the block for agents.
 
 ## Notes
@@ -36,3 +39,4 @@ Small things that a stranger meets and that no page for users says, or says wron
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-29: 6 added by the research turn on CLI release practice.
