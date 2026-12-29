@@ -1,13 +1,13 @@
 ---
 title: Use no folder of another user, and let no other user hold the lock
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: daemon
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-other-users-can-get-into-the-queue
 rejections: 0
 blocked-by: 2026-12-27-lock-file-deleted-while-in-use.md
 ---
