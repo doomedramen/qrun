@@ -368,18 +368,19 @@ fn the_shells_find_it_after_the_advice() {
         }
         for how in hows {
             let o = Command::new(shell)
-                .args([*how, "command -v qrun"])
+                .args([*how, "echo it-begins; command -v qrun; echo it-ends"])
                 .env_clear()
                 .env("HOME", t.path("home"))
                 .env("PATH", "/usr/bin:/bin")
                 .output()
                 .unwrap();
-            let found = String::from_utf8_lossy(&o.stdout);
-            assert_eq!(
-                found.trim_end(),
-                format!("{dir}/qrun"),
-                "{shell} {how}: {o:?}"
-            );
+            // The files of the system can print something too: Ubuntu's bash.bashrc has a hint about sudo.
+            let printed = String::from_utf8_lossy(&o.stdout);
+            let found = printed
+                .split_once("it-begins\n")
+                .and_then(|(_, rest)| rest.split_once("it-ends"))
+                .map(|(found, _)| found.trim_end());
+            assert_eq!(found, Some(&*format!("{dir}/qrun")), "{shell} {how}: {o:?}");
         }
         tried += 1;
     }
