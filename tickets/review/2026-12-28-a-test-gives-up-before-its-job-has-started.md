@@ -28,7 +28,7 @@ or a job that was really late or had another number of `sleep` processes than ex
 ## Acceptance criteria
 
 - [ ] The cause is named with evidence. If it is a fault of qrun, it is fixed with a test that failed before.
-- [ ] If the machine was only busy, the test no longer depends on its speed, and a failure in the preparation says how many processes it saw.
+- [x] If the machine was only busy, the test no longer depends on its speed, and a failure in the preparation says how many processes it saw.
 
 ## Log
 
@@ -50,7 +50,7 @@ or a job that was really late or had another number of `sleep` processes than ex
     01:07:59.999, started by the `submit` that came later than that. A test at fault. Now the `submit` starts the first daemon itself, which cannot end before it has the job, and the job
     ends when the test says so, not after 4 s.
   - **The replaced program** (same run) explains neither. A `run` that waits goes on when its program is replaced (16 of 16, by rename and by link). Replaced every 0.3 s during the
-    second test, 9 of 72 rounds failed, each within 5 s and never by hanging: the program was not found, or killed by signal 9 before it printed. Hence the new line in `.loop/local.md`.
+    second test, 11 of 72 rounds failed, each within 5 s and never by hanging: the program was not found, or killed by signal 9 before it printed. Hence the new line in `.loop/local.md`.
   - **`a_job_does_not_go_on_while_it_is_ended`** (run of 2026-12-28, this ticket): the cause is not known. Known is:
     - It was not a slow machine. Of its 12 jobs, 11 had all their `sleep` and were being ended 0.5 to 1.3 s after their daemons had started. Only one
       (`hup2-KILL`) did not get there in 10 s, though its shell had already noted a line.
