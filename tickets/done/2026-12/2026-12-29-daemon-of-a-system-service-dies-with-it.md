@@ -1,6 +1,6 @@
 ---
 title: On Linux, start the daemon in the user's systemd also when XDG_RUNTIME_DIR is not set
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: daemon
@@ -109,3 +109,4 @@ With `Environment=XDG_RUNTIME_DIR=/run/user/UID` in the service the job ended wi
   - The system's own systemd does not answer either: 20.7 to 20.9 s and no line, the job ran. `ProtectHome=` hides `/run/user`, so the variable does nothing there;
     `ProtectHome=tmpfs` with `BindPaths=/run/user/UID` works, `ProtectHome=yes` with it does not. Both are in the docs now, and the mend is filed as
     `2026-12-29-the-line-about-a-service-names-a-cure-that-does-nothing-there.md`.
+- 2026-12-29, closed by the merger: from a system service the daemon starts in the user's systemd if the user lingers. Review: approved with changes to the words in the second round, made. On top of the stack of seven branches: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; `gtimeout 600 cargo test --no-fail-fast` on macOS 465 passed, 0 failed (task 1424); `timeout 600 cargo test --no-fail-fast` on Linux 467 passed, 0 failed, clippy exit 0 (task 1423).
