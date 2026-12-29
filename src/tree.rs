@@ -51,7 +51,7 @@ struct Member {
 
 #[cfg(not(target_os = "macos"))]
 pub use platform::state;
-pub use platform::{all, look};
+pub use platform::{all, in_time, look};
 #[cfg(target_os = "macos")]
 pub use platform::{pids, started};
 
@@ -107,16 +107,25 @@ fn lives(p: &Process) -> bool {
 /// Send a signal to a process that is still the one that was found. False if the system refuses it, as for
 /// a process of another user. Never to this process, which can be a part of the job that it cancels.
 pub fn signal(p: &Process, signal: i32) -> bool {
-    if p.pid <= 1 || p.pid == own_pid() || !lives(p) {
+    let p = *p;
+    if p.pid <= 1 || p.pid == own_pid() || !lives(&p) {
         return true;
     }
     #[cfg(test)]
     if REFUSES.get() == p.pid {
         return false;
     }
-    // SAFETY: no pointers, and the number is that of one process.
-    let r = unsafe { libc::kill(p.pid, signal) };
-    r == 0 || io::Error::last_os_error().raw_os_error() != Some(libc::EPERM)
+    let sent = in_time(move || {
+        // SAFETY: no pointers, and the number is that of one process.
+        let r = if lives(&p) {
+            unsafe { libc::kill(p.pid, signal) }
+        } else {
+            0
+        };
+        r == 0 || io::Error::last_os_error().raw_os_error() != Some(libc::EPERM)
+    });
+    // It gets the signal before it does anything.
+    sent.unwrap_or(true)
 }
 
 /// Send a signal to the whole process group that this process leads, also to those in it that no list has shown:
@@ -134,10 +143,14 @@ fn signal_group(leader: &Process, job: i32, signal: i32) -> bool {
     if REFUSES.get() == group {
         return false;
     }
-    // Also if it has ended: it keeps the number until its parent has read the exit code.
-    let same = again(leader).is_some_and(|now| now.group == group);
-    // SAFETY: no pointers, and the number is that of one process group.
-    same && unsafe { libc::kill(-group, signal) } == 0
+    let leader = *leader;
+    let sent = in_time(move || {
+        // Also if it has ended: it keeps the number until its parent has read the exit code.
+        let same = again(&leader).is_some_and(|now| now.group == group);
+        // SAFETY: no pointers, and the number is that of one process group.
+        same && unsafe { libc::kill(-group, signal) } == 0
+    });
+    sent.unwrap_or(true)
 }
 
 /// The processes in `all` that belong to the job with the process group `job`, each one after the one it was
@@ -508,6 +521,13 @@ mod platform {
         .flatten()
     }
 
+    /// To send a signal: for a process that is in the middle of its start, macOS comes back from that only once the start
+    /// is over, and it gets the signal then. `None` if it is not over after a moment. What has to be true for the signal is
+    /// to be looked at in `run`, right before it.
+    pub fn in_time<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        limited(Duration::from_millis(100), run)
+    }
+
     /// What this returns, or `None` if it takes longer. It then goes on in a thread of its own.
     pub(super) fn limited<T: Send + 'static>(
         limit: Duration,
@@ -645,6 +665,11 @@ mod platform {
     use super::*;
     use crate::jobs::fields;
     use std::fs;
+
+    /// To send a signal, which nothing holds up here.
+    pub fn in_time<T>(run: impl FnOnce() -> T) -> Option<T> {
+        Some(run())
+    }
 
     pub fn all() -> io::Result<Vec<Process>> {
         let mut all = vec![];
@@ -832,7 +857,7 @@ mod tests {
     fn a_list_of_processes_that_was_cut_short_is_not_used() {
         assert_eq!(platform::whole(vec![7, 5]), None);
         assert_eq!(platform::whole(vec![7, 5, 1]), Some(vec![7, 5, 1]));
-        assert!(platform::whole(pids(None)).is_some());
+        assert!(platform::whole(platform::pids(None)).is_some());
     }
 
     fn sleep() -> Child {

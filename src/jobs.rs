@@ -108,15 +108,21 @@ fn may_end(pgid: i32) -> bool {
 
 /// The only place here that sends a signal to a process group. `tree` sends them to the groups that other processes of a
 /// job lead, and to single processes.
-fn kill_group(pgid: i32) {
+/// It gets one only if it is the job.
+fn kill_group(record: &Record, family: Option<u64>) {
+    let pgid = record.pgid;
     #[cfg(test)]
     if tree::look(tree::REFUSES.get()).is_some_and(|p| p.group == pgid) {
         return;
     }
-    if may_end(pgid) {
-        // SAFETY: no pointers, and the number is that of one process group, not our own.
-        unsafe { libc::kill(-pgid, libc::SIGKILL) };
-    }
+    let record = record.clone();
+    tree::in_time(move || {
+        let is_job = group(pgid).is_ok_and(|g| whose(&record, family, &g) == Whose::Job);
+        if may_end(pgid) && is_job {
+            // SAFETY: no pointers, and the number is that of one process group, not our own.
+            unsafe { libc::kill(-pgid, libc::SIGKILL) };
+        }
+    });
 }
 
 /// Whether the process exists, or the process group if the number is negative, also if we may not send it a
@@ -550,15 +556,15 @@ fn end(job: &mut Job, family: Option<u64>, deadline: Instant) -> bool {
                 match tree::end_rest(pgid, |_| is_job(), hold, deadline) {
                     Ok(Some(p)) if p.group != pgid => {
                         job.stays = Some(Stays::Process(p.pid));
-                        if !hold && is_job() {
-                            kill_group(pgid);
+                        if !hold {
+                            kill_group(record, family);
                         }
                     }
-                    Ok(_) if is_job() => {
+                    Ok(_) => {
                         job.stays = None;
-                        kill_group(pgid);
+                        kill_group(record, family);
                     }
-                    _ => job.stays = None,
+                    Err(_) => job.stays = None,
                 }
                 true
             }
@@ -1250,6 +1256,7 @@ mod tests {
                 libc::posix_spawn_file_actions_addopen(&mut open, 0, fifo.as_ptr(), 0, 0);
                 let forked = libc::fork();
                 if forked == 0 {
+                    libc::setpgid(0, 0);
                     // Also if the test is killed.
                     libc::alarm(60);
                     let (mut pid, none) = (0, std::ptr::null());
@@ -1261,6 +1268,8 @@ mod tests {
                 forked
             };
             assert!(starts_it > 0);
+            // SAFETY: our child. One of the two is first.
+            unsafe { libc::setpgid(starts_it, starts_it) };
             let mut slow = SlowStart { starts_it, pid: 0 };
             let limit = Instant::now() + Duration::from_secs(30);
             while slow.pid == 0 {
@@ -1304,7 +1313,7 @@ mod tests {
             let _ = to.send((all, lives(left)));
         });
         // Without a limit it would be as long as the other program takes.
-        let done = from.recv_timeout(Duration::from_secs(20));
+        let done = from.recv_timeout(Duration::from_secs(10));
         drop(slow);
         ends.join().unwrap();
 
@@ -1313,6 +1322,36 @@ mod tests {
         // It is in the list as well: it could be a part of the job.
         let found = all.iter().find(|p| p.pid == pid).map(|p| p.parent);
         assert_eq!(found, Some(by));
+    }
+
+    /// The program is one of the job itself, and macOS holds up each signal to it as well.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_job_that_is_slow_to_start_a_program_is_ended_in_time() {
+        let dir = Dir::new("qrun-unit-slow-job");
+        let slow = SlowStart::new(&dir.0);
+        let (pid, pgid) = (slow.pid, slow.starts_it);
+        let (to, from) = std::sync::mpsc::channel();
+        let ends = std::thread::spawn(move || {
+            let record = Record {
+                start: u64::MAX,
+                ..record(pgid, "g", "0", 50)
+            };
+            let family = platform::family(std::process::id() as i32);
+            let limit = Instant::now() + Duration::from_millis(300);
+            let _ = to.send(super::end(&mut Job::new(&record, false), family, limit));
+        });
+        let done = from.recv_timeout(Duration::from_secs(10));
+        let limit = Instant::now() + Duration::from_secs(10);
+        while lives(pid) && Instant::now() < limit {
+            std::thread::sleep(POLL);
+        }
+        let ended = !lives(pid);
+        drop(slow);
+        ends.join().unwrap();
+
+        assert!(done.is_ok(), "it waits for the program");
+        assert!(ended);
     }
 
     /// The signal is sent as the time is up: nobody knows yet what comes of it.
