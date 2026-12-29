@@ -512,7 +512,7 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `a_process_that_is_ending_is_waited_for` (macOS), `what_cannot_be_ended_of_a_finished_job_is_given_up`,
 `the_job_of_a_process_that_cannot_be_ended_is_ended`, `jobs_that_end_together_share_the_time`,
 `what_hangs_while_it_ends_is_waited_for_in_all_of_the_time`,
-`what_was_ended_at_the_last_moment_is_not_said_to_stay`,
+`what_was_ended_at_the_last_moment_is_not_said_to_stay`, `the_next_daemon_looks_again_too`,
 `what_a_job_has_left_is_ended_while_another_program_is_slow_to_start` (macOS),
 `a_job_that_is_slow_to_start_a_program_is_ended_in_time` (macOS),
 `the_log_names_what_a_finished_job_has_left_running`. In `src/tree.rs`, macOS only:

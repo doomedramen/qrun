@@ -58,10 +58,19 @@ P2, and before the release: newly built programs are what qrun's users run all d
   - **Checks**: `cargo clippy --all-targets -- -D warnings` clean on both systems, `cargo test --lib` on Linux: 142 passed (before the last change, which touches macOS only: a
     signal is sent without a limit if the system has no thread left).
   - The first full suite on macOS: 271 of 273 integration tests passed. `a_job_keeps_its_project_when_the_folder_is_gone` and `no_code_in_a_name_or_a_command_reaches_the_terminal`
-    failed. Both race with the start of their own job, which this change does not touch: `2026-12-29-two-tests-lose-a-race-with-the-start-of-their-job.md`.
+    failed. Both race with the start of their own job, which this change does not touch. The first is mended here with a commit from
+    `2026-12-29-daemon-of-a-system-service-dies-with-it`, the second on `2026-12-29-a-script-on-standard-input-never-runs`.
   - The hunter's random trial (seed 9101, 240 s, 15 callers, profile `all`): 859 jobs, 1,685 calls, 61 daemons ended. `check.py` found no fault, nothing was left, and the daemon's log
     has no line that something could not be ended.
   - The second full suite, with the last code: 272 of 273 integration tests passed, `no_code_in_a_name_or_a_command_reaches_the_terminal` failed again. The same test, eight copies at once,
     three times, passed 1 of 24 on this branch (twice), and 1 of 24 on each of two other branches without this change: it is the load (about 280 then). Alone it passed 6 of 6.
     cargo stops at the first test file that fails, so the three after it ran by themselves:
     `scripts/q run -g qrun-mac -- cargo test --test licences --test q --test release`, all passed.
+- 2026-12-29, implementer, after the review (approve with changes):
+  - "Nothing on Linux changes" is not literally true. One thing does: when something of a finished job is not gone after the 3 seconds, qrun looks again for up to 0.5 seconds before
+    it writes the line, there too, and the daemon answers that much later. If nothing stays, nothing changes.
+  - The start of a new daemon after one that died wrote the line without that second look (`Left::end_jobs`; the reviewer saw it false in 7 of 8 rounds with a leftover held in its start,
+    and in 0 of 5 with his patch). It looks again now. Test: `the_next_daemon_looks_again_too`.
+  - Measured by the reviewer: the random trial, 965 jobs and 62 daemon kills, without a fault. With another program held for 4 s, `run` 0.55 s (before: 3.7) and `cancel` 0.3 s
+    (before: 4.0). With the job's own program held for 12 s, `cancel` 3.7 s (before: 11.4). Old against new list: 300 rounds, 279,211 entries, no difference.
+  - Filed: `2026-12-29-a-job-held-in-its-start-blocks-the-next-daemon.md`, `2026-12-29-pueues-kill-of-a-group-has-no-time-limit.md`.

@@ -320,16 +320,22 @@ impl Left {
     /// End jobs that may still run, and with `hold` unset what is left of those that have ended. The error is about the
     /// first one that no job can start beside.
     fn end_jobs(&self, jobs: &mut [Job], deadline: Instant) -> Result<(), String> {
+        let (blocks, left) = self.what_stays(jobs, deadline, GONE_LIMIT);
+        left.iter().for_each(Stays::is_left);
+        blocks.map_or(Ok(()), |stays| Err(stays.blocks()))
+    }
+
+    /// End these jobs. Returns the first one that no job can start beside, and what is left of the others, also after `gone`.
+    fn what_stays(
+        &self,
+        jobs: &mut [Job],
+        deadline: Instant,
+        gone: Duration,
+    ) -> (Option<Stays>, Vec<Stays>) {
         end_all(jobs, deadline, |job, deadline| self.end(job, deadline));
-        let mut result = Ok(());
-        for job in jobs.iter() {
-            match job.stays {
-                Some(stays) if job.hold => result = result.and(Err(stays.blocks())),
-                Some(stays) => stays.is_left(),
-                None => (),
-            }
-        }
-        result
+        let blocks = jobs.iter().filter(|j| j.hold).find_map(|j| j.stays);
+        let left = jobs.iter().filter(|j| !j.hold).filter_map(|j| j.stays);
+        (blocks, still_there(left.collect(), gone))
     }
 
     /// End the jobs that are left, and see to it that none of them runs again and that the queue has
@@ -614,15 +620,14 @@ fn end_all(jobs: &mut [Job], deadline: Instant, end: impl Fn(&mut Job, Instant) 
 fn end_all_left(records: &[&Record], end: impl Fn(&mut Job, Instant) -> bool) {
     let mut jobs: Vec<Job> = records.iter().map(|r| Job::new(r, false)).collect();
     end_all(&mut jobs, Instant::now() + END_LIMIT, end);
-    let stay = still_there(&jobs, GONE_LIMIT);
+    let stay = still_there(jobs.iter().filter_map(|j| j.stays).collect(), GONE_LIMIT);
     stay.iter().for_each(Stays::is_left);
 }
 
-/// What stays of these jobs, also after this time. The last signal may have been sent just as the time was up, so
+/// What of this stays, also after this time. The last signal may have been sent just as the time was up, so
 /// that `end` did not see what came of it.
-fn still_there(jobs: &[Job], limit: Duration) -> Vec<Stays> {
+fn still_there(mut stay: Vec<Stays>, limit: Duration) -> Vec<Stays> {
     let until = Instant::now() + limit;
-    let mut stay: Vec<Stays> = jobs.iter().filter_map(|j| j.stays).collect();
     loop {
         stay.retain(Stays::is_there);
         if stay.is_empty() || Instant::now() > until {
@@ -1364,10 +1369,27 @@ mod tests {
         let mut jobs = [Job::new(record, false)];
         super::end(&mut jobs[0], family, Instant::now());
         let late = jobs[0].stays;
-        let stay = still_there(&jobs, Duration::from_secs(60));
+        let stay = still_there(late.into_iter().collect(), Duration::from_secs(60));
 
         assert_eq!(late, Some(Stays::Group(pgid)));
         assert_eq!((stay, lives(pid)), (vec![], false));
+    }
+
+    /// The same after a crash, by the next daemon, for a job that had ended before.
+    #[test]
+    fn the_next_daemon_looks_again_too() {
+        let dir = Dir::new("qrun-unit-last-moment-crash");
+        let (_, pid) = left_by_a_job(&dir.0);
+        let family = platform::family(std::process::id() as i32);
+        let left = Left {
+            records: records(&dir.0).unwrap(),
+            family: Some(family),
+            ..Left::default()
+        };
+        let mut jobs = [Job::new(&left.records[0], false)];
+        let stays = left.what_stays(&mut jobs, Instant::now(), Duration::from_secs(60));
+
+        assert_eq!((stays, lives(pid)), ((None, vec![]), false));
     }
 
     /// One process of the group acts as one of another user. The others are ended all the same.
