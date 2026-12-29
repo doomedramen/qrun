@@ -5305,12 +5305,12 @@ fn a_script_on_standard_input_is_refused() {
                 refused(c, &way);
             }
         }
-        // What `cat script | qrun run ...` leaves once `cat` has ended.
-        let (from, mut to) = std::io::pipe().unwrap();
-        to.write_all(b"exit 1\n").unwrap();
-        drop(to);
-        let mut c = e.command();
-        c.arg(command).stdin(from);
+        // What `cat script | qrun run ...` leaves once `cat` has ended. perl makes the pipe, because a child that
+        // another test starts could hold on to the writer of one that is made here.
+        let pipe = "pipe R, W; syswrite W, qq(exit 1\\n); close W; open STDIN, '<&R'; exec @ARGV";
+        let mut c = Command::new("perl");
+        c.envs(e.command().get_envs().filter_map(|(k, v)| Some((k, v?))));
+        c.args(["-e", pipe, "--", QRUN, command]);
         refused(c, "a pipe");
     }
     // It is refused before the lock is taken and before a daemon is started.

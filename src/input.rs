@@ -93,8 +93,22 @@ mod tests {
     use std::os::fd::AsRawFd;
     use std::os::unix::net::UnixStream;
 
+    /// Runs itself again in a process of its own. A child that another test starts beside this one holds the
+    /// writer too, until it has become its program, and the pipe is not whole before that.
     #[test]
     fn a_pipe_is_whole_only_once_its_writer_is_gone() {
+        const CHILD: &str = "QRUN_TEST_PIPE";
+        if std::env::var_os(CHILD).is_none() {
+            let o = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "--nocapture"])
+                .arg("input::tests::a_pipe_is_whole_only_once_its_writer_is_gone")
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&o.stdout) + String::from_utf8_lossy(&o.stderr);
+            assert!(o.status.success() && text.contains("1 passed"), "{text}");
+            return;
+        }
         let (mut from, mut to) = std::io::pipe().unwrap();
         assert_eq!(look(from.as_raw_fd()), Input::Nothing);
         to.write_all(b"a script").unwrap();
@@ -114,6 +128,7 @@ mod tests {
         assert_eq!(look(from.as_raw_fd()), Input::Nothing);
         to.write_all(b"a script").unwrap();
         assert_eq!(look(from.as_raw_fd()), Input::Fed);
+        // This holds for every process that has the writer, unlike closing it.
         to.shutdown(Shutdown::Write).unwrap();
         assert_eq!(look(from.as_raw_fd()), Input::Whole);
         drop(to);
