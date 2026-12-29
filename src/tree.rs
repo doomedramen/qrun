@@ -25,6 +25,8 @@ pub enum State {
     Waits,
     /// Only its exit code is left. Its number is not given out before its parent has read that.
     Ended,
+    /// Linux: it lives, but the system shows nothing else of it (`hidepid`). Only `hidden` finds such a one.
+    Hidden,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,6 +63,8 @@ thread_local! {
     pub static REFUSES: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
     /// A process that `jobs` takes for one that is ending, for as long as it lives.
     pub static HANGS: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+    /// Linux: a process that acts as if `/proc` hid it.
+    pub static HIDES: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
     /// How long it takes from the list of the processes to the first look at one of them.
     static SLOW: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
 }
@@ -402,11 +406,19 @@ fn kill(
     }
 }
 
+/// A process outside the job's own group that one of these stopped ones has started, and that the system hides. What is
+/// in its group cannot be listed, nor found again without the one that has started it.
+fn hidden_outside(stopped: &[Member], job: i32) -> Option<Process> {
+    let mut hidden = (stopped.iter()).flat_map(|m| platform::hidden(&m.process));
+    hidden.find(|p| p.group != job && session(p.pid) == session(p.parent))
+}
+
 /// End every process of a job but its first one, which stays, stopped, for the caller to end: as long as it is
 /// there, the rest can be found, so whoever is cut off here can be followed by another try. On macOS it is ended here
 /// as well if launchd has inherited a process of the job's own group (see `kill`). Returns once
 /// they are gone. `Some` is a process that cannot be ended. With `hold`, what it was found by stays as well if
-/// it is not in the job's own group, and so does all of that group, so that another try finds it again.
+/// it is not in the job's own group, and so does all of that group, so that another try finds it again. If that one is
+/// hidden, all of the job stays, stopped.
 ///
 /// What is outside the job's own group is ended before anything in it: the first process may end with the group, and
 /// then the next job can start.
@@ -429,6 +441,9 @@ pub fn end_rest(
         // If something else has ended the first process meanwhile, this look may not show the rest any more.
         let seen: BTreeSet<i32> = rest.iter().map(|m| m.process.pid).collect();
         rest.extend(found.drain(..).filter(|m| !seen.contains(&m.process.pid)));
+        if let Some(p) = hidden_outside(&rest, job).filter(|_| hold) {
+            return Ok(Some(p));
+        }
         let first = rest.iter().map(|m| m.process).find(|p| p.pid == job);
         rest.retain(|m| {
             let p = &m.process;
@@ -667,6 +682,11 @@ mod platform {
     pub fn group(group: i32) -> Vec<Process> {
         pids(Some(group)).into_iter().filter_map(look).collect()
     }
+
+    /// Nothing is hidden here.
+    pub fn hidden(_: &Process) -> Vec<Process> {
+        vec![]
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -674,6 +694,7 @@ mod platform {
     use super::*;
     use crate::jobs::fields;
     use std::fs;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
     /// To send a signal, which nothing holds up here.
     pub fn in_time<T>(run: impl FnOnce() -> T) -> Option<T> {
@@ -695,8 +716,12 @@ mod platform {
         vec![]
     }
 
-    /// `None` if there is no such process.
+    /// `None` if there is no such process, or `/proc` hides it.
     pub fn look(pid: i32) -> Option<Process> {
+        #[cfg(test)]
+        if HIDES.get() == pid {
+            return None;
+        }
         let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         let fields = fields(&stat);
         Some(Process {
@@ -706,6 +731,50 @@ mod platform {
             group: fields.get(2)?.parse().ok()?,
             start: fields.get(19)?.parse().ok()?,
         })
+    }
+
+    /// What this stopped process has started and `/proc` hides, as it does with `hidepid` for what runs as another user.
+    /// The kernel names the children of a process also then. Without those of which only the exit code is left.
+    pub fn hidden(parent: &Process) -> Vec<Process> {
+        let threads = fs::read_dir(format!("/proc/{}/task", parent.pid));
+        let lists = (threads.into_iter().flatten().flatten())
+            .filter_map(|t| fs::read_to_string(t.path().join("children")).ok());
+        let pids: Vec<i32> = lists
+            .flat_map(|l| {
+                l.split(' ')
+                    .filter_map(|n| n.parse().ok())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let hidden = pids.into_iter().filter(|p| look(*p).is_none() && runs(*p));
+        let process = |pid| Process {
+            pid,
+            parent: parent.pid,
+            // SAFETY: no pointers.
+            group: unsafe { libc::getpgid(pid) },
+            start: 0,
+            state: State::Hidden,
+        };
+        hidden.map(process).filter(|p| p.group > 1).collect()
+    }
+
+    /// Whether a process has not ended, also if `/proc` hides it. Before Linux 5.3 nobody can tell, and the answer is no.
+    fn runs(pid: i32) -> bool {
+        // SAFETY: no pointers.
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as i32;
+        if fd < 0 {
+            return false;
+        }
+        // SAFETY: the descriptor is new, so nobody else closes it.
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let mut ask = libc::pollfd {
+            fd: fd.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // It can be read once the process has ended.
+        // SAFETY: the pointer is to a local, and that is one entry.
+        unsafe { libc::poll(&mut ask, 1, 0) == 0 }
     }
 
     fn of_thread(fields: &[&str]) -> Option<State> {

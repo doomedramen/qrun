@@ -594,7 +594,10 @@ fn end(job: &mut Job, family: Option<u64>, deadline: Instant) -> bool {
                 // The group last: without it nobody can tell any more what the job has started.
                 match tree::end_rest(pgid, |_| is_job(), hold, deadline) {
                     Ok(Some(p)) if p.group != pgid => {
-                        job.stays = Some(Stays::Process(p.pid));
+                        job.stays = Some(match p.state {
+                            tree::State::Hidden => Stays::Group(p.group),
+                            _ => Stays::Process(p.pid),
+                        });
                         if !hold {
                             kill_group(record, family);
                         }
@@ -808,18 +811,22 @@ pub fn end_rest_of_all(dir: &Path) {
 ///
 /// `older_lives` says whether a process lives that is older than one of the records of that daemon. Then the container
 /// was not started again since.
-fn family_of(
-    dir_name: &str,
-    now: &Boot,
-    older_lives: impl FnOnce() -> bool,
-) -> Option<Option<u64>> {
+///
+/// The PID namespace is another one after a restart of the container, but also for a command under `unshare --pid`, and
+/// then the jobs live. The numbers in the records do not count there, so their family is not known.
+fn family_of(dir_name: &str, now: &Boot, older_lives: impl Fn() -> bool) -> Option<Option<u64>> {
     let parts: Vec<&str> = dir_name.trim_end_matches(ENDED).split('.').collect();
     let start = parts.first().filter(|b| **b != UNKNOWN);
     // An older qrun does not write it.
     let space = parts.get(2).filter(|_| parts.len() > 3);
     let is_same = |old: Option<&&str>, now: &Option<String>| Some(*old? == now.as_deref()?);
+    let machine = |space: &str| space.rsplit_once('-').map(|(m, _)| m.to_string());
+    let is_same_machine =
+        || space.and_then(|s| machine(s)) == now.space.as_deref().and_then(machine);
     let is_same_boot = match (is_same(start, &now.start), is_same(space, &now.space)) {
-        (Some(false), _) | (_, Some(false)) => return None,
+        (Some(false), _) => return None,
+        (None, Some(false)) if !is_same_machine() || !older_lives() => return None,
+        (_, Some(false)) => false,
         (Some(true), _) => true,
         (None, Some(true)) => space.is_some_and(|s| is_of_machine(s)) || older_lives(),
         (None, None) => false,
@@ -1064,9 +1071,11 @@ mod platform {
     }
 
     pub fn space() -> Option<String> {
-        use std::os::unix::fs::MetadataExt;
-        let space = fs::metadata("/proc/self/ns/pid").ok()?.ino();
-        Some(format!("{}-{space}", machine()?))
+        // `pid:[4026531836]`. Not by `stat`, which gives another number at each look in gVisor.
+        let link = fs::read_link("/proc/self/ns/pid").ok()?;
+        let number = link.to_str()?.strip_prefix("pid:[")?.strip_suffix(']')?;
+        let number: u64 = number.parse().ok()?;
+        Some(format!("{}-{number}", machine()?))
     }
 
     /// The process's session. The daemon leads one of its own.
@@ -1257,6 +1266,61 @@ mod tests {
         // It was stopped, and then ended.
         let after = tree::look(by.pid).filter(|now| now.start == by.start);
         assert!(after.is_none_or(|now| now.state == tree::State::Ended));
+    }
+
+    /// After a crash, with a process of another user that `/proc` hides: below `timeout`, or alone in its group. Its
+    /// group is named by every command until the user has ended it, and all of the job stays, stopped.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_hidden_process_outside_the_group_of_the_job_is_named_by_its_group() {
+        use std::os::unix::process::CommandExt;
+        for (name, script) in [
+            (
+                "below",
+                "set -m; (set +m; sleep 60 & echo $! >'NOTE'; wait; true) & wait; true",
+            ),
+            ("alone", "set -m; sleep 60 & echo $! >'NOTE'; wait; true"),
+        ] {
+            let dir = Dir::new(&format!("qrun-hidden-{name}"));
+            let note = dir.0.join("pid");
+            let script = script.replace("NOTE", &note.display().to_string());
+            let mut job = Command::new("bash");
+            let mut job = job.args(["-c", &script]).process_group(0).spawn().unwrap();
+            let limit = Instant::now() + Duration::from_secs(10);
+            let read = || fs::read_to_string(&note).ok()?.trim().parse::<i32>().ok();
+            let hidden = loop {
+                match read().and_then(tree::look) {
+                    Some(p) => break p,
+                    None => assert!(Instant::now() < limit, "not started"),
+                }
+                std::thread::sleep(POLL);
+            };
+            let pgid = job.id() as i32;
+            let record = Record {
+                start: u64::MAX,
+                ..record(pgid, "g", "0", 50)
+            };
+            let family = platform::family(std::process::id() as i32);
+            let end = |time| end(&record, family, true, Instant::now() + time);
+
+            tree::HIDES.set(hidden.pid);
+            let tries = [(); 2].map(|_| (end(Duration::from_millis(200)), lives(pgid)));
+            // What the line says. Its exit code stays with its parent, which is stopped, and hides like the process did.
+            // SAFETY: no pointers, and its leader has not been waited for, so the number is that of its group.
+            let still = unsafe { libc::kill(-hidden.group, libc::SIGKILL) } == 0;
+            let last = end(END_LIMIT);
+            tree::HIDES.set(0);
+            let after = (lives(hidden.pid), lives(pgid));
+            let _ = job.kill();
+            job.wait().unwrap();
+
+            assert_ne!(hidden.group, pgid);
+            assert_eq!(hidden.group == hidden.pid, name == "alone");
+            let named = (Err(Stays::Group(hidden.group)), true);
+            assert_eq!(tries, [named; 2], "{name}");
+            assert!(still, "{name}");
+            assert_eq!((last, after), (Ok(true), (false, false)), "{name}");
+        }
     }
 
     /// What a job in `dir` has left whose first process has ended: its process group, and a `sleep` in it.
@@ -2020,13 +2084,18 @@ mod tests {
                 family((old, Some("m-5")), (now, Some("m-5")), false),
                 unknown
             );
-            // The machine was started again, or it is another container.
-            for other in ["n-4026531836", "m-5"] {
+            // The machine was started again, or the container.
+            for (other, older) in [("n-4026531836", true), ("n-5", true), ("m-5", false)] {
                 assert_eq!(
-                    family((old, Some(MACHINE)), (now, Some(other)), true),
+                    family((old, Some(MACHINE)), (now, Some(other)), older),
                     [None; 2]
                 );
             }
+            // `unshare --pid`: the jobs can live.
+            assert_eq!(
+                family((old, Some(MACHINE)), (now, Some("m-5")), true),
+                unknown
+            );
             // One of the two is of an older qrun.
             assert_eq!(family((old, None), (now, Some(MACHINE)), true), unknown);
             assert_eq!(family((old, Some(MACHINE)), (now, None), true), unknown);
@@ -2035,6 +2104,11 @@ mod tests {
         let (a, b) = (Some("a"), Some("b"));
         assert_eq!(family((a, Some("m-5")), (a, Some("m-5")), false), known);
         assert_eq!(family((a, Some("m-5")), (b, Some("m-5")), true), [None; 2]);
+        assert_eq!(family((a, Some("m-5")), (b, Some("m-6")), true), [None; 2]);
+        // Only the namespace is another one, as under `unshare --pid`: the numbers in the records do not count there.
+        for older in [true, false] {
+            assert_eq!(family((a, Some("m-5")), (a, Some("m-6")), older), unknown);
+        }
         assert_eq!(family((a, None), (a, Some("m-5")), false), known);
         assert_eq!(family((a, None), (b, Some("m-5")), true), [None; 2]);
     }
