@@ -1,6 +1,6 @@
 ---
 title: Delete only qrun's own files when old logs are pruned
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: logs
