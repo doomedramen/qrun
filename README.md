@@ -69,7 +69,7 @@ prints an error but still ends with exit 0. If the shell does not find `qrun`:
 
 - An error from `curl`, or a line `qrun was not installed: ...`, says what went wrong. Run the install command again.
 - Otherwise its folder is not on your `PATH`. The last lines of the installer have a line and the files to put it into, often two. Do that once, in
-  each of them, so that your agents find `qrun` too, and restart them and your terminals. For the shell you are in, run the line itself:
+  each of them (make a file that is not there), so that your agents find `qrun` too, and restart them and your terminals. For the shell you are in, run the line itself:
   `export PATH="$HOME/.local/bin:$PATH"` (`$HOME/.cargo/bin` after `cargo install`).
 
 There is nothing to configure and no service to start. The first command starts a small background process, which ends

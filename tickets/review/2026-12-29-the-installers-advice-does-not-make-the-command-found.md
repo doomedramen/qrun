@@ -52,3 +52,10 @@ gives an `export` line that does not work.
   - **Checks**: `cargo test --test install --test docs`: 7 and 5 passed (macOS). With the old script 4 of the 7 fail, among them the new `the_shells_find_it_after_the_advice`.
     `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: exit 0. No full suite, as the brief said: the merger runs it on both systems.
   - Raised: `2026-12-29-the-installer-does-not-know-zdotdir.md`.
+- 2026-12-29: review: approve with changes. Both are made, and they replace what the entry above says about odd names and about the wording.
+  - **A, odd folder names.** The reviewer found that on macOS `zsh -lc` ran a backquoted command in the name of the folder (`.zshenv` puts it on `PATH`, `/etc/zprofile` evaluates that), that a `:` gives a line that never works, and
+    that `\c` cut the line "is installed". A folder with a backquote, `$`, `"`, `\`, `:` or a line break in its name is now refused with one line before anything is downloaded, also if it comes from `HOME`. The
+    escaping is gone. A space and an apostrophe still work: `the_shells_find_it_after_the_advice` has both, `after_a_failure_all_is_as_before` the refused ones.
+  - **B, wording.** "at the end of both ~/.zshenv and ~/.zprofile (make them if they are not there)", the same for bash and beside another `qrun`; for one file "(make it if it is not there)". README and architecture agree.
+  - **Checks** (macOS): `cargo test --test install --test docs`: 7 and 5 passed; `dash -n scripts/install.sh`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: exit 0. With the script from before the review, 4
+    of the 7 fail: `after_a_failure_all_is_as_before` and `it_ends_with_the_next_step` cover the changes, the other two fail only because that script needs `sed`, which the tests no longer give it. The containers were not run again: the files and the line for `PATH` are the same. No full suite, as the brief said.

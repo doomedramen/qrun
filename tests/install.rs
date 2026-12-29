@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output};
 
 const TOOLS: &str =
-    "cp curl find gzip mkdir mktemp mv rm rmdir sed sh sha256sum shasum sysctl tar uname wget";
+    "cp curl find gzip mkdir mktemp mv rm rmdir sh sha256sum shasum sysctl tar uname wget";
 
 /// For the scripts of the tests: `fake TOOL BODY` puts a script in the place of a tool.
 const FAKE: &str = r#"fake() {
@@ -221,6 +221,17 @@ fn after_a_failure_all_is_as_before() {
     let root = &mut t.command();
     let reason = "/ is not a folder for programs";
     refuses(&t, root.env("QRUN_INSTALL_DIR", "/"), reason);
+    // Names that go wrong in PATH or in the line for it, also in a HOME. Nothing is fetched, and one line is said.
+    t.sh("fake cp 'echo it was fetched >&2; exit 1'", &[]);
+    for odd in ["`id`", "$HOME", "\"", "\\c", "a:b", "a\nb", "a\n"] {
+        let folder = t.path(&format!("home/{odd}"));
+        for name in ["QRUN_INSTALL_DIR", "HOME"] {
+            let mut c = t.command();
+            c.env(name, &folder);
+            refuses(&t, &mut c, "a folder on PATH cannot have");
+            assert_eq!(said(&c.output().unwrap()).lines().count(), 1, "{odd:?}");
+        }
+    }
 }
 
 #[test]
@@ -282,18 +293,22 @@ fn it_ends_with_the_next_step() {
     };
     check(&format!("{bin}:{dir}"), "/bin/zsh", &try_it);
     check(&format!("{bin}:{dir}/"), "/bin/zsh", &try_it);
-    let zsh = "~/.zshenv and of ~/.zprofile";
+    let zsh = "both ~/.zshenv and ~/.zprofile (make them if they are not there)";
     check(&bin, "/bin/zsh", &not_there(zsh));
     check(
         &bin,
         "/usr/bin/fish",
-        &not_there("~/.config/fish/config.fish"),
+        &not_there("~/.config/fish/config.fish (make it if it is not there)"),
     );
-    check(&bin, "/bin/dash", &not_there("~/.profile"));
+    check(
+        &bin,
+        "/bin/dash",
+        &not_there("~/.profile (make it if it is not there)"),
+    );
     // A login bash reads the first of these that is there. Without SHELL, as in many containers, it can be bash too.
     for login in [".profile", ".bash_login", ".bash_profile"] {
         t.sh("touch \"home/$1\"", &[login]);
-        let bash = format!("~/.bashrc and of ~/{login}");
+        let bash = format!("both ~/.bashrc and ~/{login} (make them if they are not there)");
         check(&bin, "/bin/bash", &not_there(&bash));
         check(&bin, "", &not_there(&bash));
     }
@@ -318,21 +333,18 @@ fn it_ends_with_the_next_step() {
 #[test]
 fn the_shells_find_it_after_the_advice() {
     let fresh = Trial::new("advice");
-    // In fish a backslash before a backquote stays.
-    let odd = r#"a $HOME "b" \c"#;
-    let odder = format!("{odd} `d`");
     let mut tried = 0;
-    for (shell, folder, hows) in [
-        ("bash", &odder[..], &["-lc", "-ic"][..]),
-        ("zsh", &odder, &["-c", "-lc", "-ic"]),
-        ("fish", odd, &["-c", "-lc", "-ic"]),
+    for (shell, hows) in [
+        ("bash", &["-lc", "-ic"][..]),
+        ("zsh", &["-c", "-lc", "-ic"]),
+        ("fish", &["-c", "-lc", "-ic"]),
     ] {
         let there = Command::new(shell).args(["-c", ":"]).output();
         if !there.is_ok_and(|o| o.status.success()) {
             continue;
         }
         let t = fresh.copy(shell);
-        let dir = t.path(folder);
+        let dir = t.path("home/it's a folder");
         let mut c = t.command();
         let o = c
             .env("SHELL", format!("/bin/{shell}"))

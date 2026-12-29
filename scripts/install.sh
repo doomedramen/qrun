@@ -29,7 +29,10 @@ main() {
     dir=${dir%/}
     [ $# -eq 0 ] || fail "install.sh takes no arguments. Its first lines say what can be set"
     [ -n "${QRUN_INSTALL_DIR:-}${HOME:-}" ] || fail "HOME is not set. Name a folder in QRUN_INSTALL_DIR"
+    # A shell that starts can run such a name as a command, and a colon ends a folder in PATH. Before any line shows the name.
     case $dir in
+        *[\`\$\"\\:]* | *"
+"*) fail 'a folder on PATH cannot have a backquote, $, ", a backslash, a colon or a line break in its name. Name another one in QRUN_INSTALL_DIR' ;;
         /*) ;;
         '') fail "/ is not a folder for programs. Name another one in QRUN_INSTALL_DIR" ;;
         *) fail "the folder has to be a full path, and this is not: $dir" ;;
@@ -111,17 +114,17 @@ main() {
         if [ -e "${HOME:-}/$file" ]; then login=$file; fi
     done
     case ${SHELL:-} in
-        */zsh) files="~/.zshenv and of ~/.zprofile" ;;
-        */fish) files="~/.config/fish/config.fish" ;;
-        */bash | '') files="~/.bashrc and of ~/$login" ;;
-        *) files="~/.profile" ;;
+        */zsh) files="both ~/.zshenv and ~/.zprofile (make them if they are not there)" ;;
+        */fish) files="~/.config/fish/config.fish (make it if it is not there)" ;;
+        */bash | '') files="both ~/.bashrc and ~/$login (make them if they are not there)" ;;
+        *) files="~/.profile (make it if it is not there)" ;;
     esac
     if [ -n "$first" ]; then
         echo "But the command qrun is still another one, $first. Remove that, or put this line at the end of $files, then restart terminals and agents:"
     else
         echo "That folder is not on your PATH. Put this line at the end of $files, then restart terminals and agents:"
     fi
-    printf 'export PATH="%s:$PATH"\n' "$(printf '%s\n' "$dir" | sed 's/[\\"$`]/\\&/g')"
+    echo "export PATH=\"$dir:\$PATH\""
 }
 
 main "$@"
