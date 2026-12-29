@@ -52,3 +52,5 @@ itself through that file.
     `no answer in 10s ... failed to fill whole buffer`. Each of these changes makes a test fail: the umask not put back, the
     rest of a failed write kept, a link followed.
   - The full disk is played by a limit on the size of files (100 of 512 bytes get written). A real full disk was not tried, nor was Linux.
+- 2026-12-29: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test` on macOS: exit 0, 5m10s, 281 of 281 in `tests/integration.rs`, 166 of 166 in the library.
+  `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: clean.
