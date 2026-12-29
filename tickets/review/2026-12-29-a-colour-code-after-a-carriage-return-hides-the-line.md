@@ -50,4 +50,18 @@ colour, since a job has no terminal.
     `rg --color=always` on a CRLF file were empty and now have their text; a progress bar that ends with `\r ESC[0m` was empty and is
     now there once, at 100%; GNU `grep` and `cargo build` with its progress bar print the same as before.
   - 100 MB of `\r ESC[32m50% ESC[0m`, and of `\r ESC[0m`: `qrun run` had at most 12.6 MB resident (a debug build; the release build
-    of `main` 8.2 MB). Its speed was not compared, since only a debug build was made here.
+    of `main` 8.2 MB).
+- 2026-12-29 (review of 0980d7c): approve with changes, words only: the status of the decision is `to review`, and `docs/features/run.md`,
+  "Works when", names the five new tests. Both done. What the reviewer measured, a release build of `main` against one of the
+  branch, with saved logs of 100 MB:
+
+  | Log | User CPU, `main` | User CPU, branch |
+  |---|---|---|
+  | bars with `\r` | 3.2 s | 3.9 s |
+  | coloured bars | 2.9 s | 3.1 s |
+  | only `\r ESC[0m` | 2.7 s | 0.9 s |
+  | one long line | 0.74 s | 0.89 s |
+  | one long line full of codes (the worst) | 0.61 s | 0.88 s |
+  | ordinary lines | 3.1 s | 3.3 s |
+
+  Peak memory was 7.3 to 8.3 MB for both. 6,000 random lines against a model in Python showed no difference.

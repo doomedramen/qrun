@@ -381,13 +381,16 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 `a_long_line_is_cut_and_the_log_keeps_it`, `a_cut_line_shows_the_error_at_its_end`,
 `a_cut_line_does_not_colour_what_comes_after_it`, `a_cut_line_does_not_leave_a_colour_on`,
 `only_linux_lets_a_job_empty_its_own_log` (NUL bytes),
-`of_an_overwritten_line_only_the_last_text_is_printed`, `output_is_saved_byte_for_byte`,
+`of_an_overwritten_line_only_the_last_text_is_printed`,
+`a_colour_code_after_a_carriage_return_hides_no_text`, `output_is_saved_byte_for_byte`,
 `a_report_has_at_most_25000_characters_by_default`, `a_log_is_never_held_in_memory`. In `src/tail.rs`:
 `the_last_lines_are_shown`, `a_long_line_is_cut_at_a_character`, `a_line_can_be_longer_than_a_piece`,
 `a_cut_line_has_no_codes_for_the_terminal`,
 `a_cut_line_with_codes_takes_back_what_a_line_before_it_has_set`,
 `nul_bytes_side_by_side_are_left_out_and_counted`, `only_the_last_text_of_an_overwritten_line_counts`,
 `an_overwritten_line_takes_back_what_a_line_before_it_has_set`,
+`codes_alone_do_not_overwrite_a_line`, `a_code_that_erases_the_line_overwrites_it`,
+`codes_after_a_carriage_return_can_be_split`, `the_codes_that_are_held_are_bounded`,
 `what_is_not_utf8_is_replaced_as_the_standard_library_does`,
 `a_report_has_a_limit_unless_the_caller_names_a_number_of_lines`.
 

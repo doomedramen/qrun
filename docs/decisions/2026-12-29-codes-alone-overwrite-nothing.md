@@ -5,7 +5,7 @@
 | Date | 2026-12-29 |
 | Made by | agent |
 | Ticket | 2026-12-29-a-colour-code-after-a-carriage-return-hides-the-line.md |
-| Status | accepted |
+| Status | to review |
 
 Amends point 4 of [the limit on the whole report](2026-12-24-limit-on-the-whole-report.md): "the last text" of a line
 was the last piece between two `\r` that is not empty, also if it held only codes for the terminal.
