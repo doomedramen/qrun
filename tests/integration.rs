@@ -2173,6 +2173,9 @@ impl Env {
         }
         c.current_dir(self.folder(folder));
         c.args(["-c", "user.name=a", "-c", "user.email=a", "-c"]);
+        // Else a commit leaves a process behind that launchd inherits. In a job, macOS then takes the group of the
+        // tests for orphaned, and hangs up all of it if another test has just stopped something in it.
+        c.args(["maintenance.auto=false", "-c"]);
         c.arg("protocol.file.allow=always").args(args);
         let o = c.output_in_time();
         assert!(o.status.success(), "git {args:?}: {}", err(&o));

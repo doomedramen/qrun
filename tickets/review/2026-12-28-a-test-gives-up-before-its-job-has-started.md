@@ -60,3 +60,7 @@ or a job that was really late or had another number of `sleep` processes than ex
     - One way that fits, not shown: if the shell cannot start `ps`, it notes an empty line, and the test then looks for a group without a number. That fails at once now and says so.
     - The next failure explains itself: number of `sleep`, state and output of the task, and its processes. A `run` that takes too long shows what it has printed and which jobs run.
   - The ticket on the two Mac tests (`2026-12-29-two-mac-tests-fail-under-load.md`, on another branch) has other causes than this one. Both of its criteria are met here.
+  - **Checks**: Linux, full suite: 269 integration tests passed, none failed (before the line for git below). Clippy and `cargo fmt --check` are clean. On the Mac the first full run was killed after 54 s.
+    The `a_job_` tests, ten rounds in a job: nine passed, one was hung up in the same way. The cause is in the tests: `git commit` left its upkeep process behind while another test kept something
+    stopped, and macOS then sends SIGHUP to the whole job. The `git` helper now sets `maintenance.auto=false`. Numbers, and what is left open for the first run:
+    `tickets/open/2026-12-29-a-queued-suite-was-killed-and-nobody-knows-by-whom.md`. It does not explain the failure of this ticket: there only one job stood still, and the suite went on.
