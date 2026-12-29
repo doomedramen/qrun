@@ -74,3 +74,4 @@ takes a home folder that others may enter.
     task 1427): exit 0, 288 integration tests and 166 unit tests, 0 failed.
   - Full suite on macOS (`scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast`, task 1429): exit 101, one of 281 integration tests failed, `the_leader_of_a_session_or_group_can_have_ended_before_the_job_is_ended`
     for `cancel`: two processes of the job were still there. This change does not touch that code. Alone it then passed 12 of 12. Filed as `2026-12-29-two-processes-of-a-cancelled-job-were-left-on-macos.md`.
+  - The full suite on macOS a second time, same code (task 1430): exit 0, 281 integration tests and 171 unit tests, 0 failed.

@@ -26,7 +26,7 @@ After `cancel`, and after `wait` had said `killed`, two processes were still in 
 ends, within a millisecond. If they really went on, a job works on beside the next one, which must never happen (`docs/goals.md`). If they were only about to end, it is the test
 that asks too early. Nobody knows which.
 
-It was seen in 1 of 1 full suites. The test alone then passed 12 times out of 12, at a load of up to 196.
+It was seen in 1 of 2 full suites (tasks 1429 and 1430). The test alone then passed 12 times out of 12, at a load of up to 196.
 
 ## Acceptance criteria
 
