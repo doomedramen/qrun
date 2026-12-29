@@ -304,6 +304,22 @@ refuses it with a reason: `queue this: qrun run -- cargo bench ...`. A project l
 they cost an agent nothing until it makes the mistake. Not tried in a harness.
 ([Finding](research/2026-12-26-other-queues-for-agents.md), part 4.)
 
+By their docs, Antigravity, Copilot CLI, Grok Build, Kiro, Devin CLI, Droid and Goose can do the same. A script tried by hand also refused `cargo test --no-run` and a commit message with
+`cargo test` in it, so the recipe has to be written with care. ([Finding](research/2026-12-29-harnesses-that-kill-a-wait.md), part 5.)
+
+### PROPOSED: a hook that gives every session the block, in place of a copy in `AGENTS.md`
+
+Claude Code and Codex add what a `SessionStart` hook prints to what the agent sees. With `qrun instructions` as that hook, in the user's own settings, every project has the block at
+once, always in the text of the installed version, and no file of a project is changed. No change to qrun: some lines in `docs/agents.md`. The price: it is per person, so a team still needs
+`AGENTS.md`; Codex asks its user to trust the hook; subagents of Claude Code do not get the text. To be tried in both before it is written down.
+([Finding](research/2026-12-29-harnesses-that-kill-a-wait.md), part 4.)
+
+### PROPOSED: one plugin that brings the block to five harnesses
+
+Agent Plugins 1.1 (December 2026) lets one package with a hook work in Codex, GitHub Copilot, Antigravity, Grok Build and Kiro. The hook has to answer in JSON, so `qrun instructions` would need a way
+to print the block in that form. The price: a new option, a package to keep and to publish, and a format that is two weeks old. Better after the release, and after the hook above has shown
+that it helps. ([Finding](research/2026-12-29-harnesses-that-kill-a-wait.md), part 4.)
+
 ### PROPOSED: under Codex, `submit` prints the call that waits in one turn
 
 Codex hands a waiting command back to its agent after 30 seconds, and tells most of its models not to wait longer than 60. A wait of hours in one turn is possible, but only with a call that no agent
