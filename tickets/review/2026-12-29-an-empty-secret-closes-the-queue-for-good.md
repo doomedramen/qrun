@@ -1,6 +1,6 @@
 ---
 title: Make a new shared_secret when the old one is empty, and say what to do when it is missing
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: daemon
