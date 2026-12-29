@@ -167,6 +167,13 @@ the qrun built from `main` when that works, and through the globally installed t
 when it does not. Detail in the
 [decision](decisions/2026-12-24-dogfood-the-queue.md).
 
+### Move a waiting job to the front
+
+Chosen 2026-12-29, for right after 0.2.0. `qrun bump ID` moves a queued job to the front of its group, for the case that a short urgent job
+sits behind hours of other projects' jobs. It changes the order only: the running job is not touched, so jobs still do not
+overlap. For people only: the block for agents does not name it, because agents that bump their own jobs would make the
+order mean nothing. ([Ticket](../tickets/draft/2026-12-29-bump-a-waiting-job.md).)
+
 ## Out of scope
 
 ### Using a pueue the user has installed
@@ -408,3 +415,9 @@ It would free the group by itself. Turned down
 looks the same to qrun as an agent that gave up, so it would kill long jobs that somebody still wants, against "no lost job" and
 the promise in [run](features/run.md). A `timeout` that the caller puts into the command does it without a guess.
 ([Finding](research/2026-12-25-a-job-nobody-waits-for.md), "Why not end the job".)
+
+### Start a waiting job at once, beside what runs (2026-12-29)
+
+A `detach` that runs a job now, whatever its place in the queue. Turned down by the human: it makes the overlap that qrun is there to
+prevent, and the job beside it, perhaps a benchmark, gets a wrong result with nothing that says why. A job that can run
+beside the others belongs in a group of its own (`-g`). The name would also mislead: elsewhere "detach" means to go on in the background.
