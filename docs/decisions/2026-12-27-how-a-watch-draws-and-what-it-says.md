@@ -5,7 +5,7 @@
 | Date | 2026-12-27 |
 | Made by | agent |
 | Ticket | 2026-12-26-status-watch-for-people.md |
-| Status | to review |
+| Status | to review; point 3 has one more case since [a watch names a daemon it cannot reach](2026-12-29-a-watch-names-a-daemon-it-cannot-reach.md): a daemon that runs and cannot be reached |
 
 ## Decision
 

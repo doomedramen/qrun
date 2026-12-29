@@ -12,9 +12,19 @@ use std::path::{Path, PathBuf};
 /// Set for a daemon whose `HOME` is the folder that the user database names. Other versions of qrun read it too.
 pub const HOME_OF_USER: &str = "QRUN_HOME_OF_USER";
 
-/// The process id of a living daemon of this user that was started for `dir`, which has to exist by now.
+/// The path without links. What does not exist at its end stays as it is: the directory of a daemon can be gone.
+pub fn canonical(path: &Path) -> Option<PathBuf> {
+    path.ancestors().find_map(|there| {
+        let gone = path.strip_prefix(there).ok()?;
+        let there = there.canonicalize().ok()?;
+        // Not `join`, which ends the path with a slash if nothing is gone.
+        Some(there.components().chain(gone.components()).collect())
+    })
+}
+
+/// The process id of a living daemon of this user that was started for `dir`.
 pub fn daemon(dir: &Path) -> Option<u32> {
-    let dir = dir.canonicalize().ok()?;
+    let dir = canonical(dir)?;
     let me = me()?;
     processes().find(|pid| is_daemon_of(me, *pid, &dir))
 }
@@ -78,7 +88,7 @@ fn was_started_for(environment: &[u8], dir: &Path) -> bool {
     let variable = |name| variable(environment, name);
     let home = variable("HOME").unwrap_or_default();
     let its_dir = config::daemon_dir_of(variable("QRUN_HOME"), &home);
-    its_dir.is_absolute() && its_dir.canonicalize().is_ok_and(|d| d == dir)
+    its_dir.is_absolute() && canonical(&its_dir).is_some_and(|d| d == dir)
 }
 
 /// The home folder that the user database named for the daemon with these variables, if its queue lies there.
@@ -91,13 +101,17 @@ fn named_home(environment: &[u8]) -> Option<PathBuf> {
     variable("HOME").filter(|home| home.is_absolute())
 }
 
-/// Whether the process sees the same folder at `dir`, a canonical path. A container can have another one there.
+/// Whether the process sees the same folder at `dir`, a canonical path. A container can have another one there. If it
+/// is gone, the folder counts that it was in.
 fn sees(process: &Path, dir: &Path) -> bool {
-    let there = process
-        .join("root")
-        .join(dir.strip_prefix("/").unwrap_or(dir));
     let identity = |path: &Path| fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
-    identity(&there).is_some_and(|i| Some(i) == identity(dir))
+    let here = dir.ancestors().find_map(|d| Some((d, identity(d)?)));
+    here.is_some_and(|(dir, here)| {
+        let there = process
+            .join("root")
+            .join(dir.strip_prefix("/").unwrap_or(dir));
+        identity(&there) == Some(here)
+    })
 }
 
 /// A variable from `/proc/PID/environ`. An empty one counts as not set.
@@ -132,6 +146,23 @@ mod tests {
         ] {
             assert!(!is_daemon(other), "{}", String::from_utf8_lossy(other));
         }
+    }
+
+    #[test]
+    fn a_path_keeps_its_end_that_is_gone() {
+        let base = std::env::temp_dir().join(format!("qrun-unit-gone-{}", std::process::id()));
+        fs::create_dir(&base).unwrap();
+        let real = base.canonicalize().unwrap();
+        fs::create_dir(base.join("real")).unwrap();
+        std::os::unix::fs::symlink("real", base.join("link")).unwrap();
+        let found = ["link", "link/a", "link/a/b"].map(|p| canonical(&base.join(p)).unwrap());
+        let _ = fs::remove_dir_all(&base);
+        let expected = ["real", "real/a", "real/a/b"].map(|p| real.join(p));
+        // As text, because a path is equal to the same one with a slash at its end, and launchd's label is not.
+        assert_eq!(
+            found.map(PathBuf::into_os_string),
+            expected.map(PathBuf::into_os_string)
+        );
     }
 
     #[test]

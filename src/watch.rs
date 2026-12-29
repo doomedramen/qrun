@@ -8,6 +8,7 @@
 use crate::cmd;
 use crate::config;
 use crate::fmt;
+use crate::launch;
 use crate::out;
 use crate::project::Projects;
 use crate::pueue::{Client, Error, Result};
@@ -15,9 +16,11 @@ use chrono::{Local, Utc};
 use libc::c_int;
 use std::io::{self, IsTerminal};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PAUSE: Duration = Duration::from_secs(1);
+/// How long the result of a `Search` counts. On macOS each search takes two new processes.
+const SEARCH_AGAIN: Duration = Duration::from_secs(10);
 
 /// Set when this process goes on after Ctrl-Z: the shell has written to the window meanwhile.
 static CONTINUED: AtomicBool = AtomicBool::new(false);
@@ -113,10 +116,31 @@ fn drawing(lines: &[String], size: Size, afresh: bool) -> String {
     )
 }
 
+/// When it was looked which process still runs as the daemon, and that process, if there is one.
+type Search = Option<(Instant, Option<u32>)>;
+
+/// The process that still runs as the daemon while nothing listens on its socket, as when its directory was moved:
+/// what `look` finds, or what it found a short time ago.
+fn lost(search: &mut Search, look: impl FnOnce() -> Option<u32>) -> Option<u32> {
+    // SAFETY: no pointers. Signal 0 is not sent.
+    let lives = |pid| unsafe { libc::kill(pid as libc::pid_t, 0) } == 0;
+    let counts =
+        |(at, pid): &(Instant, Option<u32>)| at.elapsed() < SEARCH_AGAIN && pid.is_none_or(lives);
+    search.take_if(|s| !counts(s));
+    search.get_or_insert_with(|| (Instant::now(), look())).1
+}
+
 /// What is to be seen now below the time.
-fn table(client: &Client, projects: &mut Projects, columns: usize) -> Result<String> {
+fn table(
+    client: &Client,
+    projects: &mut Projects,
+    search: &mut Search,
+    columns: usize,
+) -> Result<String> {
     Ok(match client.look()? {
         Ok(now) => {
+            // The next daemon that is gone may be another one.
+            *search = None;
             let tasks = cmd::unfinished(now.tasks);
             projects.read(&tasks);
             cmd::table(&tasks, projects, Utc::now(), columns)
@@ -125,7 +149,13 @@ fn table(client: &Client, projects: &mut Projects, columns: usize) -> Result<Str
             let reason = fmt::plain(&fmt::one_line(&silence.reason));
             format!("qrun: the daemon does not answer: {reason}\n")
         }
-        Err(_) => "qrun: queue empty (no daemon)\n".into(),
+        Err(_) => match lost(search, || launch::running(&config::daemon_dir())) {
+            // Short enough for 80 columns.
+            Some(pid) => format!(
+                "qrun: the daemon runs (process {pid}), but cannot be reached; see qrun status\n"
+            ),
+            None => "qrun: queue empty (no daemon)\n".into(),
+        },
     })
 }
 
@@ -152,8 +182,9 @@ pub fn watch(json: bool) -> Result<i32> {
     let client = Client::new();
     let mut before = None;
     let mut projects = Projects::default();
+    let mut search = None;
     loop {
-        let table = table(&client, &mut projects, Size::now().columns)?;
+        let table = table(&client, &mut projects, &mut search, Size::now().columns)?;
         let time = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
         let size = Size::now();
         let grown = before.is_none_or(|before| size.has_grown(before));
@@ -199,6 +230,21 @@ mod tests {
         assert_eq!(lines(1), "… 3 more");
         let empty = |rows| fit("time", "empty\n", size(rows, 80)).join(",");
         assert_eq!([empty(3), empty(2)], ["time,empty", "empty"]);
+    }
+
+    #[test]
+    fn a_process_is_searched_again_once_it_has_ended_or_the_answer_is_old() {
+        let own = Some(std::process::id());
+        // An answer that does not get old while this test runs.
+        let new = |pid| Some((Instant::now() + Duration::from_secs(3600), pid));
+        let not_again = || panic!("asked again");
+        assert_eq!(lost(&mut None, || own), own);
+        assert_eq!(lost(&mut new(None), not_again), None);
+        assert_eq!(lost(&mut new(own), not_again), own);
+        // No system gives a process this number.
+        assert_eq!(lost(&mut new(Some(i32::MAX as u32)), || None), None);
+        let old = Instant::now().checked_sub(SEARCH_AGAIN);
+        assert_eq!(lost(&mut old.map(|at| (at, None)), || own), own);
     }
 
     #[test]

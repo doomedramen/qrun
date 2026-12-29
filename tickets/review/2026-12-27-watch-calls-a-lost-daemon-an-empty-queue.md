@@ -22,9 +22,9 @@ The release does not have to wait for this: it takes a folder that was moved, an
 
 ## Acceptance criteria
 
-- [ ] In that case the watch does not say that the queue is empty. It still starts no daemon, takes no lock and writes no file.
-- [ ] Without any daemon the line is as documented.
-- [ ] A test shows the first and fails without the change, and `docs/features/status.md` says what is shown.
+- [x] In that case the watch does not say that the queue is empty. It still starts no daemon, takes no lock and writes no file.
+- [x] Without any daemon the line is as documented.
+- [x] A test shows the first and fails without the change, and `docs/features/status.md` says what is shown.
 
 ## Notes
 
@@ -33,3 +33,13 @@ The release does not have to wait for this: it takes a folder that was moved, an
 ## Log
 
 - 2026-12-27: filed by the research turn on the pueue boundary.
+- 2026-12-29: implemented. When nothing listens, the watch looks for the daemon's process (`launch::running`: launchd on macOS, `/proc` on Linux) and shows
+  `qrun: the daemon runs (process 123), but cannot be reached; see qrun status`. That fits into 80 columns, where the line of `status` would lose its end. The directory may be gone
+  (`lost::canonical`, `lost::sees`). An answer counts for 10 seconds, or until that process has ended or a daemon has answered; the search is in a thread and holds up
+  a drawing for a second at most. Decision: `docs/decisions/2026-12-29-a-watch-names-a-daemon-it-cannot-reach.md`.
+  - `a_watch_does_not_call_the_queue_of_a_lost_daemon_empty` (directory moved, deleted, emptied; a watch begun before and one begun after; no file written; the commands' lock is held by
+    the test meanwhile; the documented line once the daemon has ended). With `src/watch.rs` of main it fails in all three cases with `qrun: queue empty (no daemon)`.
+  - macOS: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, 269 integration tests passed. `cargo clippy --all-targets -- -D warnings` and
+    `cargo fmt --check`: clean.
+  - Linux (`qrun-linux`), through `scripts/q run -g qrun-linux`: clippy clean (run outside the queue), `cargo test --lib` 139 passed, and the 16 integration tests on the watch and on lost daemons passed,
+    with a systemd user manager and without one. The full suite was not run there.

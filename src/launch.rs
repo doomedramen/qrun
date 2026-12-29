@@ -95,6 +95,19 @@ pub fn launch(daemon: &Daemon, waits: bool) -> Result<Launched, String> {
     }
 }
 
+/// The process that the system still runs as the daemon for `dir`, also if that directory is gone. This only looks.
+pub fn running(dir: &Path) -> Option<u32> {
+    if !cfg!(target_os = "macos") {
+        return lost::daemon(dir);
+    }
+    let label = label(&lost::canonical(dir)?);
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let domains = domains(unsafe { libc::getuid() }, true);
+    domains
+        .iter()
+        .find_map(|domain| pid(&launchctl(&["print", &format!("{domain}/{label}")]).ok()?))
+}
+
 /// Whether the file at `exe` is still the one that this process runs. Only on Linux.
 fn is_this_program(exe: &Path) -> bool {
     let identity = |path: &Path| fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));

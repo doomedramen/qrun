@@ -46,7 +46,7 @@ last `status` call showed, and small files about each task: its processes, who w
 | `src/quote.rs` | Shell-quotes an argument list into one command line. |
 | `src/stopped.rs` | The line of a `run` or `wait` that a signal stops, and its end by that signal ([run](features/run.md), "When it is stopped"). |
 | `src/waited.rs` | Whether somebody waited for a task and nobody does now ([who waits](#who-waits-for-a-task)). |
-| `src/watch.rs` | `status --watch`: who may, what fits into the window, and drawing it ([status](features/status.md), "Watching"). |
+| `src/watch.rs` | `status --watch`: who may, what fits into the window, drawing it, and whether a daemon still runs that cannot be reached ([status](features/status.md), "Watching"). |
 | `src/status_last.rs` | What `status` showed last: its file, and whether a call only repeats it. |
 | `tests/integration.rs` | End-to-end tests. |
 | `scripts/q` | Queues the heavy commands of this project's own loop ([dogfooding](#dogfooding)). Not part of the tool. |

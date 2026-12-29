@@ -3260,6 +3260,69 @@ fn a_watch_neither_starts_a_daemon_nor_keeps_one_alive() {
     assert!(within_10s(|| e.daemon_ended()));
 }
 
+/// The daemon and its job go on, but its directory was deleted or moved, or only the files in it are gone.
+#[test]
+fn a_watch_does_not_call_the_queue_of_a_lost_daemon_empty() {
+    std::thread::scope(|s| {
+        for way in ["moved", "deleted", "emptied"] {
+            s.spawn(move || {
+                let e = Env::new("watchlost");
+                e.submit("test", "sleep 60");
+                let pid = e.daemon_pid().expect("a running daemon");
+                let lost = Unreachable(pid.clone());
+                let mut before = Window::open(&e, 12, 80);
+                before.until_tasks(&["running"]);
+                let dir = e.home.join("daemon");
+                match way {
+                    "moved" => std::fs::rename(&dir, e.home.join("away")).unwrap(),
+                    "deleted" => std::fs::remove_dir_all(&dir).unwrap(),
+                    _ => {
+                        let mut rm = Command::new("sh");
+                        rm.args(["-c", r#"rm -rf "$0"/*"#]).arg(&dir);
+                        assert!(rm.status().unwrap().success());
+                    }
+                }
+                let files = || {
+                    let all = std::fs::read_dir(&e.home).unwrap().flatten();
+                    let mut names: Vec<_> = all.map(|f| f.file_name()).collect();
+                    names.sort();
+                    let inside = std::fs::read_dir(&dir).map(Iterator::count).ok();
+                    (names, inside)
+                };
+                let there = files();
+                // Nobody can wait for this lock while the watch looks.
+                let lock = File::open(e.home.join("lock")).unwrap();
+                lock.lock().unwrap();
+                let mut after = Window::open(&e, 12, 80);
+                let line = format!(
+                    "qrun: the daemon runs (process {pid}), but cannot be reached; see qrun status"
+                );
+                for w in [&mut before, &mut after] {
+                    let says_so = |now: &[&str]| {
+                        assert_ne!(now.get(1), Some(&NO_DAEMON), "{way}");
+                        now.len() == 2 && now[1] == line
+                    };
+                    w.until("the lost daemon", says_so);
+                    w.until_drawn();
+                    w.until("the lost daemon again", says_so);
+                }
+                assert_eq!(files(), there, "{way}: it has written something");
+                assert!(process(&pid).is_some(), "{way}: it was stopped");
+
+                drop(lost);
+                let none = |now: &[&str]| now.len() == 2 && now[1] == NO_DAEMON;
+                before.until("the daemon has ended", none);
+                after.until("the daemon has ended", none);
+                lock.unlock().unwrap();
+                assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+                before.until("the next daemon", |now| {
+                    now.last() == Some(&"qrun: queue empty")
+                });
+            });
+        }
+    });
+}
+
 #[test]
 fn a_watch_goes_on_when_the_daemon_does_not_answer_for_a_while() {
     let e = Env::new("watchsil");

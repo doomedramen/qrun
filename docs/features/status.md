@@ -160,7 +160,13 @@ and no cancelling.
   That is so for every program, and a terminal that is closed or goes on reading lets it go.
 - **The daemon.** It neither starts a daemon nor keeps an idle one alive, takes no lock and writes no file. Without a daemon it shows
   `qrun: queue empty (no daemon)`, and goes on when one starts. Jobs that a stopped daemon has left in the queue are not
-  shown before the next command starts one. If the daemon does not answer, it says so in the place of the
+  shown before the next command starts one.
+  If a daemon still runs that cannot be reached, because its directory was moved or deleted or the files in it were deleted, its jobs go on. The watch then shows
+  `qrun: the daemon runs (process 123), but cannot be reached; see qrun status`. `qrun status` says what to do
+  ([daemon](daemon.md), "How it is launched"). A daemon that is just starting or ending can look the same for a moment. The watch finds the process
+  as `status` does, with the same limits on Linux, but looks for it at most every 10 seconds while nothing changes: a daemon that is started and lost
+  between two drawings can be missed for that long ([decision](../decisions/2026-12-29-a-watch-names-a-daemon-it-cannot-reach.md)).
+  If the daemon does not answer, it says so in the place of the
   table, `qrun: the daemon does not answer: REASON`, and asks again. Any other error, such as a daemon of another version that it cannot talk to,
   ends it with the error below the last table and the exit code of `status`.
 - **Other callers.** It is no previous call for [a repeated check](#a-repeated-check).
@@ -220,9 +226,12 @@ has seen), `a_status_without_a_daemon_says_nothing_about_the_queue` (the file is
 "Watching": `a_watch_draws_the_table_of_status_again_in_place` (also keys and control characters), `a_watch_is_for_a_person_only`,
 `a_watch_fits_the_window_also_when_that_changes`, `a_watch_leaves_the_last_table_and_the_terminal_as_it_was`,
 `a_watch_that_goes_on_after_a_stop_keeps_what_the_shell_has_written`, `a_watch_neither_starts_a_daemon_nor_keeps_one_alive`,
+`a_watch_does_not_call_the_queue_of_a_lost_daemon_empty`,
 `a_watch_goes_on_when_the_daemon_does_not_answer_for_a_while`, `an_error_ends_a_watch_below_its_last_table`,
 `a_watch_is_no_previous_call_of_status`. In `src/watch.rs`: `a_line_takes_one_row_whatever_is_in_it`,
-`a_low_window_says_how_many_tasks_are_left_out`, `only_a_window_that_grows_can_show_old_lines_again`. Not tested: Ctrl-Z itself, because it needs
+`a_low_window_says_how_many_tasks_are_left_out`, `only_a_window_that_grows_can_show_old_lines_again`,
+`a_process_is_searched_again_once_it_has_ended_or_the_answer_is_old`. In
+`src/lost.rs`: `a_path_keeps_its_end_that_is_gone`. Not tested: Ctrl-Z itself, because it needs
 a shell with job control; the test sends STOP and CONT, and it was tried by hand in one.
 
 "JSON": `the_table_has_a_line_for_each_task_and_the_json_all_of_it`, `a_job_is_marked_once_each_wait_for_it_was_stopped` (no mark), `submit_then_wait_and_dedupe` (the empty queue).
