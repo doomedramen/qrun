@@ -6,7 +6,7 @@ priority: P3
 area: daemon
 created: 2026-12-29
 raised-by: agent
-owner:
+owner: unassigned
 branch:
 rejections: 0
 ---
