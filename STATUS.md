@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- A shared secret that is empty or cut short is replaced, and a command that finds it missing says how to end the daemon.
 - qrun uses no `QRUN_HOME`, daemon folder or cache folder of another user, and only its own user can lock the lock file.
 - On Linux the daemon starts in the user's systemd also from a system service or `sudo -u`, if the user lingers.
 - On macOS the daemon keeps answering, and ends a job in time, while some program is slow to start.

@@ -1,6 +1,6 @@
 ---
 title: Make a new shared_secret when the old one is empty, and say what to do when it is missing
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: daemon
@@ -56,3 +56,4 @@ itself through that file.
   `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: clean.
 - 2026-12-29: review: approved. A real full tmpfs, 0 to 10 free pages: the first start failed 9 of 9, and with room again the next command gave exit 0 without help 9 of 9; six clients at once on an empty secret: 0 failures of 108 on both systems. Filed `2026-12-29-a-first-start-on-a-full-disk-does-not-say-why.md`. The sentence the review wanted in `docs/features/daemon.md` (the line says only `it ended at once (exit status: 125)`) is not written: it holds for a detached daemon, but on macOS the line is `no answer in 10s: cannot connect to ...` (tried 1 of 1 with a log that keeps nothing).
 - 2026-12-29: `docs/features/daemon.md` now says what the line is on a disk that is too full for `daemon.log`, for a detached daemon and for macOS, in a wording agreed with the coordinator.
+- 2026-12-29, closed by the merger: an empty or cut short secret is replaced, and a daemon without one is named. Review: approved. On top of the stack of four branches: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; `gtimeout 600 cargo test --no-fail-fast` on macOS 481 passed, 0 failed (task 1452); `timeout 600 cargo test --no-fail-fast` on Linux 488 passed, 0 failed, clippy exit 0 (task 1453).
