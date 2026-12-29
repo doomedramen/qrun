@@ -206,7 +206,7 @@ pub fn shell_command(dir: &Path) -> Vec<String> {
 ({stat} printf '%s\n%s %s' "$stat" "$PUEUE_WORKER_ID" "$PUEUE_GROUP") >|"$2" && [ -e "$2" ] || {{
 echo "{NOT_RECORDED}$2" >&2
 echo "{IF_DELETED}wait until no job runs and stop the daemon with kill where it was started, perhaps in another container \
-(its process id there is in ${{2%/*/*}}/pueue.pid); the next command starts a new one" >&2
+(its process id there is in ${{2%/jobs/*}}/pueue.pid); the next command starts a new one" >&2
 exit 125
 }}
 case $1 in [-+]*) exec /bin/sh -c -- "$1" </dev/null ;; esac
@@ -1942,7 +1942,7 @@ mod tests {
     #[test]
     fn a_job_that_cannot_record_itself_does_not_run() {
         let dir = Dir::new("qrun-unit-norec");
-        let o = start(&dir.0.join("jobs"), "echo ran");
+        let o = start(&dir.0.join("jobs/boot"), "echo ran");
         assert_eq!(o.status.code(), Some(125));
         assert_eq!(o.stdout, b"");
         let text = String::from_utf8(o.stderr).unwrap();
