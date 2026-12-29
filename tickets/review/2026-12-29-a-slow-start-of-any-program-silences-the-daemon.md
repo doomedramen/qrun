@@ -61,3 +61,7 @@ P2, and before the release: newly built programs are what qrun's users run all d
     failed. Both race with the start of their own job, which this change does not touch: `2026-12-29-two-tests-lose-a-race-with-the-start-of-their-job.md`.
   - The hunter's random trial (seed 9101, 240 s, 15 callers, profile `all`): 859 jobs, 1,685 calls, 61 daemons ended. `check.py` found no fault, nothing was left, and the daemon's log
     has no line that something could not be ended.
+  - The second full suite, with the last code: 272 of 273 integration tests passed, `no_code_in_a_name_or_a_command_reaches_the_terminal` failed again. The same test, eight copies at once,
+    three times, passed 1 of 24 on this branch (twice), and 1 of 24 on each of two other branches without this change: it is the load (about 280 then). Alone it passed 6 of 6.
+    cargo stops at the first test file that fails, so the three after it ran by themselves:
+    `scripts/q run -g qrun-mac -- cargo test --test licences --test q --test release`, all passed.
