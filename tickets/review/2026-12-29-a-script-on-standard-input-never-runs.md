@@ -83,3 +83,7 @@ They will be refused until the call has `</dev/null`, so the line has to name th
   - `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: two runs failed with that same test and no other (tasks 1374, 1377, load average above 120). Its job is `sleep 60 CODES`, which `sleep` refuses, so it ends at once. That has
     nothing to do with this change, but no suite could pass, so the test is repaired in a commit of its own (ticket `2026-12-29-a-test-counts-on-a-sleep-that-ends-at-once.md`). Third run, with that: all passed
     (task 1378). The repaired test has not run on Linux.
+- 2026-12-29, review of ed90873: approve with changes, words only. Found by the reviewer: with a here-document larger than the pipe, dash's writer is still there, so a 200 KB `bash -s <<E` in dash and `cat big | qrun run -- bash -s`
+  (3 of 3) are queued and end `ok (exit 0)` with only the extra line; and the hooks of an agent, which get JSON on their input, were not named (`echo JSON | sh -c "qrun run -- true"` ends with 125). Done:
+  the decision, `run.md` and `using.md` say both; the full pipe is `2026-12-29-a-script-larger-than-the-pipe-still-ends-ok.md`; the ticket on the test with `sleep` is closed, because b6c3fcc meets it.
+  The error line names `</dev/null` already. No code was changed.

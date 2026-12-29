@@ -55,7 +55,8 @@ A job can end with 2, 125, 130 or 137 too. The result line tells the two apart.
 
 - It runs in the caller's directory with the caller's environment (`CARGO_TARGET_DIR` and the like). A variable that is not UTF-8 is left out.
 - It gets no input. So `qrun run -- bash -s <<E`, `< file` and `cat file |` are refused with exit 125: put the script into a file and run that. In a
-  `while read` loop, a git hook, or a script that is itself piped into a shell, add `</dev/null` to the call of qrun. A pipe whose writer is slow may not be noticed: if it
+  `while read` loop, a git hook, a hook of your agent (Claude Code gives it JSON), or a script that is itself piped into a shell, add `</dev/null` to the call of qrun:
+  `qrun run -- CMD </dev/null`. A pipe whose writer is slow may not be noticed: if it
   has sent something, a line on stderr says that the job does not get it.
 - Arguments arrive as written, so `qrun run -- sh -c 'echo "a b"'` works. The whole command can have about 128 KiB on Linux and 1 MB on macOS; a
   longer one is `not started` when its turn comes.

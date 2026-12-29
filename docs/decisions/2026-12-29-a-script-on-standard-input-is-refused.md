@@ -23,7 +23,8 @@
 - Point 2, which the ticket did not have: well-known harnesses keep one shell and write each command to its input, with a line behind it that
   prints a mark. That line waits in the input while the command runs. The sample code on Anthropic's page on the bash tool does it, in every language it shows
   (`{command}\necho {sentinel}\n`), and so does LangChain's `ShellToolMiddleware`; Anthropic's computer-use demo does it for a command of several lines. (Read on
-  2026-12-29.) To refuse there would break every call. Their writer stays; that of a here-document is gone before the command starts.
+  2026-12-29.) To refuse there would break every call. Their writer stays; that of a here-document is gone before the command starts, unless the text
+  is larger than the pipe holds (64 KiB on Linux) and the shell is dash.
 
 ## Alternatives considered
 
@@ -43,9 +44,11 @@
 - Refused until the call has `</dev/null`, which the line names, although the input was meant for somebody else:
   - `while read f; do qrun run -- test "$f"; done < list`, in each round but the last;
   - a git hook that gets a list on its input, such as `pre-push`, if it has not read it yet;
+  - the JSON that an agent such as Claude Code gives to its hooks. An exit code of 125 does not block anything there, so a hook that runs the tests would stop
+    testing, with only a notice;
   - a script that is itself given to a shell as a here-document, a file or a pipe (`bash -s < script`, also through `ssh`), if there is more of it after the call.
 - Not refused, though the script does not run: `slow | qrun run -- bash -s` if `slow` has not ended when qrun looks. If it has written
-  something by then, the line of point 2 says it; if not, nothing does.
+  something by then, the line of point 2 says it; if not, nothing does. The same goes for a script larger than the pipe holds, from `cat big |` or a here-document in dash: it gets the second line only.
 - A harness as in point 2 gets that line with every call, until the call has `</dev/null`.
 - A harness that leaves an empty pipe or socket open costs each `run` and `submit` 0.1 s.
 - Updated: [run](../features/run.md) ("Standard input"), [submit and wait](../features/submit-wait.md), [using](../using.md), [architecture](../architecture.md),

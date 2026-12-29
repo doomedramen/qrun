@@ -275,7 +275,7 @@ all the same. So both look at their own input first, before they take the lock o
   qrun: not queued: a job gets no input, but this command was given some: put a script into a file and run that, or add </dev/null if the input is not for the job
   ```
 
-  This includes input that was meant for somebody else: the list of a `while read` loop, what git gives to a `pre-push` hook, or the rest of a
+  This includes input that was meant for somebody else: the list of a `while read` loop, what git gives to a `pre-push` hook, the JSON that an agent such as Claude Code gives to its hooks, or the rest of a
   script that a shell reads from its input. The `</dev/null` goes to the call of qrun there.
 - **A pipe or socket that holds data and still has a writer**: some harnesses keep one shell and write their commands to its input, and what
   waits there is then the next one. The job is queued, and after the first note comes, on stderr:
@@ -288,6 +288,7 @@ all the same. So both look at their own input first, before they take the lock o
 
 A pipe or socket that is still open is looked at for 0.1 s, and holds up the command by no more than that. What its writer sends later is not noticed:
 `slow | qrun run -- bash -s` can still end with exit 0 for a script that never ran, with the second line or, if nothing came in that time, without a word.
+The same goes for a script larger than the pipe holds, from `cat big |` or a here-document in dash: it gets the second line only.
 
 ## A command that is too long
 

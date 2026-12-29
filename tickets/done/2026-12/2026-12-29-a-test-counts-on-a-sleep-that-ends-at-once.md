@@ -1,13 +1,13 @@
 ---
 title: Give the test of codes in names a job that lasts
-status: open
+status: done
 milestone: 3. Released
 priority: P1
 area: tests
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-a-script-on-standard-input-never-runs
 rejections: 0
 ---
 
@@ -27,9 +27,9 @@ P1, because it holds up every merge while the machine is busy. A release waits f
 
 ## Acceptance criteria
 
-- [ ] The job of the test lasts until the test cancels it, on both systems, for example `sh -c 'sleep 60' CODES`.
-- [ ] What the test shows about the command in the table and in the saved result stays shown.
-- [ ] No other test in the file queues a `sleep` with a second argument.
+- [x] The job of the test lasts until the test cancels it, on both systems, for example `sh -c 'sleep 60' CODES`.
+- [x] What the test shows about the command in the table and in the saved result stays shown.
+- [x] No other test in the file queues a `sleep` with a second argument.
 
 ## Notes
 
@@ -38,3 +38,4 @@ P1, because it holds up every merge while the machine is busy. A release waits f
 ## Log
 - 2026-12-29: failed in both full runs on macOS (load average above 120), so no suite could pass. Fixed on the branch `2026-12-29-a-script-on-standard-input-never-runs`, in a commit of its own
   ("Give the test of codes in names a job that lasts"): `sh -c 'sleep 60' CODES`. No other test queues such a `sleep`. This ticket can be closed when that branch lands.
+- 2026-12-29: closed after the review of that branch. Commit b6c3fcc meets it: the test passed alone and in the full suite on macOS (task 1378). Its first run on Linux is the merger's.
