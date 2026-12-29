@@ -64,3 +64,7 @@ It was seen in 1 of 2 full suites (tasks 1429 and 1430). The test alone then pas
 - Cost: a job that leaves nothing is not looked at. The median of `cancel` in the trials was 1.13 s on `main` and 1.17 s here, side by side.
 - Tests: `a_process_that_counts_as_stopped_starts_nothing_more` fails without point 1 (17 of 60), `a_chain_of_processes_is_ended_though_no_look_shows_one_of_them` without point 2 (6 of 6 runs);
   with the change the second passed 25 of 25.
+- 2026-12-29 (implementer): rebased onto 82822cc; the only conflict was two functions side by side in `src/tree.rs`. The 700 cancels were made with the build before the rebase. After it, on macOS:
+  `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean, `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0 (task 1457). A run started before the rebase
+  (task 1456) was cancelled after 43 s to rebase. On Linux, before the rebase only: clippy clean, `cargo test --lib tree::` 14 of 14.
+  Raised: `2026-12-29-what-the-last-look-at-a-job-could-not-reach-is-not-named.md`.
