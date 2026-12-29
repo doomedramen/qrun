@@ -215,6 +215,24 @@ Nor is work that a server does for the job, such as a container: see
 While it is ended, nothing of the job goes on, and its first process ends last, or on macOS together with what is left
 of its process group. ([Decision](../decisions/2026-12-25-a-job-is-ended-from-the-outside-in.md).)
 
+### Where `/proc` hides processes
+
+Shared and hardened Linux machines mount `/proc` with `hidepid=1`, `2` or `ptraceable`, so that a user sees only their own processes. There a job
+is ended as everywhere else, by `cancel` and after a crash. ([Decision](../decisions/2026-12-29-a-boot-is-also-known-by-its-pid-namespace.md).)
+
+- It makes no difference if of two processes of a user only one may see all (the `gid=` of the mount, for example).
+- In a container one case is left: the daemon was killed, the first process of its job has ended since, something of the job lives on, and no process
+  of the user is older than the job. Then qrun cannot tell whether the container was started again. It ends nothing, and no job starts before
+  that is gone, with the line of "After a crash".
+- What the job has started as another user (`sudo`) is hidden, and so is a process of the same user with another primary group (`newgrp`). In the
+  job's process group it is treated like any program that cannot be ended. In a group of its own it is not found: nothing names it, and the next job
+  starts beside it, also after a crash.
+- The daemon of an older qrun ends the process group of its job only. It goes away by itself (see [After an upgrade](#after-an-upgrade)).
+
+Where `/proc` is not mounted, no daemon starts: one line, exit 2. Where only the boot id is hidden (`/proc/sys/kernel/random/boot_id`), and
+with it both marks of the start of the system, `cancel` ends the process group of a job only, and after a crash no job starts before that
+group is gone.
+
 ### Work that a server does for a job
 
 The processes of a container are started by Docker's own daemon, not by the job. The job is only the client, `docker run` or
@@ -566,6 +584,12 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `what_is_not_part_of_a_job_is_not_ended_with_it`. For `cancel` alone:
 `what_has_left_the_group_of_a_job_is_ended_before_the_rest`. In `src/tree.rs`:
 `a_job_is_its_group_and_what_that_has_started`, `what_does_not_come_from_the_job_is_not_part_of_it`.
+
+"Where `/proc` hides processes": `a_job_is_ended_as_a_whole_where_the_first_process_is_hidden` (Linux, where the user may make a user and a
+mount namespace). In `src/jobs.rs`: `a_hidden_boot_is_known_by_its_pid_namespace`, `nothing_is_known_of_a_daemon_whose_boot_is_not`,
+`an_older_qrun_reads_the_name_of_the_directory`, and on Linux `the_pid_namespace_can_be_read` and
+`only_a_process_that_is_older_than_a_job_shows_that_nothing_was_restarted`. A real `hidepid`, and a container that is started again, were tried by hand:
+the tests have no other user.
 
 "What a job leaves running": `what_a_finished_job_leaves_is_ended_with_it`,
 `the_next_job_starts_once_nothing_is_left_of_the_one_before_it`,

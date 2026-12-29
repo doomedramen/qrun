@@ -1996,12 +1996,15 @@ mod tests {
     #[test]
     fn a_hidden_boot_is_known_by_its_pid_namespace() {
         const MACHINE: &str = "m-4026531836";
-        let name = |start, space| boot(start, space).dir_name(Some(7), 1);
-        let family = |old: (Option<&str>, Option<&str>),
-                      now: (Option<&str>, Option<&str>),
-                      older| {
-            [String::new(), ENDED.into()]
-                .map(|end| family_of(&(name(old.0, old.1) + &end), &boot(now.0, now.1), || older))
+        type Marks<'a> = (Option<&'a str>, Option<&'a str>);
+        fn name(old: Marks) -> String {
+            boot(old.0, old.1).dir_name(Some(7), 1)
+        }
+        let family = |old: Marks, now: Marks, older| {
+            [String::new(), ENDED.into()].map(|end| {
+                let now = boot(now.0, now.1);
+                family_of(&(name(old) + &end), &now, || older)
+            })
         };
         let known = [Some(Some(7)); 2];
         let unknown = [Some(None); 2];
