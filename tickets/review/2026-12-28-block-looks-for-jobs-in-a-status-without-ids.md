@@ -1,6 +1,6 @@
 ---
 title: Send an agent that looks for jobs to cancel to a status that shows their ids
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: cli
