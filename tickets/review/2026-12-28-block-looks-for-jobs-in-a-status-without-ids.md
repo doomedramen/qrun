@@ -75,3 +75,4 @@ shows every task with its id, directory and command.
     The one line comes as before, also after `--json`. No code of `status` changed. The trial's daemon is stopped.
   - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: no findings. `cargo test --test docs`: 5 passed, among them
     `the_readme_shows_the_instructions_that_qrun_prints`.
+  - Full suite at f0534f7: `scripts/q run -g heavy -- gtimeout 600 cargo test`: task 1298 ok (exit 0), ran 1m33s, 419 passed, 0 failed, 0 ignored.
