@@ -157,3 +157,7 @@ An empty variable counts as not set.
 Without `QRUN_HOME` a user has one queue, whatever `HOME` says: `~` in the paths of qrun is the home folder in the user database. `HOME` counts only
 for a user without a usable folder there, as in some containers and for many system accounts. Root under a `sudo` that keeps `HOME` has a queue of its
 own, and qrun says so. To keep a trial apart, or in a sandbox that can write only to a `HOME` of its own, set `QRUN_HOME`.
+
+`QRUN_HOME` belongs in a folder that only you can write to, such as one in your home folder. In `/tmp` another user can make the folder before you, and whoever owns it
+could run commands as you. So qrun refuses a folder that belongs neither to you nor to root: one line, exit 2. The easiest is a path that does not exist yet: qrun
+makes the folder, and closes it to others.

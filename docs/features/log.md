@@ -73,7 +73,7 @@ has seen its task also compares `created_at` in the `.json`, and never reports a
 with another one.
 
 These files can hold secrets: all that a job printed, and its whole command line. So qrun makes the folder `logs/` with
-mode 0700, whatever the umask, as it makes the daemon's directory. That keeps out other users, but not root. The files
+mode 0700, whatever the umask, as it makes the daemon's directory and the cache folder. That keeps out other users, but not root. The files
 themselves have the usual mode, 0644 with umask 022. A folder that is already there, or a link to one, keeps its mode,
 so you can open it to others. A version from before 2026-12-29 let the umask decide, which usually gave 0755;
 `chmod 700 ~/.cache/qrun/logs` closes such a folder.

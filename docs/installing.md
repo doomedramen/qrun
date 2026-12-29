@@ -48,6 +48,9 @@ does not see them. `ProtectHome=yes` and `ProtectHome=tmpfs` hide `/run/user` as
 
 When the first process of a container ends, everything in it is killed. So in `docker run IMAGE ...` use `qrun run`, not `qrun submit`.
 
+Root in a container cannot use a `QRUN_HOME` that belongs to an ordinary user of the host: that user could run commands as root. The command ends with one line, exit 2. Either
+start the container as that user (`docker run --user UID`), or let `QRUN_HOME` name a folder that does not exist yet, which may lie in the shared one.
+
 ## Upgrade
 
 Install the new version in the same way as the old one, also while jobs run; nothing has to be stopped. Then replace

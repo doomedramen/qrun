@@ -30,6 +30,10 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     `qrun: HOME is /home/me, the home of another user, but this is the queue in /root: jobs of the two can overlap`.
     With `QRUN_HOME` set it says nothing. `qrun run -- sudo CMD` waits in the user's own line, if `sudo` asks for no password.
   - `QRUN_HOME` is the way to a queue of one's own: there is one more daemon for each `QRUN_HOME`.
+  - The cache folder (`QRUN_HOME`, if set) and the daemon's have to belong to the user or to root, and so does a link to one of them. Every other owner
+    could run commands as the user, by the queue file. So a command touches nothing there and ends with one line, exit 2 (see "Errors"). That holds for root
+    too, also in a container that shares a folder with an ordinary user of the host.
+    ([Decision](../decisions/2026-12-29-no-folder-of-another-user.md), also with what is not closed.)
   - Where the user's own folder cannot be written to, as in a sandbox that opens only its own `HOME`, or the
     folder may not be entered: one line, exit 2 (see "Errors"). qrun does not turn to another folder by itself. If it may
     not be entered, `QRUN_HOME` alone is not enough: the config file lies there too, so `QRUN_CONFIG` has to name another.
@@ -457,6 +461,10 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   - It does not tell anyone to start something in a terminal: that does not help while the sandbox is in the way.
   - Where the reason is the owner or the mode of a file, as in a folder of somebody else, the line has that reason,
     `cannot lock PATH: Permission denied (os error 13)`, and does not mention a sandbox.
+  - A folder of another user is refused before anything in it is touched, whatever its mode (see "Starting"):
+    `qrun: cannot use /q: it belongs to user 1000, not to you (user 0), and its owner could run commands as you; run qrun as that user, or set
+    QRUN_HOME to a folder on a local disk that does not exist yet: qrun makes it, with a queue of its own`. For the user `nobody`, which can stand for an owner
+    that the container or the network disk does not know, the line leaves out `run qrun as that user`. `wait` and `log` give no saved result then. `instructions` works.
   - On Linux a sandbox often makes the files read-only, but so do some containers, and qrun cannot always tell. The line
     then has the reason and `if this command runs in a sandbox, qrun has to be allowed ...`.
   - ([Decision](../decisions/2026-12-24-how-qrun-tells-a-sandbox.md).)
@@ -493,7 +501,13 @@ In `src/lost.rs`: `a_home_counts_only_if_the_user_database_named_it`.
 `a_job_has_full_priority_whatever_started_the_daemon` (macOS), `each_home_has_its_own_daemon` (the session and the directory:
 Linux). In `src/launch.rs`: `a_detached_process_has_the_usual_umask_and_signals`.
 
-"Starting", a directory that is there: `a_daemon_directory_that_cannot_be_listed_keeps_nobody_from_the_queue`.
+"Starting", a directory that is there: `a_daemon_directory_that_cannot_be_listed_keeps_nobody_from_the_queue`,
+`a_folder_of_another_user_is_not_used` (where `/var` has such a folder, or as root). In `src/owner.rs`: `only_the_user_and_root_may_own_a_folder`,
+`a_folder_or_a_link_of_another_user_is_found`, `the_refusal_is_one_line_with_the_folder_its_owner_and_a_way_out`.
+
+"Starting", the lock of the commands is out of reach for others: `a_new_qrun_home_and_the_lock_are_for_this_user_only`,
+`a_lock_that_is_held_gets_its_mode_and_stays_held`. In `src/daemon.rs`: `a_lock_is_for_this_user_only_and_stays_the_same_file`. In
+`src/status_last.rs`: `a_cache_folder_that_is_missing_is_made_for_this_user_only`.
 
 "Starting", its end: `an_idle_daemon_ends_itself_and_keeps_the_results` (also not long before the limit),
 `an_unfinished_task_keeps_the_daemon_alive` (also that the usual limit is not one of seconds),
@@ -638,6 +652,8 @@ Not tested:
   [this ticket](../../tickets/done/2026-12/2026-12-24-another-home-is-another-queue.md). What cannot be ended because it runs as
   another user is played by a process that takes no signal. `fakeroot` and a shared home folder are only in the
   [decision](../decisions/2026-12-24-the-user-names-the-queue.md).
+- That another user can neither put a queue file under a command nor hold its lock, and a folder that is replaced while a `run` waits: it takes two users. By hand in
+  a container, with root in the folder of a user and with user namespaces, in the ticket `2026-12-29-other-users-can-get-into-the-queue.md`.
 - A user of a directory service in the static build, with a `getent` that hangs, fails or is missing: it takes such a user, and root to replace
   `getent`. The same goes for an `nscd` that never answers, whose socket only root can make, also with an empty `HOME`. By hand in a container in the ticket `2026-12-25-static-build-does-not-know-every-user.md`.
 - A real directory service that is off, or whose server refuses: it takes root and such a service. By hand in a container, in both builds, in the ticket

@@ -37,6 +37,7 @@ last `status` call showed, and small files about each task: its processes, who w
 | `src/holders.rs` | The jobs that hold a place while a command runs inside them ([inside a job](#inside-a-job)). |
 | `src/launch.rs` | Launching the daemon through launchd, systemd or as a detached process, for which the hidden command `qrun detach-daemon` is the parent while it starts. |
 | `src/lost.rs` | Finding a daemon on Linux whose directory or files were deleted or moved while it runs ([daemon](features/daemon.md), "How it is launched"), or that still knows the home folder of a user whom the user database does not know any more ("Starting"). |
+| `src/owner.rs` | Whether the folders of the queue belong to another user, and the line that refuses them ([daemon](features/daemon.md), "Starting"). |
 | `src/sandbox.rs` | Whether a sandbox is the reason for a permission error, and the line that says so ([daemon](features/daemon.md), "Errors"). Whether a sandbox kills a daemon that is started in it, and when. |
 | `src/project.rs` | Which project a task belongs to ([which project](#which-project-a-task-belongs-to)). |
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
@@ -231,8 +232,11 @@ table of `status`, `~` is the caller's `HOME`, as in the caller's shell.
 | `~/.config/qrun/config.toml` | Group limits. `QRUN_CONFIG` names another file. |
 | `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran or could not be started. Pruned after 7 days, by the whole name; other files in it stay. Mode 0700 if qrun made the folder ([log](features/log.md), "Saved files"). |
 | `~/.cache/qrun/status-last` | The tasks and states the last printed `status` table showed, and when (see [status](features/status.md)). |
-| `~/.cache/qrun/lock` | The lock file. It may be deleted at any time, except while a qrun from before 2026-12-29 is at work: newer ones lock the daemon's directory too. |
+| `~/.cache/qrun/lock` | The lock file. Mode 0600, or another user could hold it; an older one gets that mode at its next use. It may be deleted at any time, except while a qrun from before 2026-12-29 is at work: newer ones lock the daemon's directory too. |
 | `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives, with its process id in it), `jobs/` (the process groups of its jobs, and results that the queue lacks), `last-id` (the id of the newest task, written by the commands), `waits/` (the waits that go on inside jobs, written by the commands), `waited/` (a file for each unfinished or uncollected task, by which `status` knows whether its waits were stopped, written by the commands), `projects/` (a file for each such task that belongs to a project, for `status`, written by the commands), and `daemon.log` (started afresh by a new daemon when it is over 1 MB; no command deletes or empties it). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
+
+A `~/.cache/qrun/` or `QRUN_HOME` that qrun makes has mode 0700. If it or the daemon's folder belongs to another user, no command uses it
+([decision](decisions/2026-12-29-no-folder-of-another-user.md)).
 
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,
 `status-last`, `lock`, and the daemon's files in `daemon/`. That can be a folder with files of somebody else. So what qrun finds by listing `logs/`,

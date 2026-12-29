@@ -1,6 +1,7 @@
 //! What `status` showed last, kept in a file, so that a repeated check can be answered with one line
 //! (docs/features/status.md, "A repeated check").
 use crate::config;
+use crate::daemon;
 use crate::pueue::{State, Task};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{json, Value};
@@ -58,7 +59,7 @@ impl Shown {
             .collect();
         let v = json!({"shown_at": self.at.to_rfc3339(), "tasks": tasks});
         if let Some(dir) = path.parent() {
-            let _ = fs::create_dir_all(dir);
+            let _ = daemon::create_private_dir(dir);
         }
         let _ = fs::write(path, format!("{v}\n"));
     }
@@ -89,6 +90,7 @@ impl Shown {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::MetadataExt;
 
     fn shown(at: &str, tasks: &[(u64, &str, &str)]) -> Shown {
         Shown {
@@ -109,6 +111,18 @@ mod tests {
         assert_eq!(now.repeats(Some(&previous), false), Some(20.0));
         assert_eq!(now.repeats(Some(&previous), true), None);
         assert_eq!(now.repeats(None, false), None);
+    }
+
+    #[test]
+    fn a_cache_folder_that_is_missing_is_made_for_this_user_only() {
+        let base = std::env::temp_dir().join(format!("qrun-unit-last-{}", std::process::id()));
+        let path = base.join(".cache/qrun/status-last");
+        shown(NOON, &[]).save(&path);
+        let mode = fs::metadata(path.parent().unwrap()).map(|m| m.mode() & 0o777);
+        let loaded = Shown::load(&path).is_some();
+        let _ = fs::remove_dir_all(&base);
+        assert_eq!(mode.unwrap(), 0o700);
+        assert!(loaded);
     }
 
     #[test]

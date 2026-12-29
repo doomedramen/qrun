@@ -1,7 +1,7 @@
 use clap::error::{ContextKind, ContextValue};
 use clap::{Parser, Subcommand};
 use qrun::pueue::Error;
-use qrun::{cmd, config, daemon, out, watch};
+use qrun::{cmd, config, daemon, out, owner, watch};
 use std::path::PathBuf;
 
 /// The README shows the same text, and `tests/docs.rs` compares them.
@@ -115,11 +115,15 @@ fn main() {
     let other_home = match cli.command {
         // It has nothing to do with a queue.
         Command::Instructions => None,
-        _ => config::other_users_home().unwrap_or_else(|msg| {
+        _ => {
             let code = Error::DAEMON;
-            out::error(&Error { code, msg });
-            std::process::exit(code)
-        }),
+            let home = config::other_users_home().map_err(|msg| Error { code, msg });
+            home.and_then(|line| owner::check().map(|()| line))
+                .unwrap_or_else(|e| {
+                    out::error(&e);
+                    std::process::exit(e.code)
+                })
+        }
     };
     if let Some(line) = other_home {
         let _ = out::stderr(line + "\n");

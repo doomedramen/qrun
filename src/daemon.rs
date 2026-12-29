@@ -4,13 +4,14 @@ use crate::jobs;
 use crate::launch::{self, Daemon, Launched, Starting};
 use crate::lost;
 use crate::out;
+use crate::owner;
 use crate::pueue::{forbidden, Client, Error, Probe, Result};
 use crate::results;
 use crate::sandbox::{self, Blame, Fate};
 use pueue_lib::Settings;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -50,11 +51,14 @@ fn check_socket_path() -> Result<()> {
     }
 }
 
-/// Create a directory for this user only: the daemon's, whose queue holds every job's environment, or the one
-/// for the logs. The mode of an existing directory is the user's choice.
+/// Create a directory for this user only: the daemon's, whose queue holds every job's environment, the cache folder, or
+/// the one for the logs. The mode of an existing directory is the user's choice.
 pub fn create_private_dir(dir: &Path) -> io::Result<()> {
-    if let Some(parent) = dir.parent() {
-        fs::create_dir_all(parent)?;
+    match dir.parent() {
+        // The others can lie in it.
+        Some(parent) if parent == config::cache_dir() => create_private_dir(parent)?,
+        Some(parent) => fs::create_dir_all(parent)?,
+        None => {}
     }
     match fs::DirBuilder::new().mode(0o700).create(dir) {
         // Whatever the error is: not every system says of each directory that it exists.
@@ -89,22 +93,43 @@ pub struct Lock {
 }
 
 fn open_lock() -> io::Result<File> {
-    let dir = config::cache_dir();
+    open_lock_in(&config::cache_dir())
+}
+
+/// Only this user may open the file: whoever can read it can lock it, and every command would then wait for them.
+fn open_lock_in(dir: &Path) -> io::Result<File> {
     let path = dir.join("lock");
     // In a sticky folder that others can write to, Linux lets nobody, not even root, open somebody else's
     // file with `create` (fs.protected_regular), and access(2) does not say so.
     match OpenOptions::new().append(true).open(&path) {
         Err(e) if e.kind() == ErrorKind::NotFound => {}
-        opened => return opened,
+        Ok(file) => {
+            close_to_others(&file, &path);
+            return Ok(file);
+        }
+        failed => return failed,
     }
-    fs::create_dir_all(&dir)?;
-    OpenOptions::new().create(true).append(true).open(path)
+    create_private_dir(dir)?;
+    let mut new = OpenOptions::new();
+    new.create(true).append(true).mode(0o600).open(path)
+}
+
+/// Mode 0600 for a lock file that an older qrun has made. The file stays the same one, so whoever holds it or waits for
+/// it goes on doing so. If the mode cannot be changed, as in a sandbox, the lock works all the same.
+fn close_to_others(file: &File, path: &Path) {
+    let Ok(m) = file.metadata() else { return };
+    // Through a link it could be any file of this user.
+    let named = fs::symlink_metadata(path).is_ok_and(|l| (l.dev(), l.ino()) == (m.dev(), m.ino()));
+    if m.mode() & 0o077 != 0 && named && m.nlink() == 1 && is_own_file(&m) {
+        let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+    }
 }
 
 /// The lock file, for a command that will need the lock and may write to the folder for the logs. Does not
 /// wait for the lock.
 pub fn check_lock() -> Result<File> {
     check_socket_path()?;
+    owner::check()?;
     let file = open_lock().map_err(|e| cannot_lock(&e))?;
     // Whatever else is wrong with it is said when a log is saved.
     check_sandbox(&config::log_dir())?;
@@ -562,6 +587,8 @@ pub fn run() -> Result<i32> {
         Error::fail(format!("qrun: {what}: {e}"))
     };
     create_private_dir(&dir).map_err(|e| failed("cannot create the directory", e.to_string()))?;
+    // Somebody else can have been faster.
+    owner::check()?;
     let lock = lifetime_lock()?;
     start_log_afresh();
     #[cfg(target_os = "macos")]
@@ -603,7 +630,6 @@ pub fn run() -> Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn a_file_of_another_user_is_not_our_own() {
@@ -636,6 +662,48 @@ mod tests {
         assert_eq!(kept, 0o750);
         assert!(not_a_dir.is_err());
         assert!(root.is_ok(), "{root:?}");
+    }
+
+    #[test]
+    fn a_lock_is_for_this_user_only_and_stays_the_same_file() {
+        let base = std::env::temp_dir().join(format!("qrun-unit-lock-{}", std::process::id()));
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let open_to_all = |p: &Path| {
+            fs::write(p, "").unwrap();
+            fs::set_permissions(p, fs::Permissions::from_mode(0o644)).unwrap();
+        };
+        let dir = base.join(".cache/qrun");
+        let lock = dir.join("lock");
+        open_lock_in(&dir).unwrap();
+        let new = (mode(&dir), mode(&lock));
+
+        // As an older qrun leaves them, which holds the lock just now.
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        open_to_all(&lock);
+        let older = OpenOptions::new().append(true).open(&lock).unwrap();
+        older.lock().unwrap();
+        let ours = open_lock_in(&dir).unwrap();
+        let old = (mode(&dir), mode(&lock));
+        let held = matches!(ours.try_lock(), Err(TryLockError::WouldBlock));
+        let same = older.metadata().unwrap().ino() == fs::metadata(&lock).unwrap().ino();
+
+        // A file of this user that only a link in the folder leads to.
+        let other = base.join("other");
+        open_to_all(&other);
+        fs::remove_file(&lock).unwrap();
+        std::os::unix::fs::symlink(&other, &lock).unwrap();
+        open_lock_in(&dir).unwrap();
+        let linked = mode(&other);
+        fs::remove_file(&lock).unwrap();
+        fs::hard_link(&other, &lock).unwrap();
+        open_lock_in(&dir).unwrap();
+        let hard_linked = mode(&other);
+        let _ = fs::remove_dir_all(&base);
+
+        assert_eq!(new, (0o700, 0o600));
+        assert_eq!(old, (0o755, 0o600));
+        assert!(held && same, "held {held}, the same file {same}");
+        assert_eq!((linked, hard_linked), (0o644, 0o644));
     }
 
     #[test]

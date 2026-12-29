@@ -14,7 +14,7 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -3956,6 +3956,121 @@ fn a_new_daemon_directory_is_private_and_an_existing_one_is_not_changed() {
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o750)).unwrap();
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
     assert_eq!(mode(&dir), 0o750);
+}
+
+/// Whoever may enter `QRUN_HOME` could otherwise lock the file in it, and no command would go on.
+#[test]
+fn a_new_qrun_home_and_the_lock_are_for_this_user_only() {
+    let outer = Env::new("homemode");
+    let e = Env {
+        group: "heavy",
+        home: outer.home.join("new"),
+    };
+    let caller = ["sh", "-c", "umask 000; exec \"$@\"", "sh"];
+    let o = e.qrun_under(&caller, &["run", "--", "true"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(mode(&e.home), 0o700);
+    assert_eq!(mode(&e.home.join("lock")), 0o600);
+}
+
+/// As with an older qrun beside this one: both have to lock the same file.
+#[test]
+fn a_lock_that_is_held_gets_its_mode_and_stays_held() {
+    let e = Env::new("oldlock");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let lock = e.home.join("lock");
+    let older = OpenOptions::new().append(true).open(&lock).unwrap();
+    older.lock().unwrap();
+    std::fs::set_permissions(&lock, PermissionsExt::from_mode(0o644)).unwrap();
+
+    let mut c = e.command();
+    c.args(["submit", "-g", e.group, "--", "true"]);
+    let mut submit = c
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let closed = within_10s(|| mode(&lock) == 0o600);
+    // The daemon could be asked by now, if the lock were not the same file any more.
+    std::thread::sleep(Duration::from_millis(300));
+    let waits = submit.try_wait().unwrap().is_none();
+    let unlocked = older.unlock();
+    let o = ended_in_time(submit, "submit");
+    assert!(closed, "the mode is {:o}", mode(&lock));
+    assert!(waits, "it did not wait for the lock: {}", err(&o));
+    unlocked.unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+}
+
+/// A folder that belongs neither to this user nor to root, if this system has one.
+fn folder_of_somebody_else(e: &Env) -> Option<PathBuf> {
+    // SAFETY: geteuid has no preconditions.
+    let me = unsafe { libc::geteuid() };
+    if me == 0 {
+        let dir = e.home.join("theirs");
+        std::fs::create_dir(&dir).unwrap();
+        std::os::unix::fs::chown(&dir, Some(65534), Some(65534)).unwrap();
+        return Some(dir);
+    }
+    let mut level = vec![PathBuf::from("/var").canonicalize().unwrap()];
+    for _ in 0..5 {
+        let entries = level.iter().filter_map(|d| std::fs::read_dir(d).ok());
+        let dirs = entries.flatten().flatten().filter_map(|f| {
+            let m = f.metadata().ok().filter(|m| m.is_dir())?;
+            Some((f.path(), m.uid()))
+        });
+        let dirs: Vec<_> = dirs.collect();
+        if let Some((dir, _)) = dirs.iter().find(|(_, uid)| ![0, me].contains(uid)) {
+            return Some(dir.clone());
+        }
+        level = dirs.into_iter().map(|(dir, _)| dir).collect();
+    }
+    None
+}
+
+#[test]
+fn a_folder_of_another_user_is_not_used() {
+    let e = Env::new("theirs");
+    let Some(theirs) = folder_of_somebody_else(&e) else {
+        eprintln!("not tested: no folder of another user in /var");
+        return;
+    };
+    let owner = format!("user {}", std::fs::metadata(&theirs).unwrap().uid());
+    // The daemon's folder too, here behind a link of our own.
+    std::os::unix::fs::symlink(&theirs, e.home.join("daemon")).unwrap();
+    let commands: [&[&str]; 7] = [
+        &["run", "--", "true"],
+        &["submit", "--", "true"],
+        &["wait", "0"],
+        &["status"],
+        &["log", "0"],
+        &["cancel", "0"],
+        &["daemon"],
+    ];
+    for (home, named) in [(&theirs, &theirs), (&e.home, &e.home.join("daemon"))] {
+        for args in commands {
+            let o = e
+                .command()
+                .env("QRUN_HOME", home)
+                .args(args)
+                .output_in_time();
+            assert_one_error_line(&o, 2);
+            let start = format!(
+                "qrun: cannot use {}: it belongs to {owner}",
+                named.display()
+            );
+            assert!(err(&o).starts_with(&start), "{args:?}: {}", err(&o));
+        }
+    }
+    assert!(!e.home.join("lock").exists());
+    if let Ok(mut inside) = std::fs::read_dir(&theirs) {
+        // Only root can have made it, and then it was empty.
+        assert!(!theirs.starts_with(&e.home) || inside.next().is_none());
+    }
+    // This one has nothing to do with a queue.
+    let mut c = e.command();
+    c.env("QRUN_HOME", &theirs).arg("instructions");
+    assert_eq!(c.output_in_time().status.code(), Some(0));
 }
 
 /// The logs and results hold what a job printed and its command line.

@@ -2,6 +2,7 @@
 use crate::config;
 use crate::fmt::one_line;
 use crate::holders;
+use crate::owner;
 use crate::sandbox::{self, Blame};
 use chrono::{DateTime, Local, Utc};
 use pueue_lib::error::Error as LibError;
@@ -337,6 +338,7 @@ fn connect(socket: &Path) -> io::Result<UnixStream> {
 /// A connection to the daemon and its secret. pueue logs a warning of several lines for each connection
 /// that ends without a request, so a failure is sorted here and not by connecting once more.
 fn reach() -> Result<std::result::Result<(UnixStream, Vec<u8>), Silence>> {
+    owner::check()?;
     let socket = config::daemon_socket();
     // In this order, because a new daemon has written the secret before it listens.
     let stream = connect(&socket);
