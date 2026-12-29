@@ -1,6 +1,6 @@
 ---
 title: Print the text of a line when only a code for the terminal comes after its carriage return
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: cli
