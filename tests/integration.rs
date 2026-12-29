@@ -2484,10 +2484,10 @@ fn the_table_shows_the_command_and_the_mark_in_80_columns() {
         now.len() == 6 && now[2..].iter().zip(ends).all(|(l, end)| l.ends_with(end))
     };
     let whole = [
-        " shop    202…f-a-worktree sleep 60.25",
-        " shop    202…a-worktree/… sleep 60.5",
-        " shop    202…e-of-another sleep 60.25",
-        " shop    202…of-another/… sleep 60.5",
+        " shop    a-l…f-a-worktree sleep 60.25",
+        " shop    a-l…a-worktree/… sleep 60.5",
+        " shop    a-l…e-of-another sleep 60.25",
+        " shop    a-l…of-another/… sleep 60.5",
     ];
     assert!(ends(&w.screen.text(), whole), "{:?}", w.screen.text());
 
@@ -2497,10 +2497,10 @@ fn the_table_shows_the_command_and_the_mark_in_80_columns() {
     wait.stop(KILL);
     // The directory gives way to the mark.
     let marked = [
-        " shop    202…rktree sleep 60.25",
-        " shop    202…tree/… sleep 60.5",
-        " shop    202…nother sleep 60.25",
-        " shop    202…ther/… (nobody waits) sleep 60.5",
+        " shop    a-l…rktree sleep 60.25",
+        " shop    a-l…tree/… sleep 60.5",
+        " shop    a-l…nother sleep 60.25",
+        " shop    a-l…ther/… (nobody waits) sleep 60.5",
     ];
     w.until("the mark", |now| now.len() == 6 && now[5].contains(MARK));
     assert!(ends(&w.screen.text(), marked), "{:?}", w.screen.text());

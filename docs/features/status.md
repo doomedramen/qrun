@@ -53,7 +53,7 @@ place in it:
   shown as it takes to differ.
 - In a directory that is too long, the path below the worktree goes first (`fix-login/…/core`), and then its last folder if others are shown
   before it, because another worktree has the same one (`ann/api/…`). A name that is still too long keeps its first three columns and its end:
-  `add…yment-page/…`.
+  `add…yment-page/…`. A date in front of it, as in `2026-12-29-add-login`, goes before that: `…add-login`.
 - Where less than 4 columns are left for the rest of a directory, only `…` stands there. Names that differ only in the part that is cut
   look the same in a narrow window; a wider one or `--json` tells them apart.
 - Without a project, `PROJECT` is `-` and `DIR` the whole directory, with the home directory shown as `~`. That is so outside a

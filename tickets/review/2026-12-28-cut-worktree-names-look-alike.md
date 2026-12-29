@@ -138,3 +138,23 @@ Where very few columns are left, the cell reads `…i`, which says nothing.
   - Evidence at c915fbe, on macOS: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`, exit 0 (task 1360, integration 268 passed, no failure).
     Outside the queue, each exit 0: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Not run on Linux: the change
     only handles text.
+- 2026-12-29: review: approve with changes, to make before the merge. Names that begin with a date were worse than on `main`:
+  `2026-12-29-add-login` and `2026-12-29-fix-login` were both `202…-login` in 10 columns.
+- 2026-12-29 (implementer): done, with the patch of the reviewer. New rule: a leading `YYYY-MM-DD-` goes before anything else of a name is cut. If the
+  rest fits, the name only loses its start, as on `main` (`…add-login`, `…12-29-add-login`); otherwise the rest loses its middle (`add…t-page`).
+  The "price" above is gone with it.
+  - Different from the patch: a rest that fits exactly also loses a letter (`…dd-a-login` in 11 columns). It would have stood there whole, and
+    nothing would have said that a date is missing. The test for a date is written shorter.
+  - Limit: two names with the same text and different dates can still look alike. It is in the decision.
+  - Pairs that look alike among the 121 names of tickets of this project, counted with a script that follows the three rules:
+
+    | Columns | `main` | c915fbe | now |
+    |---|---|---|---|
+    | 8 | 39 | 53 | 3 |
+    | 10 | 12 | 43 | 3 |
+    | 14 | 5 | 11 | 1 |
+    | 16 | 4 | 6 | 1 |
+
+  - Evidence on macOS, each exit 0: `cargo test --lib -- fmt::` (7 passed), `cargo test --test integration -- the_table worktrees_with a_job_outside`
+    (9 passed), `cargo test --test docs` (5 passed), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. The full suite was not run
+    again after this change; the merger runs it on both systems.

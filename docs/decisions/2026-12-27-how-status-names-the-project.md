@@ -18,8 +18,8 @@ The human asked for the name of the repository in the list of tasks. These are t
    If the table has another worktree of the project whose folder has the same name, as many folders are put before it as it takes to differ:
    `feature/login` and `bugfix/login`.
    In a narrow window the path below the worktree goes first, then that shared last name: `ann/api/…`. A name that is still too long keeps its
-   first three columns and its end, `add…yment-page/…`. Where less than 4 columns are left for the rest, only `…` stands there. (Changed on
-   2026-12-29, ticket `2026-12-28-cut-worktree-names-look-alike.md`: before, only the first folder was kept, and names lost their start.)
+   first three columns and its end, `add…yment-page/…`; a date in front of it goes before that, `…add-login`. Where less than 4 columns are
+   left for the rest, only `…` stands there. (Changed on 2026-12-29, ticket `2026-12-28-cut-worktree-names-look-alike.md`: before, only the first folder was kept, and names lost their start.)
 3. **The name** is that of the folder of the repository. A submodule belongs to the project around it. For a bare repository it is its folder
    without `.git`, or the folder around it if its own is hidden (`shop/.bare`).
 4. **It is found when the job is queued** and noted in a file, `projects/ID`. `status` looks at nothing else. An attached `run` or `submit`
@@ -32,8 +32,8 @@ The human asked for the name of the repository in the list of tasks. These are t
 ## Why
 
 - 2: the project is not said twice, and `.loop/worktrees/`, which says nothing, takes no room. `./` tells a folder of the project from a worktree.
-- 2, what is cut: names of worktrees differ at the start (`add-payment-page`, `fix-payment-page`) or at the end (`2026-12-27-login`,
-  `2026-12-27-cart`), so both are kept, and more of the end, because many begin with a date. `…i` says nothing.
+- 2, what is cut: names of worktrees differ at the start (`add-payment-page`, `fix-payment-page`) or at the end (`login-page`, `login-form`), so
+  both are kept. Many begin with a date, which tells the least: `202…` would say nothing. Nor does `…i`.
 - 3: in two worktrees of a project its submodule would otherwise be the same name and the same `.`, and nothing would tell them apart. A
   person works on the project, and the library is a part of it.
 - 4: before this, `status` never looked at the directory of a job, so a dead network drive could not hold it up, and it is to stay so (priority 1 in
@@ -58,5 +58,6 @@ The human asked for the name of the repository in the list of tasks. These are t
 - A worktree of a submodule has the name of the submodule, because it does not lie in the project.
 - A job in the folder of a bare repository itself has no project; its directory says the name.
 - Without a terminal a directory outside a repository often has less than the 28 columns from before.
-- In a narrow window two worktrees whose names differ only in the part that is cut look the same: `add-old-api-page` and `add-new-api-page` in 10 columns.
+- In a narrow window two worktrees whose names differ only in the part that is cut look the same: `add-old-api-page` and `add-new-api-page` in 10 columns, or
+  `2026-12-28-add-login` and `2026-12-29-add-login`.
 - Updated: [status](../features/status.md), [architecture](../architecture.md), [knowledge](../knowledge.md), the README.

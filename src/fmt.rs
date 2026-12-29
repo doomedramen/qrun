@@ -140,8 +140,14 @@ pub fn cell_path(folder: &str, below: &str, most: usize) -> String {
     cell_end(&text, most)
 }
 
-/// A name of more than `most` columns without its middle: names often differ at one of their ends.
+/// A name of more than `most` columns without its middle: names often differ at one of their ends. A date in front
+/// says little: it goes first, and as much of its end is shown as there is room for.
 fn without_middle(name: &str, most: usize) -> String {
+    let undated = without_date(name);
+    if undated.len() < name.len() && columns(undated) <= most {
+        return cell_end(name, most).trim_end().to_string();
+    }
+    let name = undated;
     let mut used = 0;
     let end_of_start = name.char_indices().find(|(_, c)| {
         used += width(*c);
@@ -150,6 +156,20 @@ fn without_middle(name: &str, most: usize) -> String {
     let (start, rest) = name.split_at(end_of_start.map_or(name.len(), |(at, _)| at));
     let end = cell_end(rest, most - columns(start));
     format!("{start}{}", end.trim_end())
+}
+
+/// `login` of `2026-12-27-login`.
+fn without_date(name: &str) -> &str {
+    let is_like = |(b, like): (u8, u8)| match like {
+        b'0' => b.is_ascii_digit(),
+        _ => b == like,
+    };
+    let date = "0000-00-00-";
+    if name.len() > date.len() && name.bytes().zip(date.bytes()).all(is_like) {
+        &name[date.len()..]
+    } else {
+        name
+    }
 }
 
 #[cfg(test)]
@@ -262,6 +282,18 @@ mod tests {
         assert_eq!(cell("fix-login", 9), "fix-login");
         assert_eq!(cell("fix-login", 8), "fix…ogin");
         assert_eq!(cell("/a-long-login", 10), "/a-…-login");
+        // A date goes first.
+        assert_eq!(cell("2026-12-29-add-login", 16), "…12-29-add-login");
+        assert_eq!(cell("2026-12-29-add-login", 10), "…add-login");
+        assert_eq!(cell("2026-12-29-fix-login", 10), "…fix-login");
+        assert_eq!(
+            cell("2026-12-29-add-a-login", 11),
+            "…dd-a-login",
+            "cut, and seen to be"
+        );
+        assert_eq!(cell("2026-12-27-login/shop", 10), "…7-login/…");
+        assert_eq!(cell("2026-12-28-add-payment-page", 10), "add…t-page");
+        assert_eq!(cell("2026-12-28-", 10), "202…12-28-");
         // Two columns each, and an accent of its own.
         assert_eq!(cell("日本語日本語", 10), "日…日本語 ");
         assert_eq!(cell("日本語日本語/a", 10), "日…本語/… ");
