@@ -104,3 +104,6 @@ P1: jobs overlap, each time, in a lasting setting of the servers that several pe
     `a_chain_of_processes_is_ended_though_each_one_found_is_gone`, load average 140. To see whether that is this change: the unit tests 12 times each with the branch and with the
     `src/jobs.rs` and `src/tree.rs` of `main`, in turn (task 1409). Failed rounds: 6 with the branch, 5 with `main`, the same four tests. So not from this change; ticket
     `2026-12-29-four-unit-tests-fail-on-a-busy-mac.md`. Changed after that run: hidden processes are looked for only after a crash (`hold`), not also on `cancel`.
+  - **Checks, on the final code**: `cargo build`, `cargo clippy --all-targets -- -D warnings` on both systems, `cargo fmt --check`: clean. `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast`:
+    exit 0 (task 1414). Linux, `scripts/q run -g qrun-linux -- orb -m qrun-linux setsid -w bash -lc '... timeout 600 cargo test --no-fail-fast'`: exit 0 (task 1416). After them only this file changed.
+    The trials in containers ran before the last small change (`hold` asked first), which changes nothing after a crash; the unit test ran with it.
