@@ -1,13 +1,13 @@
 ---
 title: Print the text of a line when only a code for the terminal comes after its carriage return
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: cli
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-a-colour-code-after-a-carriage-return-hides-the-line
 rejections: 0
 ---
 
