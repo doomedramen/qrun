@@ -76,3 +76,8 @@ P1: jobs overlap, each time, in a lasting setting of the servers that several pe
     not be read counted, on Linux: `a_hidden_boot_is_known_by_its_pid_namespace`, `an_older_qrun_reads_the_name_of_the_directory`, `the_pid_namespace_can_be_read`,
     `only_a_process_that_is_older_than_a_job_shows_that_nothing_was_restarted` and `a_job_is_ended_as_a_whole_where_the_first_process_is_hidden` (exit 5: the job
     lives after `cancel`) all failed.
+  - **Checks**: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build` on macOS: clean. `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`:
+    exit 0 (task 1385, 273 integration tests). On Linux in the OrbStack machine, `scripts/q run -g qrun-linux -- orb -m qrun-linux setsid -w bash ...` with
+    `timeout 600 cargo test --no-fail-fast`: exit 0 (task 1383, 145 unit and 279 integration tests), the new test among them and not skipped.
+  - Seen on the way: started with `orb` from a background command and without `setsid`, `no_record_names_a_group_that_must_not_be_ended` failed once, at
+    `may_end(own + 1)`. The process group then most likely lies outside the machine and reads as 0. With `setsid -w` it passes. Not touched.
