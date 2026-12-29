@@ -458,9 +458,11 @@ In `src/lost.rs`: `a_home_counts_only_if_the_user_database_named_it`.
 `a_job_has_full_priority_whatever_started_the_daemon` (macOS), `each_home_has_its_own_daemon` (the session and the directory:
 Linux). In `src/launch.rs`: `a_detached_process_has_the_usual_umask_and_signals`.
 
+"Starting", a directory that is there: `a_daemon_directory_that_cannot_be_listed_keeps_nobody_from_the_queue`.
+
 "Starting", its end: `an_idle_daemon_ends_itself_and_keeps_the_results` (also not long before the limit),
 `an_unfinished_task_keeps_the_daemon_alive` (also that the usual limit is not one of seconds),
-`a_daemon_that_ends_itself_keeps_the_commands_out`, `no_job_is_lost_or_run_twice_when_the_daemon_ends_itself`,
+`a_daemon_that_ends_itself_keeps_the_commands_out` (with each of the two locks), `no_job_is_lost_or_run_twice_when_the_daemon_ends_itself`,
 `a_slow_wait_does_not_start_one_daemon_after_the_other`.
 
 "How it is launched", macOS only: `a_job_has_full_priority_whatever_started_the_daemon`,

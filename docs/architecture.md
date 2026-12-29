@@ -70,8 +70,11 @@ last `status` call showed, and small files about each task: its processes, who w
 
 1. `queue` (used by `run` and `submit`) resolves the directory, shell-quotes the
    arguments into one line, and finds the project.
-2. It takes an exclusive file lock on the lock file, so that two qrun processes cannot
-   both start a daemon, or both miss each other's task and queue a duplicate. The other
+2. It takes the lock, so that two qrun processes cannot
+   both start a daemon, or both miss each other's task and queue a duplicate. The lock is two exclusive file locks, always taken in
+   this order: on the lock file in the cache, which an older qrun knows too, and on the daemon's directory, which is still the same one when a cache is
+   cleared and the next command makes a new lock file. A directory that cannot be opened or locked is left out
+   ([decision](decisions/2026-12-29-commands-lock-the-daemons-directory-too.md)). The other
    commands take it when the daemon has to be started or a group to be resumed, and while
    they collect or cancel a task or copy its output. A daemon that ends itself because it is idle
    takes it before its last look at its tasks and keeps it until its end, so that no job is queued
@@ -199,7 +202,7 @@ For [the project](features/status.md#the-project) in `status`, a task that is in
 
 An installed qrun and a newer one can use the same daemon at the same time, and either may have
 started it ([daemon](features/daemon.md), "After an upgrade"). So the things they share keep
-their meaning from one version to the next: the lock file, `last-id`, `daemon.lock`, the form of a
+their meaning from one version to the next: the lock file, the lock on the daemon's directory (a qrun from before 2026-12-29 does not know it, so the lock file is still taken, and first), `last-id`, `daemon.lock`, the form of a
 task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names, contents and locks of the files in `waited/`, the names and contents of the files in `projects/`, the names and contents of the records in `jobs/` (`cancel`
 reads those of the running daemon, which removes the record of a job that has ended), the names and fields of the saved files, the launchd label, the command line `qrun daemon` with the `HOME` and
 `QRUN_HOME` that it is given and the mark `QRUN_HOME_OF_USER` (`src/lost.rs`), the command line `qrun detach-daemon` and the lines that it
@@ -227,7 +230,7 @@ table of `status`, `~` is the caller's `HOME`, as in the caller's shell.
 | `~/.config/qrun/config.toml` | Group limits. `QRUN_CONFIG` names another file. |
 | `~/.cache/qrun/logs/` | `YYYYMMDD-HHMMSS.UUUUUUZ-ID.log` (full output) and `.json` (result) per collected task; only `.json` for one that was cancelled before it ran or could not be started. Pruned after 7 days. Mode 0700 if qrun made the folder ([log](features/log.md), "Saved files"). |
 | `~/.cache/qrun/status-last` | The tasks and states the last printed `status` table showed, and when (see [status](features/status.md)). |
-| `~/.cache/qrun/lock` | The lock file. |
+| `~/.cache/qrun/lock` | The lock file. It may be deleted at any time: the commands lock the daemon's directory too. |
 | `~/.local/state/qrun/` | The daemon's own files: its config (written by qrun at each start), the queue, the output of live tasks, the socket, the process id, `launchd.plist` (on macOS, the definition launchd holds), `daemon.lock` (held by the daemon while it lives, with its process id in it), `jobs/` (the process groups of its jobs, and results that the queue lacks), `last-id` (the id of the newest task, written by the commands), `waits/` (the waits that go on inside jobs, written by the commands), `waited/` (a file for each unfinished or uncollected task, by which `status` knows whether its waits were stopped, written by the commands), `projects/` (a file for each such task that belongs to a project, for `status`, written by the commands), and `daemon.log` (started afresh by a new daemon when it is over 1 MB; no command deletes or empties it). Mode 0700. Not in the cache, so that clearing a cache cannot lose a queue. |
 
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,

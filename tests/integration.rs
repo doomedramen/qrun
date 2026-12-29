@@ -6025,6 +6025,107 @@ fn a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice() {
     }
 }
 
+/// Two commands meet while the lock file in the cache is deleted. One of them, `inside`, has looked at the queue and
+/// not queued its job yet. The other must not get in before that: it came after the file was deleted, or it has
+/// waited since before that for a lock on the deleted file, which it gets now.
+/// `same` says whether their command is the same.
+fn two_commands_meet_without_the_lock_file(waited: bool, same: bool) {
+    let e = Env::new("nolock");
+    let (ran, go) = (e.home.join("ran"), e.home.join("go"));
+    e.job("true");
+    // More than one can run, and the new limit is a request between the look at the queue and the job.
+    e.set_limits("test = 4");
+    let submit = |name: &str| {
+        let (ran, go) = (ran.display(), go.display());
+        let script = format!("echo {name} >>'{ran}'; until [ -e '{go}' ]; do sleep 0.05; done");
+        let mut c = e.command();
+        c.args(["submit", "-g", "test", "--", "sh", "-c", &script]);
+        c
+    };
+    let (inside, other) = (submit("a"), submit(if same { "a" } else { "b" }));
+    let path = e.home.join("lock");
+    let start_other: Box<dyn FnOnce() -> Background + Send> = if waited {
+        let old = File::open(&path).unwrap();
+        old.lock().unwrap();
+        let other = Background::start(other);
+        // It waits for the lock by then. If not, this shows less, and does not fail.
+        std::thread::sleep(Duration::from_millis(500));
+        std::fs::remove_file(&path).unwrap();
+        Box::new(move || {
+            drop(old);
+            other
+        })
+    } else {
+        Box::new(move || {
+            std::fs::remove_file(path).unwrap();
+            Background::start(other)
+        })
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let called = e.before_request("Parallel", move || {
+        let mut other = start_other();
+        // On a very slow machine one that gets in may not be seen here. A command gives the daemon 5 s for an answer.
+        let deadline = Instant::now() + Duration::from_millis(1500);
+        let mut got_in = false;
+        while !got_in && Instant::now() < deadline {
+            let c = other.0.as_mut().unwrap();
+            got_in = matches!(c.try_wait(), Ok(Some(_)));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        tx.send((other, got_in)).unwrap();
+    });
+    let inside = Background::start(inside).output();
+    let (other, got_in) = rx.recv_timeout(COMMAND_LIMIT).unwrap();
+    let other = other.output();
+    std::fs::write(&go, "").unwrap();
+    let what = format!("waited: {waited}, same: {same}");
+    let ids = [&inside, &other].map(|o| {
+        assert_eq!(o.status.code(), Some(0), "{what}: {}", err(o));
+        out(o).trim().to_string()
+    });
+    for id in &ids {
+        assert_eq!(e.qrun(&["wait", id]).status.code(), Some(0), "{what}");
+    }
+    assert!(*called.lock().unwrap());
+    let ran = std::fs::read_to_string(&ran).unwrap();
+    assert_eq!(
+        ran.lines().count(),
+        if same { 1 } else { 2 },
+        "{what}: {ran}"
+    );
+    assert_eq!(ids[0] == ids[1], same, "{what}: {ids:?}");
+    assert!(!got_in, "{what}: it got in");
+}
+
+#[test]
+fn a_lock_file_deleted_while_it_is_held_lets_no_second_command_in() {
+    for same in [true, false] {
+        two_commands_meet_without_the_lock_file(false, same);
+    }
+}
+
+#[test]
+fn a_lock_file_deleted_while_a_command_waits_for_it_lets_no_second_command_in() {
+    for same in [true, false] {
+        two_commands_meet_without_the_lock_file(true, same);
+    }
+}
+
+/// Whoever cannot lock the daemon's directory still has the lock in the cache, and the queue.
+#[test]
+fn a_daemon_directory_that_cannot_be_listed_keeps_nobody_from_the_queue() {
+    let e = Env::new("nolist");
+    e.job("true");
+    let mode = |mode| {
+        let mode = PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(e.daemon_file(""), mode).unwrap();
+    };
+    mode(0o300);
+    let o = e.run(&[], &["sh", "-c", "exit 3"]);
+    mode(0o700);
+    assert_eq!(o.status.code(), Some(3), "{}", err(&o));
+}
+
 /// The line of a command that finds a daemon whose files are gone. It names the process and the way out.
 fn assert_names_the_lost_daemon(o: &Output, pid: &str) {
     assert_one_error_line(o, 2);
@@ -6774,7 +6875,7 @@ fn sees_the_lock_taken(e: &Env, lock: &std::fs::File) -> bool {
 }
 
 /// The daemon must take the lock and keep it until its end, or a job could be queued after its last look and be
-/// killed with it. While somebody else has the lock it tries many times and may not end, so one that does without the
+/// killed with it. The lock is two, the file and the daemon's directory, and the rounds take turns with them. While somebody else has the lock it tries many times and may not end, so one that does without the
 /// lock now and then is found in the first round. A round in which the lock was not seen taken after that says nothing
 /// of how long it is kept, and how many of those there are depends on the machine. So the rounds go on until enough
 /// have shown something.
@@ -6787,7 +6888,8 @@ fn a_daemon_that_ends_itself_keeps_the_commands_out() {
         assert!(round < 20, "seen only {seen} times");
         round += 1;
         assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-        let lock = std::fs::File::open(e.home.join("lock")).unwrap();
+        let name = ["lock", "daemon"][round % 2];
+        let lock = std::fs::File::open(e.home.join(name)).unwrap();
         lock.lock().unwrap();
         // On a very slow machine it can have ended before that.
         if e.daemon_ended() {
@@ -6796,7 +6898,7 @@ fn a_daemon_that_ends_itself_keeps_the_commands_out() {
         std::thread::sleep(Duration::from_millis(900));
         assert!(
             !e.daemon_ended(),
-            "round {round}: it ended without the lock"
+            "round {round}: it ended without the lock ({name})"
         );
         lock.unlock().unwrap();
         seen += u32::from(sees_the_lock_taken(&e, &lock));

@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-id-names-another-job.md |
-| Status | accepted |
+| Status | accepted; the consequence about a deleted lock file is overturned by 2026-12-29-commands-lock-the-daemons-directory-too.md (it lets no second process in any more) |
 
 ## Decision
 

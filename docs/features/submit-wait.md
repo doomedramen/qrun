@@ -58,6 +58,8 @@ The tests are in `tests/integration.rs`. What both share with `run` (the queuein
 mean another task: `every_task_has_an_id_and_saved_files_of_its_own`,
 `ids_go_on_after_a_cancel_and_a_restart_of_the_daemon`,
 `a_deleted_memory_of_ids_loses_no_job_and_gives_no_id_twice`,
+`a_lock_file_deleted_while_it_is_held_lets_no_second_command_in`,
+`a_lock_file_deleted_while_a_command_waits_for_it_lets_no_second_command_in` (both also that the same command runs once),
 `an_id_does_not_come_back_after_the_last_one_could_not_be_written`,
 `a_task_that_qrun_did_not_queue_shares_no_id`, `an_id_that_cannot_be_written_down_queues_nothing`.
 

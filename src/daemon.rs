@@ -63,10 +63,22 @@ pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     }
 }
 
+/// `create_private_dir` for the daemon's directory, in a command.
+fn create_daemon_dir() -> Result<()> {
+    let dir = config::daemon_dir();
+    create_private_dir(&dir).map_err(|e| Error::no_access("create", &dir, &e))
+}
+
 /// Held by one qrun process at a time, while it starts the daemon and while it queues a task, and by
 /// a daemon that ends itself.
+///
+/// It is two locks, always taken in this order. The file in the cache is the one that an older qrun knows, but it can
+/// be deleted while somebody holds it or waits for it, and the next process then makes a new one. The daemon's
+/// directory is there for as long as its queue is.
 pub struct Lock {
     _file: File,
+    /// `None` where the directory cannot be opened or locked: that keeps nobody from the queue.
+    _dir: Option<File>,
 }
 
 fn open_lock() -> io::Result<File> {
@@ -103,7 +115,28 @@ fn cannot_lock(e: &io::Error) -> Error {
 pub fn lock() -> Result<Lock> {
     let file = check_lock()?;
     file.lock().map_err(|e| cannot_lock(&e))?;
-    Ok(Lock { _file: file })
+    let dir = match open_daemon_dir() {
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            create_daemon_dir()?;
+            open_daemon_dir()
+        }
+        opened => opened,
+    };
+    let dir = dir.ok().filter(|dir| loop {
+        match dir.lock() {
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            locked => break locked.is_ok(),
+        }
+    });
+    Ok(Lock {
+        _file: file,
+        _dir: dir,
+    })
+}
+
+/// To lock the directory itself needs no file in it, which a sandbox may forbid to create.
+fn open_daemon_dir() -> io::Result<File> {
+    File::open(config::daemon_dir())
 }
 
 /// An error if a sandbox keeps this process from writing to `dir`. Asked before a job is queued whose
@@ -123,7 +156,18 @@ pub fn check_sandbox(dir: &Path) -> Result<()> {
 fn try_lock() -> Option<Lock> {
     let file = open_lock().ok()?;
     file.try_lock().ok()?;
-    Some(Lock { _file: file })
+    let dir = match open_daemon_dir() {
+        Ok(dir) => match dir.try_lock() {
+            Ok(()) => Some(dir),
+            Err(TryLockError::WouldBlock) => return None,
+            Err(TryLockError::Error(_)) => None,
+        },
+        Err(_) => None,
+    };
+    Some(Lock {
+        _file: file,
+        _dir: dir,
+    })
 }
 
 /// See to it that a daemon answers and that all its groups run. Starts one if there is none.
@@ -164,8 +208,7 @@ pub fn ensure_for_job(client: &Client, _lock: &Lock, waits: bool) -> Result<()> 
 /// Start the daemon, wait until it answers, and return its paused groups. Prints what the daemon had to
 /// say, also if it has failed after that, because the next one does not say it again.
 fn start(client: &Client, waits: bool) -> Result<Vec<String>> {
-    let dir = config::daemon_dir();
-    create_private_dir(&dir).map_err(|e| Error::no_access("create", &dir, &e))?;
+    create_daemon_dir()?;
     let log = config::daemon_log();
     let log_start = fs::metadata(&log).map_or(0, |m| m.len());
     let paused = launch_and_wait(client, waits, &log, log_start);
