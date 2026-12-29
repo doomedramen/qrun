@@ -1,13 +1,13 @@
 ---
 title: Give advice in the installer that makes qrun found in a new terminal
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: release
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-the-installers-advice-does-not-make-the-command-found
 rejections: 0
 ---
 
