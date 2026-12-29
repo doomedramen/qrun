@@ -1,6 +1,6 @@
 ---
 title: Do not report ok for a script that was given on standard input and never ran
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: cli
@@ -93,3 +93,4 @@ They will be refused until the call has `</dev/null`, so the line has to name th
   The other tests in `src/input.rs` do not have it: `shutdown` holds for every process that has the socket.
   Evidence: 20 of 20 runs of both in this branch (task 1420), and 20 of 20 of all unit tests with this change on top of 4b7dddb (task 1421). Clippy and fmt pass.
   For a user the same means: if something else that was started at that moment still holds the writer for longer than the look, the job is queued with the extra line and not refused, as with a slow writer.
+- 2026-12-29, closed by the merger: a script on standard input is refused with 125. Review: approved with changes, made. On top of the stack of seven branches: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; `gtimeout 600 cargo test --no-fail-fast` on macOS 465 passed, 0 failed (task 1424); `timeout 600 cargo test --no-fail-fast` on Linux 467 passed, 0 failed, clippy exit 0 (task 1423).

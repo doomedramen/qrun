@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- `run` and `submit` refuse a script given on standard input (exit 125), where they reported ok for a script that never ran.
 - Pruning old logs and results deletes only files that have a name qrun gives, so that other files in those folders stay.
 - The installer's advice names every start file that makes `qrun` found in a new terminal, and it refuses a folder whose name goes wrong in `PATH`.
 - Long worktree names in `status` are cut in the middle, and a leading date first, so that they stay apart.
