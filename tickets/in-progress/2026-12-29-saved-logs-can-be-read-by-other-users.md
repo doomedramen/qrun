@@ -1,13 +1,13 @@
 ---
 title: Keep other users of the machine from reading saved logs and results
-status: open
+status: in-progress
 milestone: 3. Released
-priority: P3
+priority: P2
 area: logs
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-saved-logs-can-be-read-by-other-users
 rejections: 0
 ---
 
@@ -33,3 +33,4 @@ P3: it takes a second account on the machine, and a later version can still chan
 ## Log
 
 - 2026-12-29: filed.
+- 2026-12-29: raised to P2 by the orchestrator: best done before the first release, because later the folders of users are already there.
