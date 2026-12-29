@@ -31,10 +31,10 @@ shows every task with its id, directory and command.
 
 ## Acceptance criteria
 
-- [ ] The sentence in the block leads to the ids whatever another caller did before. Proposed words, 7 bytes longer:
+- [x] The sentence in the block leads to the ids whatever another caller did before. Proposed words, 7 bytes longer:
       "After stopping another agent, look at `qrun status --json` once and cancel its jobs."
-- [ ] `src/instructions.md` and the README say the same (`the_readme_shows_the_instructions_that_qrun_prints` passes).
-- [ ] When `status` prints its one line does not change.
+- [x] `src/instructions.md` and the README say the same (`the_readme_shows_the_instructions_that_qrun_prints` passes).
+- [x] When `status` prints its one line does not change.
 
 ## Notes
 
@@ -48,3 +48,30 @@ shows every task with its id, directory and command.
 ## Log
 
 - 2026-12-28: filed by the researcher.
+- 2026-12-29: implemented, words only. The sentence in `src/instructions.md` and the README has the proposed words. The block went from 3398 to 3405 bytes
+  (`wc -c src/instructions.md`); the docs give no fixed limit, only that it stays short.
+  - `docs/features/status.md`, "A repeated check", says why the block names `--json`. All mentions of `status` in README, `docs/` (without research and
+    decisions) and `src/` were read: no other one sends an agent to plain `status` for an id, except three errors in `src/cmd.rs`, filed as
+    `2026-12-29-errors-send-an-agent-to-a-status-without-ids.md`. The others are for a person, or describe the command.
+  - Trial with the built `qrun`, a `QRUN_HOME` of its own and stdout not a terminal (start of the paths cut):
+
+    ```
+    $ qrun submit -C .../a -- sleep 60; qrun submit -C .../b -- sleep 61
+    A$ qrun status | cat
+      ID GROUP STATE   WAITED    RAN PROJECT DIR              COMMAND
+       0 heavy running   0.3s   0.8s -       …cratchpad/bls/a sleep 60
+       1 heavy queued    1.0s      - -       …cratchpad/bls/b sleep 61
+    B$ qrun status | cat
+    qrun: 1 running, 1 queued, no change since 0.0s ago; do not poll, a wait returns when its task is done
+    B$ qrun status --json | cat
+    [{"command":"sleep 60","dir":".../a","group":"heavy","id":0,"ran_s":0.811,"state":"running","waited_s":0.286},{"command":"sleep 61","dir":".../b","group":"heavy","id":1,"ran_s":0.0,"state":"queued","waited_s":1.079}]
+    C$ qrun status | cat
+    qrun: 1 running, 1 queued, no change since 0.1s ago; do not poll, a wait returns when its task is done
+    $ qrun cancel 1; qrun cancel 0
+    qrun: cancelled task 1
+    qrun: cancelled task 0
+    ```
+
+    The one line comes as before, also after `--json`. No code of `status` changed. The trial's daemon is stopped.
+  - `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: no findings. `cargo test --test docs`: 5 passed, among them
+    `the_readme_shows_the_instructions_that_qrun_prints`.

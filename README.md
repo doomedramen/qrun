@@ -229,7 +229,7 @@ that runs at the same time, so it does not keep a benchmark undisturbed: leave `
   start `qrun wait ID` again.
 - Stopping a `run` or `wait` does not stop the job. Never run CMD without `qrun` because the wait is long or was
   stopped: it would run twice. `qrun cancel ID` stops the job, also for others who wait for it. The ID is in the first
-  output line. After stopping another agent, look at `qrun status` once and cancel its jobs.
+  output line. After stopping another agent, look at `qrun status --json` once and cancel its jobs.
 - Ended without a result line: the exit code is not the job's. After 2 or 125 read the message, else use `qrun wait ID`.
   `killed (exit 137)` may be somebody's cancel.
 - The same command in the same directory and group attaches to the unfinished job, which may miss your latest edits.
