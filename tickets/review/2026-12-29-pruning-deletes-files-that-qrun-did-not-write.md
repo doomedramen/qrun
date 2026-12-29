@@ -27,10 +27,10 @@ P1, although no job is harmed: it destroys a user's files for good, the setting 
 
 ## Acceptance criteria
 
-- [ ] Only names that qrun gives are deleted: `YYYYMMDD-HHMMSS.UUUUUUZ-ID` with `log`, `json` or `part`, and the older form of the name if a decision still wants that pruned (look for it in `docs/decisions/`).
-- [ ] A test with old files of other names (`notes.txt`, `server-2026-01.log`, `fooZ-7.log`) finds them unchanged after a job, and an old log, result and `.part` of qrun gone. It fails without the change.
-- [ ] `saved_files` in `src/cmd.rs`, which takes any name that ends in `Z-NUMBER`, uses the same rule, so that a foreign file neither raises the next id nor is taken for a log.
-- [ ] `docs/features/log.md`, "Pruning", says it.
+- [x] Only names that qrun gives are deleted: `YYYYMMDD-HHMMSS.UUUUUUZ-ID` with `log`, `json` or `part`, and the older form of the name if a decision still wants that pruned (look for it in `docs/decisions/`).
+- [x] A test with old files of other names (`notes.txt`, `server-2026-01.log`, `fooZ-7.log`) finds them unchanged after a job, and an old log, result and `.part` of qrun gone. It fails without the change.
+- [x] `saved_files` in `src/cmd.rs`, which takes any name that ends in `Z-NUMBER`, uses the same rule, so that a foreign file neither raises the next id nor is taken for a log.
+- [x] `docs/features/log.md`, "Pruning", says it.
 
 ## Notes
 
@@ -39,3 +39,23 @@ P1, although no job is harmed: it destroys a user's files for good, the setting 
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-29, implementer: `saved_id` in `src/cmd.rs` reads the id from a name and accepts it only if `log_name` gives the same name for that time and id, with `log`, `json` or `part`. `prune_logs` and
+  `saved_files` both use it. `prune_logs` also asks `daemon::is_own_file`: a plain file of this user, looked at without following links.
+  - **The older form** (`YYYYMMDD-HHMMSS-ID`) is no longer pruned. The decision on names in UTC wanted it, but nothing in such a name says that it is qrun's, and no release wrote it. New decision, to review:
+    `2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md`. From the time of agentq there is only this form, in `~/.cache/agentq/logs`, which qrun never prunes.
+  - **Every other place that deletes something** (`rg 'remove_file|remove_dir|rename|set_len|truncate' src`, without the tests). Three went by less than the whole name and are repaired here:
+    - `jobs::take_over`, at each start of a daemon, renamed and deleted *every* folder in `$QRUN_HOME/daemon/jobs/`, with all that was in it. Now only `BOOT.FAMILY.PID`, also with `.ended`, where `BOOT` begins with a UUID or is
+      `unknown`. `Running::at` skips other folders too, which now stay there. No check of the owner here, on purpose: the jobs of that daemon could still run (see the decision).
+    - `deadlock::wait_of` deleted any unlocked file in `waits/` whose name begins with two numbers (`2026-12-notes.md`). Now only `JOB-TASK-PID`, and only a file of this user.
+    - `waited::delete_all_but` (`waited/`, `projects/`) took `007` and `+9` for ids, and links. Now only the exact number, and only a file of this user.
+  - The rest names its file itself and lists no folder, so it touches only qrun's own names; the owner is not asked there. `cmd`: `.part`, `.log` and `.json` of the task at hand (`save_output`, `save_result`, `result_without_log`, `stop`).
+    `waited::forget`, `project::forget`: the file of one task. `deadlock::Wait`: its own. `results`: the reserve and the notes, `jobs::end_left` and `tidy`: records by number, all in the folder that this daemon made. `jobs`: `state.json.qrun`; an unreadable
+    `state.json` is renamed, not deleted. `launch`: `launchd.plist`, `launchd.trial.plist`. `daemon`: `pueue.pid`; `daemon.lock` and a `daemon.log` over 1 MB are emptied. pueue itself: its socket, `pueue.pid`, and in `task_logs/` the output of
+    a task by its id.
+  - Evidence: `files_that_qrun_did_not_write_stay` fails if the name is not checked in `prune_logs` (`notes.txt` gone), if the kind of file is not (the link gone), and if `take_over` takes every folder (`main.rs` gone); each tried alone.
+    The five unit tests `only_a_name_that_qrun_gives_is_a_saved_file`, `a_file_of_another_user_is_not_our_own`, `a_directory_is_a_daemons_only_by_its_whole_name`, `a_wait_counts_only_while_its_process_holds_it` and
+    `only_the_files_of_tasks_that_are_gone_are_deleted` fail with the checks weakened. That an old log, result and `.part` go (`saved_files_are_deleted_after_a_week`) also held before.
+  - Not tested: pruning beside a file of another user (that needs root; only the check itself is tested), and `Running::at` beside a foreign folder. Not run on Linux; nothing in it depends on the system but the form of `BOOT`, read in the code.
+  - Checks on macOS: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build`: exit 0. `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, 440 passed, 0 failed, 4m39s.
+  - For the merger: `2026-12-29-hidden-proc-lets-a-cancelled-job-go-on` may change `BOOT`. It has to go on beginning with the boot's UUID, or `is_name_of_a_daemon` has to follow, else a new daemon leaves the jobs of a dead one running.
+    `a_directory_is_a_daemons_only_by_its_whole_name` checks the real boot of the machine.
