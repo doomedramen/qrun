@@ -36,8 +36,14 @@ The daemon is started by your systemd user manager if there is one, which needs 
 background process.
 
 In a system service that runs as you (`User=me`: a timer, a CI runner, an agent runner), run `sudo loginctl enable-linger me` once.
+It keeps your systemd user manager running from boot on, also while you are not logged in. The daemon then has your own groups, and none of the service's extra
+groups, limits or protections.
 Without it, or where no user manager runs, a daemon that is started in the service belongs to the service: it has the
 service's limits, and when the service ends, systemd kills it with all jobs, also those that you queued from elsewhere. The command that starts such a daemon says so.
+
+A service with files of its own, as with `PrivateTmp=yes`, needs one thing more: `Environment=XDG_RUNTIME_DIR=/run/user/UID` in the service, with the number that `id -u`
+prints. Do that only if its jobs need none of those files, such as a folder in its `/tmp`: the daemon then runs outside the service and
+does not see them. If they need them, use `qrun run`, so that the service does not end before its job.
 
 When the first process of a container ends, everything in it is killed. So in `docker run IMAGE ...` use `qrun run`, not `qrun submit`.
 

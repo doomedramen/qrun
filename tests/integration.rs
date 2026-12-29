@@ -8413,6 +8413,39 @@ mod linux {
         assert!(!out(&o).contains("XDG_RUNTIME_DIR"), "{}", out(&o));
     }
 
+    /// As a service with `PrivateTmp=yes` has it. Under the user manager the job would not find its folder. The second
+    /// `unshare` gives the user back the own number, by which the manager is found.
+    #[test]
+    fn a_job_whose_folder_only_its_caller_sees_runs_there() {
+        let lingers = "loginctl show-user $(id -u) --property=Linger | grep -x Linger=yes";
+        if in_a_unit(lingers).is_none() {
+            eprintln!("not tested: no user manager that goes on without a session");
+            return;
+        }
+        let e = Env::new("own-files");
+        let script = r#"
+            folder=$1 user=$2 group=$3; shift 3
+            mount -t tmpfs tmpfs "$folder" && cd "$folder" && echo inside >f &&
+            exec unshare --user --map-user=$user --map-group=$group "$@""#;
+        // SAFETY: both have no preconditions and cannot fail.
+        let (user, group) = unsafe { (libc::getuid(), libc::getgid()) };
+        let (user, group) = (user.to_string(), group.to_string());
+        let mut program = vec!["env", "-u", "XDG_RUNTIME_DIR"];
+        program.extend(["-u", "DBUS_SESSION_BUS_ADDRESS"]);
+        program.extend(["unshare", "--user", "--map-root-user", "--mount"]);
+        let folder = e.folder("own").display().to_string();
+        program.extend(["sh", "-c", script, "sh", &folder, &user, &group]);
+        let mut may = Command::new(program[0]);
+        may.args(&program[1..]).arg("true");
+        if !may.output().is_ok_and(|o| o.status.success()) {
+            eprintln!("not tested: this user may not make a user and a mount namespace");
+            return;
+        }
+        let o = e.qrun_under(&program, &["run", "--", "cat", "f"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(out(&o).lines().any(|l| l == "inside"), "{}", out(&o));
+    }
+
     /// A daemon that `Env` cannot find any more. It is killed at the end, also when the test fails.
     struct Lost(String);
 

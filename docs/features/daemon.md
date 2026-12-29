@@ -90,17 +90,28 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   ([Decision](../decisions/2026-12-24-systemd-unit-leaves-processes-alone.md).)
   - `XDG_RUNTIME_DIR` leads to the user manager. In a system service with `User=`, in cron and under `sudo -u` it is not
     set. Then qrun looks for the manager in `/run/user/UID`, if that folder belongs to the user, the user has lingering
-    enabled (`loginctl enable-linger`), and no sandbox as described below is around the command. A variable that is set
+    enabled (`loginctl enable-linger`), the manager sees the same files as the command (it is in the same mount namespace),
+    and no sandbox as described below is around the command. A variable that is set
     stays as it is, also an empty one. A job gets the variable only if its caller had it.
     ([Decision](../decisions/2026-12-29-a-user-manager-nobody-named-counts-only-with-linger.md).)
+  - A daemon in the user manager has the user's own groups, and none of the service's extra groups, limits or protections.
   - Without lingering such a command starts a detached daemon, also while the user is logged in: the user manager would
     end with the user's last session. **When a system service ends, systemd kills a detached daemon that was started in it,
     and every job in it, also those of other commands.** The daemon also keeps the service's limits, such as those on
     memory and tasks. The command that starts such a daemon prints one line on stderr: `qrun: the daemon runs inside
     ci.service, and is killed with its jobs when that service ends; after "sudo loginctl enable-linger 1000" the
     next daemon is kept out of that`. If lingering is enabled already, the line ends with `the systemd user manager of this user, which
-    would keep it out of that, does not answer`. Commands that find the daemon running do not repeat it. Nothing is said in a service that
+    would keep it out of that, does not answer`, or `cannot be reached with this XDG_RUNTIME_DIR` if the variable is set to
+    something else than `/run/user/UID`. Commands that find the daemon running do not repeat it. Nothing is said in a service that
     leaves its processes alone (`KillMode=process`, as `cron.service` has on Debian and Ubuntu).
+  - A service can have files of its own, as with `PrivateTmp=yes`. A job from there might not find its folder under the user
+    manager, so the daemon is a detached process in the service, also with lingering. So it is too if qrun cannot tell. The line then
+    ends with `a daemon outside it may not see the files that only this service has, such as a /tmp of its own; if no job needs
+    those, set XDG_RUNTIME_DIR=/run/user/1000 in the service`, and without lingering also `and run "sudo loginctl enable-linger
+    1000"`. With both, the daemon is started by the user manager, and the jobs outlive the service.
+  - One daemon serves all callers, and jobs see the files that it sees. If it runs already, outside a service that has a `/tmp` of its own,
+    a job from a folder in that `/tmp` is `not started (exit 125)`, with the line `qrun: task 7 cannot start in
+    /tmp/work: No such file or directory`. If there is a folder at the same path outside, the job runs in that one.
   - A user manager that hangs is given up after 10 seconds, and the daemon is a detached process.
   - The detached daemon is no descendant of the command that started it, also not of a blocked `run` or `wait` that
     starts it again. Some agent harnesses stop a command together with all its descendants, and the daemon and all jobs go
@@ -502,11 +513,13 @@ Linux). In `src/launch.rs`: `a_detached_process_has_the_usual_umask_and_signals`
 `a_session_in_a_sandbox_starts_a_daemon_and_says_that_it_ends_with_it`,
 `a_submit_that_would_take_the_daemon_with_it_is_refused`, `a_service_that_starts_the_daemon_ends_no_job` (with a unit of the
 user's in the place of a system service, and only where the user has lingering enabled; also that the job does not get
-`XDG_RUNTIME_DIR`). On both: `what_has_left_its_job_outlives_the_daemon`. In `src/launch.rs`, on
+`XDG_RUNTIME_DIR`), `a_job_whose_folder_only_its_caller_sees_runs_there` (a mount namespace in the place of `PrivateTmp=yes`,
+under the same condition). On both: `what_has_left_its_job_outlives_the_daemon`. In `src/launch.rs`, on
 both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and for a lack of memory),
 `the_end_of_a_detached_daemon_is_told_from_the_end_of_its_parent`, `no_daemon_is_started_where_the_sandbox_would_kill_it`,
 `the_folder_of_the_user_manager_is_found_only_if_nobody_names_one_and_it_is_the_users`,
-`a_program_that_hangs_is_asked_no_longer_than_until_the_end`, `a_system_service_is_known_by_the_control_group`,
+`a_program_that_hangs_is_asked_no_longer_than_until_the_end`, `a_mount_namespace_is_known_by_the_mount_at_its_root`,
+`the_cure_for_a_daemon_in_a_service_is_one_that_works`, `a_system_service_is_known_by_the_control_group`,
 `not_every_service_kills_what_it_leaves`. In
 `src/sandbox.rs`, on both: `what_the_command_of_bubblewrap_leaves_is_killed`,
 `a_session_in_bubblewrap_may_go_on_after_the_command`, `an_ordinary_container_kills_nothing`,
@@ -617,7 +630,7 @@ Not tested:
 - A logout from Linux with systemd, with and without `enable-linger`: it takes a user who logs in and out. By hand in
   [this ticket](../../tickets/done/2026-12/2026-12-24-linux-daemon-outlives-its-caller.md). A logout from macOS, a shutdown
   and a restart of the machine: they would end the tests too, and were not tried.
-- A system service, with and without lingering, cron, `sudo -u`, the line that names the service, and a user manager that
+- A system service, with and without lingering and with a `/tmp` of its own, cron, `sudo -u`, the line that names the service, and a user manager that
   hangs: it takes root. By hand in the ticket `2026-12-29-daemon-of-a-system-service-dies-with-it.md`.
 - Another user and `sudo`: the tests have one user and no password. By hand in a container, with root under a `sudo` that keeps
   `HOME` and with `qrun run -- sudo CMD`, in

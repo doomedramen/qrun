@@ -380,8 +380,8 @@ const RUNTIME_DIRS: &str = "/run/user";
 ///
 /// A system service, cron and `sudo -u` do not set the variable. A daemon that stays in such a service is killed with it.
 /// But a user manager ends with the user's last session, which a detached daemon may outlive. So one that the caller
-/// does not name counts only if the user has lingering enabled. Nor is it looked for in a sandbox, which may have taken
-/// the variable away on purpose.
+/// does not name counts only if the user has lingering enabled, and if jobs find the same files under it as here. Nor is
+/// it looked for in a sandbox, which may have taken the variable away on purpose.
 fn user_manager() -> Option<Option<PathBuf>> {
     let end = Instant::now() + SYSTEMD_LIMIT;
     let answers = |folder: Option<&Path>| {
@@ -396,8 +396,10 @@ fn user_manager() -> Option<Option<PathBuf>> {
     // SAFETY: getuid has no preconditions and cannot fail.
     let uid = unsafe { libc::getuid() };
     let folder = unnamed_folder(env::var_os(RUNTIME_DIR), Path::new(RUNTIME_DIRS), uid)?;
-    let found =
-        sandbox::fate(false) == Fate::LivesOn && lingers(uid, end) && answers(Some(&folder));
+    let found = sandbox::fate(false) == Fate::LivesOn
+        && lingers(uid, end)
+        && has_the_same_files(uid, end)
+        && answers(Some(&folder));
     found.then_some(Some(folder))
 }
 
@@ -418,6 +420,39 @@ fn lingers(uid: u32, end: Instant) -> bool {
     ask(&mut loginctl, end).is_some_and(|answer| answer.trim() == "Linger=yes")
 }
 
+/// Whether the user manager is in the mount namespace of this process. One that does not run is taken to be in that of
+/// process 1. A service can have its own, as with `PrivateTmp=yes`: a job from there may not find its folder elsewhere.
+fn has_the_same_files(uid: u32, end: Instant) -> bool {
+    let mut systemctl = Command::new("systemctl");
+    systemctl.args(["show", "--property=MainPID", "--"]);
+    systemctl.arg(format!("user@{uid}.service"));
+    let Some(manager) = ask(&mut systemctl, end).and_then(|answer| main_pid(&answer)) else {
+        return false;
+    };
+    let root = |process: &str| {
+        let mounts = fs::read_to_string(format!("/proc/{process}/mountinfo")).ok()?;
+        root_mount(&mounts).map(str::to_string)
+    };
+    let own = root("self");
+    own.is_some() && own == root(&manager.max(1).to_string())
+}
+
+/// The process of a service, by what `systemctl show` says. 0 if it does not run.
+fn main_pid(show: &str) -> Option<u32> {
+    show.trim().strip_prefix("MainPID=")?.parse().ok()
+}
+
+/// The number of the mount at `/`, by a `/proc/PID/mountinfo`. No two mount namespaces share a mount, so it tells them
+/// apart. The link `/proc/PID/ns/mnt` would too, but a user may not read that of the user manager, which systemd gives
+/// a capability (`CAP_WAKE_ALARM`, seen with systemd 255).
+fn root_mount(mountinfo: &str) -> Option<&str> {
+    mountinfo.lines().find_map(|line| {
+        let mut fields = line.split(' ');
+        let number = fields.next()?;
+        (fields.nth(3)? == "/").then_some(number)
+    })
+}
+
 /// For whoever has started a detached daemon: a line for the user if it is killed when a system service ends.
 pub fn ends_with_the_service() -> Option<String> {
     let groups = fs::read_to_string("/proc/self/cgroup").ok()?;
@@ -430,15 +465,41 @@ pub fn ends_with_the_service() -> Option<String> {
     }
     // SAFETY: getuid has no preconditions and cannot fail.
     let uid = unsafe { libc::getuid() };
-    let cure = if lingers(uid, end) {
-        "the systemd user manager of this user, which would keep it out of that, does not answer"
-            .into()
-    } else {
-        format!("after \"sudo loginctl enable-linger {uid}\" the next daemon is kept out of that")
-    };
+    let cure = cure(
+        env::var_os(RUNTIME_DIR).as_deref(),
+        uid,
+        lingers(uid, end),
+        has_the_same_files(uid, end),
+    );
     Some(format!(
         "qrun: the daemon runs inside {service}, and is killed with its jobs when that service ends; {cure}\n"
     ))
+}
+
+/// What keeps the next daemon out of a system service whose `XDG_RUNTIME_DIR` is `named`.
+fn cure(named: Option<&OsStr>, uid: u32, lingers: bool, same_files: bool) -> String {
+    let folder = Path::new(RUNTIME_DIRS).join(uid.to_string());
+    let is_right = named.is_some_and(|n| Path::new(n) == folder);
+    let linger = format!("\"sudo loginctl enable-linger {uid}\"");
+    let manager = "the systemd user manager of this user, which would keep it out of that,";
+    if !same_files && !(is_right && lingers) {
+        let set = format!("set {RUNTIME_DIR}={} in the service", folder.display());
+        let steps = match (is_right, lingers) {
+            (false, true) => set,
+            (false, false) => format!("{set} and run {linger}"),
+            (true, _) => format!("run {linger}"),
+        };
+        format!(
+            "a daemon outside it may not see the files that only this service has, such as a /tmp of its own; \
+             if no job needs those, {steps}"
+        )
+    } else if named.is_some() && !is_right {
+        format!("{manager} cannot be reached with this {RUNTIME_DIR}")
+    } else if !lingers {
+        format!("after {linger} the next daemon is kept out of that")
+    } else {
+        format!("{manager} does not answer")
+    }
 }
 
 /// The system service that a process belongs to, by its `/proc/PID/cgroup`. The services of a user manager are in
@@ -755,6 +816,50 @@ mod tests {
         ] {
             assert_eq!(system_service(groups), service, "{groups}");
         }
+    }
+
+    #[test]
+    fn the_cure_for_a_daemon_in_a_service_is_one_that_works() {
+        let right = Some("/run/user/7");
+        let of = |named: Option<&str>, lingers, same| cure(named.map(OsStr::new), 7, lingers, same);
+        let linger = "after \"sudo loginctl enable-linger 7\" the next daemon is kept out of that";
+        assert_eq!(of(None, false, true), linger);
+        assert_eq!(of(right, false, true), linger);
+        for named in [None, right] {
+            assert!(of(named, true, true).ends_with(" does not answer"));
+        }
+        for named in ["/no/such", ""] {
+            for lingers in [true, false] {
+                let line = of(Some(named), lingers, true);
+                let end = " cannot be reached with this XDG_RUNTIME_DIR";
+                assert!(line.ends_with(end), "{line}");
+            }
+        }
+        // With files of its own, lingering alone would change nothing.
+        let set = "if no job needs those, set XDG_RUNTIME_DIR=/run/user/7 in the service";
+        let both = format!("{set} and run \"sudo loginctl enable-linger 7\"");
+        for named in [None, Some("/no/such")] {
+            assert!(of(named, true, false).ends_with(set));
+            assert!(of(named, false, false).ends_with(&both));
+        }
+        assert!(of(right, false, false)
+            .ends_with("if no job needs those, run \"sudo loginctl enable-linger 7\""));
+        assert!(of(right, true, false).ends_with(" does not answer"));
+    }
+
+    #[test]
+    fn a_mount_namespace_is_known_by_the_mount_at_its_root() {
+        let mounts = "154 153 0:5 / /dev rw - devtmpfs none rw\n\
+                      153 90 254:17 / / rw,relatime shared:1 - ext4 /dev/vda rw\n";
+        assert_eq!(root_mount(mounts), Some("153"));
+        assert_eq!(
+            root_mount("154 153 0:5 / /dev rw - devtmpfs none rw\n"),
+            None
+        );
+        assert_eq!(root_mount(""), None);
+        assert_eq!(main_pid("MainPID=812\n"), Some(812));
+        assert_eq!(main_pid("MainPID=0\n"), Some(0));
+        assert_eq!(main_pid(""), None);
     }
 
     #[test]

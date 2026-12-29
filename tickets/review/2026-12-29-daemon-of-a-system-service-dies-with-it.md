@@ -68,5 +68,34 @@ With `Environment=XDG_RUNTIME_DIR=/run/user/UID` in the service the job ended wi
     the folder before the job has started, and then the job does not start (by hand on the Mac: 8 of 8). It waits for the start now: 0 of 60.
   - Mac: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean. `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`, twice, under a load of 180 to 280:
     each time 272 of 273 in `tests/integration.rs` passed, and **`no_code_in_a_name_or_a_command_reaches_the_terminal` failed** (jobs 1390 and 1398). It does not touch
-    this change: its job ends by itself if the Mac is slow, filed as `2026-12-29-a-test-with-codes-in-a-command-fails-on-a-busy-mac.md`. Alone it passed 5 of 5.
+    this change: its job ends by itself if the Mac is slow (mended on the branch `2026-12-29-a-script-on-standard-input-never-runs`). Alone it passed 5 of 5.
     The test files that cargo skips after a failure passed in a run of their own (job 1402).
+- 2026-12-29 (review, first rejection), the reasons to address:
+  1. A service with a `/tmp` of its own works before the change and fails after it (exit 125), and the printed cure causes that. Use the unnamed manager only in
+     the same mount namespace, do not offer `enable-linger` otherwise, name a way that works or none, test it and document it. Document what happens if the daemon runs already.
+  2. Document that a daemon in the user manager has none of the service's groups, limits and protections, and what the `sudo` command changes; a wrong
+     `XDG_RUNTIME_DIR` is not a manager that "does not answer".
+  3. Drop the ticket about the test with codes: the same mend is on another branch.
+  4. Put the repair of `a_job_keeps_its_project_when_the_folder_is_gone` into a commit of its own.
+- 2026-12-29 (implementer, second round): all four done.
+  - The review proposed to compare `/proc/PID/ns/mnt`. Tried with a user with UID 1000: `readlink` of the user manager's link gives nothing, because systemd gives
+    that manager `CAP_WAKE_ALARM`. The daemon would have stayed in the service for every ordinary user. (The review had tried it with UID 501, whose manager has no
+    capability.) `has_the_same_files` compares the number of the mount at `/` in `/proc/PID/mountinfo`, which can be read: 153 in a login, a
+    service and the manager, 471 in a service with its own `/tmp`.
+  - By hand, Ubuntu 24.04, systemd 255, a user made for it with UID 1000, `systemd-run -p User=`:
+
+    | Trial | Result |
+    |---|---|
+    | linger, plain service | daemon in `user@1000.service`, nothing said, exit 0 |
+    | linger, own `/tmp` (`TemporaryFileSystem=`, and a unit with `PrivateTmp=yes`), job in it | detached in the service, line with `set XDG_RUNTIME_DIR=/run/user/1000 in the service`, exit 0 |
+    | the same, job in the home folder, service ends first | exit 137, as the line says |
+    | the same with `Environment=XDG_RUNTIME_DIR=/run/user/1000` | nothing said, exit 3 of the job after the end of the service; a job in the own `/tmp`: `cannot start in`, exit 125 |
+    | no linger, own `/tmp` | the line names both steps; exit 0; after both steps exit 3 of the job, after the end of the service |
+    | no linger, plain service | the line names `enable-linger`; after it the daemon is in `user@1000.service` |
+    | own `/tmp` and `KillMode=process` | the job outlives the service, but the job of a second service ran in the `/tmp` of the first; not recommended |
+    | a login starts the daemon, then a service with its own `/tmp` | `cannot start in /tmp/ds2w: No such file or directory`, exit 125 |
+    | `XDG_RUNTIME_DIR=/nonexistent` in a service | the line ends with `cannot be reached with this XDG_RUNTIME_DIR` |
+    | cron with linger; without | in `user@1000.service`; in `cron.service`, nothing said; exit 3 of the job in both |
+    | `sudo -u` with linger | in `user@1000.service` |
+
+  - `a_job_whose_folder_only_its_caller_sees_runs_there` without the comparison: exit 1 instead of 0, as the job runs in the folder outside.
