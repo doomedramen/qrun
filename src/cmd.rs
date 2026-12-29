@@ -152,7 +152,8 @@ fn without_copy(from: &File, _: &Path, part: &Path, path: &Path, mode: Permissio
 #[cfg(not(target_os = "macos"))]
 fn without_copy(from: &File, source: &Path, part: &Path, path: &Path, mode: Permissions) -> bool {
     // SAFETY: this is only about an open file, and takes no pointer.
-    let lease = |kind| unsafe { libc::fcntl(from.as_raw_fd(), libc::F_SETLEASE, kind) } == 0;
+    let lease =
+        |kind: libc::c_int| unsafe { libc::fcntl(from.as_raw_fd(), libc::F_SETLEASE, kind) } == 0;
     // Linux gives a read lease only for a file that nobody has open for writing. That answer is all it is taken for.
     let moved = lease(libc::F_RDLCK)
         && lease(libc::F_UNLCK)
