@@ -1,6 +1,6 @@
 ---
 title: Keep other users of the machine from reading saved logs and results
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: logs
