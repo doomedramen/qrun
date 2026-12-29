@@ -1,6 +1,6 @@
 ---
 title: Print the text of a line when only a code for the terminal comes after its carriage return
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: cli
@@ -65,3 +65,4 @@ colour, since a job has no terminal.
   | ordinary lines | 3.1 s | 3.3 s |
 
   Peak memory was 7.3 to 8.3 MB for both. 6,000 random lines against a model in Python showed no difference.
+- 2026-12-29, closed by the merger: a line keeps its text when only codes follow its carriage return. Review: approved with changes, made. On top of the stack of seven branches: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; `gtimeout 600 cargo test --no-fail-fast` on macOS 465 passed, 0 failed (task 1424); `timeout 600 cargo test --no-fail-fast` on Linux 467 passed, 0 failed, clippy exit 0 (task 1423).
