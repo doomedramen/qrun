@@ -7,6 +7,7 @@ pub mod daemon;
 pub mod deadlock;
 pub mod fmt;
 pub mod holders;
+pub mod input;
 pub mod jobs;
 pub mod launch;
 pub mod lost;

@@ -10,7 +10,7 @@ job's exit code. This is the main command.
 1. The job runs in the caller's directory, or `-C DIR`, with the caller's environment
    (`CARGO_TARGET_DIR` and the like pass through). A variable whose name or value is not
    UTF-8 is left out, without a message: the daemon cannot take it. The job's input is
-   empty: what is piped into `qrun run` does not reach it.
+   empty: nothing that is given to `qrun run` as input reaches it ("Standard input").
    - Added to its environment are `PUEUE_GROUP` and `PUEUE_WORKER_ID`, which pueue sets, and `QRUN_HOLDERS`
      ([architecture](../architecture.md), "Inside a job").
    - The caller's umask, nice value and limits (`ulimit`) do not reach it. It has those of the daemon
@@ -262,6 +262,33 @@ is said about that.
 - `--tail N`: lines to print. Default 60, or fewer where these are too long ("Output").
 - `-C DIR`: directory to run in.
 
+## Standard input
+
+A job gets no input, so a script that is given to `run` or `submit` that way would never run, and the job would end with exit 0
+all the same. So both look at their own input first, before they take the lock or start a daemon. They take nothing from it.
+([Decision](../decisions/2026-12-29-a-script-on-standard-input-is-refused.md).)
+
+- **All of it is there**: a file with something left to read, or a pipe or socket that holds data and that nobody can write to any more. A
+  here-document is one or the other, depending on the shell. Nothing is queued, also where the same command is in the queue already, and the exit code is 125:
+
+  ```
+  qrun: not queued: a job gets no input, but this command was given some: put a script into a file and run that, or add </dev/null if the input is not for the job
+  ```
+
+  This includes input that was meant for somebody else: the list of a `while read` loop, what git gives to a `pre-push` hook, or the rest of a
+  script that a shell reads from its input. The `</dev/null` goes to the call of qrun there.
+- **A pipe or socket that holds data and still has a writer**: some harnesses keep one shell and write their commands to its input, and what
+  waits there is then the next one. The job is queued, and after the first note comes, on stderr:
+
+  ```
+  qrun: the job does not get the input that waits here: a script goes into a file; </dev/null if it is not for the job
+  ```
+
+- **Anything else** is not worth a word: a terminal, `/dev/null`, a closed input, an empty file, or a pipe or socket without data.
+
+A pipe or socket that is still open is looked at for 0.1 s, and holds up the command by no more than that. What its writer sends later is not noticed:
+`slow | qrun run -- bash -s` can still end with exit 0 for a script that never ran, with the second line or, if nothing came in that time, without a word.
+
 ## A command that is too long
 
 The shell gets the whole command as one string, with its quoting, and the system can refuse that string
@@ -284,6 +311,7 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
     prints its help, which is a little longer and always the same.)
   - The usage line shows where the `--` belongs. No tip says to put an unknown option after the `--`: what stands
     there is the command or the id, so the job would be a wrong one. A tip that names a similar option stays.
+- Input that the job would not get ("Standard input"): one line, exit 125, and nothing is queued.
 - An empty group name (`-g ''`): `qrun: -g needs the name of a group`, exit 125, and nothing is queued.
 - The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)). If it had been given the job already:
   exit 125 (there, "When the queue cannot be saved").
@@ -326,9 +354,8 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 
 "Behaviour": `a_job_sees_nothing_of_the_command_that_started_the_daemon`,
 `a_job_runs_in_the_directory_that_was_named`, `caller_environment_reaches_the_job`,
-`a_variable_that_is_not_utf8_is_left_out`, `a_job_that_reads_its_input_ends_at_once`,
-`a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it`,
-`a_job_that_reads_its_input_is_reported_as_it_was_given`, `a_job_does_not_notice_that_it_is_recorded`,
+`a_variable_that_is_not_utf8_is_left_out`,
+`a_job_does_not_notice_that_it_is_recorded`,
 `a_job_that_has_ended_holds_nothing` (`QRUN_HOLDERS`),
 `a_job_has_the_limits_of_the_daemon_and_not_those_of_the_caller`, `arguments_survive_quoting`,
 `a_job_starts_when_the_path_of_the_caller_holds_no_sh`,
@@ -385,6 +412,11 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 `a_job_outside_the_circle_is_not_refused`, `a_wait_counts_only_while_its_process_holds_it`.
 
 "Options": `a_group_without_a_name_is_never_used`, and the tests of "Behaviour" and "Output".
+
+"Standard input": `a_job_that_reads_its_input_ends_at_once`, `a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it`,
+`a_job_that_reads_its_input_is_reported_as_it_was_given`, `a_script_on_standard_input_is_refused`, `a_refused_input_is_left_as_it_was`,
+`a_shell_that_is_fed_through_a_pipe_can_queue`. In `src/input.rs`: `a_pipe_is_whole_only_once_its_writer_is_gone`,
+`a_socket_is_whole_once_nobody_can_write_to_it`, `a_file_counts_from_where_it_is_read`, `what_is_no_file_pipe_or_socket_holds_nothing`.
 
 "A command that is too long": `a_command_that_is_too_long_is_not_started`.
 

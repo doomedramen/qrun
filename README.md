@@ -240,7 +240,7 @@ that runs at the same time, so it does not keep a benchmark undisturbed: leave `
   benchmark's group, or it slows the benchmark.
 - Benchmarks: compare versions in one job and in turns (A B A B).
   Check CPU time: `qrun run -- /usr/bin/time -p CMD`.
-- One script for steps that belong together, without `qrun` in it.
+- One script for steps that belong together, without `qrun` in it, and in a file: a job gets no input (`<<E`, a pipe).
 - Call it plainly, `qrun run -C DIR -- CMD`: `cd` or a redirection keeps it in your sandbox. If that blocks it, ask
   your user (never set it yourself: it lets out everything) for: Claude Code
   `sandbox.excludedCommands: ["qrun *"]`; Codex `prefix_rule(pattern = ["qrun"], decision = "allow")` in

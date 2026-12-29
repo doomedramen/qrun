@@ -196,7 +196,9 @@ impl Env {
             .env("QRUN_CONFIG", self.home.join("config.toml"))
             .env("NO_COLOR", "1")
             // The tests may run under Gemini CLI themselves.
-            .env("GEMINI_CLI", "0");
+            .env("GEMINI_CLI", "0")
+            // Nor does it count what waits in the input of the tests.
+            .stdin(Stdio::null());
         c
     }
 
@@ -5258,13 +5260,13 @@ fn a_job_does_not_notice_that_it_is_recorded() {
     assert!(names.is_empty(), "variables that differ: {names:?}");
 }
 
-/// The input of a job is empty, whatever that of the `run` is.
+/// The input of a job is empty, whatever that of the `run` is. One without data is not worth a word.
 #[test]
 fn a_job_that_reads_its_input_ends_at_once() {
     let e = Env::new("input");
-    let text = e.home.join("text");
-    std::fs::write(&text, "not for the job\n").unwrap();
-    let file = std::fs::File::open(&text).unwrap();
+    let empty = e.home.join("empty");
+    std::fs::write(&empty, "").unwrap();
+    let file = std::fs::File::open(&empty).unwrap();
     // Nobody writes to the pipe, and it stays open until the `run` has ended.
     for input in [Stdio::null(), file.into(), Stdio::piped()] {
         let mut c = e.command();
@@ -5272,7 +5274,102 @@ fn a_job_that_reads_its_input_ends_at_once() {
         let o = Background::start(c).output_within_10s();
         assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
         assert!(out(&o).starts_with("qrun: no output\n"), "{}", out(&o));
+        assert!(!err(&o).contains("input"), "{}", err(&o));
     }
+}
+
+const INPUT_REFUSED: &str = "qrun: not queued: a job gets no input, but this command was given some: put a script into \
+                             a file and run that, or add </dev/null if the input is not for the job\n";
+
+/// It would never run, and the job would end with exit 0 all the same.
+#[test]
+fn a_script_on_standard_input_is_refused() {
+    let e = Env::new("script");
+    let script = e.home.join("script");
+    std::fs::write(&script, "exit 1\n").unwrap();
+    let script = script.display();
+    let refused = |mut c: Command, what: &str| {
+        c.args(["-g", "test", "--", "bash", "-s"]);
+        let o = Background::start(c).output();
+        assert_eq!(o.status.code(), Some(125), "{what}: {}{}", out(&o), err(&o));
+        assert_eq!((out(&o), err(&o)), (String::new(), INPUT_REFUSED.into()));
+    };
+    for command in ["run", "submit"] {
+        // A here-document is a file for one shell and a pipe for another.
+        for shell in ["sh", "bash"] {
+            for way in ["<<'E'\nexit 1\nE\n".to_string(), format!("<'{script}'")] {
+                let mut c = Command::new(shell);
+                c.envs(e.command().get_envs().filter_map(|(k, v)| Some((k, v?))));
+                c.args(["-c", &format!("\"$@\" {way}"), "sh", QRUN, command]);
+                refused(c, &way);
+            }
+        }
+        // What `cat script | qrun run ...` leaves once `cat` has ended.
+        let (from, mut to) = std::io::pipe().unwrap();
+        to.write_all(b"exit 1\n").unwrap();
+        drop(to);
+        let mut c = e.command();
+        c.arg(command).stdin(from);
+        refused(c, "a pipe");
+    }
+    // It is refused before the lock is taken and before a daemon is started.
+    assert!(!e.home.join("daemon").exists());
+    assert!(!e.home.join("lock").exists());
+}
+
+/// The same line for a command that would attach, and qrun takes nothing from what it refuses.
+#[test]
+fn a_refused_input_is_left_as_it_was() {
+    let e = Env::new("left");
+    let id = e.submit("test", "sleep 60");
+    let text = e.home.join("text");
+    std::fs::write(&text, "one\ntwo\n").unwrap();
+    let script = format!(
+        "{{ read -r line; {QRUN} submit -g test -- sh -c 'sleep 60'; echo \"$? $line\"; cat; }} <'{}'",
+        text.display()
+    );
+    let mut c = Command::new("bash");
+    c.envs(e.command().get_envs().filter_map(|(k, v)| Some((k, v?))));
+    let o = c.args(["-c", &script]).output_in_time();
+    assert_eq!(
+        (out(&o), err(&o)),
+        ("125 one\ntwo\n".into(), INPUT_REFUSED.into())
+    );
+    e.qrun(&["cancel", &id]);
+}
+
+/// Some harnesses keep one shell and write each command to its input, and behind it a line that prints a mark.
+/// That line waits in the input of the command.
+#[test]
+fn a_shell_that_is_fed_through_a_pipe_can_queue() {
+    let e = Env::new("fed");
+    let mut c = Command::new("bash");
+    c.envs(e.command().get_envs().filter_map(|(k, v)| Some((k, v?))));
+    own_files_only(&mut c);
+    c.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut shell = c.spawn().unwrap();
+    let mut input = shell.stdin.take().unwrap();
+    let done = e.home.join("done");
+    let lines = format!(
+        "{QRUN} run -g test -- sh -c 'cat; exit 3'\necho \"mark $?\"\n{QRUN} run -g test -- true </dev/null; : >'{}'\n",
+        done.display()
+    );
+    input.write_all(lines.as_bytes()).unwrap();
+    // The writer stays there until both have ended.
+    let ended = (0..COMMAND_LIMIT.as_secs() * 10).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        done.exists()
+    });
+    drop(input);
+    let o = ended_in_time(shell, "a shell that is fed");
+    assert!(ended, "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("\nmark 3\n"), "{}{}", out(&o), err(&o));
+    let note = "qrun: queued task 0 in group test\nqrun: the job does not get the input that waits here: a script goes \
+                into a file; </dev/null if it is not for the job\n";
+    assert!(err(&o).starts_with(note), "{}", err(&o));
+    assert_eq!(err(&o).matches("input").count(), 1, "{}", err(&o));
 }
 
 /// ripgrep without a path does this: it searches its input if that is a pipe, and else the directory.

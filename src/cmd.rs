@@ -6,6 +6,7 @@ use crate::daemon::{self, Lock};
 use crate::deadlock::{self, Target, Wait};
 use crate::fmt;
 use crate::holders::Holders;
+use crate::input::{self, Input};
 use crate::jobs::{self, Running};
 use crate::out;
 use crate::project::{self, Project, Projects};
@@ -939,6 +940,14 @@ fn queue(
     let dir = dir.canonicalize().map_err(bad)?;
     let dir_s = dir.to_string_lossy().into_owned();
     let line = quote::join(cmd);
+    // Before anything is locked or started.
+    let input = input::look(libc::STDIN_FILENO);
+    if input == Input::Whole {
+        return Err(not_queued(
+            "a job gets no input, but this command was given some: put a script into a file and run that, or add \
+             </dev/null if the input is not for the job",
+        ));
+    }
 
     // Both before the lock, because they can take seconds.
     let project = Project::of(&dir);
@@ -1070,6 +1079,11 @@ fn queue(
             saved => saved.and_then(|()| ours()),
         }
     })?;
+    if input == Input::Fed {
+        queued.note +=
+            "qrun: the job does not get the input that waits here: a script goes into a file; \
+                        </dev/null if it is not for the job\n";
+    }
     queued.wait = job.and_then(|job| Wait::begin(job, queued.id, &lock));
     if waits {
         queued.waiting = Waiting::begin(queued.id);
