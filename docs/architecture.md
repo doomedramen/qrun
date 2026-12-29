@@ -93,11 +93,16 @@ last `status` call showed, and small files about each task: its processes, who w
    again if the daemon goes away before it answers.
 5. `wait_for` asks the daemon for its tasks, with a pause of 250 ms between two questions,
    until the task is done.
-6. `finalize`, under the lock again, copies the daemon's file with the output, byte for
-   byte, and a JSON result file to the log directory, removes the task from the daemon, and
+6. `finalize`, under the lock again, makes the daemon's file with the output the saved log, writes a JSON result file
+   beside it, removes the task from the daemon, and
    prunes ([log](features/log.md), "Pruning"): old saved files, and old finished tasks in the daemon.
-   The copy is written beside the log as `.part` and then renamed, so that a process that reads an
-   earlier copy keeps it whole.
+   - The log is a clone of that file (macOS), or the file itself is moved (Linux, if nobody has it open for writing). Where
+     that cannot be done, and for a job that still runs, it is a copy, byte for byte
+     ([decision](decisions/2026-12-29-a-log-that-cannot-be-saved-hides-no-result.md)).
+   - A copy or a clone is made beside the log as `.part` and then renamed, so that a process that reads an
+     earlier copy keeps it whole.
+   - If the log or the result cannot be saved, the task stays in the daemon, and `Finished` says so in `unsaved`: the result is
+     reported all the same.
 7. `report` prints the header, the tail and the result line, and returns the job's
    exit code.
 

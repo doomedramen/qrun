@@ -341,6 +341,8 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
 - The saved log cannot be read: one line on stderr with the reason, in place of the header and the
   output. If reading fails after some lines were printed, the reason comes after them. Either way the
   result line and the exit code are those of the job.
+- The log or the result cannot be saved, for example because the disk is full: one line on stderr says so and where the output is. The
+  report and the exit code are those of the job ([daemon](daemon.md), "When the queue cannot be saved").
 - If `run` itself is stopped or killed (for example by a harness timeout), the task stays queued
   or running, and `run` says so if it can ("When it is stopped"). Running the same command again re-attaches; `qrun cancel ID` removes
   it. If the job has ended by then, see "A result nobody has read".
@@ -437,6 +439,7 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 `an_error_answer_from_the_daemon_is_one_line`, `a_job_does_not_run_when_the_records_were_deleted`,
 `a_job_that_never_started_is_not_reported_as_failed`,
 `a_log_that_cannot_be_read_is_one_line_and_keeps_the_exit_code`,
+`a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon`,
 `a_run_that_is_killed_leaves_its_queued_job_in_the_queue`,
 `a_run_that_is_killed_leaves_its_running_job_alone`. In `src/cmd.rs`:
 `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.

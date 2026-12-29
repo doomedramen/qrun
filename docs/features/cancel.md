@@ -102,13 +102,14 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
   next daemon would run it. When the queue cannot be saved
   ([decision](../decisions/2026-12-25-cancel-has-the-queue-saved-first.md)):
   - `cancel` finds that out before it does anything. The task stays queued, one line, exit 125:
-    `qrun: task 12 is not cancelled, it is still queued: Failed to save state...`
+    `qrun: task 12 is not cancelled, it is still queued: the daemon cannot write to PATH (is the disk full?)`
   - If it can be saved then, but no longer a moment later when the task is removed, one line, exit 125:
     `qrun: task 12 is cancelled, but the daemon could not save that: REASON; if it ends before it can, the task
     is queued again and runs (qrun status shows it)`. The result `cancelled` is deleted, so a `run` or `wait`
     gets `task 12 is gone`, exit 125, unless it has read the result in that moment.
-- If the log or the result of a task that has ended cannot be saved: one line, `qrun: task 12 has ended, but
-  cannot be collected: cannot write ...`, exit 125. `qrun wait 12` prints the result once there is room.
+- If the log or the result of a task that has ended cannot be saved: one line, `qrun: task 12 has run and ended (exit 137), but its log is
+  not saved: cannot write ...`, exit 125, also if `cancel` has ended it. It says where the output is
+  ([daemon](daemon.md), "When the queue cannot be saved"), and `qrun wait 12` prints the result.
 - An empty log that `log` left for the queued task is deleted.
 - If the task starts running between `cancel` reading it and removing it, `cancel`
   kills it and collects it as a running task. It never prints "cancelled" for a task

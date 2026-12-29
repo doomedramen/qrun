@@ -6859,7 +6859,7 @@ fn an_error_answer_from_the_daemon_is_one_line() {
     let o = e.run(&[], &["true"]);
     set_mode(0o700);
     assert_one_error_line(&o, 125);
-    assert!(err(&o).contains("Failed to save state"), "{}", err(&o));
+    assert_eq!(err(&o), format!("qrun: not queued: {}\n", e.cannot_save()));
 }
 
 #[test]
@@ -9863,6 +9863,38 @@ impl Env {
         Blocked::new(self.daemon_file("state.json.partial"))
     }
 
+    /// Why the daemon refuses something while its queue is blocked.
+    fn cannot_save(&self) -> String {
+        let dir = self.home.join("daemon");
+        format!(
+            "the daemon cannot write to {} (is the disk full?)",
+            dir.display()
+        )
+    }
+
+    /// The daemon's file with the output of a task.
+    fn daemon_output(&self, id: &str) -> PathBuf {
+        let state = self.state();
+        let mut tasks = state["tasks"].as_object().unwrap().iter();
+        let (pueue_id, _) = tasks.find(|(_, t)| number(t) == id).unwrap();
+        self.daemon_file("task_logs")
+            .join(format!("{pueue_id}.log"))
+    }
+
+    /// Checks the line about a task that has ended with `code` and whose log cannot be saved.
+    fn assert_says_unsaved(&self, line: &str, id: &str, code: i32) {
+        assert_eq!(line.lines().count(), 1, "{line}");
+        let start = format!(
+            "qrun: task {id} has run and ended (exit {code}), but its log is not saved: cannot write {}",
+            self.home.join("logs").display()
+        );
+        assert!(line.starts_with(&start), "{line}");
+        let output = self.daemon_output(id);
+        let place = format!("the output is in {}, and qrun wait {id} ", output.display());
+        assert!(line.contains(&place), "{line}");
+        assert!(line.contains("do not run it again"), "{line}");
+    }
+
     /// A script that ends as soon as the file `name` is there.
     fn until(&self, name: &str) -> String {
         let file = self.home.join(name);
@@ -9991,8 +10023,8 @@ fn a_job_that_was_refused_never_runs() {
     let o = e.run(&[], &["sh", "-c", &script]);
     assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
     assert_eq!(e.lines("ran"), 1);
-    let start = "qrun: not queued: Failed to save state";
-    assert!(lines.iter().all(|l| l.starts_with(start)), "{lines:?}");
+    let line = format!("qrun: not queued: {}\n", e.cannot_save());
+    assert_eq!(lines, [line.as_str(); 2]);
 }
 
 /// Whatever `cancel` says, the job it was given never runs after it has said `cancelled`.
@@ -10014,9 +10046,9 @@ fn a_cancel_that_the_queue_cannot_save_leaves_the_task_queued() {
     let run = run.output_within_10s();
     assert_eq!(told, "", "{} runs", e.lines("ran"));
     assert_one_error_line(&o, 125);
-    let start =
-        format!("qrun: task {id} is not cancelled, it is still queued: Failed to save state");
-    assert!(err(&o).starts_with(&start), "{}", err(&o));
+    let why = e.cannot_save();
+    let line = format!("qrun: task {id} is not cancelled, it is still queued: {why}\n");
+    assert_eq!(err(&o), line);
     assert!(e.results(&id).iter().all(|r| r["result"] == "failed"));
     assert_eq!(run.status.code(), Some(5), "{}{}", out(&run), err(&run));
     assert_eq!(e.lines("ran"), 1);
@@ -10251,8 +10283,7 @@ fn a_cancel_that_cannot_save_the_log_names_the_jobs_left() {
     assert_eq!(o.status.code(), Some(125), "{}", err(&o));
     let left = cancelled(&outer, &[("1", "running", "sleep 60")]);
     assert_eq!(out(&o), left.split_once('\n').unwrap().1);
-    let start = format!("qrun: task {outer} has ended, but cannot be collected: cannot write ");
-    assert!(err(&o).starts_with(&start), "{}", err(&o));
+    e.assert_says_unsaved(&err(&o), &outer, 137);
     drop(blocked);
     e.assert_wait(&outer, 137, KILLED);
 }
@@ -10587,7 +10618,7 @@ fn a_job_that_was_lost_with_the_daemon_is_not_called_not_queued() {
     daemon.output();
     assert_one_error_line(&o, 125);
     assert!(err(&o).starts_with(MAY_HAVE_RUN), "{}", err(&o));
-    assert!(err(&o).contains("Failed to save state"), "{}", err(&o));
+    assert!(err(&o).contains(&e.cannot_save()), "{}", err(&o));
     // It was taken back all the same.
     assert_eq!(e.lines("ran"), 0);
 }
@@ -10601,8 +10632,7 @@ fn a_job_whose_group_cannot_be_saved_is_not_queued() {
         let group = format!("for-{command}");
         let o = e.qrun(&[command, "-g", &group, "--", "true"]);
         assert_one_error_line(&o, 125);
-        let start = "qrun: not queued: Failed to save state";
-        assert!(err(&o).starts_with(start), "{}", err(&o));
+        assert_eq!(err(&o), format!("qrun: not queued: {}\n", e.cannot_save()));
     }
 }
 
@@ -10632,7 +10662,7 @@ fn only_a_job_that_is_saved_is_attached_to() {
         let o = call(command);
         assert_one_error_line(&o, 125);
         assert!(err(&o).starts_with(MAY_HAVE_RUN), "{}", err(&o));
-        assert!(err(&o).contains("Failed to save state"), "{}", err(&o));
+        assert!(err(&o).contains(&e.cannot_save()), "{}", err(&o));
     }
     // It is saved now, and is still there when that is not possible any more.
     drop(blocked);
@@ -10646,29 +10676,187 @@ fn only_a_job_that_is_saved_is_attached_to() {
     assert_eq!(e.lines("ran"), 1);
 }
 
+/// How the job ended is known, so `run` and `wait` end with its code and print its output.
 #[test]
 fn a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon() {
-    for extension in ["part", "json"] {
+    for (extension, code) in [("part", 6), ("json", 6), ("part", 0)] {
         let e = Env::new(&format!("full-{extension}"));
         assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-        let script = format!("echo text; {}; exit 6", e.until("go"));
+        let script = format!("echo text; {}; exit {code}", e.until("go"));
         let (run, id) = e.run_beside(&script);
-        let blocked = Blocked::new(e.future_log(&id).with_extension(extension));
+        let log = e.future_log(&id);
+        let blocked = Blocked::new(log.with_extension(extension));
         e.make("go");
         let run = run.output_within_10s();
         let wait = e.wait_beside(&id).output_within_10s();
         for o in [&run, &wait] {
-            assert_eq!(o.status.code(), Some(125), "{}{}", out(o), err(o));
-            assert_eq!(out(o), "");
+            assert_eq!(o.status.code(), Some(code), "{}{}", out(o), err(o));
+            assert!(
+                out(o).starts_with("qrun: 1 line\ntext\nqrun: task "),
+                "{}",
+                out(o)
+            );
+            assert!(out(o).contains(&format!(" (exit {code}), ")), "{}", out(o));
+            // It names a file that is there.
+            assert_eq!(std::fs::read(log_path(o)).unwrap(), b"text\n");
         }
         let note = format!("qrun: queued task {id} in group test\n");
         let line = err(&run).strip_prefix(&note).unwrap().to_string();
         assert_eq!(line, err(&wait));
-        assert_eq!(line.lines().count(), 1, "{line}");
-        assert!(line.starts_with("qrun: cannot write "), "{line}");
+        if extension == "part" {
+            e.assert_says_unsaved(&line, &id, code);
+        } else {
+            assert_eq!(line.lines().count(), 1, "{line}");
+            let result = log.with_extension("json");
+            let why = format!("not saved: cannot write {}: ", result.display());
+            assert!(line.contains(&why), "{line}");
+        }
+        // No second copy takes room.
+        assert!(!(log.exists() && e.daemon_output(&id).exists()));
         assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
         drop(blocked);
-        e.assert_wait(&id, 6, "\ntext\n");
+        let o = e.qrun(&["wait", &id]);
+        assert_eq!(o.status.code(), Some(code), "{}{}", out(&o), err(&o));
+        assert!(out(&o).contains("\ntext\n"), "{}", out(&o));
+        assert_eq!(err(&o), "");
+        assert_eq!(log_path(&o), log);
+        assert_eq!(e.task_state(&id), None);
+    }
+}
+
+#[test]
+fn a_folder_for_logs_that_cannot_be_written_to_hides_no_result() {
+    let e = Env::new("nologs");
+    let logs = e.home.join("logs");
+    std::fs::create_dir(&logs).unwrap();
+    let set_mode = |m| std::fs::set_permissions(&logs, PermissionsExt::from_mode(m)).unwrap();
+    set_mode(0o500);
+    // Root may write there all the same.
+    let writable = std::fs::write(logs.join("probe"), "").is_ok();
+    let id = e.submit("test", "echo text");
+    let [wait, log] = [&["wait", &id][..], &["log", &id]].map(|args| {
+        assert!(within_10s(|| e.task_state(&id).as_deref() == Some("Done")));
+        e.qrun(args)
+    });
+    set_mode(0o700);
+    if writable {
+        return;
+    }
+    assert_eq!(wait.status.code(), Some(0), "{}", err(&wait));
+    assert!(out(&wait).contains("\ntext\n"), "{}", out(&wait));
+    e.assert_says_unsaved(&err(&wait), &id, 0);
+    // What was asked for here is the saved log.
+    assert_one_error_line(&log, 125);
+    assert_eq!(err(&log), err(&wait));
+    e.assert_wait(&id, 0, "\ntext\n");
+    assert_eq!(e.task_state(&id), None);
+}
+
+/// Deleting the file that the line names frees the room that the output takes, and the result can still be had.
+#[test]
+fn an_output_that_was_deleted_leaves_the_result() {
+    let e = Env::new("deleted");
+    let id = e.submit("test", "echo text; exit 6");
+    e.wait_for_state(&id, "Done");
+    let blocked = Blocked::new(e.future_log(&id).with_extension("part"));
+    let o = e.qrun(&["wait", &id]);
+    assert_eq!(o.status.code(), Some(6), "{}", err(&o));
+    assert!(err(&o).contains("delete that file"), "{}", err(&o));
+    std::fs::remove_file(log_path(&o)).unwrap();
+    drop(blocked);
+    e.assert_wait(&id, 6, "qrun: no output\n");
+    assert_eq!(e.task_state(&id), None);
+}
+
+/// Where the first byte of a file is on the disk.
+#[cfg(target_os = "macos")]
+fn place_on_disk(path: &Path) -> i64 {
+    let file = File::open(path).unwrap();
+    // Only what was written out has a place.
+    file.sync_all().unwrap();
+    // SAFETY: all zeros are a valid value, and the call writes only into it.
+    let (done, place) = unsafe {
+        let mut place: libc::log2phys = std::mem::zeroed();
+        place.l2p_contigbytes = 1;
+        let done = libc::fcntl(file.as_raw_fd(), libc::F_LOG2PHYS_EXT, &mut place);
+        (done, place.l2p_devoffset)
+    };
+    assert_ne!(done, -1, "{}", std::io::Error::last_os_error());
+    place
+}
+
+/// It is moved, so it is the same file. What tells is that nothing else could take its number meanwhile: the test
+/// holds it open.
+#[cfg(not(target_os = "macos"))]
+fn place_on_disk(path: &Path) -> u64 {
+    std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(path).unwrap())
+}
+
+#[test]
+fn a_finished_job_is_collected_without_a_second_copy() {
+    let e = Env::new("nocopy");
+    for first in ["wait", "log"] {
+        let id = e.submit("test", "head -c 1000000 /dev/zero | tr '\\0' x; exit 6");
+        e.wait_for_state(&id, "Done");
+        let output = e.daemon_output(&id);
+        let held = File::open(&output).unwrap();
+        let place = place_on_disk(&output);
+        // The last thing it printed can be older than what is pruned.
+        let week_ago = std::time::SystemTime::now() - Duration::from_secs(8 * 86400);
+        held.set_modified(week_ago).unwrap();
+        held.set_permissions(PermissionsExt::from_mode(0o640))
+            .unwrap();
+        let log = e.future_log(&id);
+        let caller = ["sh", "-c", "umask 077; exec \"$@\"", "sh"];
+        let o = e.qrun_under(&caller, &[first, &id]);
+        let code = if first == "wait" { 6 } else { 0 };
+        assert_eq!(o.status.code(), Some(code), "{}", err(&o));
+        assert_eq!(place_on_disk(&log), place, "{first}");
+        assert_eq!(mode(&log), 0o600, "{first}");
+        assert!(!log.with_extension("part").exists());
+        let o = e.qrun(&["wait", &id]);
+        assert_eq!(o.status.code(), Some(6), "{first}: {}", err(&o));
+        assert_eq!(std::fs::metadata(&log).unwrap().len(), 1_000_000);
+        assert_eq!(e.task_state(&id), None);
+        assert!(!output.exists());
+    }
+}
+
+/// What the job has detached holds the daemon's file open, and prints more after the job was collected.
+#[test]
+fn a_saved_log_does_not_change_when_a_detached_process_goes_on_writing() {
+    let e = Env::new("detlog");
+    let script = format!(
+        "{SETSID} sh -c 'echo $$ >{home}/writer; {}; echo more; echo x >{home}/wrote' & {}; echo text",
+        e.until("go"),
+        until_there(&e.home.join("writer")).replace('\'', "\""),
+        home = e.home.display()
+    );
+    let id = e.submit_bash("test", &script);
+    let o = e.qrun(&["wait", &id]);
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    let log = log_path(&o);
+    let before = std::fs::read(&log).unwrap();
+    let writer = std::fs::read_to_string(e.home.join("writer")).unwrap();
+    let goes_on = process(writer.trim()).is_some();
+    e.make("go");
+    let wrote = within_10s(|| e.lines("wrote") == 1);
+    assert!(goes_on && wrote, "nothing has written");
+    assert_eq!(before, b"text\n");
+    assert_eq!(std::fs::read(&log).unwrap(), before);
+}
+
+/// A qrun that was killed after it had moved the output, and before it saved the result.
+#[test]
+fn a_log_whose_result_was_not_saved_yet_is_not_lost() {
+    let e = Env::new("moved");
+    for code in [6, 125] {
+        let id = e.submit("test", &format!("echo text; exit {code}"));
+        e.wait_for_state(&id, "Done");
+        let log = e.future_log(&id);
+        std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+        std::fs::rename(e.daemon_output(&id), &log).unwrap();
+        e.assert_wait(&id, code, "\ntext\n");
         assert_eq!(e.task_state(&id), None);
     }
 }

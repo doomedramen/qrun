@@ -51,6 +51,9 @@ qrun: task 12 cancelled (exit 130), waited 3m12s, ran 0s, no log
 
 A job can end with 2, 125, 130 or 137 too. The result line tells the two apart.
 
+If the disk is full or `logs/` cannot be written to, `run` and `wait` still give the job's result and its exit code. A line on stderr says that the log is not
+saved, where the output is, and how to free its room.
+
 ## How a job runs
 
 - It runs in the caller's directory with the caller's environment (`CARGO_TARGET_DIR` and the like). A variable that is not UTF-8 is left out.

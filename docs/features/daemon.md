@@ -375,18 +375,37 @@ The daemon saves its queue at every change. If it cannot, because the disk is fu
   ([cancel](cancel.md), "Details").
 - **When a job starts or ends at that moment, the daemon ends**, and with it every other running job. That
   is what pueue does. Until the queue can be saved again, every command that needs the daemon ends with
-  one line, exit 2, or, after a job was given to the daemon as above, exit 125.
+  one line, exit 2, or, after a job was given to the daemon as above, exit 125. If the disk is full, the line ends with `if the output of a
+  job filled the disk, delete it in PATH: qrun wait ID still gives the result`. `PATH` is `task_logs` in the daemon's directory.
 - **Once it can be saved again, the next command goes on**, with nothing to repair. Jobs that were queued
   are still there and run.
 - **A job that had ended keeps its own result**, and the jobs that ended with the daemon are reported as
   killed (exit 137). For this the daemon notes the results that it could not save, and keeps 64 KB of the
   disk for that.
+- **The reason in these lines names the folder**, also in those of `cancel`: `the daemon cannot write to PATH (is the disk full?)`. It is a
+  question, because the daemon does not say why it could not write. Any other reason is given in pueue's own words.
 - **A result that could not be noted either is unknown**: `qrun: task 12 result unknown (exit 125), ...`.
   A job may then have done all of its work. It is never reported as killed or as failed.
-- **A log or a result that cannot be saved** when a job is collected: `run` and `wait` print one line, exit
-  125. The task stays in the daemon, and a `wait` once there is room gives its own result.
+- **A log or a result that cannot be saved** when a job is collected, also because `logs/` cannot be written to, hides
+  no result: `run` and `wait` print their report as always and end with the job's own exit code. One line on stderr comes first:
 
-([Decision](../decisions/2026-12-24-results-the-queue-file-lacks.md).)
+  ```
+  qrun: task 12 has run and ended (exit 0), but its log is not saved: cannot write PATH: No space left on device (os error 28); do not run it again for that: the output is in FILE, and qrun wait 12 saves it once that is possible, for example once there is room; if the output itself filled the disk, delete that file
+  ```
+
+  - The task stays in the daemon, and `FILE`, usually the daemon's own file, is the one that the result line names too.
+    Each `wait` prints the same until the log can be saved. Like any finished task that nobody has collected, it is removed after
+    7 days ([log](log.md), "Pruning").
+  - Once `FILE` is deleted its room is free, the output is lost, and `qrun wait 12` still gives the result. qrun does not
+    do that by itself. Emptying it instead (`: >FILE`) does not always free the room of a full APFS disk. While something that the
+    job has detached still has the file open, the room stays taken.
+  - `log` and `cancel` print only this line, exit 125.
+  - A job that did not run has no output, so its line is shorter: `qrun: task 12 has ended without a run (exit 125), but that is not
+    saved: ...`.
+- **Collecting needs no room for a second copy** of the output where `logs/` is on the same file system as the daemon's folder: see
+  [log](log.md), "Saved files".
+
+([Decision](../decisions/2026-12-24-results-the-queue-file-lacks.md), [another](../decisions/2026-12-29-a-log-that-cannot-be-saved-hides-no-result.md) on the log.)
 
 ## After a crash
 
@@ -661,9 +680,12 @@ the tests have no other user.
 `a_cancel_that_the_queue_cannot_save_leaves_the_task_queued`,
 `a_job_that_ended_while_the_queue_could_not_be_saved_keeps_its_result`,
 `a_result_that_could_not_even_be_noted_is_unknown`, `a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon`,
+`a_folder_for_logs_that_cannot_be_written_to_hides_no_result`, `an_output_that_was_deleted_leaves_the_result`,
+`a_cancel_that_cannot_save_the_log_names_the_jobs_left`,
 `a_task_that_comes_back_after_it_was_collected_keeps_its_log`. In `src/jobs.rs`:
 `a_job_that_the_queue_calls_running_gets_the_result_that_is_known`. In `src/results.rs`:
-`only_results_that_are_not_saved_are_noted`.
+`only_results_that_are_not_saved_are_noted`. In `src/pueue.rs`: `only_a_queue_file_that_cannot_be_written_is_no_bug`,
+`a_daemon_that_finds_the_disk_full_says_what_to_delete`.
 
 "After a crash", the jobs: `a_job_is_ended_before_the_next_one_starts_after_a_crash`,
 `the_next_command_ends_what_a_crash_left`, `a_job_is_ended_after_a_panic_of_the_daemon`,
@@ -752,6 +774,8 @@ Not tested:
 - That systemd 243 is enough: only 255 was at hand.
 - Cases in which a lost daemon is not found on Linux, and `setsid CMD &` in a job that ends too early: limits, not promises.
 - A disk that is really full: the tests block a file. By hand, as an image of 24 MB with APFS and with HFS+, in
-  [this ticket](../../tickets/done/2026-12/2026-12-24-queue-file-cannot-be-saved.md).
+  [this ticket](../../tickets/done/2026-12/2026-12-24-queue-file-cannot-be-saved.md), and as one of 20 MB with APFS and a tmpfs on Linux in
+  [this one](../../tickets/done/2026-12/2026-12-29-a-full-disk-hides-the-result-of-a-job.md).
+- The line for a job that did not run and whose result cannot be saved. By reading only.
 - A daemon or a command of an older qrun: the tests have only this one, at another path. Two versions were tried by hand in
   [this ticket](../../tickets/done/2026-12/2026-12-24-end-what-a-finished-job-leaves.md).

@@ -9,7 +9,8 @@ Prints the path of a task's full log, or with `--print` the log itself.
 - For a collected task: the saved log. That needs no daemon ([daemon](daemon.md), "Errors").
 - For a task the daemon still holds (queued, running, or done but not collected): a
   snapshot of what it has printed so far is written to the log path, and that is used. It
-  is empty for a queued task.
+  is empty for a queued task. If a job has ended and its log cannot be saved, one line says where its output is, exit 125
+  ([daemon](daemon.md), "When the queue cannot be saved").
 - For a task that has not ended, one line on stderr says so, with and without `--print`, before anything goes
   to stdout ("A job that has not ended").
 - The log holds the exact bytes the job printed, UTF-8 or not (one exception: "A job that empties its own
@@ -65,6 +66,12 @@ For every collected task, in `~/.cache/qrun/logs/` (or `$QRUN_HOME/logs/`):
   `result`, `exit`, `reason`, `waited_s`, `ran_s`, `log`. A task that was cancelled before it ran or
   is `not started` has only this file, with `log` null. `reason` says why a task is `not started`, and is
   null for every other.
+
+The log of a finished job is not copied, so it needs no room of its own beside the daemon's file: on macOS it is a clone, on Linux the
+daemon's file is moved. The saved log does not change after that, also if something that the job has detached goes on printing. While
+such a process has the file open, Linux copies, and so do both systems where this cannot be done: `logs/` on another file system, or HFS+.
+The time of the file is that of the saving. If the log cannot be saved: [daemon](daemon.md), "When the queue cannot be saved".
+([Decision](../decisions/2026-12-29-a-log-that-cannot-be-saved-hides-no-result.md).)
 
 No two tasks have the same id ([architecture](../architecture.md), "Task identity"), so they
 never share a file, and every process finds the same name whatever its time zone
@@ -142,7 +149,7 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 "Behaviour": `output_is_saved_byte_for_byte`, `a_saved_result_needs_no_daemon`, `log_of_a_queued_job_is_empty`,
 `a_log_that_is_read_does_not_change`, `a_log_is_never_held_in_memory`, `every_command_starts_the_daemon` (no log),
 `a_cancelled_queued_task_is_reported_as_cancelled`, `a_job_that_never_started_is_not_reported_as_failed`,
-`a_job_does_not_run_when_the_records_were_deleted`.
+`a_job_does_not_run_when_the_records_were_deleted`, `a_folder_for_logs_that_cannot_be_written_to_hides_no_result`.
 
 "A job that has not ended": `log_says_that_a_job_has_not_ended`,
 `a_job_that_ends_while_log_runs_is_not_called_running`. That a job can be called running for a moment after its
@@ -156,7 +163,9 @@ hand for the [decision](../decisions/2026-12-24-a-job-can-empty-its-own-log-on-l
 `every_task_has_an_id_and_saved_files_of_its_own`, `a_job_that_never_started_is_not_reported_as_failed` (`reason`),
 `a_cancelled_queued_task_is_reported_as_cancelled`, `saved_results_do_not_depend_on_the_time_zone`,
 `a_waiter_does_not_report_the_result_of_another_task`,
-`a_new_folder_for_logs_is_private_and_an_existing_one_is_not_changed`. In `src/cmd.rs`:
+`a_new_folder_for_logs_is_private_and_an_existing_one_is_not_changed`,
+`a_finished_job_is_collected_without_a_second_copy` (also the time and the mode),
+`a_saved_log_does_not_change_when_a_detached_process_goes_on_writing`, `a_log_whose_result_was_not_saved_yet_is_not_lost`. In `src/cmd.rs`:
 `names_of_saved_results_ignore_the_time_zone_and_sort_by_creation`.
 
 "Result words": `cancel_says_that_a_job_had_already_ended`, `a_cancelled_queued_task_is_reported_as_cancelled`,

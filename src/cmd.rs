@@ -22,8 +22,13 @@ use chrono::{DateTime, Local, NaiveDateTime, Utc};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
-use std::fs::{self, File};
+#[cfg(target_os = "macos")]
+use std::ffi::CString;
+use std::fs::{self, File, Permissions};
 use std::io::{self, ErrorKind, IsTerminal, Read, Seek, Write};
+use std::os::fd::AsRawFd;
+#[cfg(target_os = "macos")]
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -73,6 +78,9 @@ pub struct Finished {
     pub reason: Option<String>,
     /// `None` for a task that never ran.
     pub log: Option<PathBuf>,
+    /// If the log or the result could not be saved, the line that says so. The task is still in the daemon then,
+    /// and `log` can be the daemon's own file.
+    pub unsaved: Option<String>,
 }
 
 fn secs_between(a: Option<DateTime<Utc>>, b: Option<DateTime<Utc>>) -> f64 {
@@ -114,27 +122,76 @@ fn new_log_file(t: &Task) -> Result<PathBuf> {
     Ok(log_file(t.created_at, t.id))
 }
 
-/// Copy what a task has printed so far, byte for byte, to where its log is saved. Returns the path.
-/// The caller holds the lock: a task that is collected meanwhile would leave half a log. A log that
-/// another process is reading is replaced, not changed.
+/// Give the saved log its own time and mode, as if it had been written now. The time says when it is pruned, and a job
+/// can have printed its last line a week before its end.
+fn as_new(file: &File, mode: Permissions) -> io::Result<()> {
+    file.set_permissions(mode)?;
+    file.set_modified(SystemTime::now())
+}
+
+/// Make the daemon's file, open as `from`, the log at `path`, without room for a second copy. False if that cannot
+/// be done; then `part` may be gone, and nothing else has changed. Here `path` gets a clone, which shares the blocks and
+/// not the later changes.
+#[cfg(target_os = "macos")]
+fn without_copy(from: &File, _: &Path, part: &Path, path: &Path, mode: Permissions) -> bool {
+    let Ok(to) = CString::new(part.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // Only a new file can be a clone.
+    let _ = fs::remove_file(part);
+    // SAFETY: an open file and a string that ends with NUL, both of which live longer than the call.
+    let cloned = unsafe { libc::fclonefileat(from.as_raw_fd(), libc::AT_FDCWD, to.as_ptr(), 0) };
+    cloned == 0
+        && File::open(part).is_ok_and(|new| as_new(&new, mode).is_ok())
+        && fs::rename(part, path).is_ok()
+}
+
+/// As above. Here the file itself is moved, because ext4 has no clones, and only if nobody can write to it any more: a
+/// process that the job has detached would go on changing the saved log. It is moved in one step, so a qrun that is
+/// killed leaves it in one of the two places, and `save_output` finds it in both.
+#[cfg(not(target_os = "macos"))]
+fn without_copy(from: &File, source: &Path, part: &Path, path: &Path, mode: Permissions) -> bool {
+    // SAFETY: this is only about an open file, and takes no pointer.
+    let lease = |kind| unsafe { libc::fcntl(from.as_raw_fd(), libc::F_SETLEASE, kind) } == 0;
+    // Linux gives a read lease only for a file that nobody has open for writing. That answer is all it is taken for.
+    let moved = lease(libc::F_RDLCK)
+        && lease(libc::F_UNLCK)
+        && as_new(from, mode).is_ok()
+        && fs::rename(source, path).is_ok();
+    if moved {
+        let _ = fs::remove_file(part);
+    }
+    moved
+}
+
+/// Save what a task has printed so far, byte for byte, as its log. Returns the path. The output of a task that has
+/// ended may be moved there. The caller holds the lock: a task that is collected meanwhile would leave half a log. A
+/// log that another process is reading is replaced, not changed.
 fn save_output(client: &Client, t: &Task) -> Result<PathBuf> {
     let path = new_log_file(t)?;
     let output = client.output(t)?;
     if output.is_none() && path.exists() {
-        // The task was collected before, and the daemon could not save that it removed it.
+        // The task was collected before, and the daemon could not save that it removed it. Or its output was moved,
+        // and its result was not saved.
         return Ok(path);
     }
     let part = path.with_extension("part");
-    let copy = || {
+    let save = || {
         let mut to = File::create(&part)?;
         if let Some(from) = output {
+            let mode = to.metadata()?.permissions();
+            let source = pueue::output_path(t);
+            if t.state.is_done() && without_copy(&from, &source, &part, &path, mode) {
+                return Ok(());
+            }
+            to = File::create(&part)?;
             // Not to the end of the file: a job that prints fast could keep that out of reach.
             let len = from.metadata()?.len();
             io::copy(&mut from.take(len), &mut to)?;
         }
         fs::rename(&part, &path)
     };
-    copy().map_err(|e| {
+    save().map_err(|e| {
         let _ = fs::remove_file(&part);
         Error::fail(format!("qrun: cannot write {}: {e}", path.display()))
     })?;
@@ -225,6 +282,7 @@ fn save_cancelled(t: &Task) -> Result<PathBuf> {
         ran: 0.0,
         reason: None,
         log: None,
+        unsaved: None,
     };
     save_result(&path, t, &fin)?;
     Ok(path)
@@ -268,8 +326,26 @@ fn not_recorded(client: &Client, t: &Task) -> Result<Option<String>> {
     }))
 }
 
-/// Save the log and metadata of a done task, then remove it from the daemon. The caller holds the
-/// lock.
+/// Says that a task has ended although its log or its result could not be saved, for the reason in `e`. `log` is where
+/// its output is, or `None` if it did not run.
+fn unsaved(t: &Task, exit: i32, log: Option<&Path>, e: &Error) -> String {
+    let (id, why) = (t.id, reason(e));
+    match log {
+        Some(log) => format!(
+            "qrun: task {id} has run and ended (exit {exit}), but its log is not saved: {why}; do not run it again for \
+             that: the output is in {}, and qrun wait {id} saves it once that is possible, for example once there is \
+             room; if the output itself filled the disk, delete that file",
+            fmt::plain(&log.display().to_string())
+        ),
+        None => format!(
+            "qrun: task {id} has ended without a run (exit {exit}), but that is not saved: {why}; qrun wait {id} saves \
+             it once that is possible"
+        ),
+    }
+}
+
+/// Save the log and metadata of a done task, then remove it from the daemon. If they cannot be saved, the task stays
+/// there, and what is returned says so: how the job ended is known all the same. The caller holds the lock.
 fn finalize(client: &Client, t: &Task) -> Result<Finished> {
     let State::Done(outcome) = &t.state else {
         return Err(Error::fail(format!("qrun: task {} is not done", t.id)));
@@ -281,17 +357,12 @@ fn finalize(client: &Client, t: &Task) -> Result<Finished> {
         }
         _ => not_recorded(client, t)?,
     };
-    let (path, outcome, log) = match &reason {
-        Some(why) => {
-            let outcome = Outcome::NotStarted(why.clone());
-            (result_without_log(t)?, outcome, None)
-        }
-        None => {
-            let log = save_output(client, t)?;
-            (log.with_extension("json"), outcome.clone(), Some(log))
-        }
+    let (path, outcome) = match &reason {
+        Some(why) => (result_without_log(t), Outcome::NotStarted(why.clone())),
+        None => (save_output(client, t), outcome.clone()),
     };
-    let fin = Finished {
+    let ran = reason.is_none();
+    let mut fin = Finished {
         id: t.id,
         created_at: t.created_at,
         command: t.command.clone(),
@@ -300,9 +371,20 @@ fn finalize(client: &Client, t: &Task) -> Result<Finished> {
         waited: secs_between(t.enqueued, t.start),
         ran: secs_between(t.start, t.end),
         reason,
-        log,
+        log: path.as_ref().ok().filter(|_| ran).cloned(),
+        unsaved: None,
     };
-    save_result(&path, t, &fin)?;
+    if let Err(e) = path.and_then(|p| save_result(&p.with_extension("json"), t, &fin)) {
+        let output = pueue::output_path(t);
+        if ran && (fin.log.is_none() || output.exists()) {
+            // It is all there still. A second copy would only take room, and deleting one of the two would not free it.
+            if let Some(copy) = fin.log.replace(output) {
+                let _ = fs::remove_file(copy);
+            }
+        }
+        fin.unsaved = Some(unsaved(t, fin.exit, fin.log.as_deref(), &e));
+        return Ok(fin);
+    }
     match client.remove(t) {
         Err(e) if e.code == Error::DAEMON => return Err(e),
         // The result is saved. A task that stays behind in the daemon must not hide it.
@@ -329,6 +411,7 @@ fn read_meta(path: &Path) -> Option<Finished> {
             Value::Null => None,
             log => Some(PathBuf::from(log.as_str()?)),
         },
+        unsaved: None,
     })
 }
 
@@ -563,8 +646,12 @@ fn cannot_read(path: &Path, e: io::Error) -> Error {
 }
 
 /// Print `first`, a header, the tail of the log and the final line. Returns the exit code, which is that
-/// of the job also when something cannot be read or printed.
+/// of the job also when something cannot be read, printed or saved.
 fn report(first: String, fin: &Finished, tail: Option<usize>) -> i32 {
+    // Before the rest, so that the result line stays the last one.
+    if let Some(line) = &fin.unsaved {
+        out::error(&Error::fail(line));
+    }
     let open = |path: &Path| File::open(path);
     report_to(first, fin, tail, open, |t| out::stdout(t), out::error)
 }
@@ -1329,9 +1416,17 @@ pub fn log(id: u64, print: bool) -> Result<i32> {
             Some(t) if matches!(t.state, State::Done(Outcome::NotStarted(_))) => return Err(none()),
             Some(t) if not_recorded(&client, &t)?.is_some() => return Err(none()),
             // Not yet collected: all of its output.
-            Some(t) if t.state.is_done() => return Ok((save_output(&client, &t)?, None, None)),
-            // A live task: snapshot what it has printed so far.
-            Some(t) => save_output(&client, &t)?,
+            Some(t) => match &t.state {
+                State::Done(outcome) => {
+                    let path = save_output(&client, &t).map_err(|e| {
+                        let output = pueue::output_path(&t);
+                        Error::fail(unsaved(&t, outcome.exit_code(), Some(&output), &e))
+                    })?;
+                    return Ok((path, None, None));
+                }
+                // A live task: snapshot what it has printed so far.
+                _ => save_output(&client, &t)?,
+            },
             None => {
                 let path = newest_log_file(id)
                     .filter(|p| p.exists())
@@ -1577,7 +1672,16 @@ pub fn cancel(id: u64) -> Result<i32> {
     let mut so_far = so_far.into_inner();
     // Collects a task that was running. For one that was queued this finds the saved result.
     let fin = match wait_for(&client, id, &mut so_far.created, None) {
-        // Its log cannot be saved, for example. What else is known is said all the same.
+        // What else is known is said all the same.
+        Ok(Finished {
+            unsaved: Some(line),
+            ..
+        }) => {
+            if let Ok(tasks) = ask(&client, || client.status()) {
+                let _ = out::stdout(left_lines(&tasks, &waited_for));
+            }
+            return Err(Error::fail(line));
+        }
         Err(e) if e.code != Error::DAEMON => {
             let Ok(tasks) = ask(&client, || client.status()) else {
                 return Err(e);
@@ -1673,6 +1777,7 @@ mod tests {
             ran: 0.0,
             reason: None,
             log: Some("LOG".into()),
+            unsaved: None,
         };
         // It is read to count the lines, to measure them and to print them.
         let open = |_: &Path| {
@@ -1711,6 +1816,7 @@ mod tests {
             ran: 0.0,
             reason: None,
             log: Some("/a\u{1b}[2J\u{9b}H/5.log".into()),
+            unsaved: None,
         };
         let report = |fin: &Finished| {
             let printed = RefCell::new(String::new());

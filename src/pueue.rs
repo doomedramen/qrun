@@ -51,10 +51,19 @@ impl Error {
     pub const QRUN: i32 = 125;
 
     pub fn daemon(reason: &str) -> Error {
+        // The daemon passes on only the text of the error. The number is the same on macOS and Linux.
+        let full = format!("(os error {})", libc::ENOSPC);
+        let cure = match reason.contains(&full) {
+            true => format!(
+                "; if the output of a job filled the disk, delete it in {}: qrun wait ID still gives the result",
+                config::daemon_dir().join("task_logs").display()
+            ),
+            false => String::new(),
+        };
         Error {
             code: Error::DAEMON,
             msg: format!(
-                "qrun: the daemon is not available: {}, log {}",
+                "qrun: the daemon is not available: {}, log {}{cure}",
                 one_line(reason),
                 config::daemon_log().display()
             ),
@@ -614,7 +623,7 @@ impl Client {
 
     /// The daemon's file with the output of a task, or `None` if it has not been started.
     pub fn output(&self, t: &Task) -> Result<Option<File>> {
-        let path = pueue_lib::log::get_log_path(t.pueue_id, &config::daemon_dir());
+        let path = output_path(t);
         match File::open(&path) {
             Ok(f) => Ok(Some(f)),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
@@ -626,10 +635,32 @@ impl Client {
     }
 }
 
+/// The path of the file for `Client::output`.
+pub fn output_path(t: &Task) -> PathBuf {
+    pueue_lib::log::get_log_path(t.pueue_id, &config::daemon_dir())
+}
+
+/// Why the daemon refused a request, on one line. pueue calls each failure to save its queue a bug. Where it could not
+/// write the file, it is none, and pueue does not say which folder it is about. Any other text stays as it is.
+fn refusal(reason: &str) -> String {
+    let cannot_write = [
+        "Failed to save state. This is a bug: Failed to write temp file while saving state.",
+        "Failed to save state. This is a bug: Failed to overwrite old state while saving state",
+    ];
+    if cannot_write.contains(&reason) {
+        let dir = config::daemon_dir();
+        return format!(
+            "the daemon cannot write to {} (is the disk full?)",
+            dir.display()
+        );
+    }
+    one_line(reason)
+}
+
 /// An answer that refuses the request is an error with the daemon's reason.
 fn accepted(answer: Response) -> Result<Response> {
     match answer {
-        Response::Failure(reason) => Err(Error::fail(format!("qrun: {}", one_line(&reason)))),
+        Response::Failure(reason) => Err(Error::fail(format!("qrun: {}", refusal(&reason)))),
         answer => Ok(answer),
     }
 }
@@ -793,6 +824,33 @@ mod tests {
                     Os { code: 20, kind: NotADirectory, message: \"Not a directory\" }";
         assert_eq!(spawn_error(text), "Not a directory");
         assert_eq!(spawn_error("something\nelse"), "something, else");
+    }
+
+    /// These are the words of pueue 4.0.5, in `ok_or_failure_message` and `InternalState::save`.
+    #[test]
+    fn only_a_queue_file_that_cannot_be_written_is_no_bug() {
+        let bug = "Failed to save state. This is a bug: ";
+        for why in [
+            "Failed to write temp file while saving state.",
+            "Failed to overwrite old state while saving state",
+        ] {
+            let text = refusal(&format!("{bug}{why}"));
+            assert!(text.starts_with("the daemon cannot write to "), "{text}");
+            assert!(text.ends_with("/daemon (is the disk full?)"), "{text}");
+        }
+        let other = format!("{bug}Failed to serialize state:");
+        assert_eq!(refusal(&other), other);
+        assert_eq!(refusal("a\nb"), "a, b");
+    }
+
+    #[test]
+    fn a_daemon_that_finds_the_disk_full_says_what_to_delete() {
+        let msg = |code| Error::daemon(&format!("x: {}", io::Error::from_raw_os_error(code))).msg;
+        let full = msg(libc::ENOSPC);
+        assert!(full.contains("delete it in "), "{full}");
+        assert!(full.contains("/task_logs: qrun wait ID "), "{full}");
+        let other = msg(libc::EACCES);
+        assert!(other.ends_with("daemon.log"), "{other}");
     }
 
     #[test]

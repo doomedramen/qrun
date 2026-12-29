@@ -23,6 +23,8 @@ queues and returns at once, `wait` blocks until the task is done.
 
 - Blocks until task ID is done, then prints the same header, tail and result line as
   `run`, and exits with the job's exit code. Several waits on one task all get its result.
+- If the log or the result cannot be saved, it says so in one line on stderr, and the report and the exit code are as always
+  ([daemon](daemon.md), "When the queue cannot be saved").
 - On a task that was already collected, it answers from the saved result of that
   task, whoever collected it, and says so in one line first: see "Which task" in
   [log](log.md). That needs no daemon ([daemon](daemon.md), "Errors").
@@ -68,6 +70,7 @@ mean another task: `every_task_has_an_id_and_saved_files_of_its_own`,
 `run_and_wait_return_within_a_second_of_the_end`, `a_report_has_at_most_25000_characters_by_default` (`--tail`),
 `wait_log_and_cancel_leave_a_later_job_alone`, `a_job_that_an_attached_run_collected_keeps_its_id`,
 `wait_and_log_say_which_task_a_saved_result_belongs_to`, `a_saved_result_needs_no_daemon`,
+`a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon`,
 `a_cancelled_queued_task_is_reported_as_cancelled`, `a_wait_that_would_never_end_is_refused`,
 `a_stopped_run_or_wait_says_that_its_job_goes_on`, `a_line_that_cannot_be_written_keeps_no_stopped_wait`,
 `a_job_and_the_task_it_attached_to_do_not_wait_for_each_other`, `every_command_starts_the_daemon` (an id that was
