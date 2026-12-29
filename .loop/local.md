@@ -48,6 +48,9 @@ of the loop never replaces this file, and the human may edit it at any time.
   that time, and prefer a test that provokes the fault directly over more rounds. Give it a limit of its own, because a test that hangs ends by itself
   never: on 2026-12-27 one held the queue for 7 hours. `scripts/q run -g heavy -- gtimeout 600 cargo test`, and on Linux
   `timeout 600` inside the `bash -lc`.
+- Every role: from the moment your test run starts until it has ended, build nothing in the same worktree, also no `cargo build` or
+  `cargo test --no-run`. The tests start `target/debug/qrun` over and over, and a build replaces it. Tried on 2026-12-29 with one test: a command that starts
+  in that moment is not found, or macOS kills it (signal 9) before it prints anything.
 - Every role: to try qrun on Linux you may use OrbStack on this Mac (the human, 2026-12-24,
   [ticket](../tickets/done/2026-12/2026-12-24-how-agents-run-linux.md)), within these limits:
   - You may start OrbStack, create one Ubuntu machine named `qrun-linux`, download an Ubuntu image and

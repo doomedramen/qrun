@@ -34,3 +34,29 @@ or a job that was really late or had another number of `sleep` processes than ex
 
 - 2026-12-28: filed by the implementer of `2026-12-26-readme-for-a-newcomer.md`.
 - 2026-12-29 (orchestrator): the cause of the first failure stays unknown after 89 rounds without it. That is accepted if the review agrees with what is ruled out: the next failure says what it saw.
+- 2026-12-29 (implementer): what macOS had logged during the two failed runs (`log show`, `launchd` and `XprotectService`), with the label of each daemon
+  matched to its test by the hash of its directory, and what was tried. No test failed by a fault of qrun that could be found.
+  - **`a_command_that_begins_with_a_dash_is_a_command`** (run of 2026-12-29, "still running after 120s"). `run` waited rightly: its job had not ended.
+    - macOS scans a new program at its first start and holds the start until that is done. The test wrote a new program for each name. The hung `run`
+      began at 01:07:49.4. At 01:07:49.602 a scan began that lasted 137.2 s; the test gave up at 01:09:49.4. Of 92 scans in that window only one other took more than 15 s.
+      The log does not name the scanned file, so that this scan was the one of `+x` is very likely, not proven.
+    - Provoked without load: the old test with a program of 1 GB (its scan takes seconds) and a limit of 2 s fails in the same way, `these run:
+      /bin/sh .../-c -a b c`, and `run` has printed only `queued task 1`. The new test passes with the same program and limit.
+      `cancel` ended such a held job in 0.3 s.
+    - Ruled out: the daemon was one and the same process from 01:07:45 to the end, and ended at once on SIGTERM, so it was neither lost nor hung nor started again; no
+      crash report of qrun or a shell from that time. What `run` asks the daemon has a limit for each answer.
+    - Now: one program with three links, started once by the test before the limit counts.
+  - **`a_daemon_whose_directory_was_moved_does_not_end_under_its_job`** (the same run). Its daemon may be idle for 500 ms, and launchd logged a second one at
+    01:07:59.999, started by the `submit` that came later than that. A test at fault. Now the `submit` starts the first daemon itself, which cannot end before it has the job, and the job
+    ends when the test says so, not after 4 s.
+  - **The replaced program** (same run) explains neither. A `run` that waits goes on when its program is replaced (16 of 16, by rename and by link). Replaced every 0.3 s during the
+    second test, 9 of 72 rounds failed, each within 5 s and never by hanging: the program was not found, or killed by signal 9 before it printed. Hence the new line in `.loop/local.md`.
+  - **`a_job_does_not_go_on_while_it_is_ended`** (run of 2026-12-28, this ticket): the cause is not known. Known is:
+    - It was not a slow machine. Of its 12 jobs, 11 had all their `sleep` and were being ended 0.5 to 1.3 s after their daemons had started. Only one
+      (`hup2-KILL`) did not get there in 10 s, though its shell had already noted a line.
+    - Not a replaced program: that branch had changed nothing in `src/`. Not a scan either, as far as one can tell: its job starts only programs of the system. The daemon was not lost:
+      one process until the test ended it. No crash report of a shell from that time.
+    - Not seen again: 0 of 89 rounds alone, some at a load of 23. `ps` gave a group in 3000 of 3000 tries.
+    - One way that fits, not shown: if the shell cannot start `ps`, it notes an empty line, and the test then looks for a group without a number. That fails at once now and says so.
+    - The next failure explains itself: number of `sleep`, state and output of the task, and its processes. A `run` that takes too long shows what it has printed and which jobs run.
+  - The ticket on the two Mac tests (`2026-12-29-two-mac-tests-fail-under-load.md`, on another branch) has other causes than this one. Both of its criteria are met here.

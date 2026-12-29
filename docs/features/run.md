@@ -83,7 +83,9 @@ A log is read in pieces, so its size does not matter for the memory qrun needs.
 
 `waited` is time in the queue; `ran` is the job's run time. `ran` is up to 0.3 seconds too long, because the
 daemon looks for finished jobs every 300 ms: a job that does nothing shows `ran 0.3s`. To time something
-short, measure inside the job. The result word
+short, measure inside the job. On macOS the first start of a new or changed program is part of `ran`, too: the system scans the
+file first, and until that is done the program does not begin. Mostly that takes milliseconds, on a busy Mac it can take minutes (one scan
+of 137 s was logged). `run` goes on waiting, and `cancel` ends such a job as any other. The result word
 is `ok` for exit 0 and otherwise names what happened: [log](log.md), "Result words", lists them all. The
 result line is green on exit 0 and red otherwise, when colour is on.
 

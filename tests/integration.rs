@@ -50,6 +50,21 @@ fn process(pid: &str) -> Option<String> {
     (!line.is_empty() && !line.starts_with('Z')).then_some(line)
 }
 
+/// The processes that `is_own` picks by the numbers of the group, the process and its parent, and by the line itself,
+/// for the message of a test that fails. After the numbers come state, age and command.
+fn listed(is_own: impl Fn(&[&str], &str) -> bool) -> String {
+    let o = Command::new("ps")
+        .args(["-A", "-o", "pgid=,pid=,ppid=,stat=,etime=,command="])
+        .output()
+        .unwrap();
+    let all = out(&o);
+    let own = all.lines().filter(|l| {
+        let numbers: Vec<&str> = l.split_whitespace().take(3).collect();
+        is_own(&numbers, l)
+    });
+    own.collect::<Vec<_>>().join("\n")
+}
+
 fn signal(pid: &str, name: &str) {
     let s = Command::new("kill").args([name, pid]).status().unwrap();
     assert!(s.success(), "kill {name} {pid}");
@@ -76,22 +91,34 @@ fn own_files_only(c: &mut Command) -> &mut Command {
 const COMMAND_LIMIT: Duration = Duration::from_secs(120);
 
 /// What a command of qrun has printed, once it has ended. Fails if that takes too long: a `run` or a `wait` goes on for
-/// as long as its job does not end. `what` says which one it is.
+/// as long as its job does not end. `what` says which one it is. The message shows what it has printed, and which of the
+/// tests' jobs run.
 fn ended_in_time(c: Child, what: &str) -> Output {
     let pid = c.id().to_string();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || tx.send(c.wait_with_output().unwrap()));
     rx.recv_timeout(COMMAND_LIMIT).unwrap_or_else(|_| {
+        let homes = format!("-{}-", std::process::id());
+        let run = listed(|n, l| n[1..].contains(&&*pid) || l.contains("/q-") && l.contains(&homes));
         // Otherwise it would start the daemon again once that is stopped.
         let _ = Command::new("kill").args(["-KILL", &pid]).status();
-        panic!("still running after {COMMAND_LIMIT:?}: {what}")
+        let printed = match rx.recv_timeout(Duration::from_secs(10)) {
+            Ok(o) => format!("{:?} and {:?}", out(&o), err(&o)),
+            Err(_) => "unknown, something else holds its output open".into(),
+        };
+        panic!(
+            "still running after {COMMAND_LIMIT:?}: process {pid}, {what}\nprinted: {printed}\nthese run:\n{run}"
+        )
     })
 }
 
-/// The arguments of a command.
+/// The arguments of a command, and its `QRUN_HOME`.
 fn named(c: &Command) -> String {
     let args: Vec<_> = c.get_args().map(OsStr::to_string_lossy).collect();
-    args.join(" ")
+    let mut envs = c.get_envs();
+    let home = envs.find_map(|(k, v)| v.filter(|_| k == "QRUN_HOME"));
+    let home = home.unwrap_or_default().to_string_lossy();
+    format!("{} in {home}", args.join(" "))
 }
 
 trait InTime {
@@ -612,10 +639,18 @@ fn a_command_that_begins_with_a_dash_is_a_command() {
     assert!(lines[1].ends_with("not found"), "{text}");
 
     let path = format!("{}:{}", e.home.display(), std::env::var("PATH").unwrap());
-    for name in ["-c", "--", "+x"] {
-        let program = e.home.join(name);
-        std::fs::write(&program, "#!/bin/sh\nprintf '[%s]' \"$@\"\nexit 3\n").unwrap();
-        std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    let names = ["-c", "--", "+x"];
+    let program = e.home.join("program");
+    std::fs::write(&program, "#!/bin/sh\nprintf '[%s]' \"$@\"\nexit 3\n").unwrap();
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    for name in names {
+        std::fs::hard_link(&program, e.home.join(name)).unwrap();
+    }
+    // macOS scans a new program at its first start and holds it until that is done. On a busy machine that took longer
+    // than a command may take here. This start waits for the scan, which counts for all links that are there by now.
+    let o = Command::new(&program).output().unwrap();
+    assert_eq!(o.status.code(), Some(3));
+    for name in names {
         let mut c = e.command();
         c.env("PATH", &path);
         c.args(["run", "-g", "test", "--", name, "-a", "b c"]);
@@ -3936,7 +3971,28 @@ impl Env {
             pgid.ends_with('\n')
         });
         assert!(noted, "job {name} has not started");
+        // A shell that could not start `ps` has noted an empty line.
+        let known = pgid.trim().parse::<i32>().is_ok();
+        assert!(known, "job {name} has noted {pgid:?} as its group");
         JobGroup(pgid.trim().to_string())
+    }
+
+    /// Wait until so many `sleep` run in the process group of a job. If they do not, the message says what became of
+    /// the job.
+    fn wait_for_sleeps(&self, id: &str, group: &JobGroup, number: usize) {
+        if within_10s(|| group.sleeps() == number) {
+            return;
+        }
+        let home = self.home.to_str().unwrap();
+        let run = listed(|n, l| n.first() == Some(&&*group.0) || l.contains(home));
+        let printed = out(&self.qrun(&["log", "--print", id]));
+        panic!(
+            "{} and not {number} sleep in group {} after 10s; task {id} is {:?} and has printed {printed:?}; these \
+             run:\n{run}",
+            group.sleeps(),
+            group.0,
+            self.task_state(id),
+        );
     }
 
     /// Kill the daemon, so that it cannot stop its jobs. Returns once it is gone.
@@ -4114,7 +4170,7 @@ fn a_job_does_not_go_on_while_it_is_ended() {
                 };
                 let id = e.submit_bash("test", &script);
                 let group = e.job_group("a");
-                assert!(within_10s(|| group.sleeps() == sleeps), "not started");
+                e.wait_for_sleeps(&id, &group, sleeps);
                 let next = e.submit("test", &e.check_alone("a"));
 
                 e.end_job(&id, how);
@@ -6529,40 +6585,51 @@ fn what_has_left_its_job_outlives_the_daemon() {
 fn a_daemon_whose_directory_was_moved_does_not_end_under_its_job() {
     let e = Env::new("moved");
     e.idle_limit(500);
-    let by_hand = || {
-        let mut c = e.command();
-        c.arg("daemon");
-        Background::start(c)
-    };
-    let first = by_hand();
-    let first_pid = first.0.as_ref().unwrap().id().to_string();
-    assert!(within_10s(|| e.daemon_pid().is_some()));
     let (began, done) = (e.home.join("began"), e.home.join("done"));
     let (b, d) = (began.display(), done.display());
-    let id = e.submit("test", &format!("echo >'{b}'; sleep 4; echo >'{d}'"));
-    assert_eq!(e.daemon_pid(), Some(first_pid.clone()));
+    // It starts the first daemon as well, which then has the job before it can end itself.
+    let id = e.submit(
+        "test",
+        &format!("echo >'{b}'; {}; echo >'{d}'", e.until("go")),
+    );
+    let first_pid = e.daemon_pid().expect("a running daemon");
+    let first = Unreachable(first_pid.clone());
     // Not only the state `Running`, which can come before the job is recorded in the directory. And not only the
     // file, which can come before the daemon has saved the queue there.
     assert!(within_10s(|| began.exists()), "the job does not run");
     e.wait_for_state(&id, "Running");
     std::fs::rename(e.home.join("daemon"), e.home.join("away")).unwrap();
-    let second = by_hand();
+    let mut c = e.command();
+    c.arg("daemon");
+    let second = Background::start(c);
     assert!(within_10s(|| e.daemon_file("socket").exists()));
     let o = e.qrun(&["status"]);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     let second_pid = e.daemon_pid();
     assert!(second_pid.is_some() && second_pid != Some(first_pid.clone()));
-    assert!(!done.exists(), "the job ended before the second daemon ran");
 
-    let ended = || process(&first_pid).is_none();
-    assert!(within_10s(|| done.exists() || ended()), "no end of the job");
-    assert!(done.exists(), "the job was killed");
-    assert!(!ended(), "the first daemon ended");
+    // Four times its limit.
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(process(&first_pid).is_some(), "the first daemon ended");
+    e.make("go");
+    assert!(within_10s(|| done.exists()), "the job was killed");
     // The second one before the first, which takes away the second's `pueue.pid` when it ends.
     e.stop_daemon();
     second.output();
-    signal(&first_pid, "-TERM");
-    first.output();
+    drop(first);
+    assert!(process(&first_pid).is_none(), "still running");
+}
+
+/// A daemon that no command finds any more. It is ended when this is dropped.
+struct Unreachable(String);
+
+impl Drop for Unreachable {
+    fn drop(&mut self) {
+        let _ = Command::new("kill").args(["-TERM", &self.0]).status();
+        if !within_10s(|| process(&self.0).is_none()) {
+            let _ = Command::new("kill").args(["-KILL", &self.0]).status();
+        }
+    }
 }
 
 /// Wait until the daemon ends itself, while no command runs: nobody else takes the lock of the
