@@ -1,13 +1,13 @@
 ---
 title: Delete only qrun's own files when old logs are pruned
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: logs
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-pruning-deletes-files-that-qrun-did-not-write
 rejections: 0
 ---
 
