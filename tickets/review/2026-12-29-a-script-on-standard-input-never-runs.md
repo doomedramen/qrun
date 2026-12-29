@@ -1,6 +1,6 @@
 ---
 title: Do not report ok for a script that was given on standard input and never ran
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: cli
