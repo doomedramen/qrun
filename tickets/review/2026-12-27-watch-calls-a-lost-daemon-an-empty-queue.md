@@ -1,6 +1,6 @@
 ---
 title: Do not let status --watch call the queue empty while a daemon it cannot reach runs a job
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: cli
