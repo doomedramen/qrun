@@ -59,7 +59,7 @@ takes a home folder that others may enter.
     - Go on working: root's folder with mode 0777 for user 1000, root with `HOME=/home/ubuntu` (uses `/root`, with the line about the other home).
     - A folder of the Mac in a container of OrbStack: `stat` shows it as 0 for root and as 1000 for user 1000, so nobody is refused.
     - macOS, an image attached with `hdiutil attach -owners off`: folders look like the caller's, so the check refuses nobody, but launchd does (`Bootstrap failed: 5`), also with the
-      version from `main`. With `-owners on` it works. Filed as `2026-12-29-no-daemon-on-a-volume-that-ignores-owners.md`. `QRUN_HOME=/private/var/networkd` (user 24): the line, exit 2.
+      version from `main`. With `-owners on` it works. That is known, point 1 of `2026-12-29-error-lines-that-do-not-name-the-cure.md`. `QRUN_HOME=/private/var/networkd` (user 24): the line, exit 2.
     - Not tried: Docker Desktop, NFS (root squash, owners that are not translated), root on a macOS volume that ignores owners. The decision says what to expect.
   - **Links and swaps**: bob's link to alice's own folder is refused, also written with a `/` at its end; alice's own link works. bob moves the folder away under a waiting `run` (`/tmp` with mode 0777) and puts his own
     there: exit 2, nothing written into his; before, the old version made `lock` in it. bob's `daemon/` in alice's folder of mode 0777: exit 2, nothing in it.
@@ -70,3 +70,7 @@ takes a home folder that others may enter.
     `a_lock_that_is_held_gets_its_mode_and_stays_held`. With the change taken out of the source: `only_the_user_and_root_may_own_a_folder`, `a_folder_or_a_link_of_another_user_is_found`,
     `a_lock_is_for_this_user_only_and_stays_the_same_file`, `a_cache_folder_that_is_missing_is_made_for_this_user_only`. `the_refusal_is_one_line_...` tests a function that was not there. The integration tests
     also passed as root in a container.
+  - Checks on the version rebased onto `main`: `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo test --no-run` on macOS: exit 0. Full suite on Linux (`scripts/q run -g qrun-linux`,
+    task 1427): exit 0, 288 integration tests and 166 unit tests, 0 failed.
+  - Full suite on macOS (`scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast`, task 1429): exit 101, one of 281 integration tests failed, `the_leader_of_a_session_or_group_can_have_ended_before_the_job_is_ended`
+    for `cancel`: two processes of the job were still there. This change does not touch that code. Alone it then passed 12 of 12. Filed as `2026-12-29-two-processes-of-a-cancelled-job-were-left-on-macos.md`.

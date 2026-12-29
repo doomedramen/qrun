@@ -47,7 +47,7 @@ Tried on 2026-12-29, the commands and results are in the log of the ticket:
   Where nobody at all is known, the caller is `nobody` too, and nothing is refused.
 - Not refused: a folder of the Mac in a container of OrbStack, which shows every file as the caller's; a folder of root with mode 0777; `sudo qrun` with `HOME` kept, which
   uses the folder of root; a volume of macOS that ignores owners, where every folder looks like the ordinary user's. There launchd refuses to start a daemon, with
-  this check and without it ([ticket](../../tickets/open/2026-12-29-no-daemon-on-a-volume-that-ignores-owners.md)).
+  this check and without it ([ticket](../../tickets/open/2026-12-29-error-lines-that-do-not-name-the-cure.md)).
 
 Not tried, for lack of such a system: Docker Desktop, whose shared folders are said to show files as the caller's too; NFS; root on a volume of macOS that ignores owners, which takes `sudo`.
 On NFS with root squash a folder that root makes belongs to `nobody`, so there even a new one is refused, and the same goes for a home folder on NFS whose
