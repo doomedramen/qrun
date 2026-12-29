@@ -139,6 +139,7 @@ cpu = 2
 - A group is made on first use. One that is not in the file has a limit of 1.
 - An edit of the file takes effect on the next `run` or `submit` in that group. Lowering a limit does not stop running jobs.
 - A limit is a whole number of 1 or more that fits in 32 bits. Anything else is an error (exit 125), and nothing is queued.
+- A misspelled name in the file is no error: with `[group]` in place of `[groups]`, or `gpus` for the group `gpu`, the limit stays 1.
 
 ## Settings
 

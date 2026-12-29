@@ -5,7 +5,8 @@
 - Rust, edition 2021, Rust 1.89 or newer. One binary crate `qrun` with a library
   (`src/lib.rs`) so the parts can be unit-tested. The library is no public interface, and its first doc comment
   says so ([decision](decisions/2026-12-26-how-the-first-release-is-made.md), 7).
-- `clap` (CLI parsing, with `derive`), `serde_json`, `toml`, `chrono`.
+- `clap` (CLI parsing, with `derive`), `serde_json`, `toml`, `chrono`, `libc` (calls to the system), `unicode-width` (how many columns a
+  character takes in the table of `status`).
 - [pueue](https://github.com/Nukesor/pueue), built in: the crates `pueue` (its daemon)
   and `pueue-lib` (its client and message types), both pinned to an exact version.
 - `tracing` and `tracing-subscriber`, in the versions that pueue uses, write the daemon's log and follow it.
@@ -16,14 +17,15 @@
 
 pueue owns the queue and the running of jobs. qrun is a thin layer around it: it runs
 pueue's daemon from its own binary, privately, and talks to it over a Unix socket. qrun
-itself stores only finished logs and results, a lock file, the last task id, and what the
-last `status` call showed.
+itself stores only finished logs and results, a lock file, the last task id, what the
+last `status` call showed, and small files about each task: its processes, who waits for it, and its project
+([where data lives](#where-data-lives)).
 
 ## Parts
 
 | File | Holds |
 |---|---|
-| `src/main.rs` | The clap CLI: parses arguments, calls one function in `cmd`, exits with its code. |
+| `src/main.rs` | The clap CLI: parses arguments, calls one function, for most commands in `cmd`, and exits with its code. Also keeps a usage error short. |
 | `src/instructions.md` | The block for agents that `qrun instructions` prints, built into the program ([instructions](features/instructions.md)). |
 | `src/cmd.rs` | The commands (`run`, `submit`, `wait`, `status`, `log`, `cancel`), dedupe, saving results, pruning, the printed report. |
 | `src/daemon.rs` | The built-in daemon: the hidden command `qrun daemon` that runs it, its config, starting it on demand, and its end when it is idle ([daemon](features/daemon.md)). |
@@ -37,7 +39,7 @@ last `status` call showed.
 | `src/sandbox.rs` | Whether a sandbox is the reason for a permission error, and the line that says so ([daemon](features/daemon.md), "Errors"). Whether a sandbox kills a daemon that is started in it, and when. |
 | `src/project.rs` | Which project a task belongs to ([which project](#which-project-a-task-belongs-to)). |
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
-| `src/config.rs` | Group limits from the config file, and the paths. |
+| `src/config.rs` | Group limits from the config file, the paths, and the home folder of the user. |
 | `src/fmt.rs` | Durations, and texts cut to the columns of the status table, at the end or at the start. |
 | `src/tail.rs` | The end of a log as `run` and `wait` print it: which lines, how much of each, and the header. |
 | `src/out.rs` | Writes to stdout and stderr, where a reader that went away is not an error ("Exit codes" below). |
@@ -49,18 +51,25 @@ last `status` call showed.
 | `tests/integration.rs` | End-to-end tests. |
 | `scripts/q` | Queues the heavy commands of this project's own loop ([dogfooding](#dogfooding)). Not part of the tool. |
 | `tests/q.rs` | Tests of `scripts/q`. |
+| `tests/docs.rs` | Checks that the tests named in the feature docs exist, and that the README shows the block of `qrun instructions`. |
 | `scripts/overlap-demo.sh` | Shows what qrun is for: two benchmark runs at the same moment, first directly, where they overlap and take about twice as long, then through a qrun daemon of its own, where they do not. Evidence for the milestone reviews, not a test. It loads every core for about 20 seconds, so the loop runs it through `scripts/q`. |
 | `scripts/licences` | Writes the licence texts that go along with a binary ([licences](#licences)). |
 | `scripts/licence-notices.awk` | Finds the notices in source files, for `scripts/licences`. |
 | `scripts/licence-texts/` | The texts that `scripts/licences` cannot find in the crates or in the Rust toolchain, and `looked-at.txt`, the notices in source files that somebody has read. |
 | `tests/licences.rs` | Tests of `scripts/licences`. |
+| `scripts/install.sh` | The pattern of the [install script](#the-install-script). |
+| `tests/install.rs` | Tests of it. |
+| `scripts/release` | The steps of the [release workflow](#the-release-workflow). |
+| `tests/release.rs` | Tests of its draft. |
+| `scripts/install-cargo-deny` | Downloads `cargo-deny`, with a fixed version and checksum, for the workflows. |
 | `deny.toml` | The licences that a dependency may have, and the known notices about dependencies that are accepted. |
 | `.github/workflows/ci.yml` | The checks on GitHub ([CI](#ci)). |
+| `.github/workflows/release.yml` | Builds, tries and drafts a release ([release workflow](#the-release-workflow)). |
 
 ## How a job flows
 
 1. `queue` (used by `run` and `submit`) resolves the directory, shell-quotes the
-   arguments into one line, and loads the config.
+   arguments into one line, and finds the project.
 2. It takes an exclusive file lock on the lock file, so that two qrun processes cannot
    both start a daemon, or both miss each other's task and queue a duplicate. The other
    commands take it when the daemon has to be started or a group to be resumed, and while
@@ -68,6 +77,7 @@ last `status` call showed.
    takes it before its last look at its tasks and keeps it until its end, so that no job is queued
    in between (`end_when_idle` in `src/daemon.rs`). A `run` or `wait` that had to start the daemon again keeps it until it has
    looked at its task: the daemon could otherwise end itself before that look, and so could the next one.
+   Under the lock `queue` reads the config; a bad one ends the command before anything is queued.
 3. It starts the daemon if it is not running, waits until it answers, and resumes paused
    groups, each with its limit from the config.
 4. It gives the group the limit of the config, and creates it if missing (see
@@ -264,8 +274,9 @@ blocks test nothing when they run inside a sandbox themselves, and say so. Nor d
 does not: run it in a container. Nor does `a_lost_daemon_of_another_container_is_in_nobodys_way` where the user may
 not make a mount namespace.
 
-`cargo test` needs `git` (`tests/q.rs`, `tests/release.rs`), and `jq` and `shasum` (`tests/licences.rs`, `tests/release.rs`). macOS and the runners of GitHub have them. On Ubuntu and Debian
-the packages are `jq` and `perl`.
+`cargo test` needs `git` (`tests/integration.rs`, `tests/q.rs`, `tests/release.rs`), `jq` (`tests/licences.rs`, `tests/release.rs`), `shasum` (these two and
+`tests/install.rs`), `perl` (`tests/integration.rs`) and `curl` (`tests/install.rs`). macOS and the runners of GitHub have them. On Ubuntu and Debian
+the packages are `git`, `jq`, `curl` and `perl`, which has `shasum` too.
 
 ### CI
 

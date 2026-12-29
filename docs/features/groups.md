@@ -54,6 +54,8 @@ cpu = 2
 - The static Linux build cannot look up the home folder in which the file lies: one line with the reason, exit 125 with `QRUN_HOME` set, else
   exit 2 ([daemon](daemon.md), "Errors").
 - A bad config of any kind is found before anything is queued.
+- Any other name in the file is ignored without a word, so with `[group]` in place of `[groups]` every group has limit 1
+  ([decision](../decisions/2026-12-26-answers-to-the-review-pack-of-milestone-2.md)).
 - A missing config file is not an error: every group has limit 1. An empty `QRUN_CONFIG` counts as not set.
 
 ## Works when
@@ -79,4 +81,5 @@ A bad config: `config_bad_limit_is_one_line`, `config_syntax_error_is_one_line`,
 `config_groups_not_a_table_is_one_line`, `config_that_cannot_be_read_is_one_line`,
 `a_bad_config_stops_only_the_commands_that_queue`, `missing_config_is_not_an_error`. In `src/config.rs`:
 `rejects_bad_limit`, `a_limit_has_32_bits`, `errors_are_one_line`, `syntax_error_always_has_a_reason`,
-`rejects_groups_that_is_not_a_table`, `only_a_missing_file_is_no_config`.
+`rejects_groups_that_is_not_a_table`, `only_a_missing_file_is_no_config`. Not tested: that another name is ignored. By hand on macOS, with
+`[group]` and `gpu = 3` the second job in `gpu` was `1 ahead`, and with `[groups]` it was not.

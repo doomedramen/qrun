@@ -308,7 +308,7 @@ tried in Codex. ([Finding](research/2026-12-27-one-wait-in-one-turn.md), parts 1
 
 The block is read in every session, also where nothing heavy is run, and is out of date after an upgrade until it is pasted again. The README could offer one
 line beside it: *before you run a test suite, a benchmark or anything else heavy, run `qrun instructions` and follow it*. Two other tools do so. The price: an
-agent that skips the call knows nothing. Which works better was not measured. It needs only `qrun instructions`, which milestone 3 builds.
+agent that skips the call knows nothing. Which works better was not measured. It needs only `qrun instructions`, which exists.
 ([Finding](research/2026-12-26-other-queues-for-agents.md), part 6.)
 
 ### PROPOSED: `cancel` says when a container may go on
