@@ -1,13 +1,13 @@
 ---
 title: Find out why a_job_does_not_go_on_while_it_is_ended can say "not started"
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: tests
 created: 2026-12-28
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-28-a-test-gives-up-before-its-job-has-started
 rejections: 0
 ---
 
