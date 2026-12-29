@@ -52,5 +52,7 @@ On Linux the directory of a daemon in `jobs/` is named `BOOT.FAMILY.SPACE.PID`, 
 
 - One case is left in a container with `hidepid`: the daemon was killed, the first process of its job has ended since, what that has started lives on, and
   the user has no process that is older than the job. Then the next command names the group and starts no job before it is gone.
+  The same line comes after a restart of such a container if its `SPACE` is the same again and a process group of somebody else, whose first process
+  has ended, has got the old number.
 - A daemon of an older qrun that runs with `hidepid` has only the old name, `unknown.FAMILY.PID`. For its jobs all is as before until it has ended.
 - Updated: [daemon](../features/daemon.md) ("Where `/proc` hides processes").
