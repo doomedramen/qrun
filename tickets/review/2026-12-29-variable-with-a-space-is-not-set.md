@@ -1,6 +1,6 @@
 ---
 title: Let a variable in front of the command have a value with a space
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: cli
