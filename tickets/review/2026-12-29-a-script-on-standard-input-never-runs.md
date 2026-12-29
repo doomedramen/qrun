@@ -60,3 +60,13 @@ They will be refused until the call has `</dev/null`, so the line has to name th
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-29, implementer, before any code: **well-known harnesses do feed a long-lived shell through a pipe, with more data behind each command**, so a refusal of every pipe with data would break all their calls.
+  Read in their sources on this day:
+  - Anthropic's page on the bash tool (platform.claude.com, "Bash tool"), whose sample code many harnesses copy, in every language it shows: `stdin.write(f"{command}\necho {sentinel}\n")`. While the command runs, the `echo` line waits in its input. Every call would be refused.
+  - LangChain, `ShellToolMiddleware` (`langchain/agents/middleware/shell_tool.py`): writes the command and then `printf '<marker> %s\n' $?` as a line of its own. The same.
+  - Anthropic's computer-use demo (`tools/bash.py`): `command; echo '<<exit>>'` in one line, so only a command of several lines leaves something behind.
+  - ByteDance's trae-agent puts the command between `(` and `)`: bash reads all of it first, nothing is left.
+  - Not affected: Codex (`/dev/null` for its shell tool, `codex-rs/core/src/spawn.rs`), Gemini CLI (a terminal, or `ignore`), Claude Code (measured in the harness of this session: an open socket without data).
+  Tried with a small script on macOS 27.2 and Ubuntu 24.04: such a shell differs from a here-document in one thing, its writer is still there. A here-document is a file in bash 3.2 and zsh, but a **pipe** in bash 5.2 and dash, so
+  "refuse files, note pipes" would miss it on Linux. The writer of that pipe is gone, though, as is that of `cat script | qrun run ...` as soon as `cat` has ended, and `poll` tells (`POLLHUP`; for a socket whose peer has only shut down its side, Linux says `POLLRDHUP`).
+  So: refuse a file, and a pipe or socket that holds data and that nobody can write to any more; where the writer is still there, queue the job and add one line. This departs from the first criterion on purpose, as the brief of this job allows.
