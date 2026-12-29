@@ -41,8 +41,9 @@ enum Code {
     Begun,
     /// After `ESC (` or `ESC )`, which choose a character set.
     Charset,
-    /// After `ESC [` or U+009B, up to a letter.
-    Control,
+    /// After `ESC [` or U+009B, up to a letter. `erases` as long as nothing but `0` and `2` has come:
+    /// a `K` or `J` now erases the line, if the cursor is at its start.
+    Control { erases: bool },
 }
 
 impl Code {
@@ -50,21 +51,30 @@ impl Code {
     fn is_text(&mut self, c: char) -> bool {
         let (next, text) = match (*self, c) {
             (_, '\x1b') => (Code::Begun, false),
-            (_, '\u{9b}') => (Code::Control, false),
+            (_, '\u{9b}') => (Code::Control { erases: true }, false),
             (_, c) if is_control(c) => (Code::None, false),
-            (Code::Begun, '[') => (Code::Control, false),
+            (Code::Begun, '[') => (Code::Control { erases: true }, false),
             (Code::Begun, '(' | ')') => (Code::Charset, false),
             (Code::Charset, '0'..='9' | 'A'..='Z') => (Code::None, false),
-            (Code::Control, '0'..='?') => (Code::Control, false),
-            (Code::Control, '@'..='~') => (Code::None, false),
+            (Code::Control { erases }, '0'..='?') => {
+                let erases = erases && matches!(c, '0' | '2');
+                (Code::Control { erases }, false)
+            }
+            (Code::Control { .. }, '@'..='~') => (Code::None, false),
             _ => (Code::None, true),
         };
         *self = next;
         text
     }
+
+    /// Whether `c` ends a code that erases a line from its start.
+    fn is_erased_by(self, c: char) -> bool {
+        self == Code::Control { erases: true } && matches!(c, 'K' | 'J')
+    }
 }
 
-/// A line without its line break. Of one that was overwritten with `\r`, the last text.
+/// A line without its line break. Of one that was overwritten with `\r`, the last text. Codes alone
+/// overwrite nothing, unless one of them erases the line.
 #[derive(Default)]
 pub struct Line {
     /// The first `LINE` characters, as they are.
@@ -77,8 +87,11 @@ pub struct Line {
     end: String,
     text: usize,
     code: Code,
-    /// It ended in `\r`, so what comes now is written over it.
+    /// It ended in `\r`, so the text that comes now is written over it.
     over: bool,
+    /// The codes that have come since, the first `LINE` characters, and how many there are in all.
+    held: String,
+    held_chars: usize,
     /// Its codes are left out, and one of them may have taken back what a line before it has set.
     reset: bool,
     /// Text with codes was overwritten.
@@ -90,19 +103,45 @@ pub struct Line {
 impl Line {
     fn add(&mut self, bytes: &[u8]) {
         for (i, text) in bytes.split(|b| *b == b'\r').enumerate() {
-            self.over |= i > 0;
-            if text.is_empty() {
-                continue;
+            if i > 0 && !self.over {
+                self.over = true;
+                self.code = Code::None;
             }
-            if self.over {
-                let lost = self.lost || self.has_codes();
+            let text = String::from_utf8_lossy(text);
+            let rest = if self.over { self.hold(&text) } else { &text };
+            if !rest.is_empty() {
+                self.add_text(rest);
+            }
+        }
+    }
+
+    /// Holds the codes at the start of `text`. What comes after them begins the line anew, and is returned.
+    fn hold<'a>(&mut self, text: &'a str) -> &'a str {
+        for (i, c) in text.char_indices() {
+            let before = self.code;
+            if self.code.is_text(c) || before.is_erased_by(c) {
                 *self = Line {
-                    lost,
+                    lost: self.lost || self.has_codes(),
+                    code: before,
+                    whole: std::mem::take(&mut self.held),
+                    chars: self.held_chars,
                     ..Line::default()
                 };
+                return &text[i..];
             }
-            self.add_text(&String::from_utf8_lossy(text));
+            if self.held_chars < LINE {
+                self.held.push(c);
+            }
+            self.held_chars += 1;
         }
+        ""
+    }
+
+    /// Nothing more comes. The codes that are held have overwritten nothing, so they belong to the text.
+    fn end(&mut self) {
+        let room = LINE.saturating_sub(self.chars);
+        self.whole.extend(self.held.chars().take(room));
+        self.chars += self.held_chars;
     }
 
     fn has_codes(&self) -> bool {
@@ -196,6 +235,7 @@ impl<R: Read> Iterator for Lines<R> {
             line.add(&self.piece[..whole]);
             self.piece.drain(..whole);
             if ended {
+                line.end();
                 if line.lost {
                     line.reset_before = std::mem::take(&mut self.codes);
                 }
@@ -533,6 +573,96 @@ mod tests {
         assert_eq!(line(format!("{long}\rdone\n")), "done");
         let (header, _) = printed(format!("{long}\rdone\n"), None);
         assert_eq!(header, "qrun: 1 line\n");
+    }
+
+    #[test]
+    fn codes_alone_do_not_overwrite_a_line() {
+        for (log, text) in [
+            ("FAILED x\r\x1b[0m\n", "FAILED x\x1b[0m"),
+            // As git and rg colour a line that ends in `\r\n`.
+            (
+                "\x1b[32m+\x1b[m\x1b[32mnew\x1b[m\x1b[41m\r\x1b[m\n",
+                "\x1b[32m+\x1b[m\x1b[32mnew\x1b[m\x1b[41m\x1b[m",
+            ),
+            ("\x1b[1m\x1b[31mbar\r\x1b[0m\n", "\x1b[1m\x1b[31mbar\x1b[0m"),
+            (
+                "text\r\x1b[1m\r\x1b(B\r\u{9b}m\r\n",
+                "text\x1b[1m\x1b(B\u{9b}m",
+            ),
+            // Codes that erase something else.
+            ("text\r\x1b[1K", "text\x1b[1K"),
+            ("text\r\x1b[32;2K", "text\x1b[32;2K"),
+            // A progress bar is there once, in its last state.
+            (
+                "1%\r\x1b[32m50%\r\x1b[32m100%\r\x1b[0m\n",
+                "\x1b[32m100%\x1b[0m",
+            ),
+            ("1%\r\x1b[32m100%\x1b[0m\n", "\x1b[32m100%\x1b[0m"),
+            ("1%\r\x1b[32m\r100%\x1b[0m\n", "\x1b[32m100%\x1b[0m"),
+        ] {
+            assert_eq!(line(log), text, "{log:?}");
+        }
+    }
+
+    #[test]
+    fn a_code_that_erases_the_line_overwrites_it() {
+        for erase in [
+            "\x1b[K",
+            "\x1b[0K",
+            "\x1b[2K",
+            "\u{9b}K",
+            "\x1b[J",
+            "\x1b[m\x1b[K",
+        ] {
+            assert_eq!(line(format!("error\r{erase}\n")), erase);
+            assert_eq!(
+                line(format!("50%\r{erase}done\r\n")),
+                format!("{erase}done")
+            );
+            // What is written after it is a line like any other.
+            let log = format!("50%\r{erase}done\r\x1b[0m\n");
+            assert_eq!(line(log), format!("{erase}done\x1b[0m"));
+        }
+    }
+
+    /// Wherever a piece ends in the codes after a `\r`, they mean the same.
+    #[test]
+    fn codes_after_a_carriage_return_can_be_split() {
+        for (codes, blank) in [("\x1b[1;31m\x1b(B", false), ("\x1b[m\x1b[2K", true)] {
+            for before in 0..=codes.len() + 1 {
+                let old = "a".repeat(PIECE - before);
+                let log = format!("{old}\r{codes}");
+                let cut = format!(
+                    "{0} [{1} more characters] {0}",
+                    &old[..HALF],
+                    old.len() - LINE
+                );
+                let shown = if blank { codes } else { &cut };
+                assert_eq!(line(&log), shown, "{codes:?} {before}");
+                assert_eq!(
+                    line(log + "new"),
+                    format!("{codes}new"),
+                    "{codes:?} {before}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_codes_that_are_held_are_bounded() {
+        let codes = "\r\x1b[0m".repeat(PIECE);
+        let mut held = Line::default();
+        held.add(b"text");
+        held.add(codes.as_bytes());
+        assert_eq!((held.held.len(), held.held_chars), (LINE, 4 * PIECE));
+        // So many are left out, as in any line, and the text stays.
+        assert_eq!(line(format!("text{codes}\n")), "text");
+        assert_eq!(line(format!("text{codes}new\n")), "new");
+        let (_, lines) = printed(format!("\x1b[31mred\ntext{codes}\nplain"), None);
+        assert_eq!(lines[1..], [format!("text{RESET}"), "plain".into()]);
+        // The text itself fits, with its codes it does not.
+        let long = "x".repeat(LINE - 1);
+        assert_eq!(line(format!("{long}\r\x1b[0m\n")), long);
     }
 
     #[test]

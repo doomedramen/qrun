@@ -76,10 +76,14 @@ qrun: 3888 NUL bytes left out; if the job wrote to /dev/stderr or /dev/stdout wi
 ```
 
 Of a line that was overwritten with `\r`, as a progress bar does, only the last text written over it is
-printed; a line that ends in `\r\n` is whole. Here, too, a code that is not printed may have ended a colour. So
+printed; a line that ends in `\r\n` is whole. Codes for the terminal overwrite nothing: if only they come after the
+`\r`, the text stays and they are printed after it, as `git diff --color=always` needs it for a file with Windows line
+ends. A code that erases the line (`ESC [ K`, `ESC [ 2 K`, and the same with `J`) does overwrite it, as on a
+terminal. Here, too, a code that is not printed may have ended a colour. So
 if the overwritten text had codes, and a printed line before it as well, the same three codes stand before the
 last text. The codes of the last text itself are printed and count.
-([Decision](../decisions/2026-12-24-an-overwritten-line-takes-back-colours.md).)
+([Decision](../decisions/2026-12-24-an-overwritten-line-takes-back-colours.md),
+[amended](../decisions/2026-12-29-codes-alone-overwrite-nothing.md).)
 The saved log keeps every byte, unless the job empties it itself,
 as `> /dev/stderr` does on Linux ([log](log.md), "A job that empties its own log").
 

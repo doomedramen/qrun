@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-long-lines-unbounded-output.md |
-| Status | accepted; the path of the log in the header, in point 3, is overturned by 2026-12-24-details-of-the-notes.md, point 5 (the header never names the log) |
+| Status | accepted; the path of the log in the header, in point 3, is overturned by 2026-12-24-details-of-the-notes.md, point 5 (the header never names the log); point 4 is amended by 2026-12-29-codes-alone-overwrite-nothing.md |
 
 Amends point 2 of [the details of milestone 2](2026-12-24-milestone-2-details.md), which limits only
 the line. The 500 characters of a line stay.

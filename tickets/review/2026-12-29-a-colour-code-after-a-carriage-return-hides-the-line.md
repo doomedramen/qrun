@@ -25,10 +25,10 @@ colour, since a job has no terminal.
 
 ## Acceptance criteria
 
-- [ ] The older text goes only when text comes after the `\r`, or a code that erases the line (`ESC [ K`, `ESC [ 2 K`). `error\r ESC[K` is blank, as on a terminal and as today. GNU `grep --color=always` writes `ESC[K`.
-- [ ] A code that is split between two pieces that are read is handled the same.
-- [ ] The rules for colours that an overwritten line takes back still hold (`docs/decisions/2026-12-24-an-overwritten-line-takes-back-colours.md`), and memory stays bounded for 100 MB of `\r` progress.
-- [ ] Tests for the three cases above, which fail without the change, and a sentence in `docs/features/run.md`, "Output".
+- [x] The older text goes only when text comes after the `\r`, or a code that erases the line (`ESC [ K`, `ESC [ 2 K`). `error\r ESC[K` is blank, as on a terminal and as today. GNU `grep --color=always` writes `ESC[K`.
+- [x] A code that is split between two pieces that are read is handled the same.
+- [x] The rules for colours that an overwritten line takes back still hold (`docs/decisions/2026-12-24-an-overwritten-line-takes-back-colours.md`), and memory stays bounded for 100 MB of `\r` progress.
+- [x] Tests for the three cases above, which fail without the change, and a sentence in `docs/features/run.md`, "Output".
 
 ## Notes
 
@@ -37,3 +37,17 @@ colour, since a job has no terminal.
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-29 (implementer): `Line` in `src/tail.rs` holds the codes that come after a `\r`. Text, or a code that erases the line, begins the
+  line anew with them; at the end of the line they are printed after the old text. `ESC [ J` counts as `ESC [ K` does
+  ([decision](../../docs/decisions/2026-12-29-codes-alone-overwrite-nothing.md)). Docs: `docs/features/run.md`, "Output".
+  - Tests: four new ones in `src/tail.rs` (codes alone, a code that erases, codes split between two pieces, the bound on what is
+    held) and `a_colour_code_after_a_carriage_return_hides_no_text` in `tests/integration.rs`. With the old rule put back (any
+    character after `\r` begins the line anew) all five fail and the ten older tests of `tail.rs` pass.
+  - `cargo test --lib tail::` 14 passed; `cargo test --test integration --` with the 8 tests on the output of a job, 8 passed;
+    `cargo test --test docs` 5 passed; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean. The full suite
+    was not run, as the brief asked, because the machine was busy: it is left to the merger.
+  - Real output, `qrun` of `main` against this branch, on macOS: the added line of `git diff --color=always` and the match of
+    `rg --color=always` on a CRLF file were empty and now have their text; a progress bar that ends with `\r ESC[0m` was empty and is
+    now there once, at 100%; GNU `grep` and `cargo build` with its progress bar print the same as before.
+  - 100 MB of `\r ESC[32m50% ESC[0m`, and of `\r ESC[0m`: `qrun run` had at most 12.6 MB resident (a debug build; the release build
+    of `main` 8.2 MB). Its speed was not compared, since only a debug build was made here.

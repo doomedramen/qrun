@@ -5741,6 +5741,18 @@ fn of_an_overwritten_line_only_the_last_text_is_printed() {
 }
 
 #[test]
+fn a_colour_code_after_a_carriage_return_hides_no_text() {
+    let e = Env::new("crcode");
+    let script = r"printf 'FAILED x\r\033[0m\n50%%\r100%%\r\033[0m\nerror\r\033[K\n'";
+    for (text, _) in e.reports(script) {
+        assert_eq!(
+            text,
+            "qrun: 3 lines\nFAILED x\u{1b}[0m\n100%\u{1b}[0m\n\u{1b}[K\n"
+        );
+    }
+}
+
+#[test]
 fn ordinary_output_is_printed_as_it_is() {
     let e = Env::new("plain");
     let line = |i: usize| format!("{i} \t\u{1b}[1mé€😀\u{1b}[0m{}\n", "x".repeat(3 * i));
