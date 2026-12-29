@@ -24,12 +24,12 @@ gives an `export` line that does not work.
 
 ## Acceptance criteria
 
-- [ ] After following the text on Linux with bash, the stock files of Ubuntu and Debian and a `PATH` without the folder, `bash -ic 'command -v qrun'` and `bash -lc 'command -v qrun'` both find it, tried in a container. Or the text says that a new login is
+- [x] After following the text on Linux with bash, the stock files of Ubuntu and Debian and a `PATH` without the folder, `bash -ic 'command -v qrun'` and `bash -lc 'command -v qrun'` both find it, tried in a container. Or the text says that a new login is
       needed, and gives the line for the shell of now.
-- [ ] After following it on macOS with another `qrun` in one of those folders, `zsh -c` and `zsh -lc` find the new one.
-- [ ] The three small ones are mended. `tests/install.rs` has the new texts.
-- [ ] The README sentence about that line and `docs/architecture.md` (the installer, "At the end") agree, and so does the comment above the `case` in the script.
-- [ ] `.github/workflows/ci.yml` names `actions/checkout` by its commit, as `release.yml` does with every action.
+- [x] After following it on macOS with another `qrun` in one of those folders, `zsh -c` and `zsh -lc` find the new one.
+- [x] The three small ones are mended. `tests/install.rs` has the new texts.
+- [x] The README sentence about that line and `docs/architecture.md` (the installer, "At the end") agree, and so does the comment above the `case` in the script.
+- [x] `.github/workflows/ci.yml` names `actions/checkout` by its commit, as `release.yml` does with every action.
 
 ## Notes
 
@@ -38,3 +38,17 @@ gives an `export` line that does not work.
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-29: done. The script changes no file but the program, as before.
+  - **Advice**: zsh `~/.zshenv` and `~/.zprofile`, bash `~/.bashrc` and the login file that is there (`.bash_profile`, `.bash_login`, else `.profile`), fish `config.fish`, any other
+    shell `.profile`. Without `SHELL`, as in many containers, it is that for bash. For zsh both files are named always, not only beside another `qrun`: Alpine's `/etc/zsh/zprofile` sets `PATH` anew, so
+    `zsh -lc` lost the folder there with `.zshenv` alone (tried in a container; the new advice was not tried on Alpine).
+  - **Linux**: containers of `ubuntu:24.04` and `debian:stable-slim`, a new user with the stock files for each case, the last line of the installer put into the files it names, shells started with `env -i` and a
+    `PATH` without the folder. bash, zsh and fish, each also with another `qrun` in `/usr/local/bin` and with a folder named `a $HOME "b"`; bash also with `.bash_login` and with a `.bash_profile`. `-lc`, `-ic` and
+    `-lic` found the new one in all cases, `-c` too in zsh and fish. `bash -c` reads no file: it finds it if a new terminal started it (`bash -ic "bash -c ..."`, all cases), not with the old `PATH`.
+  - **macOS**: with a `HOME` of its own. No other `qrun` was put into the real `/opt/homebrew/bin`; a stand-in named `gsed` beside the new `qrun` shows the order, because that folder has a `gsed`. With the old advice
+    `zsh -lc` and `zsh -lic` found the one of Homebrew, with the new one `zsh` and `bash` with `-c`, `-lc`, `-ic` and `-lic` all found the new one.
+  - **Small ones**: Windows shells get "Windows is not supported", `QRUN_INSTALL_DIR=/` a reason of its own, and `\`, `"`, `$` and a backquote are escaped in the line (in fish a backquote in the folder name still goes wrong).
+  - `ci.yml` names `actions/checkout` by the commit that `release.yml` has; `actionlint` 1.7.12 has one remark, SC2086 on `rustup target add $linux`, a line that was there before and means it.
+  - **Checks**: `cargo test --test install --test docs`: 7 and 5 passed (macOS). With the old script 4 of the 7 fail, among them the new `the_shells_find_it_after_the_advice`.
+    `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: exit 0. No full suite, as the brief said: the merger runs it on both systems.
+  - Raised: `2026-12-29-the-installer-does-not-know-zdotdir.md`.

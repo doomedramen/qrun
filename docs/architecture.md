@@ -368,11 +368,17 @@ person who reads it before running it, so it stays short.
   there is always a whole `qrun`, and a daemon that runs keeps its file and its jobs. `cp` over it would break it on macOS
   ([upgrade](installing.md#upgrade)).
 - **When it fails** it exits with 1, the last line is `qrun was not installed:` and the reason, and all is as before, with no file or folder left behind. It does so when it is
-  stopped, on another system or processor, without a program for checksums, if the new `qrun` does not start, and if the `qrun` in the folder is a link or a folder. If only the
+  stopped, on another system (for Windows it does not name `cargo install`, which fails there too) or processor, without a program for checksums, if the new `qrun` does not start, and if the `qrun` in the folder is a link or a folder. If only the
   shell is sent a signal, and not the download too, it stops when the download ends. A signal after the last step has begun is ignored: `qrun` is
   installed then, and it says so. SIGKILL can leave `.qrun-install.*` in the folder.
-- **At the end** it prints the version and the path, and what to do next. If the command `qrun` is not the new one, that is the line for `PATH`, and a file which a shell
-  without a terminal reads too: `.zshenv`, not `.zshrc`. It exits with 0 then. It writes into no such file itself.
+- **At the end** it prints the version and the path, and what to do next. If the command `qrun` is not the new one, that is the line for `PATH` and the files to put it
+  into, so that a new terminal, a login shell and the shell of an agent find it. It exits with 0 then. It writes into no such file itself.
+  - zsh: `.zshenv`, which every zsh reads, and `.zprofile`, because in a login shell the system can change `PATH` after `.zshenv`: macOS puts `/usr/local/bin` and
+    the folders of `/etc/paths.d` in front again, and Alpine sets it anew.
+  - bash: `.bashrc` for a terminal on Linux, which starts no login shell, and for a login shell the first that is there of `.bash_profile`, `.bash_login` and
+    `.profile`. The stock `.bashrc` of Debian and Ubuntu stops before its end if there is no terminal, so it is not enough. `bash -c` reads neither and has the `PATH` of
+    the program that started it. The same is said if `SHELL` is not set, as in many containers.
+  - fish: `config.fish`. Any other shell: `.profile`, which only a login shell reads.
 
 `tests/install.rs` shows all this with stand-ins for the binaries, and `scripts/release try-installer DIR` with the real ones.
 

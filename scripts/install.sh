@@ -31,6 +31,7 @@ main() {
     [ -n "${QRUN_INSTALL_DIR:-}${HOME:-}" ] || fail "HOME is not set. Name a folder in QRUN_INSTALL_DIR"
     case $dir in
         /*) ;;
+        '') fail "/ is not a folder for programs. Name another one in QRUN_INSTALL_DIR" ;;
         *) fail "the folder has to be a full path, and this is not: $dir" ;;
     esac
 
@@ -43,6 +44,7 @@ main() {
         Darwin/x86_64) target=x86_64-apple-darwin sum=@x86_64-apple-darwin@ ;;
         Linux/aarch64) target=aarch64-unknown-linux-musl sum=@aarch64-unknown-linux-musl@ ;;
         Linux/x86_64) target=x86_64-unknown-linux-musl sum=@x86_64-unknown-linux-musl@ ;;
+        MINGW*/* | MSYS*/* | CYGWIN*/*) fail "Windows is not supported" ;;
         *) fail "there is no ready-made one for $system on $cpu. With Rust: cargo install --locked qrun" ;;
     esac
     name=qrun-$version-$target
@@ -102,19 +104,24 @@ main() {
         echo "Try it: qrun run -- echo hello"
         return
     fi
-    # Files that are read by a shell without a terminal too, such as that of an agent.
+    # Together these are read by a new terminal, a login shell and the shell of an agent. One is not enough: a login bash
+    # does not read .bashrc, another one reads nothing else, and in a login zsh the system can set PATH after .zshenv.
+    login=.profile
+    for file in .bash_login .bash_profile; do
+        if [ -e "${HOME:-}/$file" ]; then login=$file; fi
+    done
     case ${SHELL:-} in
-        */zsh) file=.zshenv ;;
-        */fish) file=.config/fish/config.fish ;;
-        */bash) if [ -e "${HOME:-}/.bash_profile" ]; then file=.bash_profile; else file=.profile; fi ;;
-        *) file=.profile ;;
+        */zsh) files="~/.zshenv and of ~/.zprofile" ;;
+        */fish) files="~/.config/fish/config.fish" ;;
+        */bash | '') files="~/.bashrc and of ~/$login" ;;
+        *) files="~/.profile" ;;
     esac
     if [ -n "$first" ]; then
-        echo "But the command qrun is still another one, $first. Remove that, or put this line at the end of ~/$file:"
+        echo "But the command qrun is still another one, $first. Remove that, or put this line at the end of $files, then restart terminals and agents:"
     else
-        echo "That folder is not on your PATH. Put this line at the end of ~/$file, then restart terminals and agents:"
+        echo "That folder is not on your PATH. Put this line at the end of $files, then restart terminals and agents:"
     fi
-    echo "export PATH=\"$dir:\$PATH\""
+    printf 'export PATH="%s:$PATH"\n' "$(printf '%s\n' "$dir" | sed 's/[\\"$`]/\\&/g')"
 }
 
 main "$@"

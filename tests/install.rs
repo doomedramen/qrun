@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output};
 
 const TOOLS: &str =
-    "cp curl find gzip mkdir mktemp mv rm rmdir sh sha256sum shasum sysctl tar uname wget";
+    "cp curl find gzip mkdir mktemp mv rm rmdir sed sh sha256sum shasum sysctl tar uname wget";
 
 /// For the scripts of the tests: `fake TOOL BODY` puts a script in the place of a tool.
 const FAKE: &str = r#"fake() {
@@ -148,6 +148,12 @@ fn installs_the_build_for_the_system() {
         let reason = format!("for {system} on {cpu}. With Rust: cargo install --locked qrun");
         refuses(&t, &mut t.command(), &reason);
     }
+    for system in ["MINGW64_NT-10.0-26100", "MSYS_NT-10.0", "CYGWIN_NT-10.0"] {
+        t.sh(uname, &[system, "x86_64"]);
+        let reason = "qrun was not installed: Windows is not supported";
+        refuses(&t, &mut t.command(), reason);
+        assert!(!said(&t.command().output().unwrap()).contains("cargo"));
+    }
 }
 
 #[test]
@@ -212,6 +218,9 @@ fn after_a_failure_all_is_as_before() {
     refuses(&t, t.command().env_remove("HOME"), "HOME is not set");
     let relative = &mut t.command();
     refuses(&t, relative.env("QRUN_INSTALL_DIR", "bin"), "full path");
+    let root = &mut t.command();
+    let reason = "/ is not a folder for programs";
+    refuses(&t, root.env("QRUN_INSTALL_DIR", "/"), reason);
 }
 
 #[test]
@@ -262,8 +271,8 @@ fn it_ends_with_the_next_step() {
     let installed = format!("qrun 1.2.3 is installed: {dir}/qrun\n");
     let try_it = format!("{installed}Try it: qrun run -- echo hello\n");
     let line = format!("export PATH=\"{dir}:$PATH\"\n");
-    let not_there = |file| {
-        format!("{installed}That folder is not on your PATH. Put this line at the end of ~/{file}, then restart terminals and agents:\n{line}")
+    let not_there = |files: &str| {
+        format!("{installed}That folder is not on your PATH. Put this line at the end of {files}, then restart terminals and agents:\n{line}")
     };
     let check = |path: &str, shell: &str, want: &str| {
         let mut c = t.command();
@@ -273,18 +282,23 @@ fn it_ends_with_the_next_step() {
     };
     check(&format!("{bin}:{dir}"), "/bin/zsh", &try_it);
     check(&format!("{bin}:{dir}/"), "/bin/zsh", &try_it);
-    check(&bin, "/bin/zsh", &not_there(".zshenv"));
-    check(&bin, "/bin/bash", &not_there(".profile"));
-    check(&bin, "", &not_there(".profile"));
+    let zsh = "~/.zshenv and of ~/.zprofile";
+    check(&bin, "/bin/zsh", &not_there(zsh));
     check(
         &bin,
         "/usr/bin/fish",
-        &not_there(".config/fish/config.fish"),
+        &not_there("~/.config/fish/config.fish"),
     );
-    t.sh("touch home/.bash_profile", &[]);
-    check(&bin, "/bin/bash", &not_there(".bash_profile"));
+    check(&bin, "/bin/dash", &not_there("~/.profile"));
+    // A login bash reads the first of these that is there. Without SHELL, as in many containers, it can be bash too.
+    for login in [".profile", ".bash_login", ".bash_profile"] {
+        t.sh("touch \"home/$1\"", &[login]);
+        let bash = format!("~/.bashrc and of ~/{login}");
+        check(&bin, "/bin/bash", &not_there(&bash));
+        check(&bin, "", &not_there(&bash));
+    }
     t.sh("fake qrun :", &[]);
-    let other = format!("{installed}But the command qrun is still another one, {bin}/qrun. Remove that, or put this line at the end of ~/.zshenv:\n{line}");
+    let other = format!("{installed}But the command qrun is still another one, {bin}/qrun. Remove that, or put this line at the end of {zsh}, then restart terminals and agents:\n{line}");
     check(&format!("{bin}:{dir}"), "/bin/zsh", &other);
     check(&format!("{dir}:{bin}"), "/bin/zsh", &try_it);
 
@@ -297,6 +311,67 @@ fn it_ends_with_the_next_step() {
     assert!(o.status.success(), "{o:?}");
     let first = format!("qrun 1.2.3 is installed: {named}/qrun\n");
     assert!(said(&o).starts_with(&first), "{o:?}");
+}
+
+/// Whoever does what the last two lines say finds it: in a new terminal (`-ic`), in a login shell and in that of an
+/// agent. `bash -c` reads no file, so it has the `PATH` of what started it. Shells that are not here are left out.
+#[test]
+fn the_shells_find_it_after_the_advice() {
+    let fresh = Trial::new("advice");
+    // In fish a backslash before a backquote stays.
+    let odd = r#"a $HOME "b" \c"#;
+    let odder = format!("{odd} `d`");
+    let mut tried = 0;
+    for (shell, folder, hows) in [
+        ("bash", &odder[..], &["-lc", "-ic"][..]),
+        ("zsh", &odder, &["-c", "-lc", "-ic"]),
+        ("fish", odd, &["-c", "-lc", "-ic"]),
+    ] {
+        let there = Command::new(shell).args(["-c", ":"]).output();
+        if !there.is_ok_and(|o| o.status.success()) {
+            continue;
+        }
+        let t = fresh.copy(shell);
+        let dir = t.path(folder);
+        let mut c = t.command();
+        let o = c
+            .env("SHELL", format!("/bin/{shell}"))
+            .env("QRUN_INSTALL_DIR", &dir)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{o:?}");
+        let text = said(&o);
+        let mut lines = text.lines().rev();
+        let (line, advice) = (lines.next().unwrap(), lines.next().unwrap());
+        let files: Vec<&str> = advice
+            .split([' ', ',', ':'])
+            .filter_map(|word| word.strip_prefix("~/"))
+            .collect();
+        assert!(!files.is_empty(), "{text}");
+        for file in files {
+            t.sh(
+                r#"mkdir -p "$(dirname "home/$1")"; printf '%s\n' "$2" >>"home/$1""#,
+                &[file, line],
+            );
+        }
+        for how in hows {
+            let o = Command::new(shell)
+                .args([*how, "command -v qrun"])
+                .env_clear()
+                .env("HOME", t.path("home"))
+                .env("PATH", "/usr/bin:/bin")
+                .output()
+                .unwrap();
+            let found = String::from_utf8_lossy(&o.stdout);
+            assert_eq!(
+                found.trim_end(),
+                format!("{dir}/qrun"),
+                "{shell} {how}: {o:?}"
+            );
+        }
+        tried += 1;
+    }
+    assert!(tried > 0, "no shell here");
 }
 
 /// Answers each request for `/whole/FILE` with the file in `dist`, for `/half/FILE` with the first half of it, and
