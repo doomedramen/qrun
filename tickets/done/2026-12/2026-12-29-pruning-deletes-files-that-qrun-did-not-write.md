@@ -1,6 +1,6 @@
 ---
 title: Delete only qrun's own files when old logs are pruned
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: logs
@@ -61,3 +61,4 @@ P1, although no job is harmed: it destroys a user's files for good, the setting 
   `is_name_of_a_daemon` took only three parts. Both merge cleanly, no test notices, and a new daemon then runs its job beside the living old one (the reviewer tried it).
 - 2026-12-29, implementer: `src/jobs.rs` is as on `main` again. The foreign folder is out of `files_that_qrun_did_not_write_stay`; architecture and decision say that a new daemon takes every folder in `jobs/`. The entry above is corrected.
   On macOS, all exit 0: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; the four unit tests above; `cargo test --test integration` with the five tests on pruning and saved results; `cargo test --test docs` (5). No full suite, as the review asked.
+- 2026-12-29, closed by the merger: pruning deletes only files with a name that qrun gives. Review: approved with changes, made. On top of the stack of seven branches: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; `gtimeout 600 cargo test --no-fail-fast` on macOS 465 passed, 0 failed (task 1424); `timeout 600 cargo test --no-fail-fast` on Linux 467 passed, 0 failed, clippy exit 0 (task 1423).
