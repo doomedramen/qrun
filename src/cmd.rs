@@ -95,7 +95,7 @@ fn log_file(created_at: DateTime<Utc>, id: u64) -> PathBuf {
 /// `log_file`, in a directory that exists.
 fn new_log_file(t: &Task) -> Result<PathBuf> {
     let dir = config::log_dir();
-    fs::create_dir_all(&dir)
+    daemon::create_private_dir(&dir)
         .map_err(|e| Error::fail(format!("qrun: cannot create {}: {e}", dir.display())))?;
     Ok(log_file(t.created_at, t.id))
 }

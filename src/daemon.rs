@@ -50,14 +50,15 @@ fn check_socket_path() -> Result<()> {
     }
 }
 
-/// Create the daemon's directory, for this user only: the queue holds every job's environment.
-/// The mode of an existing directory is the user's choice.
-fn create_dir(dir: &Path) -> io::Result<()> {
+/// Create a directory for this user only: the daemon's, whose queue holds every job's environment, or the one
+/// for the logs. The mode of an existing directory is the user's choice.
+pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     if let Some(parent) = dir.parent() {
         fs::create_dir_all(parent)?;
     }
     match fs::DirBuilder::new().mode(0o700).create(dir) {
-        Err(e) if e.kind() == ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
+        // Whatever the error is: not every system says of each directory that it exists.
+        Err(_) if dir.is_dir() => Ok(()),
         r => r,
     }
 }
@@ -164,7 +165,7 @@ pub fn ensure_for_job(client: &Client, _lock: &Lock, waits: bool) -> Result<()> 
 /// say, also if it has failed after that, because the next one does not say it again.
 fn start(client: &Client, waits: bool) -> Result<Vec<String>> {
     let dir = config::daemon_dir();
-    create_dir(&dir).map_err(|e| Error::no_access("create", &dir, &e))?;
+    create_private_dir(&dir).map_err(|e| Error::no_access("create", &dir, &e))?;
     let log = config::daemon_log();
     let log_start = fs::metadata(&log).map_or(0, |m| m.len());
     let paused = launch_and_wait(client, waits, &log, log_start);
@@ -506,7 +507,7 @@ pub fn run() -> Result<i32> {
         let e = crate::fmt::one_line(&e);
         Error::fail(format!("qrun: {what}: {e}"))
     };
-    create_dir(&dir).map_err(|e| failed("cannot create the directory", e.to_string()))?;
+    create_private_dir(&dir).map_err(|e| failed("cannot create the directory", e.to_string()))?;
     let lock = lifetime_lock()?;
     start_log_afresh();
     #[cfg(target_os = "macos")]
@@ -555,19 +556,22 @@ mod tests {
         let base = std::env::temp_dir().join(format!("qrun-unit-dir-{}", std::process::id()));
         let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
         let new = base.join("a/daemon");
-        create_dir(&new).unwrap();
+        create_private_dir(&new).unwrap();
         let created = mode(&new);
         fs::set_permissions(&new, fs::Permissions::from_mode(0o750)).unwrap();
-        create_dir(&new).unwrap();
+        create_private_dir(&new).unwrap();
         let kept = mode(&new);
         let taken = base.join("file");
         fs::write(&taken, "").unwrap();
-        let not_a_dir = create_dir(&taken);
+        let not_a_dir = create_private_dir(&taken);
+        // macOS does not say that this one exists, but that it is a directory.
+        let root = create_private_dir(Path::new("/"));
         let _ = fs::remove_dir_all(&base);
 
         assert_eq!(created, 0o700);
         assert_eq!(kept, 0o750);
         assert!(not_a_dir.is_err());
+        assert!(root.is_ok(), "{root:?}");
     }
 
     #[test]

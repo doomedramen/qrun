@@ -72,6 +72,12 @@ never share a file, and every process finds the same name whatever its time zone
 has seen its task also compares `created_at` in the `.json`, and never reports a result
 with another one.
 
+These files can hold secrets: all that a job printed, and its whole command line. So qrun makes the folder `logs/` with
+mode 0700, whatever the umask, as it makes the daemon's directory. That keeps out other users, but not root. The files
+themselves have the usual mode, 0644 with umask 022. A folder that is already there, or a link to one, keeps its mode,
+so you can open it to others. A version from before 2026-12-29 let the umask decide, which usually gave 0755;
+`chmod 700 ~/.cache/qrun/logs` closes such a folder.
+
 ## Result words
 
 The word in the result line of `run` and `wait`, which is also `result` in the `.json`:
@@ -139,7 +145,8 @@ hand for the [decision](../decisions/2026-12-24-a-job-can-empty-its-own-log-on-l
 "Saved files": `a_result_says_how_long_the_job_has_waited_and_run` (the name and every field),
 `every_task_has_an_id_and_saved_files_of_its_own`, `a_job_that_never_started_is_not_reported_as_failed` (`reason`),
 `a_cancelled_queued_task_is_reported_as_cancelled`, `saved_results_do_not_depend_on_the_time_zone`,
-`a_waiter_does_not_report_the_result_of_another_task`. In `src/cmd.rs`:
+`a_waiter_does_not_report_the_result_of_another_task`,
+`a_new_folder_for_logs_is_private_and_an_existing_one_is_not_changed`. In `src/cmd.rs`:
 `names_of_saved_results_ignore_the_time_zone_and_sort_by_creation`.
 
 "Result words": `cancel_says_that_a_job_had_already_ended`, `a_cancelled_queued_task_is_reported_as_cancelled`,

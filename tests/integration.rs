@@ -3746,6 +3746,38 @@ fn a_new_daemon_directory_is_private_and_an_existing_one_is_not_changed() {
     assert_eq!(mode(&dir), 0o750);
 }
 
+/// The logs and results hold what a job printed and its command line.
+#[test]
+fn a_new_folder_for_logs_is_private_and_an_existing_one_is_not_changed() {
+    let e = Env::new("logsmode");
+    let logs = e.home.join("logs");
+    let run = |umask: &str| {
+        let caller = format!("umask {umask}; exec \"$@\"");
+        let o = e.qrun_under(&["sh", "-c", &caller, "sh"], &["run", "--", "echo", "a"]);
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        assert_eq!(std::fs::read(log_path(&o)).unwrap(), b"a\n");
+    };
+    for umask in ["000", "022", "077"] {
+        run(umask);
+        assert_eq!(mode(&logs), 0o700, "umask {umask}");
+        std::fs::remove_dir_all(&logs).unwrap();
+    }
+
+    let set_mode = |path, m| std::fs::set_permissions(path, PermissionsExt::from_mode(m)).unwrap();
+    std::fs::create_dir(&logs).unwrap();
+    set_mode(&logs, 0o755);
+    run("077");
+    assert_eq!(mode(&logs), 0o755);
+
+    let elsewhere = e.home.join("elsewhere");
+    std::fs::rename(&logs, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &logs).unwrap();
+    set_mode(&elsewhere, 0o750);
+    run("077");
+    assert_eq!(mode(&elsewhere), 0o750);
+    assert!(logs.is_symlink());
+}
+
 /// One line on stderr, nothing on stdout.
 fn assert_one_error_line(o: &Output, code: i32) {
     assert_eq!(o.status.code(), Some(code), "{}", err(o));
