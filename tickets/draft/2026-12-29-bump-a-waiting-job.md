@@ -41,6 +41,7 @@ By reading the code on 2026-12-29; nothing was tried:
 - pueue's `switch` exchanges the ids of two tasks. qrun keeps numbers of its own, so check what that does to them before it is used.
 - pueue's `edit` can set the priority, in two requests, and the task is locked between them. A client that is killed there could leave a job that never starts.
 - "A low priority for long jobs" (`--low`) in `docs/knowledge.md` was chosen on 2026-12-26, also for after the release, and uses the same priorities. Plan the two together: a bumped `--low` job goes in front of ordinary ones.
+- [Moving a job to the front](../../docs/research/2026-12-29-moving-a-job-to-the-front.md) settles that the priority is the one mechanism, that `edit` in two requests can leave a job that never starts, so bump must mend that, and that `N ahead`, the order of the table and the repeated `status` check must follow.
 
 ## Log
 
