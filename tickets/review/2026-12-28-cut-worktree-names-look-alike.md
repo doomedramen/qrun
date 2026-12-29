@@ -134,3 +134,7 @@ Where very few columns are left, the cell reads `…i`, which says nothing.
        8 heavy queued    4.6s      - shop    ann/web/login                       cargo test login
        9 heavy queued    4.2s      - shop    bob/api/login                       cargo test login
       10 heavy queued    3.9s      - shop    bob/web/login                       (nobody waits) cargo test login
+
+  - Evidence at c915fbe, on macOS: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`, exit 0 (task 1360, integration 268 passed, no failure).
+    Outside the queue, each exit 0: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Not run on Linux: the change
+    only handles text.
