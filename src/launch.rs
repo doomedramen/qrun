@@ -2,6 +2,7 @@
 //! the sandbox of the command that needs it.
 use crate::lost;
 use crate::sandbox::{self, Blame, Fate};
+use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
@@ -11,10 +12,14 @@ use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How long a program may take to say its version.
 const VERSION_LIMIT: Duration = Duration::from_secs(5);
+
+/// How long systemd may take to say whether it can start the daemon. Without a limit, `systemctl` waits for 90 seconds
+/// for a user manager that hangs, and the caller holds the lock.
+const SYSTEMD_LIMIT: Duration = Duration::from_secs(10);
 
 /// The daemon to launch: a program, and what it needs to know.
 pub struct Daemon {
@@ -37,7 +42,8 @@ pub enum Launched {
 #[derive(Debug, PartialEq)]
 enum Way {
     Launchd,
-    Systemd,
+    /// By the user manager. The folder is the `XDG_RUNTIME_DIR` that leads to it, if the caller's variables do not.
+    Systemd(Option<PathBuf>),
     Detached,
     /// A detached daemon would be killed with the command that starts it. The line for the user.
     Nowhere(String),
@@ -45,13 +51,13 @@ enum Way {
 
 fn way(
     macos: bool,
-    user_manager_answers: impl FnOnce() -> bool,
+    user_manager: impl FnOnce() -> Option<Option<PathBuf>>,
     killed: impl FnOnce() -> Option<String>,
 ) -> Way {
     if macos {
         Way::Launchd
-    } else if user_manager_answers() {
-        Way::Systemd
+    } else if let Some(folder) = user_manager() {
+        Way::Systemd(folder)
     } else if let Some(reason) = killed() {
         Way::Nowhere(reason)
     } else {
@@ -83,11 +89,18 @@ pub fn launch(daemon: &Daemon, waits: bool) -> Result<Launched, String> {
         Fate::KilledWithProcess1 => Some(PROCESS_1.to_string()),
         Fate::Unsure | Fate::LivesOn => None,
     };
-    match way(macos, user_manager_answers, killed) {
+    match way(macos, user_manager, killed) {
         Way::Launchd => launchd(daemon),
-        Way::Systemd => output(Command::new("systemd-run").args(systemd_args(daemon)))
+        Way::Systemd(folder) => {
+            let folder = folder.map(|f| (RUNTIME_DIR, f));
+            output(
+                Command::new("systemd-run")
+                    .args(systemd_args(daemon))
+                    .envs(folder),
+            )
             .map(|_| Launched::Started(None))
-            .map_err(|e| format!("systemd does not start it: {e}")),
+            .map_err(|e| format!("systemd does not start it: {e}"))
+        }
         Way::Detached => detached(daemon)
             .map(|starting| Launched::Started(Some(starting)))
             .map_err(|e| format!("cannot start it: {e}")),
@@ -333,10 +346,119 @@ fn definition(daemon: &Daemon, label: &str, start: bool) -> Result<String, Strin
     ))
 }
 
-/// Whether a systemd user manager runs and can be reached.
-fn user_manager_answers() -> bool {
-    output(Command::new("systemctl").args(["--user", "show", "--property=Version"]))
-        .is_ok_and(|version| !version.trim().is_empty())
+/// What a program prints that only asks something. `None` if it fails, or has not answered by `end`.
+fn ask(cmd: &mut Command, end: Instant) -> Option<String> {
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let pid = child.id();
+    let (done, answer) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let read = child.stdout.take().map(|mut o| o.read_to_string(&mut text));
+        let good = child.wait().is_ok_and(|s| s.success()) && matches!(read, Some(Ok(_)));
+        done.send(good.then_some(text))
+    });
+    match answer.recv_timeout(end.saturating_duration_since(Instant::now())) {
+        Ok(text) => text,
+        Err(_) => {
+            // SAFETY: kill takes no pointers. The process is our child, and the thread still waits for it.
+            unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+            None
+        }
+    }
+}
+
+/// The variable that names the user's folder in `RUNTIME_DIRS`. `systemctl --user` finds the user manager by it.
+const RUNTIME_DIR: &str = "XDG_RUNTIME_DIR";
+const RUNTIME_DIRS: &str = "/run/user";
+
+/// The systemd user manager, if one runs and can be reached. The folder is that of `Way::Systemd`.
+///
+/// A system service, cron and `sudo -u` do not set the variable. A daemon that stays in such a service is killed with it.
+/// But a user manager ends with the user's last session, which a detached daemon may outlive. So one that the caller
+/// does not name counts only if the user has lingering enabled. Nor is it looked for in a sandbox, which may have taken
+/// the variable away on purpose.
+fn user_manager() -> Option<Option<PathBuf>> {
+    let end = Instant::now() + SYSTEMD_LIMIT;
+    let answers = |folder: Option<&Path>| {
+        let mut systemctl = Command::new("systemctl");
+        systemctl.args(["--user", "show", "--property=Version"]);
+        systemctl.envs(folder.map(|f| (RUNTIME_DIR, f)));
+        ask(&mut systemctl, end).is_some_and(|version| !version.trim().is_empty())
+    };
+    if answers(None) {
+        return Some(None);
+    }
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let folder = unnamed_folder(env::var_os(RUNTIME_DIR), Path::new(RUNTIME_DIRS), uid)?;
+    let found =
+        sandbox::fate(false) == Fate::LivesOn && lingers(uid, end) && answers(Some(&folder));
+    found.then_some(Some(folder))
+}
+
+/// The user's folder in `folders`, if the caller's variable does not name one.
+fn unnamed_folder(named: Option<OsString>, folders: &Path, uid: u32) -> Option<PathBuf> {
+    if named.is_some() {
+        return None;
+    }
+    let folder = folders.join(uid.to_string());
+    let is_own = fs::symlink_metadata(&folder).is_ok_and(|m| m.is_dir() && m.uid() == uid);
+    is_own.then_some(folder)
+}
+
+/// Whether the user manager goes on when the user has no session (`loginctl enable-linger`).
+fn lingers(uid: u32, end: Instant) -> bool {
+    let mut loginctl = Command::new("loginctl");
+    loginctl.args(["show-user", &uid.to_string(), "--property=Linger"]);
+    ask(&mut loginctl, end).is_some_and(|answer| answer.trim() == "Linger=yes")
+}
+
+/// For whoever has started a detached daemon: a line for the user if it is killed when a system service ends.
+pub fn ends_with_the_service() -> Option<String> {
+    let groups = fs::read_to_string("/proc/self/cgroup").ok()?;
+    let service = system_service(&groups)?;
+    let end = Instant::now() + SYSTEMD_LIMIT;
+    let mut systemctl = Command::new("systemctl");
+    systemctl.args(["show", "--property=LoadState,KillMode", "--", service]);
+    if !kills_all(&ask(&mut systemctl, end)?) {
+        return None;
+    }
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let cure = if lingers(uid, end) {
+        "the systemd user manager of this user, which would keep it out of that, does not answer"
+            .into()
+    } else {
+        format!("after \"sudo loginctl enable-linger {uid}\" the next daemon is kept out of that")
+    };
+    Some(format!(
+        "qrun: the daemon runs inside {service}, and is killed with its jobs when that service ends; {cure}\n"
+    ))
+}
+
+/// The system service that a process belongs to, by its `/proc/PID/cgroup`. The services of a user manager are in
+/// `user.slice`, as are logins.
+fn system_service(groups: &str) -> Option<&str> {
+    // The first is of cgroup v2, the other of v1.
+    let path = groups.lines().find_map(|l| {
+        l.strip_prefix("0::/")
+            .filter(|path| !path.is_empty())
+            .or_else(|| l.split_once(":name=systemd:/").map(|(_, path)| path))
+    })?;
+    let mut parts = path.split('/').take_while(|part| *part != "user.slice");
+    parts.find(|part| part.ends_with(".service"))
+}
+
+/// Whether systemd ends all processes of a service with it, by what `systemctl show` says. `cron.service`, for one, has
+/// `KillMode=process`. Of a service that it does not know, as in a container, it gives the default.
+fn kills_all(show: &str) -> bool {
+    let has = |line: &str| show.lines().any(|l| l == line);
+    has("LoadState=loaded") && (has("KillMode=control-group") || has("KillMode=mixed"))
 }
 
 /// Arguments of `systemd-run`. systemd picks the name of the unit, so that one that is just ending is
@@ -561,14 +683,92 @@ mod tests {
         let no = || panic!("asked for nothing");
         let not_that = || panic!("asked for nothing");
         assert_eq!(way(true, no, not_that), Way::Launchd);
-        assert_eq!(way(false, || true, not_that), Way::Systemd);
-        assert_eq!(way(false, || false, || None), Way::Detached);
+        for folder in [None, Some("/run/user/7".into())] {
+            let answers = || Some(folder.clone());
+            assert_eq!(way(false, answers, not_that), Way::Systemd(folder.clone()));
+        }
+        assert_eq!(way(false, || None, || None), Way::Detached);
     }
 
     #[test]
     fn no_daemon_is_started_where_the_sandbox_would_kill_it() {
         let killed = || Some("why".to_string());
-        assert_eq!(way(false, || false, killed), Way::Nowhere("why".into()));
+        assert_eq!(way(false, || None, killed), Way::Nowhere("why".into()));
+    }
+
+    #[test]
+    fn the_folder_of_the_user_manager_is_found_only_if_nobody_names_one_and_it_is_the_users() {
+        let folders = env::temp_dir().join(format!("qrun-folders-{}", std::process::id()));
+        // SAFETY: getuid has no preconditions and cannot fail.
+        let uid = unsafe { libc::getuid() };
+        let own = folders.join(uid.to_string());
+        fs::create_dir_all(&own).unwrap();
+        // The folders of others: one that belongs to somebody else, a link, and none.
+        let (other, link) = (uid + 1, uid + 2);
+        fs::create_dir(folders.join(other.to_string())).unwrap();
+        std::os::unix::fs::symlink(&own, folders.join(link.to_string())).unwrap();
+        let find = |named: Option<&str>, uid| unnamed_folder(named.map(Into::into), &folders, uid);
+        let found = find(None, uid);
+        let named = [find(Some("/no/such"), uid), find(Some(""), uid)];
+        let others = [other, link, uid + 3].map(|uid| find(None, uid));
+        fs::remove_dir_all(&folders).unwrap();
+        assert_eq!(found, Some(own));
+        assert_eq!(named, [None, None]);
+        assert_eq!(others, [None, None, None]);
+    }
+
+    #[test]
+    fn a_program_that_hangs_is_asked_no_longer_than_until_the_end() {
+        let sh = |script: &str, limit| {
+            let end = Instant::now() + Duration::from_secs(limit);
+            ask(Command::new("sh").args(["-c", script]), end)
+        };
+        assert_eq!(sh("echo hi", 60), Some("hi\n".into()));
+        assert_eq!(sh("echo hi; exit 1", 60), None);
+        let start = Instant::now();
+        assert_eq!(sh("exec sleep 60", 0), None);
+        assert!(start.elapsed() < Duration::from_secs(30));
+        assert_eq!(ask(&mut Command::new("/no/program"), start), None);
+    }
+
+    #[test]
+    fn a_system_service_is_known_by_the_control_group() {
+        for (groups, service) in [
+            ("0::/system.slice/agent.service\n", Some("agent.service")),
+            (
+                "0::/my.slice/my-ci.slice/r@1.service/sub\n",
+                Some("r@1.service"),
+            ),
+            (
+                "4:memory:/x.service\n1:name=systemd:/system.slice/a.service\n0::/\n",
+                Some("a.service"),
+            ),
+            ("0::/user.slice/user-7.slice/session-3.scope\n", None),
+            (
+                "0::/user.slice/user-7.slice/user@7.service/app.slice/a.service\n",
+                None,
+            ),
+            ("0::/system.slice/docker-1a.scope\n", None),
+            ("0::/init.scope\n", None),
+            ("0::/\n", None),
+            ("", None),
+        ] {
+            assert_eq!(system_service(groups), service, "{groups}");
+        }
+    }
+
+    #[test]
+    fn not_every_service_kills_what_it_leaves() {
+        for mode in ["control-group", "mixed"] {
+            assert!(kills_all(&format!("KillMode={mode}\nLoadState=loaded\n")));
+            assert!(!kills_all(&format!(
+                "KillMode={mode}\nLoadState=not-found\n"
+            )));
+        }
+        for mode in ["process", "none"] {
+            assert!(!kills_all(&format!("KillMode={mode}\nLoadState=loaded\n")));
+        }
+        assert!(!kills_all(""));
     }
 
     #[test]

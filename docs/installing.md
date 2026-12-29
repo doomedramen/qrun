@@ -27,12 +27,17 @@ program that needs it, and a yes holds for every job of every agent. If you do n
 ## Logging out
 
 A logout ends the daemon and kills the running jobs, on macOS and on Linux with systemd. On Linux that is about 10 seconds after your last session has closed, so also
-when you run `qrun submit` over SSH and disconnect. To let jobs go on after a logout there, run `loginctl enable-linger` once.
+when you run `qrun submit` over SSH and disconnect. To let jobs go on after a logout there, run `loginctl enable-linger` once, or
+`sudo loginctl enable-linger me` if that is refused.
 
 ## Linux and containers
 
 The daemon is started by your systemd user manager if there is one, which needs systemd 243 or newer. Without one, as in most containers, it is an ordinary
 background process.
+
+In a system service that runs as you (`User=me`: a timer, a CI runner, an agent runner), run `sudo loginctl enable-linger me` once.
+Without it, or where no user manager runs, a daemon that is started in the service belongs to the service: it has the
+service's limits, and when the service ends, systemd kills it with all jobs, also those that you queued from elsewhere. The command that starts such a daemon says so.
 
 When the first process of a container ends, everything in it is killed. So in `docker run IMAGE ...` use `qrun run`, not `qrun submit`.
 

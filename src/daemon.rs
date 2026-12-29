@@ -248,8 +248,12 @@ fn launch_and_wait(
         }
         let silent = match client.probe()? {
             Probe::Answers { paused } => {
-                if starting.is_some() && sandbox::fate(waits) == Fate::Unsure {
-                    let _ = out::stderr(sandbox::ends_with_the_sandbox());
+                if starting.is_some() {
+                    let line = match sandbox::fate(waits) {
+                        Fate::Unsure => Some(sandbox::ends_with_the_sandbox()),
+                        _ => launch::ends_with_the_service(),
+                    };
+                    let _ = line.map(out::stderr);
                 }
                 return Ok(paused);
             }

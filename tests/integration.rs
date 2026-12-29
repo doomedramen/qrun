@@ -449,7 +449,18 @@ fn own_variables() -> impl Iterator<Item = (String, String)> {
 }
 
 fn err(o: &Output) -> String {
-    String::from_utf8_lossy(&o.stderr).into_owned()
+    but_of_a_service(&String::from_utf8_lossy(&o.stderr))
+}
+
+/// Without the line of a command that starts a daemon in a system service, as the CI may be one.
+fn but_of_a_service(text: &str) -> String {
+    let lines = text.split_inclusive('\n');
+    lines.filter(|l| !is_of_a_service(l)).collect()
+}
+
+fn is_of_a_service(line: &str) -> bool {
+    line.starts_with("qrun: the daemon runs inside ")
+        && line.contains(".service, and is killed with its jobs when that service ends; ")
 }
 
 fn out(o: &Output) -> String {
@@ -1049,7 +1060,11 @@ fn first_note(command: &mut Background) -> String {
     while !line.ends_with(b"\n") && from.read(&mut byte).unwrap() == 1 {
         line.push(byte[0]);
     }
-    String::from_utf8(line).unwrap()
+    let line = String::from_utf8(line).unwrap();
+    if is_of_a_service(&line) {
+        return first_note(command);
+    }
+    line
 }
 
 /// As a harness does at its time limit. The job notes each start in the file `runs`.
@@ -1310,6 +1325,10 @@ fn a_signal_that_was_ignored_stops_no_run() {
     assert_eq!((o.status.code(), err(&o)), (Some(3), String::new()));
 }
 
+/// Leads to no user manager, so that the daemon is a detached process. Without the variable qrun looks for the manager
+/// itself.
+const NO_RUNTIME_DIR: (&str, &str) = ("XDG_RUNTIME_DIR", "/nonexistent");
+
 /// The daemon is started by a `run` that waits already.
 #[test]
 fn the_daemon_and_the_jobs_of_a_waiting_run_are_stopped_as_usual() {
@@ -1321,7 +1340,7 @@ fn the_daemon_and_the_jobs_of_a_waiting_run_are_stopped_as_usual() {
         r#"for s in TERM INT HUP; do sh -c "kill -$s \$\$; echo sur''vived"; done; echo end"#;
     let mut c = e.stoppable(&["run", "-g", "test", "--", "sh", "-c", script]);
     // On Linux the daemon is then a descendant of this command.
-    c.env_remove("XDG_RUNTIME_DIR")
+    c.envs([NO_RUNTIME_DIR])
         .env_remove("DBUS_SESSION_BUS_ADDRESS");
     let mut run = Background::start(c);
     first_note(&mut run);
@@ -1402,7 +1421,7 @@ fn submit_writes_its_note_before_the_id() {
         .stdout(both.try_clone().unwrap())
         .stderr(both);
     assert!(c.status().unwrap().success());
-    let text = std::fs::read_to_string(&path).unwrap();
+    let text = but_of_a_service(&std::fs::read_to_string(&path).unwrap());
     assert_eq!(text, "qrun: queued task 0 in group test\n0\n");
 }
 
@@ -7836,6 +7855,14 @@ mod linux {
         }
     }
 
+    /// In front of a command: see `NO_RUNTIME_DIR`.
+    const WITHOUT_MANAGER: [&str; 4] = [
+        "env",
+        "-u",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "XDG_RUNTIME_DIR=/nonexistent",
+    ];
+
     const DEADLY: [&str; 2] = ["--die-with-parent", "--unshare-pid"];
 
     /// A `command` in a process that looks like bubblewrap with two `options`, without a user manager. As
@@ -7843,8 +7870,8 @@ mod linux {
     fn bwrap<'a>(options: [&'a str; 2], command: &[&'a str]) -> Vec<&'a str> {
         let bash =
             r#"exec -a bwrap bash -c 'shift 3; setpriv --pdeathsig KILL "$@"; exit $?' bash "$@""#;
-        let mut program = vec!["env", "-u", "XDG_RUNTIME_DIR"];
-        program.extend(["-u", "DBUS_SESSION_BUS_ADDRESS", "bash", "-c", bash, "bash"]);
+        let mut program = WITHOUT_MANAGER.to_vec();
+        program.extend(["bash", "-c", bash, "bash"]);
         program.extend(options);
         program.push("--");
         program.extend(command);
@@ -7907,8 +7934,7 @@ mod linux {
             eprintln!("not tested: this user may not make a PID namespace");
             return None;
         }
-        let mut first = vec!["env", "-u", "XDG_RUNTIME_DIR"];
-        first.extend(["-u", "DBUS_SESSION_BUS_ADDRESS"]);
+        let mut first = WITHOUT_MANAGER.to_vec();
         first.extend(unshare);
         Some(first)
     }
@@ -8055,7 +8081,7 @@ mod linux {
     /// `qrun ARGS` where no user manager answers, so that the daemon is a detached process.
     fn detaching(e: &Env, args: &[&str]) -> Command {
         let mut c = e.command();
-        c.env_remove("XDG_RUNTIME_DIR")
+        c.envs([NO_RUNTIME_DIR])
             .env_remove("DBUS_SESSION_BUS_ADDRESS")
             .args(args);
         c
@@ -8355,6 +8381,38 @@ mod linux {
         }
     }
 
+    /// A system service has neither variable, and systemd kills all that it leaves. A unit of the user's plays it here,
+    /// because only root can start the real one, which was tried by hand.
+    #[test]
+    fn a_service_that_starts_the_daemon_ends_no_job() {
+        let lingers = "loginctl show-user $(id -u) --property=Linger | grep -x Linger=yes";
+        if in_a_unit(lingers).is_none() {
+            eprintln!("not tested: no user manager that goes on without a session");
+            return;
+        }
+        let e = Env::new("service");
+        let mut script = "env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS".to_string();
+        for (key, value) in e.command().get_envs() {
+            let value = value.unwrap().to_str().unwrap();
+            script += &format!(" {}='{value}'", key.to_str().unwrap());
+        }
+        let started = e.home.join("started");
+        let started = started.display();
+        let job = format!(": >\"{started}\"; sleep 2; env; exit 3");
+        script += &format!(" '{}' submit -- sh -c '{job}'", env!("CARGO_BIN_EXE_qrun"));
+        // A job that is still queued would survive the end of the daemon.
+        script += &format!(
+            " && for i in $(seq 100); do [ -e '{started}' ] && exit 0; sleep 0.1; done; exit 1"
+        );
+        let id = in_a_unit(&script).expect("an id");
+        let o = e.qrun(&["wait", id.trim()]);
+        assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
+        // The daemon has the variable now. The job has what its caller had.
+        let o = e.qrun(&["log", "--print", id.trim()]);
+        assert!(out(&o).contains("QRUN_HOME="), "{}{}", out(&o), err(&o));
+        assert!(!out(&o).contains("XDG_RUNTIME_DIR"), "{}", out(&o));
+    }
+
     /// A daemon that `Env` cannot find any more. It is killed at the end, also when the test fails.
     struct Lost(String);
 
@@ -8421,13 +8479,7 @@ mod linux {
                 submit $home "$home" || exit 4
             done
             [ ! -e none ] || exit 3"#;
-        let mut program = vec![
-            "env",
-            "-u",
-            "XDG_RUNTIME_DIR",
-            "-u",
-            "DBUS_SESSION_BUS_ADDRESS",
-        ];
+        let mut program = WITHOUT_MANAGER.to_vec();
         program.extend(unshare);
         program.extend(["sh", "-c", script]);
         let o = e.qrun_under(&program, &[]);
@@ -8564,13 +8616,7 @@ mod linux {
         let script = r#"
             mount -t tmpfs tmpfs "$QRUN_HOME" && "$0" status >&2 && cat "$QRUN_HOME/daemon/daemon.lock" &&
             rm -r "$QRUN_HOME/daemon" && mkdir "$QRUN_HOME/daemon""#;
-        let mut program = vec![
-            "env",
-            "-u",
-            "XDG_RUNTIME_DIR",
-            "-u",
-            "DBUS_SESSION_BUS_ADDRESS",
-        ];
+        let mut program = WITHOUT_MANAGER.to_vec();
         program.extend(unshare);
         program.extend(["sh", "-c", script]);
         let o = e.qrun_under(&program, &[]);

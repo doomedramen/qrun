@@ -66,6 +66,6 @@ of the loop never replaces this file, and the human may edit it at any time.
     running before, leave it running.
   - A build there goes into a folder of the machine itself, never into the `target/` of a checkout,
     which holds the programs for the Mac. The test suite is a heavy command there too (L9).
-  - To try qrun there without a systemd user manager, unset both variables:
-    `env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS qrun ...`. With only the first one pointed to nothing, systemd
-    can still answer.
+  - To try qrun there without a systemd user manager, unset one variable and point the other to nothing:
+    `env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=/nonexistent qrun ...`. With both unset, qrun finds the manager by
+    itself, and with only the second one changed, systemd can still answer.
