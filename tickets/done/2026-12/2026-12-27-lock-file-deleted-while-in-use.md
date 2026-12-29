@@ -1,6 +1,6 @@
 ---
 title: Keep two commands apart also when the lock file is deleted while one of them uses it
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: daemon
@@ -82,3 +82,4 @@ release: later an older and a newer qrun have to agree on the lock.
     `a_log_is_never_held_in_memory`, known in `2026-12-29-memory-test-measures-the-test-program.md`. The repeats on the busy machine held the Linux group for 8 min 51 s, more than the 5 minutes allowed.
   - **For `2026-12-29-a-command-waits-for-the-lock-without-a-word.md`**: `lock` now has two places where it can wait, one after the other.
 - 2026-12-29: review: approve with changes, two wordings in the docs and no code. Both done: the row of `lock` in `docs/architecture.md`, and what a bad config leaves behind in `docs/features/groups.md`. `cargo test --test docs`: 5 passed.
+- 2026-12-29: closed by the merger. Merged: commands lock the daemon's directory too, so that a deleted lock file no longer lets two in. Review: approve with changes, the changes made. Evidence on the stack (c6b675c): `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; Mac task 1368 (group `qrun-mac`) and Linux task 1369 (group `qrun-linux`, clippy first), `cargo test`, both exit 0.

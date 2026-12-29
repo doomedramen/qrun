@@ -1,6 +1,6 @@
 ---
 title: Let the table of `status` show no code for the terminal that stands in a command
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: cli
@@ -55,3 +55,4 @@ shows the command in the line of a saved result (`wait`, `log`).
 - 2026-12-29 (implementer): checks on macOS: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean, `cargo build` ok;
   `scripts/q run -g qrun-mac -- gtimeout 600 cargo test` at bb431bd: exit 0, no failure, the integration tests 269 passed. After it only the line
   breaks of one comment in `src/watch.rs` changed. Not run on Linux: nothing here depends on the system.
+- 2026-12-29: closed by the merger. Merged: control characters of a command or a path are shown as spaces. Review: approve. Evidence on the stack (c6b675c): `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; Mac task 1368 (group `qrun-mac`) and Linux task 1369 (group `qrun-linux`, clippy first), `cargo test`, both exit 0.

@@ -1,6 +1,6 @@
 ---
 title: Cut long worktree names in `status` so that they stay apart
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: cli
@@ -158,3 +158,4 @@ Where very few columns are left, the cell reads `…i`, which says nothing.
   - Evidence on macOS, each exit 0: `cargo test --lib -- fmt::` (7 passed), `cargo test --test integration -- the_table worktrees_with a_job_outside`
     (9 passed), `cargo test --test docs` (5 passed), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. The full suite was not run
     again after this change; the merger runs it on both systems.
+- 2026-12-29: closed by the merger. Merged: long worktree names are cut so that they stay apart. Review: approve with changes, the changes made. Evidence on the stack (c6b675c): `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; Mac task 1368 (group `qrun-mac`) and Linux task 1369 (group `qrun-linux`, clippy first), `cargo test`, both exit 0.

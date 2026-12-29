@@ -1,6 +1,6 @@
 ---
 title: Do not let status --watch call the queue empty while a daemon it cannot reach runs a job
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: cli
@@ -49,3 +49,4 @@ The release does not have to wait for this: it takes a folder that was moved, an
   - Rebased onto `2026-12-27-status-prints-codes-of-a-command-raw` (e1412f0), which is to land first.
   - macOS, after the rebase: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean, `cargo test --lib -- watch:: lost::` 8 passed,
     `cargo test --test integration -- a_watch an_error_ends whose_directory a_running_daemon_is the_daemon_to_end` 15 passed, `cargo test --test docs` 5 passed.
+- 2026-12-29: closed by the merger. Merged: `status --watch` names a daemon that runs and cannot be reached. Review: approve with changes, the changes made. Evidence on the stack (c6b675c): `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; Mac task 1368 (group `qrun-mac`) and Linux task 1369 (group `qrun-linux`, clippy first), `cargo test`, both exit 0.

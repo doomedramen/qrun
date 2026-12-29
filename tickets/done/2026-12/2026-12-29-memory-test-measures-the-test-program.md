@@ -1,6 +1,6 @@
 ---
 title: Have the test for the memory of qrun measure qrun, also on a busy machine
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: tests
@@ -49,3 +49,4 @@ runs hundreds of tests at once in one process. P1 because it stops every merge w
     `["log", "--print", "0"] had 51298304 bytes`.
   - `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` on macOS: clean.
   - **Not run: the full suite, on neither system**, because the machine was overloaded and the orchestrator said so. The merger runs both.
+- 2026-12-29: closed by the merger. Merged: the test for the memory of qrun measures it in a process of its own. Review: approve. Evidence on the stack (c6b675c): `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; Mac task 1368 (group `qrun-mac`) and Linux task 1369 (group `qrun-linux`, clippy first), `cargo test`, both exit 0.

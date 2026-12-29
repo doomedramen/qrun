@@ -25,6 +25,11 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- Long worktree names in `status` are cut in the middle, and a leading date first, so that they stay apart.
+- `status --watch` names a daemon that runs and cannot be reached, where it called the queue empty.
+- `status` and the line of a saved result show control characters of a command or a path as spaces.
+- Deleting the lock file while a command uses it no longer lets a second one in.
+- The test for the memory of `qrun` measures `qrun` in a process of its own, also on a busy machine.
 - A variable in front of the command can have a value with a space: `qrun run -- A='x y' CMD`.
 - A folder for saved logs and results that qrun makes is closed to other users (mode 0700).
 - Tests no longer fail when macOS takes long to scan a new program, a failed preparation says what it saw, and the docs say when macOS can hang up a job.
