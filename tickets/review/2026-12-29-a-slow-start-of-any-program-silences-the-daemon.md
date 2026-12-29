@@ -1,6 +1,6 @@
 ---
 title: Keep the daemon answering on macOS while some other program is slow to start
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: daemon
