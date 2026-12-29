@@ -1,13 +1,13 @@
 ---
 title: Let the table of `status` show no code for the terminal that stands in a command
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: cli
 created: 2026-12-27
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-27-status-prints-codes-of-a-command-raw
 rejections: 0
 ---
 
