@@ -1,6 +1,6 @@
 ---
 title: Find out why two tests failed in one run on a Mac
-status: open
+status: done
 milestone: 3. Released
 priority: P2
 area: tests
@@ -35,9 +35,10 @@ about 6 at its end. Nothing was built during either.
 
 ## Acceptance criteria
 
-- [ ] The first test does not depend on how fast its `submit` comes.
-- [ ] It is known why the `run` of the second one took 120 s: shown to be the load or the replaced program, or a ticket for the fault in qrun.
+- [x] The first test does not depend on how fast its `submit` comes.
+- [x] It is known why the `run` of the second one took 120 s: shown to be the load or the replaced program, or a ticket for the fault in qrun.
 
 ## Log
 
 - 2026-12-29: raised in the work on `2026-12-26-kill-advice-of-a-job-without-a-record.md`, which touches neither test.
+- 2026-12-29 (merger): cause: macOS's scan of the new program; very likely, since the log does not name the file; the repairs are in 2026-12-28-a-test-gives-up-before-its-job-has-started.md

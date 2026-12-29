@@ -1,6 +1,6 @@
 ---
 title: Find out why a_job_does_not_go_on_while_it_is_ended can say "not started"
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: tests
@@ -73,3 +73,4 @@ or a job that was really late or had another number of `sleep` processes than ex
   - New ticket: `tickets/open/2026-12-29-a-command-waits-for-the-lock-without-a-word.md`.
   - `job X has not started` now also prints state, times, result and output of each task, and the processes of the test. Both messages were provoked and read.
   - One cause of the first failure (`a_job_does_not_go_on_while_it_is_ended`) is not ruled out: this one job may have ended early, because its state was not recorded then. The next failure will show it.
+- 2026-12-29 (merger): merged and closed. The tests wait for the system's scan of a new program and say what they saw; the `git` helper leaves no process behind that gets a job hung up; `docs/features/run.md` names the scan and the hang-up. Review: approve with changes, changes made. After the rebase, on macOS and on Linux (OrbStack): `cargo build` (macOS), `cargo clippy --all-targets -- -D warnings` and `scripts/q run -g heavy -- ... cargo test` passed: macOS 264 integration tests, task 1325; Linux 269, task 1324; no failures. `cargo fmt --check` clean. The first criterion stays unticked: accepted by the orchestrator and the review.

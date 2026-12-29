@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- Tests no longer fail when macOS takes long to scan a new program, a failed preparation says what it saw, and the docs say when macOS can hang up a job.
 - After a stopped agent, the block for agents sends to `qrun status --json`, which always shows the ids of the jobs.
 - No line that a command in another container can read names the daemon's process number; it names the file that holds it.
 - The README is written for someone who has never seen the project, with the commands, the harnesses and the installation in `docs/using.md`, `docs/agents.md` and `docs/installing.md`.
