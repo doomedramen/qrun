@@ -8741,6 +8741,63 @@ mod linux {
         assert_eq!(out(&o), "0\n0\n0\n1\n2\n3\n", "{}", err(&o));
     }
 
+    /// Where `/proc` is mounted with `hidepid`, `/proc/1/stat` is hidden from an ordinary user, and maybe not from each
+    /// process of that user. Here it is covered instead, for the daemon, for the command, or for both.
+    #[test]
+    fn a_job_is_ended_as_a_whole_where_the_first_process_is_hidden() {
+        let mut unshare = vec!["unshare", "--user", "--map-user=54321"];
+        unshare.extend(["--map-group=54321", "--mount", "--keep-caps"]);
+        let may = "mount --bind /dev/null /proc/1/stat && [ -z \"$(cat /proc/1/stat)\" ]";
+        let mut c = Command::new(unshare[0]);
+        c.args(&unshare[1..]).args(["sh", "-c", may]);
+        if !c.output().is_ok_and(|o| o.status.success()) {
+            eprintln!("not tested: this user may not make a user and a mount namespace");
+            return;
+        }
+        let e = Env::new("hidden");
+        // `$0` is qrun. `timeout` below a shell has a process group of its own, so only a job that is known is ended
+        // as a whole.
+        let script = r#"
+            cd "$QRUN_HOME" || exit 9
+            trap 'kill "$(cat daemon/daemon.lock)"' EXIT
+            shown() { umount /proc/1/stat 2>/dev/null; [ -n "$(cat /proc/1/stat)" ]; }
+            hidden() { shown && mount --bind /dev/null /proc/1/stat; }
+            within_10s() {
+                i=0
+                until "$@"; do i=$((i + 1)); [ $i -lt 100 ] || return 1; sleep 0.1; done
+            }
+            lives() { grep -qv ') Z' "/proc/$(cat pid)/stat" 2>/dev/null; }
+            submit() {
+                rm -f pid
+                "$qrun" submit -- sh -c 'timeout 60 sh -c "echo \$\$ >\"$QRUN_HOME/new\"; exec sleep 60"; true' &&
+                    within_10s [ -s new ] && mv new pid && lives
+            }
+            qrun=$0
+            for daemon in shown hidden; do
+                for command in shown hidden; do
+                    echo "daemon: $daemon, command: $command" >&2
+                    $daemon && id=$(submit) || exit 8
+                    $command || exit 7
+                    "$qrun" cancel "$id" >&2 || exit 6
+                    ! lives || exit 5
+                    $daemon && submit >&2 || exit 8
+                    $command || exit 7
+                    kill -KILL "$(cat daemon/daemon.lock)"
+                    "$qrun" run -- true >&2 || exit 4
+                    ! lives || exit 3
+                    old=$(cat daemon/daemon.lock)
+                    kill "$old"
+                    within_10s sh -c '! grep -qv ") Z" "/proc/$1/stat" 2>/dev/null' sh "$old" || exit 2
+                done
+            done"#;
+        let mut program = vec!["env", "-u", "XDG_RUNTIME_DIR"];
+        program.extend(["-u", "DBUS_SESSION_BUS_ADDRESS"]);
+        program.extend(unshare);
+        program.extend(["sh", "-c", script]);
+        let o = e.qrun_under(&program, &[]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    }
+
     /// The daemon has the number 1 in there. Here that is another process, and nobody must be told to end it.
     #[test]
     fn a_number_from_another_container_is_not_named() {

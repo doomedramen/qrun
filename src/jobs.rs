@@ -4,9 +4,9 @@
 //! record. When a daemon dies, the next one ends the groups of the jobs that were running
 //! ([decision](../docs/decisions/2026-12-24-end-jobs-of-a-dead-daemon.md)).
 //!
-//! `jobs/` in the daemon's directory holds one directory for each daemon: `BOOT.FAMILY.PID`, with
-//! `.ended` after it once the next daemon has taken it over. In it is a file for each job, named after
-//! its process group.
+//! `jobs/` in the daemon's directory holds one directory for each daemon: `BOOT.FAMILY.PID`, on Linux
+//! `BOOT.FAMILY.SPACE.PID` (`Boot`), with `.ended` after it once the next daemon has taken it over. In it is a file
+//! for each job, named after its process group.
 //!
 //! The results that a daemon could not save lie there too (`results`).
 //!
@@ -35,6 +35,36 @@ const ENDED: &str = ".ended";
 
 /// The name of a boot or family that could not be found out.
 const UNKNOWN: &str = "unknown";
+
+/// What tells one start of the system from another. What cannot be found out is `None`.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Boot {
+    /// Another one after each start of the machine or the container. Linux can hide it from some processes and
+    /// show it to others (`hidepid`).
+    start: Option<String>,
+    /// Linux: the start of the machine and the PID namespace, which every process can read. A container that was
+    /// started again can have got the same one
+    /// ([decision](../docs/decisions/2026-12-29-a-boot-is-also-known-by-its-pid-namespace.md)).
+    space: Option<String>,
+}
+
+impl Boot {
+    fn now() -> Boot {
+        Boot {
+            start: platform::boot(),
+            space: platform::space(),
+        }
+    }
+
+    /// The name of the directory for the records of this daemon's jobs. An older qrun reads the first two parts and
+    /// the last one.
+    fn dir_name(&self, family: Option<u64>, pid: u32) -> String {
+        let start = self.start.as_deref().unwrap_or(UNKNOWN);
+        let family = family.map_or(UNKNOWN.into(), |f| f.to_string());
+        let space = self.space.as_ref().map(|s| format!("{s}."));
+        format!("{start}.{family}.{}{pid}", space.unwrap_or_default())
+    }
+}
 
 /// A live process. What the system does not let us read is `None`.
 #[derive(Clone, Debug, PartialEq)]
@@ -304,12 +334,13 @@ struct Left {
 }
 
 impl Left {
-    fn read(dir: &Path, boot: Option<&str>) -> io::Result<Left> {
+    fn read(dir: &Path, boot: &Boot) -> io::Result<Left> {
         let name = dir.file_name().unwrap_or_default().to_string_lossy();
+        let records = records(dir)?;
         Ok(Left {
-            records: records(dir)?,
             results: results::noted(dir)?,
-            family: family_of(&name, boot),
+            family: family_of(&name, boot, || an_older_process_lives(&records)),
+            records,
         })
     }
 
@@ -708,15 +739,14 @@ impl Running {
     /// The job at this place, which the caller has to know to run. `None` if it has not recorded itself yet,
     /// if its first process has ended, or if this is not a process of that daemon.
     pub fn at(daemon_dir: &Path, group: &str, worker: &str) -> Option<Running> {
-        let boot = platform::boot();
         let dirs = fs::read_dir(daemon_dir.join("jobs")).ok()?.flatten();
         let mut dirs = dirs.map(|e| e.path());
         // The others are those of daemons that have ended.
         let dir = dirs.find(|d| d.is_dir() && d.extension().is_none_or(|e| e != "ended"))?;
         let name = dir.file_name()?.to_str()?;
-        let family = family_of(name, boot.as_deref())?;
-        let daemon: i32 = name.rsplit('.').next()?.parse().ok()?;
         let mut records = records(&dir).ok()?;
+        let family = family_of(name, &Boot::now(), || an_older_process_lives(&records))?;
+        let daemon: i32 = name.rsplit('.').next()?.parse().ok()?;
         records.retain(|r| r.group == group && r.worker == worker);
         let record = records.into_iter().max_by_key(|r| r.time)?;
         let mut first = self::group(record.pgid).ok()?;
@@ -775,14 +805,44 @@ pub fn end_rest_of_all(dir: &Path) {
 /// The family that the processes of an earlier daemon have, from the name of its directory, or
 /// `None` if the machine was restarted since, so that there are none. The inner `None` means that
 /// it is not known.
-fn family_of(dir_name: &str, boot: Option<&str>) -> Option<Option<u64>> {
-    let mut parts = dir_name.split('.');
-    let old_boot = parts.next().filter(|b| *b != UNKNOWN);
-    match (old_boot, boot) {
-        (Some(old), Some(now)) if old != now => None,
-        (Some(_), Some(_)) => Some(parts.next().and_then(|f| f.parse().ok())),
-        _ => Some(None),
-    }
+///
+/// `older_lives` says whether a process lives that is older than one of the records of that daemon. Then the container
+/// was not started again since.
+fn family_of(
+    dir_name: &str,
+    now: &Boot,
+    older_lives: impl FnOnce() -> bool,
+) -> Option<Option<u64>> {
+    let parts: Vec<&str> = dir_name.trim_end_matches(ENDED).split('.').collect();
+    let start = parts.first().filter(|b| **b != UNKNOWN);
+    // An older qrun does not write it.
+    let space = parts.get(2).filter(|_| parts.len() > 3);
+    let is_same = |old: Option<&&str>, now: &Option<String>| Some(*old? == now.as_deref()?);
+    let is_same_boot = match (is_same(start, &now.start), is_same(space, &now.space)) {
+        (Some(false), _) | (_, Some(false)) => return None,
+        (Some(true), _) => true,
+        (None, Some(true)) => space.is_some_and(|s| is_of_machine(s)) || older_lives(),
+        (None, None) => false,
+    };
+    let family = parts.get(1).filter(|_| is_same_boot);
+    Some(family.and_then(|f| f.parse().ok()))
+}
+
+/// Whether this is the first PID namespace, which lives as long as the machine runs. The kernel gives it this number
+/// (`PROC_PID_INIT_INO`) and never gives it to another one.
+fn is_of_machine(space: &str) -> bool {
+    space.ends_with("-4026531836")
+}
+
+/// Whether a process lives that started before the newest of these jobs, or is that job. Only for Linux, where both
+/// times count from the start of the machine, not of the container.
+fn an_older_process_lives(records: &[Record]) -> bool {
+    // The highest number stands for a start that could not be read.
+    let known = records.iter().map(|r| r.start).filter(|s| *s < u64::MAX);
+    known.max().is_some_and(|newest| {
+        let all = tree::all().unwrap_or_default();
+        all.iter().any(|p| p.start <= newest)
+    })
 }
 
 /// End what the daemons before this one left running, and make the directory for the records of this
@@ -804,7 +864,7 @@ pub fn take_over(daemon_dir: &Path, killed: bool) -> Result<PathBuf, String> {
         fs::rename(&path, &ended).map_err(failed)?;
         old.push(ended);
     }
-    let boot = platform::boot();
+    let boot = Boot::now();
     let deadline = Instant::now() + END_LIMIT;
     let state_file = daemon_dir.join("state.json");
     if old.is_empty() {
@@ -812,14 +872,12 @@ pub fn take_over(daemon_dir: &Path, killed: bool) -> Result<PathBuf, String> {
         Left::default().settle(killed, &state_file, deadline)?;
     }
     for dir in old {
-        let left = Left::read(&dir, boot.as_deref()).map_err(failed)?;
+        let left = Left::read(&dir, &boot).map_err(failed)?;
         left.settle(killed, &state_file, deadline)?;
         fs::remove_dir_all(&dir).map_err(failed)?;
     }
     let pid = std::process::id();
-    let boot = boot.unwrap_or(UNKNOWN.into());
-    let family = platform::family(pid as i32).map_or(UNKNOWN.into(), |f| f.to_string());
-    let dir = jobs.join(format!("{boot}.{family}.{pid}"));
+    let dir = jobs.join(boot.dir_name(platform::family(pid as i32), pid));
     fs::create_dir(&dir).map_err(failed)?;
     Ok(dir)
 }
@@ -894,6 +952,11 @@ mod platform {
         let text = String::from_utf8_lossy(&text[..size.min(64)]);
         let text = text.trim_end_matches('\0').replace('.', "-");
         (r == 0 && !text.is_empty()).then_some(text)
+    }
+
+    /// Nothing hides the other mark here.
+    pub fn space() -> Option<String> {
+        None
     }
 
     /// The process's coalition: launchd gives every job it starts one of its own, and its processes
@@ -988,11 +1051,22 @@ mod platform {
         start(&fields(stat)).unwrap_or(u64::MAX)
     }
 
+    /// Another one after each start of the machine. Also in a container it is that of the machine.
+    fn machine() -> Option<String> {
+        let id = fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+        Some(id.trim().into())
+    }
+
     /// Another one after each start of the machine or the container.
     pub fn boot() -> Option<String> {
-        let id = fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
         let init = start(&fields(&fs::read_to_string("/proc/1/stat").ok()?))?;
-        Some(format!("{}-{init}", id.trim()))
+        Some(format!("{}-{init}", machine()?))
+    }
+
+    pub fn space() -> Option<String> {
+        use std::os::unix::fs::MetadataExt;
+        let space = fs::metadata("/proc/self/ns/pid").ok()?.ino();
+        Some(format!("{}-{space}", machine()?))
     }
 
     /// The process's session. The daemon leads one of its own.
@@ -1897,15 +1971,108 @@ mod tests {
         assert!(records(&dir.0).is_err());
     }
 
+    fn boot(start: Option<&str>, space: Option<&str>) -> Boot {
+        Boot {
+            start: start.map(Into::into),
+            space: space.map(Into::into),
+        }
+    }
+
     #[test]
     fn nothing_is_known_of_a_daemon_whose_boot_is_not() {
-        assert_eq!(family_of("a.7.1.ended", Some("a")), Some(Some(7)));
-        assert_eq!(family_of("a.7.1.ended", Some("b")), None);
-        assert_eq!(family_of("a.unknown.1.ended", Some("a")), Some(None));
-        for boot in [Some("a"), Some(UNKNOWN), None] {
-            assert_eq!(family_of("unknown.7.1.ended", boot), Some(None));
+        let family = |name: &str, now: Option<&str>| {
+            family_of(name, &boot(now, None), || panic!("nothing to be sure of"))
+        };
+        assert_eq!(family("a.7.1.ended", Some("a")), Some(Some(7)));
+        assert_eq!(family("a.7.1.ended", Some("b")), None);
+        assert_eq!(family("a.unknown.1.ended", Some("a")), Some(None));
+        for now in [Some("a"), Some(UNKNOWN), None] {
+            assert_eq!(family("unknown.7.1.ended", now), Some(None));
         }
-        assert_eq!(family_of("a.7.1.ended", None), Some(None));
+        assert_eq!(family("a.7.1.ended", None), Some(None));
+    }
+
+    /// `hidepid` can hide the first mark from one process and show it to another one of the same user.
+    #[test]
+    fn a_hidden_boot_is_known_by_its_pid_namespace() {
+        const MACHINE: &str = "m-4026531836";
+        let name = |start, space| boot(start, space).dir_name(Some(7), 1);
+        let family = |old: (Option<&str>, Option<&str>),
+                      now: (Option<&str>, Option<&str>),
+                      older| {
+            [String::new(), ENDED.into()]
+                .map(|end| family_of(&(name(old.0, old.1) + &end), &boot(now.0, now.1), || older))
+        };
+        let known = [Some(Some(7)); 2];
+        let unknown = [Some(None); 2];
+        for (old, now) in [(None, None), (Some("a"), None), (None, Some("a"))] {
+            // On the machine itself nothing more is needed.
+            assert_eq!(
+                family((old, Some(MACHINE)), (now, Some(MACHINE)), false),
+                known
+            );
+            // A container can have been started again.
+            assert_eq!(family((old, Some("m-5")), (now, Some("m-5")), true), known);
+            assert_eq!(
+                family((old, Some("m-5")), (now, Some("m-5")), false),
+                unknown
+            );
+            // The machine was started again, or it is another container.
+            for other in ["n-4026531836", "m-5"] {
+                assert_eq!(
+                    family((old, Some(MACHINE)), (now, Some(other)), true),
+                    [None; 2]
+                );
+            }
+            // One of the two is of an older qrun.
+            assert_eq!(family((old, None), (now, Some(MACHINE)), true), unknown);
+            assert_eq!(family((old, Some(MACHINE)), (now, None), true), unknown);
+        }
+        // Where both can read the first mark, it decides.
+        let (a, b) = (Some("a"), Some("b"));
+        assert_eq!(family((a, Some("m-5")), (a, Some("m-5")), false), known);
+        assert_eq!(family((a, Some("m-5")), (b, Some("m-5")), true), [None; 2]);
+        assert_eq!(family((a, None), (a, Some("m-5")), false), known);
+        assert_eq!(family((a, None), (b, Some("m-5")), true), [None; 2]);
+    }
+
+    /// It takes the first two parts and the last one.
+    #[test]
+    fn an_older_qrun_reads_the_name_of_the_directory() {
+        let name = |start, space| boot(start, space).dir_name(Some(7), 12);
+        assert_eq!(name(Some("m-3"), None), "m-3.7.12");
+        assert_eq!(name(Some("m-3"), Some("m-5")), "m-3.7.m-5.12");
+        assert_eq!(name(None, Some("m-5")), "unknown.7.m-5.12");
+        assert_eq!(boot(None, None).dir_name(None, 12), "unknown.unknown.12");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_process_that_is_older_than_a_job_shows_that_nothing_was_restarted() {
+        let oldest = tree::all().unwrap().iter().map(|p| p.start).min().unwrap();
+        let of = |starts: &[u64]| {
+            let records = starts.iter().map(|start| Record {
+                start: *start,
+                ..record(100, "g", "0", 50)
+            });
+            an_older_process_lives(&records.collect::<Vec<_>>())
+        };
+        assert!(of(&[oldest]));
+        assert!(of(&[0, oldest + 1, u64::MAX]));
+        assert!(!of(&[]));
+        assert!(oldest == 0 || !of(&[oldest - 1]));
+        // Its start could not be read.
+        assert!(!of(&[u64::MAX]));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_pid_namespace_can_be_read() {
+        let space = platform::space().unwrap();
+        assert_eq!(platform::space().as_ref(), Some(&space));
+        let (machine, number) = space.rsplit_once('-').unwrap();
+        assert!(platform::boot().unwrap().starts_with(machine));
+        assert!(number.parse::<u64>().unwrap() > 0 && !space.contains('.'));
     }
 
     fn state(tasks: Vec<(TaskStatus, &str, &str)>) -> State {
