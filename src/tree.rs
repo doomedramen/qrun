@@ -441,7 +441,7 @@ pub fn end_rest(
         // If something else has ended the first process meanwhile, this look may not show the rest any more.
         let seen: BTreeSet<i32> = rest.iter().map(|m| m.process.pid).collect();
         rest.extend(found.drain(..).filter(|m| !seen.contains(&m.process.pid)));
-        if let Some(p) = hidden_outside(&rest, job).filter(|_| hold) {
+        if let Some(p) = hold.then(|| hidden_outside(&rest, job)).flatten() {
             return Ok(Some(p));
         }
         let first = rest.iter().map(|m| m.process).find(|p| p.pid == job);

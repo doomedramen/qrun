@@ -100,3 +100,7 @@ P1: jobs overlap, each time, in a lasting setting of the servers that several pe
   - `cancel` from under `unshare --pid` ends the process group only, on `main` as well (tried with both): in the docs and in the new ticket.
   - **The new test and the changed one fail without the change** (Linux): `a_hidden_process_outside_the_group_of_the_job_is_named_by_its_group`,
     `a_hidden_boot_is_known_by_its_pid_namespace`.
+  - **Checks, first run**: Linux (task 1407): exit 0. Mac (task 1406): exit 101, `what_hangs_while_it_ends_is_waited_for_in_all_of_the_time` and
+    `a_chain_of_processes_is_ended_though_each_one_found_is_gone`, load average 140. To see whether that is this change: the unit tests 12 times each with the branch and with the
+    `src/jobs.rs` and `src/tree.rs` of `main`, in turn (task 1409). Failed rounds: 6 with the branch, 5 with `main`, the same four tests. So not from this change; ticket
+    `2026-12-29-four-unit-tests-fail-on-a-busy-mac.md`. Changed after that run: hidden processes are looked for only after a crash (`hold`), not also on `cancel`.
