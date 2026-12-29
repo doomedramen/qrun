@@ -111,27 +111,45 @@ pub fn path(folder: &str, below: &str) -> String {
     format!("{folder}{slash}{below}")
 }
 
-/// A `path` as `cell_end` makes it. The path below the folder gives way first. If the folder has others before it,
-/// they are what tells it from one of the same name, so the first of them gives way last.
+/// A `path` in exactly so many columns, at least 8. What does not tell two worktrees apart gives way first: the
+/// path below the folder, then the last part of a folder that has others before it, because another worktree has
+/// the same one. What is left loses its middle if it is still too long.
 pub fn cell_path(folder: &str, below: &str, most: usize) -> String {
     let whole = path(folder, below);
-    let first = folder.split_once('/').map(|(first, _)| first);
-    let kept = match first {
-        _ if !below.is_empty() && columns(folder) + 1 < most => folder,
-        Some(first) => first,
-        None if below.is_empty() => "",
-        None => folder,
-    };
-    if kept.is_empty() {
+    if folder.is_empty() || columns(&whole) <= most {
         return cell_end(&whole, most);
     }
-    match most.saturating_sub(columns(kept) + 1) {
-        0 => cell_end(&format!("{kept}/…"), most),
-        left => {
-            let rest = cell_end(&whole[kept.len() + 1..], left);
-            cell_end(&format!("{kept}/{rest}"), most)
+    let before = folder.rsplit_once('/').map_or("", |(before, _)| before);
+    let kept = if !below.is_empty() && (before.is_empty() || columns(folder) + 2 <= most) {
+        folder
+    } else {
+        before
+    };
+    let text = if kept.is_empty() {
+        without_middle(folder, most)
+    } else if columns(kept) + 2 > most {
+        without_middle(kept, most - 2) + "/…"
+    } else {
+        let rest = &whole[kept.len() + 1..];
+        match most - columns(kept) - 1 {
+            // Two letters or less say nothing.
+            left if left < 4 && columns(rest) > left => format!("{kept}/…"),
+            left => format!("{kept}/{}", cell_end(rest, left)),
         }
-    }
+    };
+    cell_end(&text, most)
+}
+
+/// A name of more than `most` columns without its middle: names often differ at one of their ends.
+fn without_middle(name: &str, most: usize) -> String {
+    let mut used = 0;
+    let end_of_start = name.char_indices().find(|(_, c)| {
+        used += width(*c);
+        used > 3
+    });
+    let (start, rest) = name.split_at(end_of_start.map_or(name.len(), |(at, _)| at));
+    let end = cell_end(rest, most - columns(start));
+    format!("{start}{}", end.trim_end())
 }
 
 #[cfg(test)]
@@ -204,26 +222,50 @@ mod tests {
         assert_eq!(cell(22), "fix-login/crates/core ");
         assert_eq!(cell(21), "fix-login/crates/core");
         assert_eq!(cell(15), "fix-login/…core");
+        assert_eq!(cell(14), "fix-login/…ore");
+        assert_eq!(cell(13), "fix-login/…  ", "not `…re`");
         assert_eq!(cell(11), "fix-login/…");
-        assert_eq!(cell(10), "…x-login/…");
-        assert_eq!(cell_path("fix-login", "", 10), "fix-login ");
-        assert_eq!(cell_path("fix-login", "", 6), "…login");
+        assert_eq!(cell(10), "fix…ogin/…");
+        assert_eq!(cell_path("fix-login", "a", 11), "fix-login/a");
         assert_eq!(cell_path(".", "crates/core", 8), "./…/core");
         assert_eq!(cell_path("", "~/a/directory", 10), "…directory");
     }
 
     #[test]
-    fn a_folder_gives_way_before_the_one_that_tells_it_from_another() {
+    fn a_folder_with_a_shared_name_gives_way_before_those_that_tell_it_from_another() {
         let cell = |most| cell_path("feature/login", "src/api", most);
         assert_eq!(cell(21), "feature/login/src/api");
         assert_eq!(cell(20), "feature/login/…c/api");
         assert_eq!(cell(15), "feature/login/…");
         assert_eq!(cell(14), "feature/…c/api");
-        assert_eq!(cell(9), "feature/…");
-        assert_eq!(cell(8), "…ature/…");
-        assert_eq!(cell_path("feature/login", "", 14), "feature/login ");
-        assert_eq!(cell_path("feature/login", "", 10), "feature/…n");
-        assert_eq!(cell_path("bugfix/login", "", 10), "bugfix/…in");
-        assert_eq!(cell_path("/login", "", 5), "…ogin");
+        assert_eq!(cell(10), "feature/… ");
+        assert_eq!(cell(8), "fea…re/…");
+        assert_eq!(cell_path("feature/login", "", 13), "feature/login");
+        assert_eq!(cell_path("feature/login", "", 12), "feature/…gin");
+        assert_eq!(cell_path("feature/login", "", 10), "feature/… ");
+        // All of them, not only the first.
+        for before in ["ann/api", "ann/web", "bob/api", "bob/web"] {
+            let cell = |below| cell_path(&format!("{before}/login"), below, 10);
+            assert_eq!(cell(""), format!("{before}/… "));
+            assert_eq!(cell("src"), format!("{before}/… "));
+        }
+    }
+
+    #[test]
+    fn a_name_that_is_still_too_long_loses_its_middle() {
+        let cell = |folder, most| cell_path(folder, "", most);
+        assert_eq!(cell("add-payment-page/cart", 16), "add…yment-page/…");
+        assert_eq!(cell("fix-payment-page/cart", 16), "fix…yment-page/…");
+        assert_eq!(cell("api-service/login", 10), "api…vice/…");
+        assert_eq!(cell("web-service/login", 10), "web…vice/…");
+        // A name of its own as well.
+        assert_eq!(cell("fix-login", 9), "fix-login");
+        assert_eq!(cell("fix-login", 8), "fix…ogin");
+        assert_eq!(cell("/a-long-login", 10), "/a-…-login");
+        // Two columns each, and an accent of its own.
+        assert_eq!(cell("日本語日本語", 10), "日…日本語 ");
+        assert_eq!(cell("日本語日本語/a", 10), "日…本語/… ");
+        assert_eq!(cell("cafe\u{301}-of-login", 10), "caf…-login");
+        assert_eq!(cell("cae\u{301}-of-the-login", 10), "cae\u{301}…-login");
     }
 }

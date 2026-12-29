@@ -24,11 +24,113 @@ Where very few columns are left, the cell reads `…i`, which says nothing.
 
 ## Acceptance criteria
 
-- [ ] The first folder is cut in the middle (`add…page/…`), so that the pairs above differ.
-- [ ] All folders before a shared last name are kept if they fit (`ann/api/…`).
-- [ ] Where fewer than 4 columns are left, only `…` is shown.
-- [ ] `docs/features/status.md` and the decision `docs/decisions/2026-12-27-how-status-names-the-project.md` say so, with named tests.
+- [x] The first folder is cut in the middle (`add…page/…`), so that the pairs above differ.
+- [x] All folders before a shared last name are kept if they fit (`ann/api/…`).
+- [x] Where fewer than 4 columns are left, only `…` is shown.
+- [x] `docs/features/status.md` and the decision `docs/decisions/2026-12-27-how-status-names-the-project.md` say so, with named tests.
 
 ## Log
 
 - 2026-12-28: filed by the merger, from the review.
+- 2026-12-29 (implementer): done. `fmt::cell_path` keeps what tells worktrees apart. The rule: first the path below the worktree goes, then its last
+  folder if others are shown before it, because another worktree has the same one. A name that is still too long keeps its first three columns and
+  its end. Where less than 4 columns are left for the rest, only `…` stands there.
+  - Different from the criteria: the cut in the middle is not only for the first folder, but for whatever is still too long, also a worktree with
+    one folder. That is one rule and not two, and `add-payment-page` and `fix-payment-page` without `cart` looked alike too.
+    The start always has three columns and the end the rest, because many names begin with a date. The price is that such a name loses three
+    columns of its end: `202…roject` for `…e-project`.
+  - "The first folder is cut in the middle (`add…page/…`)" holds in 10 columns; in 16 there is room for more of the end, `add…yment-page/…`.
+  - Names that differ only in the middle still look alike in a narrow window (`add-old-api-page`, `add-new-api-page`). It is in both docs.
+  - Changed: `src/fmt.rs`, `docs/features/status.md`, the decision, and the expected rows in `tests/integration.rs`.
+  - Without the change (the old `cell_path` put back) these fail: `a_path_below_a_folder_gives_way_before_the_folder`,
+    `a_folder_with_a_shared_name_gives_way_before_those_that_tell_it_from_another`, `a_name_that_is_still_too_long_loses_its_middle`,
+    `worktrees_with_the_same_folder_name_differ_in_the_table`, `the_table_shows_the_command_and_the_mark_in_80_columns`.
+  - Tried in a terminal with a daemon of its own and made-up names. 80 columns, before:
+
+      ID GROUP STATE   WAITED    RAN PROJECT DIR              COMMAND
+       0 heavy running   0.2s   3.7s shop    fix-login        sleep 900
+       1 heavy queued    3.6s      - shop    fix-login/…/core cargo test
+       2 heavy queued    3.4s      - shop    …mes-the-project cargo bench
+       3 heavy queued    3.0s      - shop    …-payment-page/… cargo test cart
+       4 heavy queued    2.7s      - shop    …-payment-page/… cargo test cart
+       5 heavy queued    2.4s      - shop    api-service/pay  cargo test pay
+       6 heavy queued    2.1s      - shop    web-service/…src cargo test pay
+       7 heavy queued    1.9s      - shop    ann/api/login    cargo test login
+       8 heavy queued    1.5s      - shop    ann/web/login    cargo test login
+       9 heavy queued    1.1s      - shop    bob/api/login    cargo test login
+      10 heavy queued    0.8s      - shop    bob/web/login    cargo test login
+
+  80 columns, after:
+
+      ID GROUP STATE   WAITED    RAN PROJECT DIR              COMMAND
+       0 heavy running   0.2s   3.9s shop    fix-login        sleep 900
+       1 heavy queued    3.9s      - shop    fix-login/…/core cargo test
+       2 heavy queued    3.6s      - shop    202…-the-project cargo bench
+       3 heavy queued    3.2s      - shop    add…yment-page/… cargo test cart
+       4 heavy queued    2.9s      - shop    fix…yment-page/… cargo test cart
+       5 heavy queued    2.6s      - shop    api-service/pay  cargo test pay
+       6 heavy queued    2.3s      - shop    web-service/…src cargo test pay
+       7 heavy queued    2.1s      - shop    ann/api/login    cargo test login
+       8 heavy queued    1.7s      - shop    ann/web/login    cargo test login
+       9 heavy queued    1.3s      - shop    bob/api/login    cargo test login
+      10 heavy queued    1.0s      - shop    bob/web/login    cargo test login
+
+  80 columns with a mark, before:
+
+      ID GROUP STATE   WAITED    RAN PROJECT DIR        COMMAND
+       0 heavy running   0.2s   5.8s shop    fix-login  sleep 900
+       1 heavy queued    5.8s      - shop    …x-login/… cargo test
+       2 heavy queued    5.5s      - shop    …e-project cargo bench
+       3 heavy queued    5.2s      - shop    …nt-page/… cargo test cart
+       4 heavy queued    4.9s      - shop    …nt-page/… cargo test cart
+       5 heavy queued    4.5s      - shop    …service/… cargo test pay
+       6 heavy queued    4.3s      - shop    …service/… cargo test pay
+       7 heavy queued    4.0s      - shop    ann/…login cargo test login
+       8 heavy queued    3.6s      - shop    ann/…login cargo test login
+       9 heavy queued    3.3s      - shop    bob/…login cargo test login
+      10 heavy queued    2.9s      - shop    bob/…login (nobody waits) cargo test login
+
+  80 columns with a mark, after:
+
+      ID GROUP STATE   WAITED    RAN PROJECT DIR        COMMAND
+       0 heavy running   0.2s   6.2s shop    fix-login  sleep 900
+       1 heavy queued    6.2s      - shop    fix…ogin/… cargo test
+       2 heavy queued    5.9s      - shop    202…roject cargo bench
+       3 heavy queued    5.5s      - shop    add…page/… cargo test cart
+       4 heavy queued    5.3s      - shop    fix…page/… cargo test cart
+       5 heavy queued    4.9s      - shop    api…vice/… cargo test pay
+       6 heavy queued    4.6s      - shop    web…vice/… cargo test pay
+       7 heavy queued    4.4s      - shop    ann/api/…  cargo test login
+       8 heavy queued    4.0s      - shop    ann/web/…  cargo test login
+       9 heavy queued    3.7s      - shop    bob/api/…  cargo test login
+      10 heavy queued    3.3s      - shop    bob/web/…  (nobody waits) cargo test login
+
+  120 columns with a mark, before:
+
+      ID GROUP STATE   WAITED    RAN PROJECT DIR                                 COMMAND
+       0 heavy running   0.2s   6.5s shop    fix-login                           sleep 900
+       1 heavy queued    6.4s      - shop    fix-login/crates/core               cargo test
+       2 heavy queued    6.2s      - shop    2026-12-27-status-names-the-project cargo bench
+       3 heavy queued    5.8s      - shop    add-payment-page/cart               cargo test cart
+       4 heavy queued    5.5s      - shop    fix-payment-page/cart               cargo test cart
+       5 heavy queued    5.2s      - shop    api-service/pay                     cargo test pay
+       6 heavy queued    4.9s      - shop    web-service/pay/src                 cargo test pay
+       7 heavy queued    4.7s      - shop    ann/api/login                       cargo test login
+       8 heavy queued    4.3s      - shop    ann/web/login                       cargo test login
+       9 heavy queued    3.9s      - shop    bob/api/login                       cargo test login
+      10 heavy queued    3.6s      - shop    bob/web/login                       (nobody waits) cargo test login
+
+  120 columns with a mark, after (nothing is cut, so only the times differ):
+
+      ID GROUP STATE   WAITED    RAN PROJECT DIR                                 COMMAND
+       0 heavy running   0.2s   6.8s shop    fix-login                           sleep 900
+       1 heavy queued    6.7s      - shop    fix-login/crates/core               cargo test
+       2 heavy queued    6.5s      - shop    2026-12-27-status-names-the-project cargo bench
+       3 heavy queued    6.1s      - shop    add-payment-page/cart               cargo test cart
+       4 heavy queued    5.8s      - shop    fix-payment-page/cart               cargo test cart
+       5 heavy queued    5.5s      - shop    api-service/pay                     cargo test pay
+       6 heavy queued    5.2s      - shop    web-service/pay/src                 cargo test pay
+       7 heavy queued    5.0s      - shop    ann/api/login                       cargo test login
+       8 heavy queued    4.6s      - shop    ann/web/login                       cargo test login
+       9 heavy queued    4.2s      - shop    bob/api/login                       cargo test login
+      10 heavy queued    3.9s      - shop    bob/web/login                       (nobody waits) cargo test login

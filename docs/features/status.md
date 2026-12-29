@@ -26,7 +26,7 @@ that takes two columns counts as two. What is cut has `…` there:
 - The project and the directory give way until 20 columns are left for the command, not counting [the mark](#the-mark). The directory gives
   way first, then the project, and neither to less than 10 columns. After that the command runs over the edge, where `--watch` cuts it.
 - The window is that of the terminal on stdout. Without a terminal, or if it does not know its size, it counts as 80 columns.
-- A group and a project lose their end. A directory loses its start, because git worktrees differ in the last part.
+- A group and a project lose their end. A directory outside a project loses its start, and one in a project what [tells the least](#the-project).
 
 Empty queue: `qrun: queue empty`.
 
@@ -51,8 +51,11 @@ place in it:
 - The name is that of the folder on the disk, not that of the remote, and the same for all worktrees of a repository.
 - A worktree is shown by its last folder. If another worktree of the project in the table has the same one, as many folders before it are
   shown as it takes to differ.
-- In a directory that is too long, the part below the folder of the worktree goes first: `fix-login/…/core`, then `…x-login/…`. Where folders
-  before it are shown, the first of them goes last, because it mostly tells the two apart: `feature/…`. Folders that differ only in the part that is cut look the same in a narrow window; a wider one or `--json` tells them apart.
+- In a directory that is too long, the path below the worktree goes first (`fix-login/…/core`), and then its last folder if others are shown
+  before it, because another worktree has the same one (`ann/api/…`). A name that is still too long keeps its first three columns and its end:
+  `add…yment-page/…`.
+- Where less than 4 columns are left for the rest of a directory, only `…` stands there. Names that differ only in the part that is cut
+  look the same in a narrow window; a wider one or `--json` tells them apart.
 - Without a project, `PROJECT` is `-` and `DIR` the whole directory, with the home directory shown as `~`. That is so outside a
   repository, where git's files cannot be read or lead nowhere, and for a job that qrun has not noted down: one of an older qrun, until a
   `run` or `submit` attaches to it, or of somebody else's pueue.
@@ -202,7 +205,8 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 `a_job_outside_a_project_shows_its_directory`, `a_job_keeps_its_project_when_the_folder_is_gone`,
 `a_job_of_an_older_qrun_gets_its_project_when_somebody_attaches`, `a_watch_reads_the_project_of_a_task_once`,
 `worktrees_with_the_same_folder_name_differ_in_the_table` (in 80 columns, also with the mark). In `src/fmt.rs`:
-`a_path_below_a_folder_gives_way_before_the_folder`, `a_folder_gives_way_before_the_one_that_tells_it_from_another`. In `src/project.rs`:
+`a_path_below_a_folder_gives_way_before_the_folder` (also the 4 columns),
+`a_folder_with_a_shared_name_gives_way_before_those_that_tell_it_from_another`, `a_name_that_is_still_too_long_loses_its_middle`. In `src/project.rs`:
 `worktrees_with_folders_of_the_same_name_are_told_apart`. Not tested: a network drive that does not answer; that `status` does not look is
 shown by a folder that is gone.
 
