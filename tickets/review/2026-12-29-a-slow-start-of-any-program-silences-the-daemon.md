@@ -74,3 +74,8 @@ P2, and before the release: newly built programs are what qrun's users run all d
   - Measured by the reviewer: the random trial, 965 jobs and 62 daemon kills, without a fault. With another program held for 4 s, `run` 0.55 s (before: 3.7) and `cancel` 0.3 s
     (before: 4.0). With the job's own program held for 12 s, `cancel` 3.7 s (before: 11.4). Old against new list: 300 rounds, 279,211 entries, no difference.
   - Filed: `2026-12-29-a-job-held-in-its-start-blocks-the-next-daemon.md`, `2026-12-29-pueues-kill-of-a-group-has-no-time-limit.md`.
+- 2026-12-29, implementer, after 20 rounds of the unit tests on the merge stack:
+  - `what_was_ended_at_the_last_moment_is_not_said_to_stay` failed once in 20: the second look took a process that is ending for gone, although it can hold its files, such as a port, for some
+    milliseconds more. That was a fault of the program too: the next job could start in that moment. The second look now waits for it, for the same half second, and does not name it.
+    Test: `what_is_ending_at_the_last_moment_is_waited_for`.
+  - `SlowStart` closes the files that it got from the test process: it kept the pipes of other tests open.

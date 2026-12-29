@@ -466,11 +466,13 @@ impl Stays {
         let _ = out::stderr(self.left());
     }
 
-    fn is_there(&self) -> bool {
+    /// Whether it is still there. One that is ending runs nothing any more, but still holds its files: it counts only with
+    /// `ending`.
+    fn is_there(&self, ending: bool) -> bool {
         match self {
             Stays::Process(pid) => tree::look(*pid).is_some_and(|p| p.state != tree::State::Ended),
             Stays::Group(pgid) | Stays::Unknown(pgid) => {
-                group(*pgid).map_or(true, |all| all.iter().any(|p| !p.ending))
+                group(*pgid).map_or(true, |all| all.iter().any(|p| ending || !p.ending))
             }
         }
     }
@@ -629,8 +631,10 @@ fn end_all_left(records: &[&Record], end: impl Fn(&mut Job, Instant) -> bool) {
 fn still_there(mut stay: Vec<Stays>, limit: Duration) -> Vec<Stays> {
     let until = Instant::now() + limit;
     loop {
-        stay.retain(Stays::is_there);
+        // The next job could need what one that is ending still holds, such as a port.
+        stay.retain(|s| s.is_there(true));
         if stay.is_empty() || Instant::now() > until {
+            stay.retain(|s| s.is_there(false));
             return stay;
         }
         std::thread::sleep(POLL);
@@ -1261,6 +1265,10 @@ mod tests {
                 libc::posix_spawn_file_actions_addopen(&mut open, 0, fifo.as_ptr(), 0, 0);
                 let forked = libc::fork();
                 if forked == 0 {
+                    // It would keep the pipes of other tests open.
+                    for file in 3..libc::getdtablesize().min(10240) {
+                        libc::close(file);
+                    }
                     libc::setpgid(0, 0);
                     // Also if the test is killed.
                     libc::alarm(60);
@@ -1375,7 +1383,24 @@ mod tests {
         assert_eq!((stay, lives(pid)), (vec![], false));
     }
 
-    /// The same after a crash, by the next daemon, for a job that had ended before.
+    /// It is not named in the log, but the next job waits for it as long as there is time.
+    #[test]
+    fn what_is_ending_at_the_last_moment_is_waited_for() {
+        let dir = Dir::new("qrun-unit-ending-last");
+        let (pgid, pid) = left_by_a_job(&dir.0);
+        let limit = Duration::from_millis(100);
+        tree::HANGS.set(pid);
+        let begin = Instant::now();
+        let stay = still_there(vec![Stays::Group(pgid)], limit);
+        let took = begin.elapsed();
+        tree::HANGS.set(0);
+        tree::signal(&tree::look(pid).unwrap(), libc::SIGKILL);
+
+        assert_eq!(stay, []);
+        assert!(took >= limit, "{took:?}");
+    }
+
+    /// After a crash, the next daemon does this for a job that had ended before.
     #[test]
     fn the_next_daemon_looks_again_too() {
         let dir = Dir::new("qrun-unit-last-moment-crash");

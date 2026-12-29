@@ -232,6 +232,7 @@ disturb the next job, so it is ended with the job.
 - What cannot be ended within 3 seconds, such as a program that runs as another user, is left alone and
   holds nothing up. One line in the daemon's log names its process group. The other processes of the job are ended all the
   same. The line is written only if it is still there up to half a second later: the last signal may have been sent just then.
+  One that is ending by then is waited for in this half second, and not named.
   In all this time the daemon starts no job in any group and answers no command. The 3 seconds are the limit for all jobs
   that end together, not for each one: each gets its share, and those that were late get what the others did not need.
   Only when the queue cannot be saved do the 3 seconds count again for each of these jobs. The daemon ends then anyway.
@@ -513,6 +514,7 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `the_job_of_a_process_that_cannot_be_ended_is_ended`, `jobs_that_end_together_share_the_time`,
 `what_hangs_while_it_ends_is_waited_for_in_all_of_the_time`,
 `what_was_ended_at_the_last_moment_is_not_said_to_stay`, `the_next_daemon_looks_again_too`,
+`what_is_ending_at_the_last_moment_is_waited_for`,
 `what_a_job_has_left_is_ended_while_another_program_is_slow_to_start` (macOS),
 `a_job_that_is_slow_to_start_a_program_is_ended_in_time` (macOS),
 `the_log_names_what_a_finished_job_has_left_running`. In `src/tree.rs`, macOS only:
