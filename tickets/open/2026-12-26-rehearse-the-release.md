@@ -9,7 +9,7 @@ raised-by: agent
 owner: unassigned
 branch:
 rejections: 0
-blocked-by: 2026-12-24-crate-holds-only-the-crate.md, 2026-12-26-install-script.md, 2026-12-26-readme-for-a-newcomer.md, 2026-12-26-keep-the-name-qrun.md, 2026-12-27-a-wait-that-outlives-an-upgrade-on-linux.md, 2026-12-28-block-looks-for-jobs-in-a-status-without-ids.md, 2026-12-28-a-test-gives-up-before-its-job-has-started.md, 2026-12-29-variable-with-a-space-is-not-set.md, 2026-12-29-saved-logs-can-be-read-by-other-users.md
+blocked-by: 2026-12-24-crate-holds-only-the-crate.md, 2026-12-26-install-script.md, 2026-12-26-readme-for-a-newcomer.md, 2026-12-26-keep-the-name-qrun.md, 2026-12-27-a-wait-that-outlives-an-upgrade-on-linux.md, 2026-12-28-block-looks-for-jobs-in-a-status-without-ids.md, 2026-12-28-a-test-gives-up-before-its-job-has-started.md, 2026-12-29-variable-with-a-space-is-not-set.md, 2026-12-29-saved-logs-can-be-read-by-other-users.md, 2026-12-29-a-script-on-standard-input-never-runs.md, 2026-12-29-pruning-deletes-files-that-qrun-did-not-write.md, 2026-12-29-daemon-of-a-system-service-dies-with-it.md, 2026-12-29-hidden-proc-lets-a-cancelled-job-go-on.md, 2026-12-29-a-run-that-gives-up-does-not-say-that-its-job-goes-on.md, 2026-12-29-a-full-disk-hides-the-result-of-a-job.md, 2026-12-29-daemon-writes-into-a-folder-that-took-its-place.md, 2026-12-29-an-empty-secret-closes-the-queue-for-good.md, 2026-12-29-other-users-can-get-into-the-queue.md, 2026-12-29-a-colour-code-after-a-carriage-return-hides-the-line.md, 2026-12-29-the-installers-advice-does-not-make-the-command-found.md, 2026-12-29-what-the-docs-for-users-leave-out.md
 ---
 
 ## Problem
@@ -59,3 +59,4 @@ steps have to be written so that nobody has to think on the day.
 - 2026-12-27: criteria on the draft's files and on a quarantined binary added by the research turn on CLI release practice.
 - 2026-12-27: criteria on trying two versions and on what a later version has to keep added by the research turn on the pueue boundary.
 - 2026-12-27 (orchestrator): before the release, because an installed 0.2.0 can never be mended in this.
+- 2026-12-29: the P1 and P2 tickets of the bug hunt (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`) added to `blocked-by`.

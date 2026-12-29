@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-29, asked for by the orchestrator: what do six bug hunters find before the first release, and what of it has to be mended first? [Finding](2026-12-29-bug-hunt-before-the-first-release.md)
 - 2026-12-29, track job queues: how do others move a job to the front or let long jobs go last, what went wrong there, and what does it mean for `bump` and `--low`? [Finding](2026-12-29-moving-a-job-to-the-front.md)
 - 2026-12-29, track docs against code: before the first release, what do the feature docs, the architecture, the help and the manifest say that is not so, and what can a stranger meet that no doc names? [Finding](2026-12-29-a-variable-with-a-space.md)
 - 2026-12-28, track use it as an agent: do agents that get only the block for agents do what it says, and do they poll? [Finding](2026-12-28-five-agents-with-only-the-block.md)

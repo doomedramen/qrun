@@ -31,3 +31,11 @@ To see the silence, with a `QRUN_HOME` of your own: hold an exclusive `flock` on
 ## Log
 
 - 2026-12-29: found by the review of `2026-12-28-a-test-gives-up-before-its-job-has-started.md`; checked in the code and tried.
+- 2026-12-29: three more ways into this, from the bug hunt (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`). They belong to this ticket; it stays P3, because each takes something that hangs.
+  - Linux, a `systemd --user` that hangs (stopped with SIGSTOP): `qrun run -- echo hi` took 91 s without a word, with the lock held, then went on with a detached daemon. 1 of 1. A limit for `systemctl` cures it. Not simply for `systemd-run`: to give up on that could
+    leave a start under way.
+  - `QRUN_CONFIG` as a named pipe without a writer: `submit` hangs for ever with the lock held, and so do all other callers, 3 of 3. `queue` in `src/cmd.rs` reads the file under the lock. The file has to be a plain one, and be read before the lock or with a limit; the comment
+    there says why it is read after it.
+  - Seen once, not explained: a daemon that ended itself when idle was gone only after about 2 minutes, and all commands waited meanwhile. launchd reported `exit(1)`, which `end_when_idle` calls 5 s after its SIGTERM. Not seen again in about 230 idle ends. So the holder can be the daemon
+    too, and the line has to be able to name it.
+- 2026-12-29: that **another user** can hold the lock is `2026-12-29-other-users-can-get-into-the-queue.md`.
