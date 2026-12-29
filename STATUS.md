@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- qrun uses no `QRUN_HOME`, daemon folder or cache folder of another user, and only its own user can lock the lock file.
 - On Linux the daemon starts in the user's systemd also from a system service or `sudo -u`, if the user lingers.
 - On macOS the daemon keeps answering, and ends a job in time, while some program is slow to start.
 - A line is printed when only a code for the terminal comes after its carriage return.
