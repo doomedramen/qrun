@@ -27,10 +27,10 @@ P1: jobs overlap, each time, in a lasting setting of the servers that several pe
 
 ## Acceptance criteria
 
-- [ ] With `hidepid=2` and an ordinary user, both cases behave as without it. Tried in a container; the log has the commands.
-- [ ] After a restart of the machine, and of a container, an old record is still not taken for a live job, and no process that is not the job's gets a signal.
-- [ ] Two processes of one user of which only one may read `/proc/1/stat` (`gid=` of the mount, `CAP_SYS_PTRACE`) do not take each other's records for those of an earlier boot. That would leave the job running and start the next one.
-- [ ] Unit tests for the name of the boot and for `family_of` with each form of it. `docs/features/daemon.md` says what holds where `/proc` cannot be used at all.
+- [x] With `hidepid=2` and an ordinary user, both cases behave as without it. Tried in a container; the log has the commands.
+- [x] After a restart of the machine, and of a container, an old record is still not taken for a live job, and no process that is not the job's gets a signal.
+- [x] Two processes of one user of which only one may read `/proc/1/stat` (`gid=` of the mount, `CAP_SYS_PTRACE`) do not take each other's records for those of an earlier boot. That would leave the job running and start the next one.
+- [x] Unit tests for the name of the boot and for `family_of` with each form of it. `docs/features/daemon.md` says what holds where `/proc` cannot be used at all.
 
 ## Notes
 
@@ -42,3 +42,37 @@ P1: jobs overlap, each time, in a lasting setting of the servers that several pe
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-29: done. `jobs/BOOT.FAMILY.PID` is now `jobs/BOOT.FAMILY.SPACE.PID` on Linux
+  ([decision](../../docs/decisions/2026-12-29-a-boot-is-also-known-by-its-pid-namespace.md)). `BOOT` is as before, `SPACE` is the machine's boot id with the
+  inode of `/proc/self/ns/pid`. Changed: `Boot`, `family_of`, `an_older_process_lives`, `Left::read`, `Running::at`, `take_over` and the Linux `space` in
+  `src/jobs.rs`. macOS keeps its names.
+  - **The two cases**, in a Debian container (`--init --cap-add SYS_ADMIN`, `mount -o remount,hidepid=N /proc`, user `bob`), debug build of the branch, `hidepid` 0,
+    1, 2 and 4 (`ptraceable`), each with two jobs: `timeout 60 sh -c LOOP`, and `sh -c "timeout 60 sh -c 'LOOP' & sleep 50"`, where LOOP writes a line every 0.1 s.
+    `qrun cancel ID`, then `qrun run` of a job of 0.7 s: 0 lines of the old job during the next one, 8 of 8. `kill -9` of the daemon, then the same: 0 lines, the
+    next job ran, the old one `killed (exit 137)`, 8 of 8. Before the change: 5 lines (3 of 3) and exit 2 (2 of 2), as the hunter measured.
+  - **A restart of the container** (`docker kill`, `docker start`; `hidepid` 0 and 2) with a process group of somebody else under the number of the old record,
+    with and without its first process: never ended, 8 of 8. The kernel really gave the same inode again after some of these restarts. In the others the folder was
+    renamed to the new number. With all of this together (`hidepid`, the same inode, a group whose first process has ended) the next command does
+    not start a job and names the group: it cannot know. In the other 7 the next job ran.
+  - **A restart of the machine**: not done. The boot id in the name of the folder was changed instead, while the job lived: it got no signal and the next
+    job ran. The branch for the machine's own namespace (4026531836) is covered by a unit test only: OrbStack has no process in that namespace that I could use
+    (`docker run --pid=host` shows 4026532145).
+  - **Only one of two processes may read `/proc/1/stat`** (`hidepid=2,gid=4300`, `setpriv --groups=4300` against `--clear-groups`): daemon and command in all 4
+    combinations, `cancel` and crash: 0 lines, the next job ran, 8 of 8. The integration test does the same with a cover over `/proc/1/stat`.
+  - **Versions**: the `main` before this change and this one, daemon of the one and command of the other, both ways. Without `hidepid`: `cancel` and crash
+    end the job, 4 of 4. With `hidepid=2` all is as before the change (overlap after `cancel`, exit 2 after a crash), so no harm and no help. An old qrun reads the
+    first two parts and the last one. A name with `unknown` or another boot in the first part would have been worse, so `SPACE` stands beside it.
+  - **What else in `src/` reads other processes under `/proc`**, with them hidden (by reading; tried where it says so):
+    - `jobs.rs` `group`, `look`: a hidden process is not in the list (2, 4) or has no start (1). If the group exists and shows nobody: an error, nothing is
+      signalled, after a crash no job starts. Tried with a root process in the job's group. `has_ended`, `tidy`: ask `kill(PID, 0)` too, so hidden is not gone.
+    - `tree.rs` `all`, `look`, `state`: a hidden process is not found and gets no signal of its own. One of another user in a process group of its own is thus
+      not named after a crash, and the next job starts beside it (tried, 1 of 1): in the docs, and a ticket,
+      `2026-12-29-a-hidden-program-of-another-user-is-not-named.md`.
+    - `lost.rs`: looks only for daemons of the same user, which stay visible. A hidden one is not found, which `docs/features/daemon.md` already says of sandboxes.
+    - `sandbox.rs` `ancestors`: ends at the first hidden one, so a bubblewrap above that is not recognised. Sees less, signals nothing.
+    - `launch.rs`: only `/proc/self/exe`. pueue: `/proc` only for a helper that asks whether a process exists.
+  - Without `/proc` no daemon starts (`cannot find this program: no /proc/self/exe available. Is /proc mounted?`, exit 2): tried with a tmpfs over it.
+  - **Each new test fails without the change**: with `space` returning nothing, `older_lives` ignored, `SPACE` in the place of `unknown` and the start that could
+    not be read counted, on Linux: `a_hidden_boot_is_known_by_its_pid_namespace`, `an_older_qrun_reads_the_name_of_the_directory`, `the_pid_namespace_can_be_read`,
+    `only_a_process_that_is_older_than_a_job_shows_that_nothing_was_restarted` and `a_job_is_ended_as_a_whole_where_the_first_process_is_hidden` (exit 5: the job
+    lives after `cancel`) all failed.
