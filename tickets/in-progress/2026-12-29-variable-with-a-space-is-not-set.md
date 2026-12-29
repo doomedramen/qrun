@@ -1,13 +1,13 @@
 ---
 title: Let a variable in front of the command have a value with a space
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: cli
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-variable-with-a-space-is-not-set
 rejections: 0
 ---
 
