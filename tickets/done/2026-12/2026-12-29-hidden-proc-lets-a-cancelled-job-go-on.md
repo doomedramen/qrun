@@ -1,6 +1,6 @@
 ---
 title: End a cancelled job as a whole also where /proc hides other users' processes
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: daemon
@@ -144,3 +144,4 @@ P1: jobs overlap, each time, in a lasting setting of the servers that several pe
     (`left: Fed, right: Whole`, load average about 80). All others passed, 278 integration tests among them. This is the known race in that test, which is being mended on a
     branch below this one; this branch does not touch `src/input.rs`. The suite was not run again. It has to pass on the Mac once that mend is in the base.
 - 2026-12-29: approved with changes in words only: two more cases that are not covered, in `docs/features/daemon.md`, the decision and the ticket on containers, and one comment in `src/jobs.rs`.
+- 2026-12-29, closed by the merger: a cancelled job is ended as a whole also where /proc hides processes. Review: approved with changes in words only. Added containers-that-share-a-queue-overlap to what blocks the rehearsal. On top of the stack of four branches: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; `gtimeout 600 cargo test --no-fail-fast` on macOS 481 passed, 0 failed (task 1452); `timeout 600 cargo test --no-fail-fast` on Linux 488 passed, 0 failed, clippy exit 0 (task 1453).
