@@ -99,3 +99,7 @@ With `Environment=XDG_RUNTIME_DIR=/run/user/UID` in the service the job ended wi
     | `sudo -u` with linger | in `user@1000.service` |
 
   - `a_job_whose_folder_only_its_caller_sees_runs_there` without the comparison: exit 1 instead of 0, as the job runs in the folder outside.
+  - Full suites, once each, all passed: `scripts/q run -g qrun-linux -- orb -m qrun-linux bash -lc '... timeout 600 cargo test --no-fail-fast'` (job 1413: 147 in `src`,
+    280 in `tests/integration.rs`, with a lingering user manager), `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast` (job 1415: 148 and 273).
+    `cargo clippy --all-targets -- -D warnings` clean on both, `cargo fmt --check` clean.
+  - Not tried: a machine whose `/proc` hides the processes of others (`hidepid`). By reading only: the manager cannot be looked at there, and the daemon stays in the service, with the line.
