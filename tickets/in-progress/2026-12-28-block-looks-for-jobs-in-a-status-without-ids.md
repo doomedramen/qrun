@@ -1,13 +1,13 @@
 ---
 title: Send an agent that looks for jobs to cancel to a status that shows their ids
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: cli
 created: 2026-12-28
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-28-block-looks-for-jobs-in-a-status-without-ids
 rejections: 0
 ---
 
