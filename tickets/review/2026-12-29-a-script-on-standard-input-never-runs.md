@@ -91,6 +91,5 @@ They will be refused until the call has `</dev/null`, so the line has to name th
   program, forks a child that starts no program of its own and so keeps every open file of the test process, also the writer of this pipe, until its test is over. On top of the stack (4b7dddb) the test failed in 20 of 20 runs (task 1419).
   It now runs itself again in a process of its own, where no other test forks, and still fails when `look` never sees that the writer is gone. The pipe in `a_script_on_standard_input_is_refused` had the same weakness; perl makes it now.
   The other tests in `src/input.rs` do not have it: `shutdown` holds for every process that has the socket.
-  Evidence: 20 of 20 runs of both in this branch (task 1420), and 20 of 20 of all unit tests with this change on top of 4b7dddb (task 1420
-1421). Clippy and fmt pass.
+  Evidence: 20 of 20 runs of both in this branch (task 1420), and 20 of 20 of all unit tests with this change on top of 4b7dddb (task 1421). Clippy and fmt pass.
   For a user the same means: if something else that was started at that moment still holds the writer for longer than the look, the job is queued with the extra line and not refused, as with a slow writer.
