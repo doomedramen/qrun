@@ -5,8 +5,7 @@ settings for their sandboxes.
 
 ## The block in AGENTS.md
 
-`(echo; qrun instructions) >> AGENTS.md` adds it. The `echo` keeps the heading of the block on a line of its own, also if the last line of the file has no
-newline at its end.
+The command is in the README. Its `echo` keeps the heading of the block on a line of its own, also if the last line of the file has no newline at its end.
 
 **After an upgrade of qrun**, replace the old block: first delete it from `AGENTS.md`, from the line `## Heavy jobs: use qrun` (`use agentq` in a very old
 one) to the next heading or the end of the file, then run the command again. If you only run the command again, the file holds two sets of rules that

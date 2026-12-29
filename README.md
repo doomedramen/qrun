@@ -12,7 +12,8 @@ slow each other down, and both agents report wrong numbers. The same benchmark, 
 | both at the same moment | 5.8 s | 5.9 s |
 | both at the same moment, through qrun | 3.1 s | 3.0 s |
 
-(One run of [this script](https://github.com/doomedramen/qrun/blob/main/scripts/overlap-demo.sh), which you can try yourself.)
+(One run of [this script](https://github.com/doomedramen/qrun/blob/main/scripts/overlap-demo.sh). To try it, in a checkout:
+`scripts/overlap-demo.sh "$(command -v qrun)"`.)
 
 An agent puts `qrun run --` in front of the command. Here two agents, in two projects, do that at the same moment.
 The first one gets back:
@@ -72,7 +73,7 @@ prints an error but still ends with exit 0. If the shell does not find `qrun`:
   `export PATH="$HOME/.local/bin:$PATH"` (`$HOME/.cargo/bin` after `cargo install`).
 
 There is nothing to configure and no service to start. The first command starts a small background process, which ends
-by itself after 10 minutes without a job.
+by itself when it has had nothing to do for a while.
 
 `qrun` is also the name of a command of [Qlib](https://github.com/microsoft/qlib). In a Python environment that has Qlib,
 you get that one while the environment is active.
@@ -108,7 +109,7 @@ An agent uses qrun when its instructions say so. In your project's folder, this 
 (echo; qrun instructions) >> AGENTS.md
 ```
 
-The text is at the end of this page. Agents that are already running have to be restarted to see it.
+That text, the block, is at the end of this page. Agents that are already running have to be restarted to see it.
 
 | Harness | Reads `AGENTS.md` | Wakes the agent when a wait ends | Sandbox |
 |---|---|---|---|
@@ -130,14 +131,14 @@ The text is at the end of this page. Agents that are already running have to be 
 
 ### Settings for sandboxes
 
-A sandbox keeps `qrun` from its queue. A blocked command queues nothing and says `qrun: a sandbox blocks qrun`. If your agents run
+A sandbox keeps `qrun` from its queue. A blocked command usually queues nothing and says `qrun: a sandbox blocks qrun`. If your agents run
 in one, let the command `qrun` out:
 
 1. Claude Code, if you turned its sandbox on, in `~/.claude/settings.json`: `{"sandbox": {"excludedCommands": ["qrun *"]}}`
 2. Codex, in `~/.codex/rules/default.rules`: `prefix_rule(pattern = ["qrun"], decision = "allow")`. Then restart Codex.
 3. Antigravity CLI, in `~/.gemini/antigravity-cli/settings.json`: `{"permissions": {"allow": ["command(qrun)"]}}`, with a business or enterprise
    account `unsandboxed(qrun)`.
-4. Grok Build, the app: add `qrun` to the terminal allowlist.
+4. Grok Build, the app: add `qrun` to the terminal allowlist (Settings > Agents > Approvals & Execution).
 
 If the file already has settings, add this to them. **Know what it opens**: jobs run outside the sandbox, so an agent can then run any command with your full
 access, as `qrun run -- ANYTHING`. More on this, and on each harness, is in
@@ -168,7 +169,7 @@ So an agent makes one call and stays with it, or ends its turn if its harness wa
 qrun is tested on macOS (Apple silicon and Intel) and Linux (x86-64 and ARM). Windows is not supported.
 
 **Upgrade** with the install command, also while jobs run: they go on. Then replace the block in your `AGENTS.md`
-([how](https://github.com/doomedramen/qrun/blob/main/docs/agents.md)).
+([how](https://github.com/doomedramen/qrun/blob/main/docs/agents.md#the-block-in-agentsmd)).
 
 **Remove** it once `qrun status` says `qrun: queue empty`. The first line stops the background process:
 

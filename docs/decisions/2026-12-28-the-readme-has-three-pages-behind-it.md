@@ -12,7 +12,7 @@
 1. The README says what qrun is for, how to install it, how to give it to agents, and what to know before the first benchmark.
 2. The rest for people who use qrun is in [using](../using.md) (commands, output, groups, settings), [agents](../agents.md) (each harness, what the sandbox settings
    open) and [installing](../installing.md) (the daemon, permissions on macOS, logouts, containers, upgrades).
-3. No fact is in two of these four, except the block for agents. A feature doc may state the same fact for whoever builds qrun, as before.
+3. A command, number or setting is in one of these four only, except the block for agents; the README may sum up in a sentence what a page explains. A feature doc may state the same fact for whoever builds qrun, as before.
 4. The README links to `blob/main` on GitHub, never relatively.
 
 ## Why

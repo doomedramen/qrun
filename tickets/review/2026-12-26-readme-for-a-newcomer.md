@@ -99,3 +99,11 @@ example, and has a section on the old name. It is also the page on crates.io, wh
   - **Checks.** `scripts/q run -g heavy -- gtimeout 600 cargo test`, first run: 256 passed, 1 failed, `a_job_does_not_go_on_while_it_is_ended`, "not started" in its preparation. The cause is not
     known; ticket `2026-12-28-a-test-gives-up-before-its-job-has-started.md`. Then the branch was rebased onto `main` (0e7a924), which has the columns PROJECT and DIR that `docs/using.md` names, and
     the whole suite was run once more on the result: exit 0. `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: exit 0.
+- 2026-12-29 (implementer): review verdict: approve with changes. All points are done.
+  - Must change: (1) facts in two places: the 10 minutes, the command that adds the block and the `kill` stand in one of the four files only, and point 3 of the decision says what the README may sum up;
+    (2) a blocked command *usually* queues nothing; (3) the example of the header line is back in `docs/using.md`.
+  - Smaller: "That text, the block"; the place of Grok Build's allowlist, read on its page on run modes ("Settings > Agents > Approvals & Execution"); the link to the section on replacing the block;
+    how to run the demo; the exit codes of a stopped wait, from `docs/features/run.md`.
+  - The demo was run as the README gives it, through the queue: `scripts/q run -g heavy -- scripts/overlap-demo.sh "$(command -v qrun)"`, exit 0: alone 2.9 s, directly 10.0 s and 10.0 s,
+    through qrun 3.1 s and 3.0 s. The README keeps the numbers of milestone 1 (5.8 s and 5.9 s directly), the smaller difference of the two runs.
+  - `cargo test --test docs` and `cargo fmt --check`: exit 0. No full suite, because only text changed; the merger runs it.

@@ -8,7 +8,7 @@ It is the daemon of [pueue](https://github.com/Nukesor/pueue), built into qrun a
 starts it.
 
 - It ends by itself once it has had nothing to do for 10 minutes. The next qrun command starts it again.
-- `kill "$(cat ~/.local/state/qrun/pueue.pid)"` stops it at once, which kills the running jobs. Queued jobs are kept and go on with the next qrun command.
+- The `kill` command in the README, under "Systems, upgrading, removing", stops it at once, which kills the running jobs. Queued jobs are kept and go on with the next qrun command.
 - If it cannot be started or does not answer, qrun prints one line with the reason and the path of the daemon's log, and exits with code 2.
 
 ## Permissions on macOS
@@ -48,7 +48,7 @@ If you put the program in place by hand, use `mv` or `install`, not `cp`. On mac
 command then ends at once with exit 137 and prints nothing. No job was killed, and stopping the daemon does not help. The cure, in the folder of `qrun`:
 `cp qrun fresh && mv fresh qrun`.
 
-A daemon from before qrun could do this does not end by itself: it runs, and works with the new version, until you stop it with the `kill` above or the machine restarts. Stop it
+A daemon from before qrun could do this does not end by itself: it runs, and works with the new version, until you stop it with that `kill` or the machine restarts. Stop it
 while `qrun status` says `queue empty`.
 
 ## Remove

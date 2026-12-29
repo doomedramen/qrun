@@ -26,7 +26,7 @@ qrun instructions                                   # print the block for agents
 `run` and `submit` first say on stderr where the job stands: `qrun: queued task 12 in group heavy, 2 ahead`. Without `, 2 ahead` it starts
 at once.
 
-`run` and `wait` then print a header line, the last lines of the output and a result line:
+`run` and `wait` then print a header line (`qrun: last 60 of 812 lines`), the last lines of the output and a result line:
 
 - At most 500 characters of a line are printed, half from its start and half from its end, and without `--tail` at most 25,000 characters in all.
 - Only the result line names the full log.
@@ -93,6 +93,8 @@ after its end, and `qrun cancel ID` ends it. SIGTERM, SIGINT and SIGHUP make the
 ```
 qrun: stopped waiting; task 12 goes on: qrun wait 12 prints its result, qrun cancel 12 ends it
 ```
+
+It then ends with 143, 130 or 129.
 
 The same command again attaches only while the job is unfinished. After that it is queued anew, and a second note names the result that nobody has read:
 `qrun: task 12, the same command, finished 2m05s ago; qrun wait 12 prints its result`.
