@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- The README is written for someone who has never seen the project, with the commands, the harnesses and the installation in `docs/using.md`, `docs/agents.md` and `docs/installing.md`.
 - On Linux, a `run` or `wait` that goes on through an upgrade starts the daemon again from the new program when the daemon dies.
 - `status` and `status --watch` show the project of each job in a column `PROJECT`, and `DIR` is the place in it.
 - `scripts/install.sh` installs a released binary with one command, safely while the daemon runs; the release workflow writes it into the draft and tries it on the four systems.

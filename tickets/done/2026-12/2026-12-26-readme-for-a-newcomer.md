@@ -1,6 +1,6 @@
 ---
 title: Write the README for someone who has never seen the project
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: docs
@@ -73,7 +73,7 @@ example, and has a section on the old name. It is also the page on crates.io, wh
 - 2026-12-27: blocked by the ticket that puts the advice on builds and comparisons into the block (the human, 2026-12-27).
 - 2026-12-28 (orchestrator): criterion on where bugs and ideas go added, after the human's decision.
 - 2026-12-28 (implementer): the README is new, with three pages behind it, `docs/using.md`, `docs/agents.md` and `docs/installing.md`
-  ([decision](../../docs/decisions/2026-12-28-the-readme-has-three-pages-behind-it.md), agent-made).
+  ([decision](../../../docs/decisions/2026-12-28-the-readme-has-three-pages-behind-it.md), agent-made).
   - **Where the old sections went.** What it does, Install, Upgrade: README, the depth (daemon, macOS permissions, logouts, systemd, `cp`, old daemons) in `installing.md`.
     Commands, Behaviour notes, Groups, `QRUN_*`: `using.md`. Sandboxed agents, For agents: the settings and the table in the README, what they open and the notes on each
     harness in `agents.md`. The block: README, unchanged. "Renamed from agentq": gone.
@@ -107,3 +107,8 @@ example, and has a section on the old name. It is also the page on crates.io, wh
   - The demo was run as the README gives it, through the queue: `scripts/q run -g heavy -- scripts/overlap-demo.sh "$(command -v qrun)"`, exit 0: alone 2.9 s, directly 10.0 s and 10.0 s,
     through qrun 3.1 s and 3.0 s. The README keeps the numbers of milestone 1 (5.8 s and 5.9 s directly), the smaller difference of the two runs.
   - `cargo test --test docs` and `cargo fmt --check`: exit 0. No full suite, because only text changed; the merger runs it.
+- 2026-12-29 (merger): merged. What changed: the README is written for a newcomer, with `docs/using.md`, `docs/agents.md` and `docs/installing.md` behind it; a few lines
+  in `tests/integration.rs` follow. Review verdict: approve with changes, done in the last commit. Checks after the rebase onto `main` (52f6543):
+  `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` exit 0 on macOS and on Linux;
+  `scripts/q run -g heavy -- gtimeout 600 cargo test` on macOS exit 0; `cargo test` in the OrbStack machine, `timeout 600`, through the queue, exit 0.
+  No change in `src/`, `Cargo.toml` or `Cargo.lock`, so nothing was installed.
