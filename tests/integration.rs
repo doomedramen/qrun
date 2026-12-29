@@ -10846,17 +10846,35 @@ fn a_saved_log_does_not_change_when_a_detached_process_goes_on_writing() {
     assert_eq!(std::fs::read(&log).unwrap(), before);
 }
 
-/// A qrun that was killed after it had moved the output, and before it saved the result.
+/// A qrun is killed after it has made the output the log, and before it has saved the result. Two others then collect
+/// the job at the same time.
 #[test]
 fn a_log_whose_result_was_not_saved_yet_is_not_lost() {
     let e = Env::new("moved");
+    // 125 is also the code of a job that did not run, which is known by its output.
     for code in [6, 125] {
         let id = e.submit("test", &format!("echo text; exit {code}"));
         e.wait_for_state(&id, "Done");
         let log = e.future_log(&id);
+        let result = log.with_extension("json");
         std::fs::create_dir_all(log.parent().unwrap()).unwrap();
-        std::fs::rename(e.daemon_output(&id), &log).unwrap();
-        e.assert_wait(&id, code, "\ntext\n");
+        // Whoever writes to it blocks, because nobody reads.
+        make_pipe(&result);
+        let mut killed = e.wait_beside(&id);
+        let saved = within_10s(|| log.exists());
+        let child = killed.0.as_mut().unwrap();
+        child.kill().unwrap();
+        let signal = child.wait().unwrap().signal();
+        std::fs::remove_file(&result).unwrap();
+        assert!(saved, "no log");
+        assert_eq!(signal, Some(libc::SIGKILL));
+        assert_eq!(e.task_state(&id).as_deref(), Some("Done"));
+        for wait in [e.wait_beside(&id), e.wait_beside(&id)] {
+            let o = wait.output();
+            assert_eq!(o.status.code(), Some(code), "{}{}", out(&o), err(&o));
+            assert!(out(&o).contains("\ntext\n"), "{}", out(&o));
+            assert_eq!(err(&o), "");
+        }
         assert_eq!(e.task_state(&id), None);
     }
 }

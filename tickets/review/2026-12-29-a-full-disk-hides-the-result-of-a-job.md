@@ -33,12 +33,12 @@ P2 and not P1, although a job that passed ends with 125 here: `docs/features/dae
 
 ## Acceptance criteria
 
-- [ ] Where `logs/` is on the same file system as the daemon's folder, a finished job is collected without room for a second copy.
-- [ ] If the log still cannot be saved, `run` and `wait` print one line that says that the job has ended and with which exit code, why the log is not saved, where the output is, and that `qrun wait ID` works once there is room.
-- [ ] It is decided, with a record, whether `run` and `wait` then end with the job's own exit code, as "Wrong exit code" in `docs/goals.md` asks, with the report printed from the daemon's file, or still with 125. `docs/features/daemon.md` follows it.
-- [ ] A refusal because the queue cannot be saved says that the daemon cannot write to its folder, names it, and asks whether the disk is full. It does not say "This is a bug".
-- [ ] A saved log still does not change after it was saved, also if something that the job has detached goes on writing. A test shows it.
-- [ ] Tests for a `logs/` that cannot be written to, and for collecting without a copy.
+- [x] Where `logs/` is on the same file system as the daemon's folder, a finished job is collected without room for a second copy.
+- [x] If the log still cannot be saved, `run` and `wait` print one line that says that the job has ended and with which exit code, why the log is not saved, where the output is, and that `qrun wait ID` works once there is room.
+- [x] It is decided, with a record, whether `run` and `wait` then end with the job's own exit code, as "Wrong exit code" in `docs/goals.md` asks, with the report printed from the daemon's file, or still with 125. `docs/features/daemon.md` follows it.
+- [x] A refusal because the queue cannot be saved says that the daemon cannot write to its folder, names it, and asks whether the disk is full. It does not say "This is a bug".
+- [x] A saved log still does not change after it was saved, also if something that the job has detached goes on writing. A test shows it.
+- [x] Tests for a `logs/` that cannot be written to, and for collecting without a copy.
 
 ## Notes
 
@@ -50,3 +50,19 @@ P2 and not P1, although a job that passed ends with 125 here: `docs/features/dae
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-29 (implementer): built on `2026-12-29-a-slow-start-of-any-program-silences-the-daemon` (4b7dddb).
+  - **Decided** ([record](../../docs/decisions/2026-12-29-a-log-that-cannot-be-saved-hides-no-result.md)): `run` and `wait` end with the job's own
+    exit code and print the report from the daemon's file; the line about the log comes first, on stderr. `log` and `cancel` print that line, exit 125.
+  - `save_output` in `src/cmd.rs`: on macOS the log is a clone, on Linux the daemon's file is moved if nobody can write to it any more (a read lease
+    says so), else a copy as before. `finalize` returns `Finished` with `unsaved` in place of an error, so these cases no longer come out of `wait_for` as
+    errors: `a-run-that-gives-up-does-not-say-that-its-job-goes-on` has only the lost daemon left there. `refusal` and `Error::daemon` in `src/pueue.rs`: the words for a full disk.
+  - **By hand, macOS**, APFS image of 20 MB. 12 MB of output with 19 MB free: `ok (exit 0)`, 7.9 MB free after it. An output that fills the disk: pueue's
+    daemon ends, as documented, so every command ends with 2; the line now names the folder to delete the output from, and after that `qrun wait 1` gave
+    `failed (exit 3)`, the job's own code. Emptying the file instead freed nothing there, 3 of 3 times, so the lines say "delete".
+  - **By hand, Linux 7.3**, tmpfs of 20 MB, in a user namespace: the same 12 MB pass; an output that fills the disk is collected with its own code (exit 3); with the disk filled
+    after the job had ended, `wait` gave exit 4 with the line, twice, and `submit` said `not queued: the daemon cannot write to .../daemon (is the disk full?)`.
+  - **kill -9** of `wait` at 80 random moments on Linux, then two `wait` at once: each got the code and the whole log, 80 of 80. Only the steps before
+    and after were hit, so `a_log_whose_result_was_not_saved_yet_is_not_lost` stops qrun exactly between the two (the result file is a named pipe) and kills it there.
+  - **The tests fail without the change**: always copying, a hard link, a move without the lease (Linux), no new time, no new mode, pueue's words, and an error in place of the
+    result each made at least one of them fail.
+  - Not tried: ext4 itself (it needs root to mount; tmpfs has no clones either, and the lease does not depend on the file system), HFS+, a disk that is full by quota.
