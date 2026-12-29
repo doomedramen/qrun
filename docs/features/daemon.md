@@ -232,7 +232,10 @@ disturb the next job, so it is ended with the job.
 - What cannot be ended within 3 seconds, such as a program that runs as another user, is left alone and
   holds nothing up. One line in the daemon's log names its process group. The other processes of the job are ended all the
   same. The line is written only if it is still there up to half a second later: the last signal may have been sent just then.
-  One that is ending by then is waited for in this half second, and not named.
+  If the last signal was sent just as the 3 seconds were over, a process in the job's process group that is still ending is
+  waited for in this half second too, and not named. One that was already seen ending when they were over is not waited for
+  any longer. After that the next job starts in any case. On macOS, a process outside the group that is still ending at the
+  end of the half second is named.
   In all this time the daemon starts no job in any group and answers no command. The 3 seconds are the limit for all jobs
   that end together, not for each one: each gets its share, and those that were late get what the others did not need.
   Only when the queue cannot be saved do the 3 seconds count again for each of these jobs. The daemon ends then anyway.

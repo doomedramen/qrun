@@ -79,3 +79,4 @@ P2, and before the release: newly built programs are what qrun's users run all d
     milliseconds more. That was a fault of the program too: the next job could start in that moment. The second look now waits for it, for the same half second, and does not name it.
     Test: `what_is_ending_at_the_last_moment_is_waited_for`.
   - `SlowStart` closes the files that it got from the test process: it kept the pipes of other tests open.
+- 2026-12-29, implementer: `docs/features/daemon.md` now says exactly which process that is still ending is waited for in the half second, and which is named. No code changed.
