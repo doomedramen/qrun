@@ -35,11 +35,17 @@ The release does not have to wait for this: it takes a folder that was moved, an
 - 2026-12-27: filed by the research turn on the pueue boundary.
 - 2026-12-29: implemented. When nothing listens, the watch looks for the daemon's process (`launch::running`: launchd on macOS, `/proc` on Linux) and shows
   `qrun: the daemon runs (process 123), but cannot be reached; see qrun status`. That fits into 80 columns, where the line of `status` would lose its end. The directory may be gone
-  (`lost::canonical`, `lost::sees`). An answer counts for 10 seconds, or until that process has ended or a daemon has answered; the search is in a thread and holds up
-  a drawing for a second at most. Decision: `docs/decisions/2026-12-29-a-watch-names-a-daemon-it-cannot-reach.md`.
+  (`lost::canonical`, `lost::sees`). An answer counts for 10 seconds, or until that process has ended or a daemon has answered. (The first version searched in a thread and held up
+  a drawing for a second at most; see the review below.) Decision: `docs/decisions/2026-12-29-a-watch-names-a-daemon-it-cannot-reach.md`.
   - `a_watch_does_not_call_the_queue_of_a_lost_daemon_empty` (directory moved, deleted, emptied; a watch begun before and one begun after; no file written; the commands' lock is held by
     the test meanwhile; the documented line once the daemon has ended). With `src/watch.rs` of main it fails in all three cases with `qrun: queue empty (no daemon)`.
   - macOS: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, 269 integration tests passed. `cargo clippy --all-targets -- -D warnings` and
     `cargo fmt --check`: clean.
   - Linux (`qrun-linux`), through `scripts/q run -g qrun-linux`: clippy clean (run outside the queue), `cargo test --lib` 139 passed, and the 16 integration tests on the watch and on lost daemons passed,
     with a systemd user manager and without one. The full suite was not run there.
+- 2026-12-29: review: approved with changes. The thread had two faults: an answer that came after the wait of a second stayed in the channel and could name a process that had ended,
+  and if a later search hung, `queue empty (no daemon)` stayed for good. The search is now made without a thread (`lost` in `src/watch.rs`), as the reviewer proposed, and the
+  decision record says what that costs. The full suite on the Mac and the runs on Linux above are of the version with the thread.
+  - Rebased onto `2026-12-27-status-prints-codes-of-a-command-raw` (e1412f0), which is to land first.
+  - macOS, after the rebase: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean, `cargo test --lib -- watch:: lost::` 8 passed,
+    `cargo test --test integration -- a_watch an_error_ends whose_directory a_running_daemon_is the_daemon_to_end` 15 passed, `cargo test --test docs` 5 passed.
