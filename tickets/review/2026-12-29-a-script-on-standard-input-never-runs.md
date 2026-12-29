@@ -44,13 +44,13 @@ They will be refused until the call has `</dev/null`, so the line has to name th
 
 ## Acceptance criteria
 
-- [ ] `run` and `submit` whose standard input is a regular file with something left to read, or a pipe or socket that holds data, queue nothing and end with 125 and one line. It says that a job gets no input, that a
+- [x] `run` and `submit` whose standard input is a regular file with something left to read, or a pipe or socket that holds data, queue nothing and end with 125 and one line. It says that a job gets no input, that a
       script goes into a file, and that `</dev/null` is the way if the input was not meant for the job.
-- [ ] A terminal, `/dev/null`, a closed input, an empty file and an open pipe without data are as before. An open pipe holds up a command by at most 0.1 s, and qrun takes nothing from the input.
-- [ ] It is checked before the lock is taken and before a daemon is started.
-- [ ] A pipe whose writer is slower than the look is not noticed. The docs say so.
-- [ ] Tests for a here-document, a file, a pipe with data, and an open pipe without data.
-- [ ] `docs/features/run.md`, `docs/features/submit-wait.md` and `docs/using.md` say it, the block for agents (README and `qrun instructions`) in at most one line, and a decision record (made by agent, to review) has the table above.
+- [x] A terminal, `/dev/null`, a closed input, an empty file and an open pipe without data are as before. An open pipe holds up a command by at most 0.1 s, and qrun takes nothing from the input.
+- [x] It is checked before the lock is taken and before a daemon is started.
+- [x] A pipe whose writer is slower than the look is not noticed. The docs say so.
+- [x] Tests for a here-document, a file, a pipe with data, and an open pipe without data.
+- [x] `docs/features/run.md`, `docs/features/submit-wait.md` and `docs/using.md` say it, the block for agents (README and `qrun instructions`) in at most one line, and a decision record (made by agent, to review) has the table above.
 
 ## Notes
 
@@ -70,3 +70,16 @@ They will be refused until the call has `</dev/null`, so the line has to name th
   Tried with a small script on macOS 27.2 and Ubuntu 24.04: such a shell differs from a here-document in one thing, its writer is still there. A here-document is a file in bash 3.2 and zsh, but a **pipe** in bash 5.2 and dash, so
   "refuse files, note pipes" would miss it on Linux. The writer of that pipe is gone, though, as is that of `cat script | qrun run ...` as soon as `cat` has ended, and `poll` tells (`POLLHUP`; for a socket whose peer has only shut down its side, Linux says `POLLRDHUP`).
   So: refuse a file, and a pipe or socket that holds data and that nobody can write to any more; where the writer is still there, queue the job and add one line. This departs from the first criterion on purpose, as the brief of this job allows.
+- 2026-12-29, implementer: done. `src/input.rs` looks at the input, `queue` in `src/cmd.rs` refuses (125, before the lock and the daemon) or adds a line to the note. Docs, the block for agents and
+  [the decision](../../docs/decisions/2026-12-29-a-script-on-standard-input-is-refused.md) say it.
+  - **The first criterion is met except for one case, on purpose**: a pipe or socket that holds data and whose writer is still there is queued, with a line on stderr (see the entry above). A reviewer who wants the
+    criterion to the letter has to turn down point 2 of the decision.
+  - Shown to fail without the change: with the look taken out, `a_script_on_standard_input_is_refused`, `a_refused_input_is_left_as_it_was` and `a_shell_that_is_fed_through_a_pipe_can_queue` fail; with every pipe with data
+    refused, the last one fails.
+  - By hand on macOS 27.2 and Ubuntu 24.04, each with a queue of its own: here-document, `cat file |` and a loop are refused, the loop with `</dev/null` works; `nohup`, `xargs`, `<&-` and this harness's socket are as before; a shell
+    fed line by line gets its job and the note; an open pipe costs 0.093 s (Linux; on macOS 0.107 s before the look was cut from 100 to 90 ms, not measured again).
+  - `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass on macOS, clippy also on Linux.
+  - `scripts/q run -g qrun-linux -- orb ... timeout 600 cargo test`: first run 280 passed, 1 failed, `no_code_in_a_name_or_a_command_reaches_the_terminal` (task 1375); second run all passed (task 1376).
+  - `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: two runs failed with that same test and no other (tasks 1374, 1377, load average above 120). Its job is `sleep 60 CODES`, which `sleep` refuses, so it ends at once. That has
+    nothing to do with this change, but no suite could pass, so the test is repaired in a commit of its own (ticket `2026-12-29-a-test-counts-on-a-sleep-that-ends-at-once.md`). Third run, with that: all passed
+    (task 1378). The repaired test has not run on Linux.
