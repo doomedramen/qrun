@@ -5565,7 +5565,8 @@ fn a_report_of_long_lines_has_at_most_25000_characters(e: &Env, c: &str) {
     }
 }
 
-/// The most memory that qrun had, in bytes. Its output is thrown away.
+/// The most memory that qrun had, in bytes. Its output is thrown away. On Linux this is never less than what the
+/// calling process holds, because a process keeps that number when it becomes another program.
 fn memory(c: &mut Command) -> i64 {
     let child = c.stdout(Stdio::null()).stderr(Stdio::null()).spawn();
     let pid = child.unwrap().id() as libc::pid_t;
@@ -5581,7 +5582,17 @@ fn memory(c: &mut Command) -> i64 {
 
 #[test]
 fn a_log_is_never_held_in_memory() {
+    const CHILD: &str = "QRUN_TEST_MEMORY";
     const SIZE: i64 = 40_000_000;
+    // This test again, in a process of its own: here the other tests hold memory too, and `memory` would count it.
+    if std::env::var_os(CHILD).is_none() {
+        let mut c = Command::new(std::env::current_exe().unwrap());
+        c.args(["--exact", "--nocapture", "a_log_is_never_held_in_memory"]);
+        let o = own_files_only(c.env(CHILD, "1")).output().unwrap();
+        assert!(o.status.success(), "{}{}", out(&o), err(&o));
+        assert!(out(&o).contains("1 passed"), "{}", out(&o));
+        return;
+    }
     let e = Env::new("memory");
     // One long line, and many lines that are all asked for.
     let lines = format!("yes {} | head -n 400000", "x".repeat(99));
