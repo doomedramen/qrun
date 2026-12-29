@@ -53,7 +53,7 @@ release: later an older and a newer qrun have to agree on the lock.
 - 2026-12-27: filed by the research turn on races and identity.
 - 2026-12-27: note on a change after the release added by the research turn on the pueue boundary.
 - 2026-12-29: done. Whoever takes the lock file in the cache now also locks the daemon's directory itself, always in that order (`lock` and `try_lock` in `src/daemon.rs`;
-  [decision](../../docs/decisions/2026-12-29-commands-lock-the-daemons-directory-too.md)). No new file, so a sandbox that forbids to create one there is not in the way.
+  [decision](../../../docs/decisions/2026-12-29-commands-lock-the-daemons-directory-too.md)). No new file, so a sandbox that forbids to create one there is not in the way.
   - **By hand**, macOS, with the steps of the ticket, a debug build of the new one and a copy of the installed 0.2.0, each pair in a `QRUN_HOME` of its own. Rounds in which a job ran twice (same command) or two jobs got one id
     (different commands):
 
