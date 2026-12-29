@@ -1,6 +1,6 @@
 ---
 title: On Linux, start the daemon in the user's systemd also when XDG_RUNTIME_DIR is not set
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: daemon
