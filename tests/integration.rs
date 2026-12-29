@@ -705,6 +705,62 @@ fn a_job_can_begin_with_a_variable_or_be_a_builtin_of_the_shell() {
 }
 
 #[test]
+fn a_variable_in_front_of_the_command_can_have_any_value() {
+    let e = Env::new("variable");
+    let (a, b) = ("QRUN_TEST_A=x y", "QRUN_TEST_B=p*q");
+    let o = e.run(&[], &[a, b, "printenv", "QRUN_TEST_A"]);
+    assert!(out(&o).starts_with("qrun: 1 line\nx y\n"), "{}", out(&o));
+
+    // Nothing in a value is run or replaced.
+    let made = e.home.join("made");
+    let touch = format!("touch '{}'", made.display());
+    let values = [
+        format!("$({touch})"),
+        format!("`{touch}`"),
+        format!("'; {touch}; '"),
+        format!("x\n{touch}\n"),
+        "~/x:~/y".to_string(),
+        "$HOME \"d\" \\ {a,b} {{ group }} é #".to_string(),
+        "a=b c".to_string(),
+        String::new(),
+    ];
+    let names = ["A", "B", "C", "D", "E", "F", "G", "H"].map(|n| format!("QRUN_TEST_{n}"));
+    let mut cmd: Vec<String> = names
+        .iter()
+        .zip(&values)
+        .map(|(n, v)| format!("{n}={v}"))
+        .collect();
+    let shown = names.map(|n| format!("\"${n}\"")).join(" ");
+    let script = format!("printf '[%s]' {shown}");
+    cmd.extend(["sh".to_string(), "-c".to_string(), script]);
+    let cmd: Vec<&str> = cmd.iter().map(String::as_str).collect();
+    let o = e.run(&[], &cmd);
+    let wanted: String = values.iter().map(|v| format!("[{v}]")).collect();
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    assert!(out(&o).contains(&wanted), "{}", out(&o));
+    assert!(!made.exists());
+}
+
+#[test]
+fn an_argument_after_the_command_is_no_variable() {
+    let e = Env::new("novariable");
+    let o = e.run(&[], &["echo", "QRUN_TEST_A=x y", "B=$HOME"]);
+    let text = out(&o);
+    assert!(
+        text.starts_with("qrun: 1 line\nQRUN_TEST_A=x y B=$HOME\n"),
+        "{text}"
+    );
+}
+
+/// Taken for a variable it would end with exit 0, and nothing would have run.
+#[test]
+fn a_whole_command_line_in_one_argument_is_no_variable() {
+    let e = Env::new("oneargument");
+    let o = e.run(&[], &["QRUN_TEST_A=1 true"]);
+    assert_eq!(o.status.code(), Some(127), "{}", out(&o));
+}
+
+#[test]
 fn a_job_has_the_limits_of_the_daemon_and_not_those_of_the_caller() {
     let e = Env::new("umask");
     let script = "echo \"[$(umask) $(ps -o ni= -p $$ | tr -d ' ') $(ulimit -n)]\"";

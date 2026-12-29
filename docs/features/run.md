@@ -19,6 +19,16 @@ job's exit code. This is the main command.
 2. Arguments are shell-quoted, so `qrun run -- sh -c 'echo "a b"'` arrives as
    written. The shell that runs the line is `/bin/sh`, whatever the caller's `PATH` holds. So
    `qrun run -- A=1 CMD` sets a variable for `CMD`, and the builtins of the shell work as commands.
+   - The value may be any text: `qrun run -- RUSTFLAGS="-C target-cpu=native" CMD`. In each `NAME=value` before
+     the command only the value is quoted, and nothing in it is run or replaced by the shell. `NAME` has ASCII
+     letters, digits and `_`, and does not begin with a digit.
+   - The first argument that is not of this form is the command. It and all after it are quoted as a whole, so
+     `qrun run -- echo A='x y'` prints `A=x y`.
+   - Without a command after them, all are quoted as a whole: `qrun run -- 'A=1 make'`, a command line in one
+     argument, ends with `command not found`, exit 127, and not with a success that ran nothing.
+     Only `qrun run -- A=1`, which needs no quotes, does nothing and ends with exit 0.
+     ([Decision](../decisions/2026-12-29-a-variable-counts-only-before-a-command.md).)
+   - A program whose own name has the form `NAME=value` needs its path: `./A=1`.
    A command that begins with `-` or `+` is a command of that name too, not options for the shell: `qrun run -- -g gpu true`
    ends with a line like `-g: command not found`, exit 127.
    How long the line can be: "A command that is too long".
@@ -323,12 +333,16 @@ The tests are in `tests/integration.rs`, or in the file named before them.
 `a_job_has_the_limits_of_the_daemon_and_not_those_of_the_caller`, `arguments_survive_quoting`,
 `a_job_starts_when_the_path_of_the_caller_holds_no_sh`,
 `a_job_can_begin_with_a_variable_or_be_a_builtin_of_the_shell`,
+`a_variable_in_front_of_the_command_can_have_any_value`,
+`an_argument_after_the_command_is_no_variable`,
+`a_whole_command_line_in_one_argument_is_no_variable`,
 `a_command_that_begins_with_a_dash_is_a_command`,
 `the_queued_note_says_how_many_are_ahead`, `run_reports_exit_codes`,
 `a_blocked_run_survives_a_stopped_daemon`, `run_and_wait_return_within_a_second_of_the_end`. In
 `src/pueue.rs`: `ahead_are_the_unfinished_jobs_of_the_group_that_come_first`. In `src/quote.rs`:
 `plain_words_stay_bare`, `spaces_and_specials_are_quoted`, `single_quotes_are_escaped`,
-`join_quotes_each_argument`.
+`join_quotes_each_argument`, `only_the_value_of_a_variable_before_the_command_is_quoted`,
+`what_is_no_variable_is_quoted_as_a_whole`.
 
 "Output", the header and the lines: `tail_limits_output_and_keeps_full_log`,
 `without_a_number_of_lines_the_last_60_are_printed`, `ordinary_output_is_printed_as_it_is`,
