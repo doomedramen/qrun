@@ -15,7 +15,8 @@ Columns: `ID GROUP STATE WAITED RAN PROJECT DIR COMMAND`:
   14 heavy queued     12s      - -       ~/Downloads/data ./convert all.csv
 ```
 
-Each task has one line: a newline is shown as a space. `RAN` is `-` for a task that has not started. `WAITED` for a queued task counts up
+Each task has one line. A newline or another control character in a command, a directory, a project or a group is shown as a space, so that
+it cannot change the terminal or hide a row; `--json` has them as they are. `RAN` is `-` for a task that has not started. `WAITED` for a queued task counts up
 to now. `PROJECT` and `DIR` say where the job runs ([The project](#the-project)).
 
 A column is as wide as what is in it, up to a limit, so that a person can read the table in a window of 80 columns. A character
@@ -151,8 +152,7 @@ and no cancelling.
   lines. A line that is too long is cut, with `…` at its end. Of tasks that do not fit, the last line says how many there are: `… 5 more`.
   A new size of the window counts from the next drawing on. An old table may stay among the lines that the terminal keeps
   when the window gets larger, so that nothing the shell has written is lost.
-- **Characters.** A control character in a command, a directory, a project or a group is shown as a space, so that it cannot change the terminal. A character that
-  is not ASCII counts as two columns wide when a line is cut.
+- **Characters.** Control characters are spaces, as in every table ("Table"). A character that is not ASCII counts as two columns wide when a line is cut.
 - **Its end.** It changes nothing about the terminal: no setting, no second screen, no hidden cursor. So any signal ends it as
   it ends every program, and leaves the last table with the cursor on the line below. After Ctrl-Z and `fg` it begins again at
   the top, and what the shell has written meanwhile stays among the old lines. It ends too when its window is closed.
@@ -185,9 +185,9 @@ queue is empty then, because only the daemon knows. `--watch` is different ("Wat
 The tests are in `tests/integration.rs`, or in the file named before them.
 
 "Table" and "States": `the_table_has_a_line_for_each_task_and_the_json_all_of_it`,
-`status_has_one_line_for_a_command_with_newlines`, `status_of_an_empty_queue_is_not_repeated` (the empty queue),
+`status_has_one_line_for_a_command_with_newlines`, `no_code_in_a_name_or_a_command_reaches_the_terminal`, `status_of_an_empty_queue_is_not_repeated` (the empty queue),
 `status_says_no_change_until_a_task_changes` (a finished task is not shown). In `src/fmt.rs`:
-`a_directory_loses_its_start_and_fills_its_columns`, `a_name_loses_its_end_and_fills_its_columns`.
+`a_control_character_is_a_space_in_every_text_of_a_list`, `a_directory_loses_its_start_and_fills_its_columns`, `a_name_loses_its_end_and_fills_its_columns`.
 
 "Table", what gives way: `the_table_shows_the_command_and_the_mark_in_80_columns` (`--watch`, also in a wider window), and in `src/cmd.rs`:
 `the_directory_gives_way_before_the_project`.

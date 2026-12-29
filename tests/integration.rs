@@ -2048,6 +2048,72 @@ fn status_has_one_line_for_a_command_with_newlines() {
     assert_eq!(e.qrun(&["cancel", &id]).status.code(), Some(0));
 }
 
+/// What qrun itself prints for a call, stdout and stderr, in which no code for the terminal is left.
+fn without_codes(o: &Output) -> String {
+    let text = out(o) + &err(o);
+    let code = |c: char| c.is_control() && c != '\n';
+    assert!(!text.contains(code), "{text:?}");
+    text
+}
+
+/// Each name has an ESC, a DEL and a code that begins with one character of its own (C1).
+#[test]
+fn no_code_in_a_name_or_a_command_reaches_the_terminal() {
+    let e = Env::new("codes");
+    let codes = "\u{1b}[31m\u{7f}\u{9b}2J\tz";
+    let shown = " [31m  2J z";
+    let project = format!("p{codes}");
+    e.folder(&project);
+    e.repository(&project);
+    let folder = e.folder(&format!("{project}/d{codes}"));
+    let dir = folder.to_str().unwrap();
+    let group = format!("g{codes}");
+    let submit = |dir: &str, command: &[&str]| {
+        let start = ["submit", "-g", &group, "-C", dir, "--"];
+        e.qrun(&[&start, command].concat())
+    };
+
+    let o = submit(dir, &["sleep", "60", codes]);
+    let note = without_codes(&o);
+    assert!(note.contains(&format!("in group g{shown}\n")), "{note}");
+    // Its directory is gone when its turn comes.
+    let gone = e.folder(&format!("gone{codes}"));
+    without_codes(&submit(gone.to_str().unwrap(), &["true", codes]));
+    std::fs::remove_dir(&gone).unwrap();
+
+    let table = without_codes(&e.qrun(&["status"]));
+    assert_eq!(table.lines().count(), 3, "{table}");
+    let line = table.lines().nth(1).unwrap();
+    // Cut for 80 columns.
+    let row = format!(" p [31m  2… ./…m  2J z sleep 60 '{shown}'");
+    assert!(line.contains(" g [31m … "), "{table}");
+    assert!(line.ends_with(&row), "{table}");
+    let json: Value = serde_json::from_str(&out(&e.qrun(&["status", "--json"]))).unwrap();
+    assert_eq!(json[0]["group"], group);
+    assert_eq!(json[0]["dir"], dir);
+    assert_eq!(json[0]["command"], format!("sleep 60 '{codes}'"));
+
+    without_codes(&e.qrun(&["cancel", "0"]));
+    let command = format!(": sleep 60 '{shown}'\n");
+    let saved = without_codes(&e.qrun(&["wait", "0"]));
+    assert!(saved.contains(&command), "{saved}");
+    let start = format!("/gone{shown}: No such file or directory\n");
+    let reason = |o: &Output| {
+        let text = without_codes(o);
+        assert!(text.contains(&start), "{text}");
+    };
+    reason(&e.qrun(&["wait", "1"]));
+    reason(&e.qrun(&["wait", "1"]));
+
+    // Errors that repeat a name.
+    let bad = without_codes(&submit(&format!("{dir}/none"), &["true"]));
+    assert!(bad.contains(&format!("/d{shown}/none: ")), "{bad}");
+    let config = "[groups]\n\"a\\u001b[31m\\u007f\\u009b\" = 0\n";
+    std::fs::write(e.home.join("config.toml"), config).unwrap();
+    let bad = without_codes(&submit(dir, &["true"]));
+    assert!(bad.contains("group a [31m   needs an integer"), "{bad}");
+}
+
 /// A call answered with the one line does not count, so the table comes back after 5 minutes.
 #[test]
 fn status_prints_the_table_again_after_five_minutes() {
@@ -3058,7 +3124,6 @@ fn a_watch_draws_the_table_of_status_again_in_place() {
     let read = chrono::NaiveDateTime::parse_from_str(&time, "%Y-%m-%d %H:%M:%S");
     assert!(read.is_ok(), "{time}");
     let (_, table) = e.on_terminal(&["status"], |_| ());
-    let table = table.replace(['\u{1b}', '\u{7}'], " ");
     let shown = w.screen.text();
     assert_eq!(
         without_times(shown[1..].iter().copied()),

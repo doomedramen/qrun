@@ -40,9 +40,9 @@ last `status` call showed, and small files about each task: its processes, who w
 | `src/project.rs` | Which project a task belongs to ([which project](#which-project-a-task-belongs-to)). |
 | `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
 | `src/config.rs` | Group limits from the config file, the paths, and the home folder of the user. |
-| `src/fmt.rs` | Durations, and texts cut to the columns of the status table, at the end or at the start. |
+| `src/fmt.rs` | Durations, texts without control characters, and texts cut to the columns of the status table, at the end or at the start. |
 | `src/tail.rs` | The end of a log as `run` and `wait` print it: which lines, how much of each, and the header. |
-| `src/out.rs` | Writes to stdout and stderr, where a reader that went away is not an error ("Exit codes" below). |
+| `src/out.rs` | Writes to stdout and stderr, to the second without control characters, where a reader that went away is not an error ("Exit codes" below). |
 | `src/quote.rs` | Shell-quotes an argument list into one command line. |
 | `src/stopped.rs` | The line of a `run` or `wait` that a signal stops, and its end by that signal ([run](features/run.md), "When it is stopped"). |
 | `src/waited.rs` | Whether somebody waited for a task and nobody does now ([who waits](#who-waits-for-a-task)). |

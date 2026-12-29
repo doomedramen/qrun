@@ -85,11 +85,8 @@ fn short_usage_error(e: &mut clap::Error) {
     let context: Vec<_> = e.context().map(|(k, v)| (k, v.clone())).collect();
     for (kind, value) in context {
         let value = match value {
-            // An argument, as it was given. A code for the terminal could hide what comes after it.
-            ContextValue::String(s) => {
-                let s = s.replace(char::is_control, " ");
-                ContextValue::String(cmd::short_command(&s))
-            }
+            // An argument, as it was given.
+            ContextValue::String(s) => ContextValue::String(cmd::short_command(&s)),
             // After `--` stands a command or an id, never an option, so this tip leads to a wrong job.
             ContextValue::StyledStrs(mut tips) if kind == ContextKind::Suggested => {
                 tips.retain(|t| !t.to_string().starts_with("to pass "));

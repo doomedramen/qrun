@@ -54,15 +54,13 @@ impl Size {
     }
 }
 
-/// A line without what could move the cursor, cut so that it takes one row of the window. No character takes
-/// more than two columns, and one that is not ASCII is taken for one that does: how wide it is depends on the
-/// terminal. The last column stays free, because some terminals erase it with what comes after it.
+/// A line without control characters, cut so that it takes one row of the window. No character takes more than
+/// two columns, and one that is not ASCII is taken for one that does: how wide it is depends on the terminal. The last column stays free, because some terminals erase it with what comes after it.
 fn fit_width(line: &str, columns: usize) -> String {
     let most = columns.saturating_sub(1);
     let width = |c: char| if c.is_ascii() { 1 } else { 2 };
-    let line = line.replace(char::is_control, " ");
     if line.chars().map(width).sum::<usize>() <= most {
-        return line;
+        return line.into();
     }
     let mut used = width('…');
     let mut cut: String = line
@@ -123,7 +121,7 @@ fn table(client: &Client, projects: &mut Projects, columns: usize) -> Result<Str
             cmd::table(&tasks, projects, Utc::now(), columns)
         }
         Err(silence) if silence.listens => {
-            let reason = fmt::one_line(&silence.reason);
+            let reason = fmt::plain(&fmt::one_line(&silence.reason));
             format!("qrun: the daemon does not answer: {reason}\n")
         }
         Err(_) => "qrun: queue empty (no daemon)\n".into(),
@@ -183,10 +181,6 @@ mod tests {
         // Each of them may take two columns.
         assert_eq!(fit_width("日本語", 7), "日本語");
         assert_eq!(fit_width("日本語", 6), "日…");
-        assert_eq!(
-            fit_width("a\tb\x1b[2Jc\u{9b}Hd\x07\r\n", 80),
-            "a b [2Jc Hd   "
-        );
         for columns in 1..4 {
             assert!(fit_width("日本語", columns).chars().count() * 2 < columns.max(2));
         }

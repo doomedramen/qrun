@@ -1,5 +1,6 @@
 //! Writes to stdout and stderr. `println!` and `eprintln!` panic when they cannot write, and the exit
 //! code of a panic says nothing about the job (docs/architecture.md, "Exit codes").
+use crate::fmt::plain;
 use crate::pueue::{Error, Result};
 use std::io::{self, ErrorKind, Write};
 
@@ -8,9 +9,11 @@ pub fn stdout(text: impl AsRef<[u8]>) -> Result<bool> {
     write("stdout", io::stdout(), text.as_ref())
 }
 
-/// Write a note. False if its reader went away, which is not an error.
-pub fn stderr(text: impl AsRef<[u8]>) -> Result<bool> {
-    write("stderr", io::stderr(), text.as_ref())
+/// Write a note of one or more lines. False if its reader went away, which is not an error. It can hold a path or
+/// what another program said, so each line is `plain`.
+pub fn stderr(text: impl AsRef<str>) -> Result<bool> {
+    let lines: Vec<String> = text.as_ref().split('\n').map(plain).collect();
+    write("stderr", io::stderr(), lines.join("\n").as_bytes())
 }
 
 /// Write a short note that nothing may depend on: whether it can be written is not said, only whether it
@@ -37,7 +40,7 @@ pub fn stderr_takes_now() -> bool {
 
 /// Print an error. If that fails too, only the exit code is left to tell of it.
 pub fn error(e: &Error) {
-    let _ = stderr(format!("{}\n", e.msg));
+    let _ = stderr(format!("{}\n", plain(&e.msg)));
 }
 
 fn write(name: &str, mut to: impl Write, text: &[u8]) -> Result<bool> {

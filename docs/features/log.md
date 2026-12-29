@@ -111,8 +111,9 @@ A `run`, or a `wait` that blocked until the task finished, does not print it, al
 when it ended up reading the saved file (another process collected the task first, or
 it was cancelled).
 
-Details ([decision](../decisions/2026-12-24-milestone-1-details.md)): the command is cut as `status` cuts it; a command with newlines is
-shown on one line, each newline as a space. Saved files of a
+Details ([decision](../decisions/2026-12-24-milestone-1-details.md)): the command is cut as `status` cuts it; a newline or another
+control character in it is shown as a space. So it is in every line of qrun's own, such as an error that names a directory, and in
+the path of the log in a report. Only the path that `log` prints is exact. Saved files of a
 qrun from before ids were unique can share an id; then the latest creation time counts.
 If the `.json` beside a `.log` is missing or unreadable, `log` gives the path without
 the line and `wait` answers `task ID is gone`, exit 125. If only the `.json` of a task that ran is left,
@@ -153,7 +154,7 @@ hand for the [decision](../decisions/2026-12-24-a-job-can-empty-its-own-log-on-l
 `a_job_that_never_started_is_not_reported_as_failed`, `a_job_does_not_run_when_the_records_were_deleted`,
 `a_result_that_could_not_even_be_noted_is_unknown`. In `src/pueue.rs`: `every_result_has_a_word_and_an_exit_code`.
 
-"Which task": `wait_and_log_say_which_task_a_saved_result_belongs_to`,
+"Which task": `wait_and_log_say_which_task_a_saved_result_belongs_to`, `no_code_in_a_name_or_a_command_reaches_the_terminal`,
 `wait_log_and_cancel_leave_a_later_job_alone`, `the_newest_of_several_saved_results_with_one_id_counts`,
 `a_result_whose_log_was_deleted_is_gone`.
 

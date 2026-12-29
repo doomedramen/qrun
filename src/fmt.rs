@@ -27,9 +27,15 @@ pub fn one_line(text: &str) -> String {
     parts.join(", ")
 }
 
-/// A text as it is shown in a list: on one line, each line break as a space, and cut to `max` characters.
+/// A text with each control character as a space. A line break is one, and so is the start of each code for the
+/// terminal, which could hide or change what stands around the text.
+pub fn plain(text: &str) -> String {
+    text.replace(char::is_control, " ")
+}
+
+/// A text as it is shown in a list: `plain`, and cut to `max` characters.
 pub fn cell(text: &str, max: usize) -> String {
-    truncate(&text.replace(['\n', '\r'], " "), max)
+    truncate(&plain(text), max)
 }
 
 /// Cut `s` to at most `max` characters, ending with an ellipsis when cut.
@@ -56,7 +62,7 @@ pub fn columns(text: &str) -> usize {
 /// A text on one line, as `cell` makes it, in exactly so many columns of a terminal: filled up with spaces, or
 /// without its end, and an ellipsis there.
 pub fn cell_start(text: &str, most: usize) -> String {
-    let mut text = text.replace(['\n', '\r'], " ");
+    let mut text = plain(text);
     if columns(&text) > most {
         let mut used = 1;
         text = text
@@ -74,7 +80,7 @@ pub fn cell_start(text: &str, most: usize) -> String {
 
 /// As `cell_start`, but without its start if it is too long.
 pub fn cell_end(text: &str, most: usize) -> String {
-    let text = text.replace(['\n', '\r'], " ");
+    let text = plain(text);
     let whole = columns(&text);
     if whole <= most {
         return text + &" ".repeat(most - whole);
@@ -148,6 +154,22 @@ mod tests {
     fn a_cut_text_ends_with_an_ellipsis() {
         assert_eq!(truncate("abc", 5), "abc");
         assert_eq!(truncate("abcdef", 4), "abc…");
+    }
+
+    #[test]
+    fn a_control_character_is_a_space_in_every_text_of_a_list() {
+        // The last three: DEL, and two that begin a code in one character.
+        for c in [
+            '\n', '\r', '\t', '\0', '\u{7}', '\u{1b}', '\u{7f}', '\u{90}', '\u{9b}',
+        ] {
+            let text = format!("a{c}bc");
+            assert_eq!(plain(&text), "a bc", "{c:?}");
+            assert_eq!(cell(&text, 3), "a …", "{c:?}");
+            assert_eq!(cell_start(&text, 3), "a …", "{c:?}");
+            assert_eq!(cell_start(&text, 5), "a bc ", "{c:?}");
+            assert_eq!(cell_end(&format!("/{text}"), 4), "… bc", "{c:?}");
+            assert_eq!(cell_path(&text, &text, 9), "a bc/a bc", "{c:?}");
+        }
     }
 
     #[test]

@@ -575,7 +575,10 @@ fn print_report<R: Read + Seek>(
     error: impl Fn(&Error),
 ) -> Result<()> {
     let (ran, log) = match &fin.log {
-        Some(p) => (fmt::duration(fin.ran), format!("log {}", p.display())),
+        Some(p) => (
+            fmt::duration(fin.ran),
+            fmt::plain(&format!("log {}", p.display())),
+        ),
         None => ("0s".to_string(), "no log".to_string()),
     };
     let mut last = format!(
@@ -593,7 +596,9 @@ fn print_report<R: Read + Seek>(
 
     let mut text = first;
     match (&fin.log, &fin.reason) {
-        (None, Some(reason)) => text += &format!("qrun: task {} {reason}\n", fin.id),
+        (None, Some(reason)) => {
+            text += &format!("qrun: task {} {}\n", fin.id, fmt::plain(reason));
+        }
         (None, None) => text += &Tail::default().header(),
         (Some(path), _) => {
             let around = [&text, &last].map(|t| tail::size(t)).iter().sum();
@@ -1658,6 +1663,42 @@ mod tests {
         assert!(
             result.contains("qrun: task 5 failed (exit 7), "),
             "{result}"
+        );
+    }
+
+    /// The reason is one that an older qrun has saved.
+    #[test]
+    fn a_report_shows_no_code_of_a_path() {
+        let now = Utc::now();
+        let mut fin = Finished {
+            id: 5,
+            created_at: now,
+            command: "true".into(),
+            word: "ok".into(),
+            exit: 0,
+            waited: 0.0,
+            ran: 0.0,
+            reason: None,
+            log: Some("/a\u{1b}[2J\u{9b}H/5.log".into()),
+        };
+        let report = |fin: &Finished| {
+            let printed = RefCell::new(String::new());
+            let print = |text: &str| {
+                *printed.borrow_mut() += text;
+                Ok(true)
+            };
+            let open = |_: &Path| Ok(io::Cursor::new(&b""[..]));
+            report_to(String::new(), fin, None, open, print, |_| ());
+            printed.into_inner()
+        };
+        let text = report(&fin);
+        assert!(text.contains(", log /a [2J H/5.log"), "{text:?}");
+        fin.log = None;
+        fin.reason = Some("cannot start in /a\u{1b}[2J\u{7f}: gone".into());
+        let text = report(&fin);
+        assert!(
+            text.starts_with("qrun: task 5 cannot start in /a [2J : gone\n"),
+            "{text:?}"
         );
     }
 
