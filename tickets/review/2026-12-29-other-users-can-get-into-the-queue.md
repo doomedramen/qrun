@@ -1,6 +1,6 @@
 ---
 title: Use no folder of another user, and let no other user hold the lock
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: daemon
