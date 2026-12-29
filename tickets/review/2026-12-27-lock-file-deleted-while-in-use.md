@@ -1,6 +1,6 @@
 ---
 title: Keep two commands apart also when the lock file is deleted while one of them uses it
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: daemon
