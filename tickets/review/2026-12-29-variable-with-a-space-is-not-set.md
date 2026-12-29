@@ -59,3 +59,4 @@ it. So it is best done before the release.
   - Linux: `scripts/q run -g heavy -- orb -m qrun-linux bash -lc 'cd ~/vsp && cargo clippy --all-targets -- -D warnings && timeout 600 cargo test'`: task 1334, exit 0,
     `tests/integration.rs` 272 passed, 0 failed.
   - Both ran on 2b997d2; after it only this file changed.
+- 2026-12-29 (implementer): approved by the review with one change, a sentence in "Why" of the decision, now added. The rest that the review names: `qrun run -- 'A=1 true' true`, a whole line plus a further argument, was exit 127 and now ends with exit 0.

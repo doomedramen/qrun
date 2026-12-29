@@ -17,6 +17,7 @@
 - Point 1 is the ticket.
 - Point 2: somebody may give a command line in one argument, `qrun run -- 'A=1 make'`. Until now it ended with `command not found`, exit 127. With point 1 alone
   it would set `A` to `1 make`, run nothing and end with `ok (exit 0)`. An agent would take that for a passed build.
+  Priority 1 in [goals](../goals.md), correctness: the right exit code.
 
 ## Alternatives considered
 
