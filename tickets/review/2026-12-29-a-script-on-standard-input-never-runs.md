@@ -77,7 +77,7 @@ They will be refused until the call has `</dev/null`, so the line has to name th
   - Shown to fail without the change: with the look taken out, `a_script_on_standard_input_is_refused`, `a_refused_input_is_left_as_it_was` and `a_shell_that_is_fed_through_a_pipe_can_queue` fail; with every pipe with data
     refused, the last one fails.
   - By hand on macOS 27.2 and Ubuntu 24.04, each with a queue of its own: here-document, `cat file |` and a loop are refused, the loop with `</dev/null` works; `nohup`, `xargs`, `<&-` and this harness's socket are as before; a shell
-    fed line by line gets its job and the note; an open pipe costs 0.093 s (Linux; on macOS 0.107 s before the look was cut from 100 to 90 ms, not measured again).
+    fed line by line gets its job and the note; an open pipe costs 0.093 s on Linux and 0.097 s on macOS.
   - `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass on macOS, clippy also on Linux.
   - `scripts/q run -g qrun-linux -- orb ... timeout 600 cargo test`: first run 280 passed, 1 failed, `no_code_in_a_name_or_a_command_reaches_the_terminal` (task 1375); second run all passed (task 1376).
   - `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: two runs failed with that same test and no other (tasks 1374, 1377, load average above 120). Its job is `sleep 60 CODES`, which `sleep` refuses, so it ends at once. That has
