@@ -524,18 +524,27 @@ mod platform {
     /// To send a signal: for a process that is in the middle of its start, macOS comes back from that only once the start
     /// is over, and it gets the signal then. `None` if it is not over after a moment. What has to be true for the signal is
     /// to be looked at in `run`, right before it.
-    pub fn in_time<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    pub fn in_time<T, F>(run: F) -> Option<T>
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Clone + Send + 'static,
+    {
         limited(Duration::from_millis(100), run)
     }
 
-    /// What this returns, or `None` if it takes longer. It then goes on in a thread of its own.
-    pub(super) fn limited<T: Send + 'static>(
-        limit: Duration,
-        run: impl FnOnce() -> T + Send + 'static,
-    ) -> Option<T> {
+    /// What this returns, or `None` if it takes longer. It then goes on in a thread of its own. If the system has no thread
+    /// left, it is waited for: a signal has to be sent all the same.
+    pub(super) fn limited<T, F>(limit: Duration, run: F) -> Option<T>
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Clone + Send + 'static,
+    {
         let (to, from) = std::sync::mpsc::channel();
-        let thread = std::thread::Builder::new().spawn(move || _ = to.send(run()));
-        thread.ok().and_then(|_| from.recv_timeout(limit).ok())
+        let here = run.clone();
+        match std::thread::Builder::new().spawn(move || _ = to.send(run())) {
+            Ok(_) => from.recv_timeout(limit).ok(),
+            Err(_) => Some(here()),
+        }
     }
 
     /// `p_starttime`, in microseconds.
@@ -846,9 +855,8 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_call_that_does_not_come_back_is_not_waited_for() {
-        let (_open, never) = std::sync::mpsc::channel::<()>();
-        let limit = Duration::from_millis(10);
-        assert_eq!(platform::limited(limit, move || never.recv().is_ok()), None);
+        let never = || std::thread::sleep(Duration::from_secs(3600));
+        assert_eq!(platform::limited(Duration::from_millis(10), never), None);
         assert_eq!(platform::limited(Duration::from_secs(60), || 5), Some(5));
     }
 

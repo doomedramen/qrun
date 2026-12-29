@@ -55,3 +55,9 @@ P2, and before the release: newly built programs are what qrun's users run all d
   - **Without the change** the new tests fail: `cargo test --lib -- slow_to_start what_was_ended_at` with the old list, signals without a limit and no second look: 3 of 3 failed.
   - Other calls that can block like this: none found in the daemon. It reads no arguments and no environment of a process, does not call `launchctl` (only commands do), and starts
     nothing but `sh`. pueue asks `proc_pidinfo` and sends signals; the latter can wait for a job's own program (see the decision).
+  - **Checks**: `cargo clippy --all-targets -- -D warnings` clean on both systems, `cargo test --lib` on Linux: 142 passed (before the last change, which touches macOS only: a
+    signal is sent without a limit if the system has no thread left).
+  - The first full suite on macOS: 271 of 273 integration tests passed. `a_job_keeps_its_project_when_the_folder_is_gone` and `no_code_in_a_name_or_a_command_reaches_the_terminal`
+    failed. Both race with the start of their own job, which this change does not touch: `2026-12-29-two-tests-lose-a-race-with-the-start-of-their-job.md`.
+  - The hunter's random trial (seed 9101, 240 s, 15 callers, profile `all`): 859 jobs, 1,685 calls, 61 daemons ended. `check.py` found no fault, nothing was left, and the daemon's log
+    has no line that something could not be ended.
