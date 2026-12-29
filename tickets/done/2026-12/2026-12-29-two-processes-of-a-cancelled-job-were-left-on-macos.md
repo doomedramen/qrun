@@ -1,6 +1,6 @@
 ---
 title: Find out why two processes of a cancelled job were still there, once on macOS
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: daemon
@@ -68,3 +68,4 @@ It was seen in 1 of 2 full suites (tasks 1429 and 1430). The test alone then pas
   `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean, `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0 (task 1457). A run started before the rebase
   (task 1456) was cancelled after 43 s to rebase. On Linux, before the rebase only: clippy clean, `cargo test --lib tree::` 14 of 14.
   Raised: `2026-12-29-what-the-last-look-at-a-job-could-not-reach-is-not-named.md`.
+- 2026-12-29, closed by the merger: on macOS a process counts as stopped only once no call of it is under way, and a process gone from the list is looked for again, so a chain of processes is ended. Review: approved. Landed in one stack with `2026-12-29-a-full-disk-hides-the-result-of-a-job.md`; the checks ran on the top of the stack, and their numbers are in that ticket's closing entry.

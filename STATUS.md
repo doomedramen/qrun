@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- On macOS, a cancelled job whose processes keep starting one another is ended as a whole.
 - On Linux a cancelled job is ended as a whole also where `/proc` hides other users' processes.
 - A shared secret that is empty or cut short is replaced, and a command that finds it missing says how to end the daemon.
 - qrun uses no `QRUN_HOME`, daemon folder or cache folder of another user, and only its own user can lock the lock file.
