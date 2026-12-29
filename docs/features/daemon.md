@@ -456,7 +456,9 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   daemon that starts and finds it empty or shorter, as a full disk or a power cut can leave it, has a new one made. Nothing is
   printed about it. A whole one is kept, and so is a link or a file of somebody else. If it cannot be written, nothing
   is left of it, and the command ends with the reason, exit 2:
-  `cannot make the daemon's secret: ... No space left on device (os error 28)`.
+  `cannot make the daemon's secret: ... No space left on device (os error 28)`. If the disk is so full that `daemon.log`
+  cannot take the reason either, as at a first start, the line does not have it: a detached daemon
+  `ended at once (exit status: 125)`, and on macOS there is `no answer in 10s: cannot connect to ...`.
   ([Decision](../decisions/2026-12-29-a-secret-that-is-cut-short-is-replaced.md).)
 - The daemon answers with an error: one line with its reason, exit 125.
 - A sandbox keeps the command from the daemon's socket or from qrun's files, or launchd refuses to start the
