@@ -21,8 +21,8 @@ a `kill`. Found by reading the code, not tried.
 
 ## Acceptance criteria
 
-- [ ] No line tells anyone to `kill N`, or names process N as the daemon, unless N is that daemon for whoever reads the line.
-- [ ] A test in a PID namespace of its own shows it, as `a_number_from_another_container_is_not_named` does.
+- [x] No line tells anyone to `kill N`, or names process N as the daemon, unless N is that daemon for whoever reads the line.
+- [x] A test in a PID namespace of its own shows it, as `a_number_from_another_container_is_not_named` does.
 
 ## Log
 
@@ -41,3 +41,7 @@ a `kill`. Found by reading the code, not tried.
     `wait`. Its first run on Linux found a wrong path in the job's line (`daemon/jobs/pueue.pid`), fixed since.
   - macOS, first full run: 262 passed, 2 failed, on a machine under heavy load from outside the queue. Neither test is about these lines, and
     both passed 6 of 6 rounds alone. Raised as `2026-12-29-two-mac-tests-fail-under-load.md`. That is the reason for the second full run.
+  - Evidence, on the final code: `scripts/q run -g heavy -- gtimeout 600 cargo test` on macOS: 264 integration tests passed, 0 failed, 77 s
+    (the first run under load: 395 s). The same on Linux (Ubuntu machine, `timeout 600 cargo test`): 269 passed, 0 failed, and the namespace
+    test really ran there (`unshare` with its options works for that user). `cargo build`, `cargo clippy --all-targets -- -D warnings`
+    (macOS and Linux) and `cargo fmt --check`: clean.
