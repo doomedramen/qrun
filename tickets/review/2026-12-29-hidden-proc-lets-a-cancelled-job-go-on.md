@@ -143,3 +143,4 @@ P1: jobs overlap, each time, in a lasting setting of the servers that several pe
     Mac, `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast`: **exit 101** (task 1425) by one test, `input::tests::a_pipe_is_whole_only_once_its_writer_is_gone`
     (`left: Fed, right: Whole`, load average about 80). All others passed, 278 integration tests among them. This is the known race in that test, which is being mended on a
     branch below this one; this branch does not touch `src/input.rs`. The suite was not run again. It has to pass on the Mac once that mend is in the base.
+- 2026-12-29: approved with changes in words only: two more cases that are not covered, in `docs/features/daemon.md`, the decision and the ticket on containers, and one comment in `src/jobs.rs`.

@@ -35,8 +35,8 @@ On Linux the directory of a daemon in `jobs/` is named `BOOT.FAMILY.SPACE.PID`, 
 
 - No number in the records can be used here, not by the user either. The line says to run `qrun status` outside of the namespace, not to `kill`.
 - If `/proc/1/stat` is hidden too, an empty list proves nothing, and `kill(-N, 0)` asks in the wrong namespace. Then no job of that daemon that had not
-  finished counts as gone, unless the boot id is another one, so no job starts. Where `/proc/1/stat` can be read, the list is complete, and an empty one is
-  believed: otherwise a command from inside would stop for a job that is gone.
+  finished counts as gone, unless the boot id is another one, so no job starts. Where `/proc/1/stat` can be read, the list is taken for complete (one exception: see the
+  [daemon doc](../features/daemon.md#where-proc-hides-processes)), and an empty one is believed: otherwise a command from inside would stop for a job that is gone.
 
 ## Why
 

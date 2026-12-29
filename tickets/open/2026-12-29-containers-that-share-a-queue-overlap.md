@@ -36,6 +36,11 @@ On one machine, without a container, the same happens after a crash in these cas
   this path.
 - The command runs under `unshare --pid --fork --mount-proc`, the daemon ran outside. The first process in the new `/proc` started later, so the records
   count as those of an earlier boot (1 of 1, 5 lines).
+- `/proc` hides the job from the command, but not `/proc/1/stat`: root without `CAP_SYS_PTRACE` under `hidepid=ptraceable`, and a job that has given up root's rights. An
+  empty list then counts as complete, and the next job starts beside the old one (third review of that ticket, 1 of 1, on `main` as well).
+
+The other way round, a job that is gone holds up the queue, and the line tells the user to `kill` somebody else's processes (the same review, 1 of 1, on `main` as well): with
+`hidepid`, the daemon and its job died with a PID namespace that had a `/proc` of its own, and outside a hidden process group of another user has the job's number.
 
 To see it, with a Linux `qrun` that the image can run in `$PWD/in`:
 
@@ -62,7 +67,8 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
       two containers, and the log has the commands.
 - [ ] A container that was started again after a crash, or replaced by a new one on the same volume, does not stop for good: the jobs of the old one are gone, and the next
       job runs, or one line says what to do.
-- [ ] The three cases with `unshare` above are covered as well, or the decision says why not. A job whose namespace has ended still holds nothing up.
+- [ ] The other cases above are covered as well, or the decision says why not. A job whose namespace has ended still holds nothing up.
+- [ ] For a job of another PID namespace no line says `kill`.
 - [ ] `docs/features/daemon.md` says what holds for containers that share a `QRUN_HOME`, and "Where `/proc` hides processes" there no longer names cases that are
       covered now.
 
@@ -72,6 +78,7 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
   namespace (`SPACE`). The same machine and another namespace means another container, or the same one after a restart. The third criterion is the hard part: from
   inside one container nobody sees whether the other still runs.
 - An idea, not tried: every process of a job could hold a lock on its record (`flock` on a descriptor that it inherits), which counts across containers on one machine.
+- An idea, not tried: `getsid(N)` also answers for a hidden group leader. If it is not the session of the dead daemon, the group is somebody else's.
 - Code: `family_of`, `Running::at` and `take_over` in `src/jobs.rs`.
 
 ## Log

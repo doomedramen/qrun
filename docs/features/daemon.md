@@ -246,11 +246,15 @@ numbers of the processes there. After the crash of a daemon that ran outside:
 
 `cancel` from there ends the process group of the job only, and what `timeout` below a shell runs goes on beside the next job.
 
-Three cases are not covered, and the next job starts beside the old one without a word
+Four cases are not covered, and the next job starts beside the old one without a word
 ([ticket](../../tickets/open/2026-12-29-containers-that-share-a-queue-overlap.md)): the command has a `/proc` of its own (`--mount-proc`, or another
-container that shares the `QRUN_HOME`); the daemon that died ran in such a namespace itself, its job lives on there, and the command comes from outside; or
-both ran in the same one, with the `/proc` from outside, and a process group outside has the number of the job. (If none has it, no job starts, and the
-line names the group, but `pgrep` cannot show it in there.) If a namespace ends, its jobs end with it, and the next job runs.
+container that shares the `QRUN_HOME`); the daemon that died ran in such a namespace itself, its job lives on there, and the command comes from outside;
+both ran in the same one, with the `/proc` from outside, and a process group outside has the number of the job (if none has it, no job starts, and the
+line names the group, but `pgrep` cannot show it in there); or `/proc` hides the job from the command but not `/proc/1/stat` (root without `CAP_SYS_PTRACE` under
+`hidepid=ptraceable`, and a job that has given up root's rights). If a namespace ends, its jobs end with it, and the next job runs.
+
+With `hidepid=2` or `ptraceable`, if the daemon and its job died with a PID namespace that had a `/proc` of its own, a hidden process group of another user with the
+job's number holds up the next job, and the line names that group: do not end it before `sudo pgrep -lf -g N` shows that it is the job.
 
 Where `/proc` is not mounted, no daemon starts: one line, exit 2. Where only the boot id is hidden (`/proc/sys/kernel/random/boot_id`), and
 with it both marks of the start of the system, `cancel` ends the process group of a job only, and after a crash no job starts before that

@@ -895,7 +895,7 @@ fn family_of(dir_name: &str, now: &Boot, older_lives: impl Fn() -> bool) -> Opti
     let is_same_machine =
         || space.and_then(|s| machine(s)) == now.space.as_deref().and_then(machine);
     let is_same_space = is_same(space, &now.space);
-    // Where the first process can be seen, so can the others.
+    // Where the first process can be seen, so mostly can the others.
     let blind = now.from_inside && now.start.is_none() && is_same_space != Some(true);
     let is_known = match (is_same(start, &now.start), is_same_space) {
         (Some(false), _) => return None,
