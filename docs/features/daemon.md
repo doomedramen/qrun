@@ -514,6 +514,7 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `what_hangs_while_it_ends_is_waited_for_in_all_of_the_time`,
 `what_was_ended_at_the_last_moment_is_not_said_to_stay`,
 `what_a_job_has_left_is_ended_while_another_program_is_slow_to_start` (macOS),
+`a_job_that_is_slow_to_start_a_program_is_ended_in_time` (macOS),
 `the_log_names_what_a_finished_job_has_left_running`. In `src/tree.rs`, macOS only:
 `a_list_of_processes_that_was_cut_short_is_not_used`, `a_call_that_does_not_come_back_is_not_waited_for`.
 

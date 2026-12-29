@@ -22,6 +22,9 @@
    oldest of all, is in it. A zombie that leads a group is asked for by the number of the group if it is missing.
 5. **Before the log says that the next job runs beside something**, qrun looks again, for up to half a second: the last signal may have been
    sent just as the 3 seconds were over.
+6. **A signal is waited for only for a moment** (0.1 seconds). macOS comes back from `kill` for a process that is in the middle of its start only once
+   that is over. The call goes on in a thread, and the process gets the signal before it does anything. What has to be true for a signal is looked at in
+   that thread, right before it.
 
 ## Why
 
@@ -33,6 +36,9 @@
   It stays the same through `exec`, `posix_spawn` in place, a setuid program and as a zombie (tried on macOS 27.2).
 - Compared with the old list between two old ones: the ticket has the figures. No process was missing, and parent, group and state differed only for
   one that was stopped and let go on all the time.
+- Point 6: a job can be the one that is slow to start a program, and a test that was just built is what qrun's users run. Tried: SIGSTOP and
+  SIGKILL to such a process, or to its group, came back when its start was over, and to the one that starts it at once. SIGKILL to that one ended the start
+  too. Without a limit `cancel` took as long as the start, 7 seconds in the trial, and now 3.8.
 - Point 4: read in the kernel's published sources, not seen.
 
 ## Alternatives considered
@@ -46,6 +52,10 @@
 
 - The list takes about twice as long as before (9 instead of 4 ms for 800 processes, on a busy machine).
 - The daemon waits up to half a second longer for what it cannot end, 3.5 seconds in all, before other commands get an answer.
-- Linux is as before, but for point 5.
+- Linux is as before, but for point 5: there too the line could be wrong.
+- For a job that is slow to start a program itself, the 3 seconds are used up, and then what starts the program is killed. If the system goes on with
+  the start even then, the process stays until that is over, and gets its SIGKILL then. pueue, which sends the last signal to the group of a
+  cancelled job, would wait for it.
+- Where a sandbox forbids `proc_pidinfo`, the list needs a thread for each process and is slower. Where it forbids `proc_listpids`, there is none; `cancel` needed that call before too.
 - Changes how [a process of another user](2026-12-26-a-process-of-another-user-can-be-the-jobs-on-macos.md) is read, not what follows from it.
 - Updated: [daemon](../features/daemon.md).
