@@ -1,13 +1,13 @@
 ---
 title: Make a new shared_secret when the old one is empty, and say what to do when it is missing
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: daemon
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-an-empty-secret-closes-the-queue-for-good
 rejections: 0
 ---
 
