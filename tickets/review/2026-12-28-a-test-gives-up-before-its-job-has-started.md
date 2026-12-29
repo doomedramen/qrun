@@ -1,6 +1,6 @@
 ---
 title: Find out why a_job_does_not_go_on_while_it_is_ended can say "not started"
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: tests
@@ -33,3 +33,4 @@ or a job that was really late or had another number of `sleep` processes than ex
 ## Log
 
 - 2026-12-28: filed by the implementer of `2026-12-26-readme-for-a-newcomer.md`.
+- 2026-12-29 (orchestrator): the cause of the first failure stays unknown after 89 rounds without it. That is accepted if the review agrees with what is ruled out: the next failure says what it saw.
