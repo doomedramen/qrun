@@ -1,6 +1,6 @@
 ---
 title: Cut long worktree names in `status` so that they stay apart
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: cli
