@@ -12,7 +12,8 @@
 1. Whoever needs the lock of the commands (a command, or a daemon that ends itself) takes two: first `lock` in the cache, as before, and then a lock on the
    daemon's directory itself (`flock` on the directory, no new file). Nobody waits for the first while holding the second. The daemon waits for neither: it
    takes both or tries again later.
-2. A command that finds no daemon's directory creates it before it locks it, with the mode it always has.
+2. A command that finds no daemon's directory creates it before it locks it, with the mode it always has. So a command that ends
+   with `bad config` on a new machine leaves an empty directory behind, and still starts no daemon.
 3. Where the directory cannot be opened or locked, the file in the cache counts alone, as before.
 
 ## Why

@@ -1649,12 +1649,15 @@ fn caller_environment_reaches_the_job() {
     assert!(out(&o).contains("target=/some/where"), "{}", out(&o));
 }
 
-/// Queue with the given config text. A bad config is found before a daemon is started.
+/// Queue with the given config text. A bad config is found before a daemon is started: the directory is there, because
+/// the command has locked it, but whoever starts a daemon puts its log there first.
 fn run_with_config(name: &str, config: impl AsRef<[u8]>) -> Output {
     let e = Env::new(name);
     std::fs::write(e.home.join("config.toml"), config).unwrap();
     let o = e.qrun(&["run", "--", "true"]);
-    assert!(!e.home.join("daemon").exists());
+    let files = std::fs::read_dir(e.home.join("daemon")).unwrap();
+    let files: Vec<_> = files.map(|f| f.unwrap().file_name()).collect();
+    assert!(files.is_empty(), "a daemon was started: {files:?}");
     o
 }
 
