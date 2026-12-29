@@ -212,6 +212,9 @@ a daemon. ([Decision](../decisions/2026-12-24-which-processes-belong-to-a-job.md
 Nor is work that a server does for the job, such as a container: see
 [below](#work-that-a-server-does-for-a-job).
 
+A group whose processes start the next one and end, over and over, is ended as well, however short they live.
+([How, on macOS](../decisions/2026-12-29-a-process-on-macos-is-stopped-once-no-call-is-under-way.md).)
+
 While it is ended, nothing of the job goes on, and its first process ends last, or on macOS together with what is left
 of its process group. ([Decision](../decisions/2026-12-25-a-job-is-ended-from-the-outside-in.md).)
 
@@ -611,7 +614,9 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `the_leader_of_a_session_or_group_can_have_ended_before_the_job_is_ended`,
 `what_is_not_part_of_a_job_is_not_ended_with_it`. For `cancel` alone:
 `what_has_left_the_group_of_a_job_is_ended_before_the_rest`. In `src/tree.rs`:
-`a_job_is_its_group_and_what_that_has_started`, `what_does_not_come_from_the_job_is_not_part_of_it`.
+`a_job_is_its_group_and_what_that_has_started`, `what_does_not_come_from_the_job_is_not_part_of_it`,
+`a_chain_of_processes_is_ended_though_each_one_found_is_gone`, and for macOS
+`a_chain_of_processes_is_ended_though_no_look_shows_one_of_them`, `a_process_that_counts_as_stopped_starts_nothing_more`.
 
 "Where `/proc` hides processes": `a_job_is_ended_as_a_whole_where_the_first_process_is_hidden` and
 `a_command_in_a_pid_namespace_of_its_own_does_not_take_a_job_for_gone` (Linux, where the user may make the namespaces). In `src/jobs.rs`: `a_hidden_boot_is_known_by_its_pid_namespace`, `nothing_is_known_of_a_daemon_whose_boot_is_not`,

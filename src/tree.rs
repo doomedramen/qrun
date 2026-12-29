@@ -67,6 +67,9 @@ thread_local! {
     pub static HIDES: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
     /// How long it takes from the list of the processes to the first look at one of them.
     static SLOW: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
+    /// In so many lists, what launchd has inherited is gone when it is looked at.
+    #[cfg(target_os = "macos")]
+    static STALE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 fn own_pid() -> i32 {
@@ -89,14 +92,14 @@ fn session_of(group: &[Process]) -> Option<i32> {
     })
 }
 
-/// Whether the group that this process leads is in this session. The leader can have ended.
-fn leads_in(leader: &Process, of_job: i32) -> bool {
+/// The session of the group that this process leads, which can have ended. `None` if nobody can tell now.
+fn session_led_by(leader: &Process) -> Option<i32> {
     let mut found = session_of(&[*leader]);
     for _ in 0..10 {
         // In a group whose processes start the next one and end, all of them can be gone when they are asked.
         found = found.or_else(|| session_of(&platform::group(leader.group)));
     }
-    found == Some(of_job)
+    found
 }
 
 /// The process as it is now, if the number still belongs to it.
@@ -216,6 +219,8 @@ fn stop(
     let mut stopped: Vec<Member> = vec![];
     // The leaders of the groups that got the signal as a whole.
     let mut halted: Vec<Process> = vec![];
+    // Those of groups in another session.
+    let mut detached: Vec<Process> = vec![];
     let mut of_job = None;
     loop {
         // Before the list is made: one that still ran then may have started another one unseen.
@@ -255,7 +260,7 @@ fn stop(
         };
         let inside = |p: &Process| match session(p.pid) {
             Some(session) => session == of_job,
-            // macOS does not tell. It gets no signal, and its group only after `leads_in`.
+            // macOS does not tell. It gets no signal, and its group only after `session_led_by`.
             None => p.state == State::Ended,
         };
         let members = members(&all, there.then_some(job), &halted, inside);
@@ -284,18 +289,36 @@ fn stop(
             new = true;
             groups.insert(p.group);
         }
-        if calm && !new || late {
+        // One that has ended between the list and the look at it is not in `all`, and may have started another one. So
+        // nothing may be in the groups by now but what was calm before.
+        let known = |pid: &i32| {
+            let mut same = stopped.iter().filter(|m| m.process.pid == *pid);
+            same.any(|m| again(&m.process).is_some())
+        };
+        if calm && !new {
+            let leaders = members.iter().map(|(p, _)| p).chain(&halted);
+            for l in leaders.filter(|l| l.pid == l.group && l.group != job) {
+                let ours = !detached
+                    .iter()
+                    .any(|d| (d.pid, d.start) == (l.pid, l.start));
+                if ours && !platform::numbers(l.group).iter().all(known) {
+                    groups.insert(l.group);
+                }
+            }
+        }
+        if calm && !new && groups.is_empty() || late {
             return Ok(stopped);
         }
         // Only if another look follows, which finds all that this stops.
         for (p, by) in &members {
             let leads = p.pid == p.group && groups.contains(&p.group);
-            if leads
-                && confirmed(p, by.as_ref())
-                && leads_in(p, of_job)
-                && signal_group(p, job, libc::SIGSTOP)
-            {
-                halted.push(*p);
+            if !leads || !confirmed(p, by.as_ref()) {
+                continue;
+            }
+            match session_led_by(p) {
+                Some(session) if session != of_job => detached.push(*p),
+                Some(_) if signal_group(p, job, libc::SIGSTOP) => halted.push(*p),
+                _ => (),
             }
         }
         if !new {
@@ -573,13 +596,51 @@ mod platform {
         ask(pid).map(|info| start(&info) / 1_000_000)
     }
 
-    fn state(stat: u32) -> State {
+    fn state(pid: i32, stat: u32) -> State {
         // <sys/proc.h>
         match stat {
+            4 if is_busy(pid) => State::Runs,
             4 => State::Stopped,
             5 => State::Ended,
             _ => State::Runs,
         }
+    }
+
+    /// Whether a stopped process is still in a call to the system. macOS shows it as stopped at once, but it comes to a halt
+    /// only when it leaves the call. If that is `fork`, the new process is there after that, and nothing has stopped it.
+    /// Then a thread runs, or waits in a way that a signal does not interrupt. If the system does not tell, it is not.
+    fn is_busy(pid: i32) -> bool {
+        // <sys/proc_info.h>
+        const PROC_PIDLISTTHREADS: i32 = 6;
+        let mut threads = vec![0u64; 64];
+        let got = loop {
+            let size = std::mem::size_of_val(&threads[..]) as i32;
+            // SAFETY: the buffer has the given size.
+            let got = unsafe {
+                let to = threads.as_mut_ptr().cast();
+                libc::proc_pidinfo(pid, PROC_PIDLISTTHREADS, 0, to, size)
+            };
+            if got < size {
+                break got.max(0) as usize / std::mem::size_of::<u64>();
+            }
+            threads = vec![0; threads.len() * 2];
+        };
+        threads[..got].iter().any(|thread| {
+            // SAFETY: the struct is plain numbers, and has the given size.
+            let (found, size, info) = unsafe {
+                let mut info: libc::proc_threadinfo = std::mem::zeroed();
+                let size = std::mem::size_of_val(&info) as i32;
+                let to = (&raw mut info).cast();
+                let flavor = libc::PROC_PIDTHREADINFO;
+                (
+                    libc::proc_pidinfo(pid, flavor, *thread, to, size),
+                    size,
+                    info,
+                )
+            };
+            let busy = [libc::TH_STATE_RUNNING, libc::TH_STATE_UNINTERRUPTIBLE];
+            found == size && busy.contains(&info.pth_run_state)
+        })
     }
 
     /// Fill `to` by `proc_pidinfo`, for a process that is ending or a zombie as well.
@@ -615,7 +676,7 @@ mod platform {
                     parent: found.pbsi_ppid as i32,
                     group: found.pbsi_pgid as i32,
                     start,
-                    state: state(found.pbsi_status),
+                    state: state(pid, found.pbsi_status),
                 });
             }
         }
@@ -633,7 +694,7 @@ mod platform {
                 parent: info[140] as i32,
                 group: info[141] as i32,
                 start: start(&info),
-                state: state(info[9] & 0xff),
+                state: state(pid, info[9] & 0xff),
             }),
         }
     }
@@ -661,7 +722,7 @@ mod platform {
     pub fn all() -> io::Result<Vec<Process>> {
         for _ in 0..10 {
             if let Some(pids) = whole(pids(None)) {
-                let mut all: Vec<Process> = pids.into_iter().filter_map(look).collect();
+                let mut all = look_at(pids);
                 let known: BTreeSet<i32> = all.iter().map(|p| p.pid).collect();
                 let groups: BTreeSet<i32> = all.iter().map(|p| p.group).collect();
                 // Zombies come last in the list, so some can be missing. What they led is found by them.
@@ -680,7 +741,25 @@ mod platform {
 
     /// The processes of a group, or none if they cannot be read.
     pub fn group(group: i32) -> Vec<Process> {
-        pids(Some(group)).into_iter().filter_map(look).collect()
+        look_at(pids(Some(group)))
+    }
+
+    fn look_at(pids: Vec<i32>) -> Vec<Process> {
+        #[cfg(test)]
+        if STALE.get() > 0 {
+            STALE.set(STALE.get() - 1);
+            std::thread::sleep(Duration::from_millis(50));
+            // On a busy machine one can still be there. By now launchd has inherited it.
+            let there = |p: &Process| p.parent != 1 || p.state == State::Ended;
+            return pids.into_iter().filter_map(look).filter(there).collect();
+        }
+        pids.into_iter().filter_map(look).collect()
+    }
+
+    /// The numbers of all that is in this group at one moment: the system does not let a process start or end while it
+    /// makes this list.
+    pub fn numbers(group: i32) -> Vec<i32> {
+        pids(Some(group))
     }
 
     /// Nothing is hidden here.
@@ -713,6 +792,11 @@ mod platform {
 
     /// Not needed here: the leader of a group tells its session also after it has ended.
     pub fn group(_: i32) -> Vec<Process> {
+        vec![]
+    }
+
+    /// Not needed here: a signal to a group reaches all of it. `fork` begins again if one has come meanwhile.
+    pub fn numbers(_: i32) -> Vec<i32> {
         vec![]
     }
 
@@ -912,13 +996,13 @@ mod tests {
         };
         let of = [Command::new("sh").process_group(0), &mut detached].map(|c| {
             let (mut child, leader) = ended_leader(c);
-            let found = (leads_in(&leader, here), leads_in(&leader, leader.pid));
+            let found = session_led_by(&leader);
             // SAFETY: the leader has not been waited for, so the number is that of its group.
             unsafe { libc::kill(-leader.group, libc::SIGKILL) };
             child.wait().unwrap();
-            found
+            (found, leader.pid)
         });
-        assert_eq!(of, [(true, false), (false, true)]);
+        assert_eq!(of.map(|(found, _)| found), [Some(here), Some(of[1].1)]);
     }
 
     #[cfg(target_os = "macos")]
@@ -1000,6 +1084,98 @@ mod tests {
 
         assert!(started >= 20, "not started");
         assert_eq!((left.unwrap(), after), (None, before));
+    }
+
+    /// As above, and nobody can stop the group before the list is made again: its leader has ended, and whatever is listed
+    /// is gone when it is asked for its session.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_chain_of_processes_is_ended_though_no_look_shows_one_of_them() {
+        let marks = std::env::temp_dir().join(format!("qrun-unseen-{}", own_pid()));
+        let count = || std::fs::read(&marks).unwrap_or_default().len();
+        let script = format!(
+            "set -m; (c() {{ echo x >>'{}'; [ $SECONDS -lt 40 ] && c & }}; c
+             while ps -o command= -p $$ | grep -q bash; do sleep 0.05; done) & exec sleep 60",
+            marks.display()
+        );
+        // The leader ends once the job has become a program that does not ask for its exit code.
+        let mut job = Command::new("bash");
+        let mut job = job.args(["-c", &script]).process_group(0).spawn().unwrap();
+        let pid = job.id() as i32;
+        let leader = || {
+            let ended = |p: &Process| p.parent == pid && p.pid == p.group;
+            let all = all().unwrap();
+            all.into_iter()
+                .find(|p| ended(p) && p.state == State::Ended)
+        };
+        let limit = Instant::now() + Duration::from_secs(10);
+        while (count() < 20 || leader().is_none()) && Instant::now() < limit {
+            std::thread::sleep(POLL);
+        }
+        let (started, leader) = (count(), leader());
+
+        // The first list, ten looks for the session, and the second list.
+        STALE.set(12);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let left = end_rest(pid, |_| true, false, deadline);
+        STALE.set(0);
+        let before = count();
+        std::thread::sleep(Duration::from_millis(300));
+        let after = count();
+        if let Some(leader) = leader {
+            for _ in 0..100 {
+                // SAFETY: the leader has not been waited for, so the number is that of its group.
+                unsafe { libc::kill(-leader.group, libc::SIGKILL) };
+                std::thread::sleep(POLL);
+            }
+        }
+        let _ = job.kill();
+        job.wait().unwrap();
+        let _ = std::fs::remove_file(&marks);
+
+        assert!(started >= 20 && leader.is_some(), "not started");
+        assert_eq!((left.unwrap(), after), (None, before));
+    }
+
+    /// macOS shows a process as stopped at once, also in the middle of `fork`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_process_that_counts_as_stopped_starts_nothing_more() {
+        let late = (0..60).filter(|_| {
+            // SAFETY: the new processes make only calls to the system, and end without coming back.
+            let pid = unsafe {
+                let pid = libc::fork();
+                assert!(pid >= 0);
+                libc::setpgid(pid, 0);
+                if pid == 0 {
+                    for _ in 0..300 {
+                        if libc::fork() == 0 {
+                            libc::_exit(0);
+                        }
+                    }
+                    libc::alarm(60);
+                    libc::pause();
+                    libc::_exit(0);
+                }
+                pid
+            };
+            std::thread::sleep(Duration::from_millis(4));
+            let found = look(pid).unwrap();
+            signal(&found, libc::SIGSTOP);
+            let limit = Instant::now() + Duration::from_secs(10);
+            while look(pid).unwrap().state != State::Stopped && Instant::now() < limit {}
+            let before = platform::numbers(pid);
+            std::thread::sleep(Duration::from_millis(20));
+            // Those that have ended stay: the stopped one has not asked for their exit codes.
+            let after = platform::numbers(pid);
+            // SAFETY: the child has not been waited for, so the number is still its own.
+            unsafe {
+                libc::kill(-pid, libc::SIGKILL);
+                libc::waitpid(pid, std::ptr::null_mut(), 0);
+            }
+            after.iter().any(|p| !before.contains(p))
+        });
+        assert_eq!(late.count(), 0);
     }
 
     /// macOS does this to a stopped group when a process of it ends that launchd has inherited.
