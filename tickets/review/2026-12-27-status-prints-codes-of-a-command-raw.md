@@ -52,3 +52,6 @@ shows the command in the line of a saved result (`wait`, `log`).
   `a_control_character_is_a_space_in_every_text_of_a_list` and `a_report_shows_no_code_of_a_path`. All three fail when `plain` replaces only line
   breaks, as before, and pass with the change (`cargo test --lib -- fmt:: cmd::tests::a_report`, `cargo test --test integration no_code_in`).
   `a_watch_draws_the_table_of_status_again_in_place` now compares with the table of `status` as it is.
+- 2026-12-29 (implementer): checks on macOS: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean, `cargo build` ok;
+  `scripts/q run -g qrun-mac -- gtimeout 600 cargo test` at bb431bd: exit 0, no failure, the integration tests 269 passed. After it only the line
+  breaks of one comment in `src/watch.rs` changed. Not run on Linux: nothing here depends on the system.

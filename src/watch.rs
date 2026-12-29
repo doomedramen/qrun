@@ -55,7 +55,8 @@ impl Size {
 }
 
 /// A line without control characters, cut so that it takes one row of the window. No character takes more than
-/// two columns, and one that is not ASCII is taken for one that does: how wide it is depends on the terminal. The last column stays free, because some terminals erase it with what comes after it.
+/// two columns, and one that is not ASCII is taken for one that does: how wide it is depends on the terminal. The last
+/// column stays free, because some terminals erase it with what comes after it.
 fn fit_width(line: &str, columns: usize) -> String {
     let most = columns.saturating_sub(1);
     let width = |c: char| if c.is_ascii() { 1 } else { 2 };
