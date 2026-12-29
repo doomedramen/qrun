@@ -1,13 +1,13 @@
 ---
 title: Keep two commands apart also when the lock file is deleted while one of them uses it
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: daemon
 created: 2026-12-27
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-27-lock-file-deleted-while-in-use
 rejections: 0
 ---
 
