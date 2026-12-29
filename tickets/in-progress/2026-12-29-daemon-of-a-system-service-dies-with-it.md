@@ -1,13 +1,13 @@
 ---
 title: On Linux, start the daemon in the user's systemd also when XDG_RUNTIME_DIR is not set
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: daemon
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-daemon-of-a-system-service-dies-with-it
 rejections: 0
 ---
 
