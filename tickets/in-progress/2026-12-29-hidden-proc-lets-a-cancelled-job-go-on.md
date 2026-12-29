@@ -1,6 +1,6 @@
 ---
 title: End a cancelled job as a whole also where /proc hides other users' processes
-status: review
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: daemon
@@ -8,7 +8,7 @@ created: 2026-12-29
 raised-by: agent
 owner: loop-implementer
 branch: 2026-12-29-hidden-proc-lets-a-cancelled-job-go-on
-rejections: 1
+rejections: 2
 ---
 
 ## Problem
