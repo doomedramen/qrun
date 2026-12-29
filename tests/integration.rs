@@ -2075,7 +2075,8 @@ fn no_code_in_a_name_or_a_command_reaches_the_terminal() {
         e.qrun(&[&start, command].concat())
     };
 
-    let o = submit(dir, &["sleep", "60", codes]);
+    // `sleep` itself would refuse the codes, and end.
+    let o = submit(dir, &["sh", "-c", "sleep 60", codes]);
     let note = without_codes(&o);
     assert!(note.contains(&format!("in group g{shown}\n")), "{note}");
     // Its directory is gone when its turn comes.
@@ -2087,16 +2088,16 @@ fn no_code_in_a_name_or_a_command_reaches_the_terminal() {
     assert_eq!(table.lines().count(), 3, "{table}");
     let line = table.lines().nth(1).unwrap();
     // Cut for 80 columns.
-    let row = format!(" p [31m  2… ./…m  2J z sleep 60 '{shown}'");
+    let row = format!(" p [31m  2… ./…m  2J z sh -c 'sleep 60' '{shown}'");
     assert!(line.contains(" g [31m … "), "{table}");
     assert!(line.ends_with(&row), "{table}");
     let json: Value = serde_json::from_str(&out(&e.qrun(&["status", "--json"]))).unwrap();
     assert_eq!(json[0]["group"], group);
     assert_eq!(json[0]["dir"], dir);
-    assert_eq!(json[0]["command"], format!("sleep 60 '{codes}'"));
+    assert_eq!(json[0]["command"], format!("sh -c 'sleep 60' '{codes}'"));
 
     without_codes(&e.qrun(&["cancel", "0"]));
-    let command = format!(": sleep 60 '{shown}'\n");
+    let command = format!(": sh -c 'sleep 60' '{shown}'\n");
     let saved = without_codes(&e.qrun(&["wait", "0"]));
     assert!(saved.contains(&command), "{saved}");
     let start = format!("/gone{shown}: No such file or directory\n");
