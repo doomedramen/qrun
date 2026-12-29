@@ -233,12 +233,24 @@ is ended as everywhere else, by `cancel` and after a crash. ([Decision](../decis
     `sudo pgrep -lf -g N` and `sudo kill -s KILL -- -N`. Without `sudo`, `kill` ends only a part of the group and does not say so, and the next job then starts
     beside the rest. Until the group is gone, what qrun can stop of the job stays stopped. This too is so for a setuid program that would be ended without `hidepid`.
     It needs Linux 5.3 and a kernel that names the children of a process (`/proc/PID/task/PID/children`, as those of Debian and Ubuntu do), and the process
-    that has started the hidden one must live. Otherwise nothing names it, and the next job starts beside it.
+    that has started the hidden one must live. Nor may a filter of the container refuse `pidfd_open` (seccomp).
+    Otherwise nothing names it, and the next job starts beside it.
 - The daemon of an older qrun ends the process group of its job only. It goes away by itself (see [After an upgrade](#after-an-upgrade)).
 
-A command in a PID namespace of its own that sees the `/proc` from outside (`unshare --pid --fork` without `--mount-proc`) cannot tell which processes the
-numbers mean. After a crash it ends nothing, and no job starts before the job is gone or a command from outside has ended it.
+A command in a PID namespace of its own that sees the `/proc` from outside (`unshare --pid --fork` without `--mount-proc`) cannot use the
+numbers of the processes there. After the crash of a daemon that ran outside:
+
+- It ends nothing, and no job starts before the job is gone: one line, exit 2, which says to run `qrun status` outside of the namespace. That ends the
+  job as after any crash.
+- With `hidepid`, `/proc` can hide all that runs outside, so the line comes also if the job is gone. `qrun status` outside helps then too.
+
 `cancel` from there ends the process group of the job only, and what `timeout` below a shell runs goes on beside the next job.
+
+Three cases are not covered, and the next job starts beside the old one without a word
+([ticket](../../tickets/open/2026-12-29-containers-that-share-a-queue-overlap.md)): the command has a `/proc` of its own (`--mount-proc`, or another
+container that shares the `QRUN_HOME`); the daemon that died ran in such a namespace itself, its job lives on there, and the command comes from outside; or
+both ran in the same one, with the `/proc` from outside, and a process group outside has the number of the job. (If none has it, no job starts, and the
+line names the group, but `pgrep` cannot show it in there.) If a namespace ends, its jobs end with it, and the next job runs.
 
 Where `/proc` is not mounted, no daemon starts: one line, exit 2. Where only the boot id is hidden (`/proc/sys/kernel/random/boot_id`), and
 with it both marks of the start of the system, `cancel` ends the process group of a job only, and after a crash no job starts before that
@@ -597,9 +609,11 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `what_has_left_the_group_of_a_job_is_ended_before_the_rest`. In `src/tree.rs`:
 `a_job_is_its_group_and_what_that_has_started`, `what_does_not_come_from_the_job_is_not_part_of_it`.
 
-"Where `/proc` hides processes": `a_job_is_ended_as_a_whole_where_the_first_process_is_hidden` (Linux, where the user may make a user and a
-mount namespace). In `src/jobs.rs`: `a_hidden_boot_is_known_by_its_pid_namespace`, `nothing_is_known_of_a_daemon_whose_boot_is_not`,
-`an_older_qrun_reads_the_name_of_the_directory`, and on Linux `the_pid_namespace_can_be_read`,
+"Where `/proc` hides processes": `a_job_is_ended_as_a_whole_where_the_first_process_is_hidden` and
+`a_command_in_a_pid_namespace_of_its_own_does_not_take_a_job_for_gone` (Linux, where the user may make the namespaces). In `src/jobs.rs`: `a_hidden_boot_is_known_by_its_pid_namespace`, `nothing_is_known_of_a_daemon_whose_boot_is_not`,
+`an_older_qrun_reads_the_name_of_the_directory`, `a_proc_from_outside_that_hides_processes_proves_nothing`,
+`a_job_of_another_pid_namespace_is_told_from_somebody_else`, `who_cannot_see_a_job_from_inside_a_pid_namespace_is_sent_outside`, and on Linux
+`the_pid_namespace_can_be_read`,
 `only_a_process_that_is_older_than_a_job_shows_that_nothing_was_restarted` and
 `a_hidden_process_outside_the_group_of_the_job_is_named_by_its_group`. A real `hidepid`, and a container that is started again, were tried by hand:
 the tests have no other user.

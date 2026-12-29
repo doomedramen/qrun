@@ -26,6 +26,17 @@ Found by the review of 2026-12-29-hidden-proc-lets-a-cancelled-job-go-on: 16 of 
 A command under `unshare --pid --fork` that still sees the `/proc` from outside has the first fault too, on `main` as well (1 of 1). After a crash it stops
 with exit 2.
 
+On one machine, without a container, the same happens after a crash in these cases, on `main` as well (found by the second review of that ticket):
+
+- The daemon itself was started inside `unshare --pid --fork`, and is killed there while its job lives. The numbers in its records are those of that namespace. A
+  command outside looks for them in its own, finds nobody or somebody else, and starts the next job (1 of 1, 6 lines of the old job during the next one).
+- The same, and the command runs inside too. The `/proc` it reads has the numbers from outside. If a process group outside has the number of the job, the next job starts
+  (1 of 1, 6 lines). If none has it: exit 2, `cannot tell whether process group 16 is a job`. The `pgrep` of that line shows nothing there. Its `kill` ends the group of the
+  job, but not what `timeout` in the job runs, and the next job then starts beside that (1 of 1, 7 lines). Tried with the branch of that ticket only, which does not touch
+  this path.
+- The command runs under `unshare --pid --fork --mount-proc`, the daemon ran outside. The first process in the new `/proc` started later, so the records
+  count as those of an earlier boot (1 of 1, 5 lines).
+
 To see it, with a Linux `qrun` that the image can run in `$PWD/in`:
 
 ```
@@ -51,7 +62,9 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
       two containers, and the log has the commands.
 - [ ] A container that was started again after a crash, or replaced by a new one on the same volume, does not stop for good: the jobs of the old one are gone, and the next
       job runs, or one line says what to do.
-- [ ] `docs/features/daemon.md` says what holds for containers that share a `QRUN_HOME`.
+- [ ] The three cases with `unshare` above are covered as well, or the decision says why not. A job whose namespace has ended still holds nothing up.
+- [ ] `docs/features/daemon.md` says what holds for containers that share a `QRUN_HOME`, and "Where `/proc` hides processes" there no longer names cases that are
+      covered now.
 
 ## Notes
 

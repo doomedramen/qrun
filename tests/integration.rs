@@ -8798,6 +8798,61 @@ mod linux {
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     }
 
+    /// `unshare --pid` without `--mount-proc`: `/proc` is the one from outside, and with `hidepid` it can show nothing of a job.
+    #[test]
+    fn a_command_in_a_pid_namespace_of_its_own_does_not_take_a_job_for_gone() {
+        let mut unshare = vec!["unshare", "--user", "--map-user=54321"];
+        unshare.extend(["--map-group=54321", "--mount", "--keep-caps"]);
+        let may = "mount --bind /dev/null /proc/1/stat && unshare --pid --fork true";
+        let mut c = Command::new(unshare[0]);
+        c.args(&unshare[1..]).args(["sh", "-c", may]);
+        if !c.output().is_ok_and(|o| o.status.success()) {
+            eprintln!("not tested: this user may not make a user, a mount and a PID namespace");
+            return;
+        }
+        let e = Env::new("inside");
+        let script = r#"
+            cd "$QRUN_HOME" || exit 99
+            trap 'kill "$(cat daemon/daemon.lock)"' EXIT
+            within_10s() {
+                i=0
+                until "$@"; do i=$((i + 1)); [ $i -lt 100 ] || return 1; sleep 0.1; done
+            }
+            lives() { grep -qv ') Z' "/proc/$(cat pid)/stat" 2>/dev/null; }
+            gone() { ! lives; }
+            crash() {
+                rm -f pid
+                "$qrun" submit -- sh -c 'echo $$ >"$QRUN_HOME/new"; mv "$QRUN_HOME/new" "$QRUN_HOME/pid"; exec sleep 60' >&2 &&
+                    within_10s [ -s pid ] && lives && kill -KILL "$(cat daemon/daemon.lock)"
+            }
+            inside() { unshare --pid --fork "$qrun" status >&2; }
+            qrun=$0
+            crash || exit 98
+            inside; [ $? = 2 ] || exit 97
+            lives || exit 96
+            "$qrun" status >&2 || exit 95
+            gone || exit 94
+            old=$(cat daemon/daemon.lock)
+            kill "$old"
+            within_10s sh -c '! grep -qv ") Z" "/proc/$1/stat" 2>/dev/null' sh "$old" || exit 93
+            crash || exit 92
+            kill -KILL "$(cat pid)"
+            within_10s gone || exit 91
+            # Nothing shows any more that the job has ended.
+            mount --bind /dev/null /proc/1/stat || exit 90
+            inside; [ $? = 2 ] || exit 89
+            umount /proc/1/stat || exit 88
+            inside || exit 87"#;
+        let mut program = vec!["env", "-u", "XDG_RUNTIME_DIR"];
+        program.extend(["-u", "DBUS_SESSION_BUS_ADDRESS"]);
+        program.extend(unshare);
+        program.extend(["sh", "-c", script]);
+        let o = e.qrun_under(&program, &[]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let line = "run `qrun status` outside of this namespace";
+        assert_eq!(err(&o).matches(line).count(), 2, "{}", err(&o));
+    }
+
     /// The daemon has the number 1 in there. Here that is another process, and nobody must be told to end it.
     #[test]
     fn a_number_from_another_container_is_not_named() {

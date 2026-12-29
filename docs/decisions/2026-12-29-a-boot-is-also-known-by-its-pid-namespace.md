@@ -21,12 +21,22 @@ On Linux the directory of a daemon in `jobs/` is named `BOOT.FAMILY.SPACE.PID`, 
 
 1. If `BOOT` differs, the system was started again or it is another container. No process of those jobs is here, and nothing gets a signal. The same holds
    if `BOOT` cannot be compared and `SPACE` differs, unless it is the same machine (the boot id in it) and a process lives that started no later than the
-   newest record of that daemon.
+   newest record of that daemon, or older ones cannot be seen (below).
 2. If `BOOT` is the same, it is this boot, as before, unless `SPACE` differs.
 3. If only `SPACE` can be compared and is the same, it is this boot
    - on the machine itself, whose namespace has a number of its own that is never given again (4026531836);
    - in a container, if a process lives that started no later than the newest record of that daemon.
-4. Otherwise, so also if only the namespace is another one, it is not known: nothing gets a signal, and no job starts before the group is gone, as before.
+4. If only the namespace is another one, nothing gets a signal, and no job starts before the job is gone. The family (the session of the dead daemon) still
+   counts, so a process group of somebody else with the number of the job holds nothing up.
+5. Otherwise it is not known: nothing gets a signal, and no job starts before the group is gone, as before.
+
+**A `/proc` from outside.** If the link `/proc/self` is not the process's own number, `/proc` belongs to another PID namespace, as under
+`unshare --pid --fork`. If `SPACE` is not the same either:
+
+- No number in the records can be used here, not by the user either. The line says to run `qrun status` outside of the namespace, not to `kill`.
+- If `/proc/1/stat` is hidden too, an empty list proves nothing, and `kill(-N, 0)` asks in the wrong namespace. Then no job of that daemon that had not
+  finished counts as gone, unless the boot id is another one, so no job starts. Where `/proc/1/stat` can be read, the list is complete, and an empty one is
+  believed: otherwise a command from inside would stop for a job that is gone.
 
 ## Why
 
@@ -44,6 +54,8 @@ On Linux the directory of a daemon in `jobs/` is named `BOOT.FAMILY.SPACE.PID`, 
 - Another namespace alone does not say that the jobs are gone. A command under `unshare --pid --fork` has one of its own and still sees the jobs in the
   `/proc` from outside: the next job would start beside the old one. The numbers in the records are those of
   the other namespace, so nothing gets a signal by them either.
+- That is so the other way round as well: a namespace that has ended took its daemon and its job with it, and outside its numbers belong to others. Without the
+  family the line would tell the user to end these.
 - The text of the link and not `stat`: by the public source of gVisor (releases 20240513 and 20250127, not run), `stat` gives another inode at each look there.
 
 **A hidden process that the job has started outside its process group** holds up the next job after a crash, and its group is named. Before the first signal

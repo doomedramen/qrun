@@ -107,3 +107,33 @@ P1: jobs overlap, each time, in a lasting setting of the servers that several pe
   - **Checks, on the final code**: `cargo build`, `cargo clippy --all-targets -- -D warnings` on both systems, `cargo fmt --check`: clean. `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast`:
     exit 0 (task 1414). Linux, `scripts/q run -g qrun-linux -- orb -m qrun-linux setsid -w bash -lc '... timeout 600 cargo test --no-fail-fast'`: exit 0 (task 1416). After them only this file changed.
     The trials in containers ran before the last small change (`hold` asked first), which changes nothing after a crash; the unit test ran with it.
+- 2026-12-29: rejected for the second time. Rebased onto 4b7dddb of 2026-12-29-a-slow-start-of-any-program-silences-the-daemon, which lands before this one. In `end`,
+  the look that this branch had before the signal to the job's group is the one in that branch's `kill_group`. The reasons, and what was done:
+  1. *An ordinary user under `hidepid=2` still gets the silent overlap from `unshare --user --pid --fork`.* If `/proc/self` is not the own process number and `SPACE` is not
+     that of the dead daemon, no number of the records can be used: exit 2, and the line says to run `qrun status` outside of the namespace, not to `kill`. If
+     `/proc/1/stat` is hidden too, an empty list of the group proves nothing, and the job is held also then (`View` in `src/jobs.rs`). Where it can be read, the list
+     is complete: an empty one is believed, so that a job that is gone does not stop a command from inside.
+     `docs/features/daemon.md` names the cases that are not covered, and they are in `tickets/open/2026-12-29-containers-that-share-a-queue-overlap.md`, with a third one
+     found while trying them.
+  2. *A job that is gone closes the queue, and the line names somebody else's processes.* The family stays known in another namespace; only `Whose::Job` becomes `Unknown`.
+  3. *`pidfd_open` refused by a filter*: in the docs.
+  4. *The ticket on four unit tests*: load alone is not the cause, a plausible one is named, and it is to be measured again.
+  - `Stays::is_there` for `Stays::Hidden` asks `exists(-pgid)`: a hidden group of another user answers EPERM, which counts as there. macOS: `space` is `None`, `from_inside`
+    false, and no `SPACE` is in the names, so `family_of` never asks `an_older_process_lives`.
+  - **Tried** in `ubuntu:24.04` containers (`--init --cap-add SYS_ADMIN`, `mount -o remount,hidepid=N /proc`), debug build. LOOP writes a line every 0.1 s, the next job
+    counts them for 0.7 s. `U` is `unshare --user --map-user=1001 --pid --fork` for `bob`, `unshare --pid --fork` for root.
+    - `bob`, `hidepid` 0, 1, 2, `timeout 60 sh -c LOOP`: `cancel`, then the next: 0 lines. `kill -9` of the daemon, then the next: 0 lines. Crash, then `U qrun run`: exit 2 twice, the
+      new line; `qrun status` outside ended the job (exit 0), the next one ran. 1 of 1 each.
+    - `bob`, crash, the job ends by itself, then `U qrun run`: `hidepid=0` runs; 1 and 2: exit 2 with the line, and the next command outside runs.
+    - Root, crash, `U qrun run`, `hidepid` 0 and 2: exit 2, the new line; `qrun status` outside, then the next ran with 0 lines.
+    - `U sh -c 'qrun submit -- sleep 30; sleep 1'` with a group of somebody else outside on the job's number (105): the next job ran and the 120 foreign processes lived: root with
+      `hidepid` 0 and 2, `bob` with 2, 3 of 3 each. Control, the branch before this change: exit 2 and `kill -s KILL -- -108` (1 of 1).
+    - Container started again (`docker kill`, `docker start`) with a group of root on the old number, its first process there or ended, `hidepid` 0 and 2: the next job ran, the group
+      lived, 4 of 4. The inode was another one each time.
+    - `hidepid=2`, crash, `timeout 60 su root --session-command='exec sleep 61'`: exit 2 twice, group 38 named; after the `kill` of the line, as root, the next job ran. From
+      inside `U`: the new line, then `qrun status` outside names the group.
+  - **Where qrun holds the queue now, and the way out**: `Outside`: a command outside, which then ends the job, names it, or finds it gone. `Unknown` and `Hidden`: the `kill` of the
+    line; both numbers are those of the namespace that the command runs in. One exception, not changed here: daemon and command in the same `unshare --pid --fork` (in the ticket on containers).
+  - **Each new test fails without its part** (Linux): `from_inside` always false: `a_command_in_a_pid_namespace_of_its_own_does_not_take_a_job_for_gone`; `Job` also in another
+    namespace: that one and `a_job_of_another_pid_namespace_is_told_from_somebody_else`; never `Blind`: that one and
+    `a_proc_from_outside_that_hides_processes_proves_nothing`; without the family: `a_hidden_boot_is_known_by_its_pid_namespace`.
