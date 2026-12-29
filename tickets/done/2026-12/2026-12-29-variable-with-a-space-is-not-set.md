@@ -1,6 +1,6 @@
 ---
 title: Let a variable in front of the command have a value with a space
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: cli
@@ -34,7 +34,7 @@ it. So it is best done before the release.
 - [x] `qrun run -- A='x y' B='p*q' printenv A` prints `x y`: in each argument before the command that is `NAME=value` with a valid name, only the value is quoted.
 - [x] What comes after the command is quoted as before: in `qrun run -- echo A='x y'` the argument arrives as written.
 - [x] Tests show both, and the first fails without the change. `docs/features/run.md` says it and names them.
-- [x] If it is decided not to do this, the three texts and the README name `env` for such a value.
+- [ ] If it is decided not to do this, the three texts and the README name `env` for such a value.
 
 ## Notes
 
@@ -60,3 +60,5 @@ it. So it is best done before the release.
     `tests/integration.rs` 272 passed, 0 failed.
   - Both ran on 2b997d2; after it only this file changed.
 - 2026-12-29 (implementer): approved by the review with one change, a sentence in "Why" of the decision, now added. The rest that the review names: `qrun run -- 'A=1 true' true`, a whole line plus a further argument, was exit 127 and now ends with exit 0.
+- 2026-12-29: closed by the merger. Merged: only the value of a variable in front of the command is quoted. Review: approve with changes, the change made. The fourth criterion ("If it is decided not to do this") does not
+  apply, so it is left unticked. Evidence on the stack (a74629a): `cargo build`, clippy and fmt exit 0; Mac task 1349 (group `qrun-mac`) and Linux task 1350 (group `qrun-linux`), `cargo test`, both exit 0.

@@ -1,6 +1,6 @@
 ---
 title: Keep other users of the machine from reading saved logs and results
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: logs
@@ -49,3 +49,6 @@ P3: it takes a second account on the machine, and a later version can still chan
   - Mac: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean; `scripts/q run -g heavy -- gtimeout 600 cargo test`: exit 0, no failure, 265 integration tests, task 1331, ran 1m38s.
   - Linux (`qrun-linux`): `timeout 600 sh -c "cargo clippy --all-targets -- -D warnings && cargo test"` through the queue: exit 0, no failure, 270 integration tests, task 1332, ran 1m38s.
 - 2026-12-29: left over: the folder `~/slp` in the machine `qrun-linux` (a clone and its build). A safety check refused a command with `rm -rf ~/slp` in it, so it was not removed; a person has to.
+- 2026-12-29: closed by the merger. Merged: `logs/` that qrun makes has mode 0700; one that is there is left. Review: approve. On the stack with `2026-12-29-variable-with-a-space-is-not-set`, rebased onto `main` (a74629a):
+  `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0. Mac: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`, task 1349, exit 0, 268 integration tests.
+  Linux (`qrun-linux`): `scripts/q run -g qrun-linux -- ...` clippy, then `timeout 600 cargo test`, task 1350, exit 0, 273 integration tests. The user allowed these runs to go past the shared queue group.

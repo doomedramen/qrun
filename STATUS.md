@@ -25,6 +25,8 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- A variable in front of the command can have a value with a space: `qrun run -- A='x y' CMD`.
+- A folder for saved logs and results that qrun makes is closed to other users (mode 0700).
 - Tests no longer fail when macOS takes long to scan a new program, a failed preparation says what it saw, and the docs say when macOS can hang up a job.
 - After a stopped agent, the block for agents sends to `qrun status --json`, which always shows the ids of the jobs.
 - No line that a command in another container can read names the daemon's process number; it names the file that holds it.
