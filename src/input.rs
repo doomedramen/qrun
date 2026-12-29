@@ -3,8 +3,8 @@
 use std::os::fd::RawFd;
 use std::time::{Duration, Instant};
 
-/// How long a pipe or a socket may hold up a command.
-const LOOK: Duration = Duration::from_millis(100);
+/// How long a pipe or a socket is looked at. It may hold up a command by 0.1 s, and a timer can come late.
+const LOOK: Duration = Duration::from_millis(90);
 
 /// How often a pipe that holds data is asked whether its writer is gone. macOS cannot wait for that alone.
 const STEP: Duration = Duration::from_millis(5);
