@@ -835,8 +835,12 @@ mod tests {
             "Failed to overwrite old state while saving state",
         ] {
             let text = refusal(&format!("{bug}{why}"));
-            assert!(text.starts_with("the daemon cannot write to "), "{text}");
-            assert!(text.ends_with("/daemon (is the disk full?)"), "{text}");
+            let dir = config::daemon_dir();
+            let line = format!(
+                "the daemon cannot write to {} (is the disk full?)",
+                dir.display()
+            );
+            assert_eq!(text, line);
         }
         let other = format!("{bug}Failed to serialize state:");
         assert_eq!(refusal(&other), other);
