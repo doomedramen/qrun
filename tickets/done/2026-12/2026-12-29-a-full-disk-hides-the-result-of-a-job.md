@@ -1,6 +1,6 @@
 ---
 title: On a full disk, give a finished job's result and say what is wrong
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: logs
@@ -75,3 +75,4 @@ P2 and not P1, although a job that passed ends with 125 here: `docs/features/dae
   - Rebased onto `main` (82822cc) with no conflict. On macOS after that: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, `cargo test --lib` 178 passed
     (9 of 9 runs, so neither of the two failed), `--test docs` 5 passed, and 19 integration tests about saving and logs passed. The full suites were not run again on this base, and nothing was run on Linux.
   - Limits of the first criterion, also in `docs/features/log.md`: on HFS+, and on Linux while something that the job has detached has the output open, a copy is still made.
+- 2026-12-29, closed by the merger: a finished job's result is given also when its log cannot be saved, without room for a second copy where possible, and a full disk is named. Review: approved. On top of the stack of two branches: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` exit 0; `gtimeout 600 cargo test --no-fail-fast` on macOS 490 passed, 0 failed (task 1460); on Linux clippy exit 0 and `timeout 600 cargo test --no-fail-fast` 495 passed, 0 failed (task 1461).
