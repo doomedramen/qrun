@@ -7002,23 +7002,123 @@ impl Env {
     }
 }
 
+/// Without its secret, or with an empty one, nobody can ask the daemon anything. The line gives a way out that works.
+#[test]
+fn a_daemon_without_its_secret_is_named() {
+    std::thread::scope(|s| {
+        for deleted in [true, false] {
+            s.spawn(move || {
+                let e = Env::new("nosecret");
+                assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+                let pid = e.daemon_pid().unwrap();
+                let secret = e.daemon_file("shared_secret");
+                if deleted {
+                    std::fs::remove_file(&secret).unwrap();
+                } else {
+                    File::create(&secret).unwrap();
+                }
+                assert_names_the_lost_daemon(&e.qrun(&["status"]), &pid);
+                signal(&pid, "-TERM");
+                let o = e.run(&[], &["echo", "hi"]);
+                assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+                assert_ne!(e.daemon_pid(), Some(pid));
+            });
+        }
+    });
+}
+
+/// What pueue makes: 512 letters and digits. Only its owner may read it.
+fn assert_whole_secret(path: &Path) -> Vec<u8> {
+    let secret = std::fs::read(path).unwrap();
+    assert_eq!(secret.len(), 512);
+    assert!(secret.iter().all(u8::is_ascii_alphanumeric));
+    let mode = std::fs::metadata(path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    secret
+}
+
+#[test]
+fn a_daemon_replaces_only_a_secret_that_is_cut_short() {
+    let e = Env::new("secret");
+    let path = e.daemon_file("shared_secret");
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    let mut last = assert_whole_secret(&path);
+    for length in [0, 4, 511] {
+        e.stop_daemon();
+        std::fs::write(&path, &last[..length]).unwrap();
+        let o = e.run(&[], &["echo", "hi"]);
+        assert_eq!(o.status.code(), Some(0), "{length}: {}", err(&o));
+        let new = assert_whole_secret(&path);
+        assert_ne!(new[..4], last[..4], "{length}");
+        last = new;
+    }
+    // A whole one stays.
+    e.stop_daemon();
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_eq!(std::fs::read(&path).unwrap(), last);
+
+    // qrun makes no links, so this one is somebody's choice.
+    e.stop_daemon();
+    let target = e.home.join("target");
+    std::fs::write(&target, "abcd").unwrap();
+    std::fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink(&target, &path).unwrap();
+    assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+    assert_eq!(std::fs::read_link(&path).unwrap(), target);
+    assert_eq!(std::fs::read(&target).unwrap(), b"abcd");
+}
+
+/// A limit on the size of files plays the full disk: the secret is the first file with more than 100 bytes.
+#[test]
+fn a_secret_that_cannot_be_written_whole_is_not_left_behind() {
+    let e = Env::new("fullsecret");
+    let mut c = e.command();
+    c.arg("daemon");
+    // SAFETY: only async-signal-safe system calls, with a pointer to a local.
+    unsafe {
+        c.pre_exec(|| {
+            // Otherwise the signal ends the process before the write can fail.
+            libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+            let limit = libc::rlimit {
+                rlim_cur: 100,
+                rlim_max: 100,
+            };
+            match libc::setrlimit(libc::RLIMIT_FSIZE, &limit) {
+                0 => Ok(()),
+                _ => Err(std::io::Error::last_os_error()),
+            }
+        });
+    }
+    let o = c.output_in_time();
+    assert_eq!(o.status.code(), Some(125), "{}", err(&o));
+    let said = err(&o);
+    assert!(
+        said.starts_with("qrun: cannot make the daemon's secret: "),
+        "{said}"
+    );
+    assert!(!e.daemon_file("shared_secret").exists());
+
+    let o = e.run(&[], &["echo", "hi"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_whole_secret(&e.daemon_file("shared_secret"));
+}
+
 /// It accepts connections, but without its secret nobody can ask it anything.
 #[test]
 fn a_command_leaves_the_log_of_a_living_daemon_alone() {
     let e = Env::new("livelog");
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-    let pid = e.daemon_pid();
+    let pid = e.daemon_pid().unwrap();
     let size = e.fill_log();
     let (secret, away) = (e.daemon_file("shared_secret"), e.daemon_file("away"));
     std::fs::rename(&secret, &away).unwrap();
     let o = e.qrun(&["status"]);
     std::fs::rename(&away, &secret).unwrap();
-    assert_one_error_line(&o, 2);
-    assert!(err(&o).contains("no answer in 10s"), "{}", err(&o));
+    assert_names_the_lost_daemon(&o, &pid);
     let added = e.log_size().checked_sub(size).expect("the whole log");
     assert!(added < 10_000, "{added} bytes more");
     assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
-    assert_eq!(e.daemon_pid(), pid);
+    assert_eq!(e.daemon_pid(), Some(pid));
 }
 
 #[test]

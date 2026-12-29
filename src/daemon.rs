@@ -8,6 +8,7 @@ use crate::owner;
 use crate::pueue::{forbidden, Client, Error, Probe, Result};
 use crate::results;
 use crate::sandbox::{self, Blame, Fate};
+use pueue_lib::secret::init_shared_secret;
 use pueue_lib::Settings;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
@@ -33,6 +34,8 @@ const LOG_LIMIT: u64 = 1_000_000;
 /// What a line in `daemon.log` begins with that the command prints which started the daemon. Not with
 /// `qrun: `, which is the reason why a daemon has ended.
 const NOTE: &str = "qrun note: ";
+/// How many bytes pueue gives a new secret.
+const SECRET_LEN: u64 = 512;
 
 fn file(name: &str) -> PathBuf {
     config::daemon_dir().join(name)
@@ -308,9 +311,10 @@ fn launch_and_wait(
             let secs = START_LIMIT.as_secs();
             let alive = alive();
             let known = holder().filter(|pid| alive && is_known(*pid));
-            // It holds its lock, but its socket is gone. One that is there and refuses is that of a daemon that has
-            // hung for so long that no more connections fit in its queue (macOS).
-            if alive && matches!(config::daemon_socket().try_exists(), Ok(false)) {
+            // It holds its lock, but its socket or its secret is gone. A socket that is there and refuses is that of a
+            // daemon that has hung for so long that no more connections fit in its queue (macOS).
+            let no_socket = matches!(config::daemon_socket().try_exists(), Ok(false));
+            if alive && (no_socket || no_secret()) {
                 return Err(unreachable(known));
             }
             let from = known.map_or(String::new(), |pid| format!(" from process {pid}"));
@@ -325,6 +329,14 @@ fn launch_and_wait(
             continue;
         }
         std::thread::sleep(POLL);
+    }
+}
+
+/// Whether the secret is missing or empty. A daemon takes an empty one for a client that has gone away.
+fn no_secret() -> bool {
+    match fs::metadata(file("shared_secret")) {
+        Ok(m) => m.len() == 0,
+        Err(e) => e.kind() == ErrorKind::NotFound,
     }
 }
 
@@ -475,6 +487,31 @@ fn lifetime_lock() -> Result<File> {
     }
 }
 
+/// Have pueue make the secret if there is none, or only the beginning of one, which a full disk or a power cut
+/// leaves behind. pueue itself keeps whatever is there. Only for the daemon that holds the lifetime lock, and before it
+/// has other threads or children, because the umask is that of the whole process.
+fn make_secret() -> std::result::Result<(), String> {
+    let path = file("shared_secret");
+    match fs::symlink_metadata(&path) {
+        Ok(m) if is_own_file(&m) && m.len() < SECRET_LEN => {
+            fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        // Whole, or not a file that qrun has made. If it is of no use, pueue says why.
+        _ => return Ok(()),
+    }
+    // pueue would let the group read it.
+    // SAFETY: umask has no preconditions and cannot fail.
+    let usual = unsafe { libc::umask(0o077) };
+    let made = init_shared_secret(&path);
+    // SAFETY: as above.
+    unsafe { libc::umask(usual) };
+    made.map_err(|e| {
+        let _ = fs::remove_file(&path);
+        e.to_string()
+    })
+}
+
 /// Empty a `daemon.log` that is too large. Only the daemon that holds the lifetime lock may do that: no
 /// command can be sure that none is alive. What starts it opens the log to append, so it goes on at the
 /// new end.
@@ -609,6 +646,7 @@ pub fn run() -> Result<i32> {
     }
     // Left by a daemon that was killed. pueue refuses to start if any process has this id by now.
     let _ = fs::remove_file(file("pueue.pid"));
+    make_secret().map_err(|e| failed("cannot make the daemon's secret", e))?;
     jobs::keep_tidy(jobs.clone());
     end_when_idle(&lock);
 

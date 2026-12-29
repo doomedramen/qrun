@@ -448,8 +448,16 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   Every try leaves a warning in the log, so the pauses between them grow to a second: less than 10 KB for
   one command.
   ([Decision](../decisions/2026-12-24-client-time-limit-and-lock.md).)
-- The daemon is alive but its socket is gone, because its directory or the files in it were deleted or moved: as above,
-  after 10 seconds, and the line names the process and the `kill` that ends it, if it is known (see "How it is launched").
+- The daemon is alive but its socket or `shared_secret` is gone, because its directory or the files in it were deleted or
+  moved, or `shared_secret` is empty: as above, after 10 seconds, and the line names the process and the `kill` that ends it,
+  if it is known (see "How it is launched"). Without that file the daemon cannot ask itself whether it is idle either, so it
+  does not end by itself.
+- `shared_secret` holds what a command has to know to be let in: 512 letters and digits, which only the user may read. A
+  daemon that starts and finds it empty or shorter, as a full disk or a power cut can leave it, has a new one made. Nothing is
+  printed about it. A whole one is kept, and so is a link or a file of somebody else. If it cannot be written, nothing
+  is left of it, and the command ends with the reason, exit 2:
+  `cannot make the daemon's secret: ... No space left on device (os error 28)`.
+  ([Decision](../decisions/2026-12-29-a-secret-that-is-cut-short-is-replaced.md).)
 - The daemon answers with an error: one line with its reason, exit 125.
 - A sandbox keeps the command from the daemon's socket or from qrun's files, or launchd refuses to start the
   daemon because of it: one line, exit 2, at once and before anything is queued.
@@ -628,7 +636,8 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `a_collected_job_needs_no_daemon` (Linux), `a_blocked_socket_is_no_daemon_that_does_not_run` (macOS: also a collected job),
 `a_frozen_daemon_does_not_block_for_ever`, `a_frozen_daemon_that_refuses_connections_is_not_called_lost` (macOS),
 `a_frozen_daemon_with_a_full_queue_does_not_block_for_ever` (Linux),
-`a_command_leaves_the_log_of_a_living_daemon_alone`,
+`a_command_leaves_the_log_of_a_living_daemon_alone`, `a_daemon_without_its_secret_is_named`,
+`a_daemon_replaces_only_a_secret_that_is_cut_short`, `a_secret_that_cannot_be_written_whole_is_not_left_behind`,
 `a_new_daemon_starts_a_large_log_afresh`, `the_daemon_to_end_by_hand_is_named`,
 `an_error_answer_from_the_daemon_is_one_line`, `files_closed_by_a_sandbox_are_said_before_a_job_is_queued` (macOS),
 `a_file_that_is_closed_to_everybody_is_no_sandbox` (macOS), `a_socket_in_a_closed_folder_is_no_sandbox`,
