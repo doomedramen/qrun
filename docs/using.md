@@ -73,8 +73,8 @@ saved, where the output is, and how to free its room.
   next job starts, and nothing is printed about it. `&` or `nohup` does not prevent that. To leave something running on purpose, detach it in the job:
   - macOS: `qrun run -- sh -c 'set -m; CMD &'`
   - Linux: `qrun run -- setsid -w sh -c 'CMD &'`
-- To run a command as another user on Linux, write `runuser -u USER -- CMD` or `sudo -u USER CMD`. With `su USER -c CMD` or `runuser USER -c CMD`, CMD goes on
-  after a `qrun cancel`, beside the next job.
+- As root on Linux, run a command as another user with `runuser -u USER -- CMD` or `sudo -u USER CMD`. With `su USER -c CMD` or `runuser USER -c CMD`, CMD
+  goes on after a `qrun cancel`, beside the next job. If you are not root, so does whatever `sudo` starts.
 - On Linux, `> /dev/stderr` or `> /dev/stdout` in a job empties its log: what it printed before is lost, but the exit code stays right. Write `>&2`
   instead, which is safe. macOS is not affected.
 

@@ -50,3 +50,5 @@ Small things that a stranger meets and that no page for users says, or says wron
   - 6, macOS: jobs queued with `main`, its daemon stopped, then the build before the last merge: both waiting jobs ran, with the right output and exit codes 4 and 0. The two addresses cannot be tried before the release; they are
     those of `scripts/install.sh` and of the README, with a version.
   - `cargo test --test docs`: 5 passed, 0.87 s. `DETACH`, the one line of `docs/using.md` that an integration test reads, is unchanged, so that suite was not run. Nothing was added to the block for agents.
+- 2026-12-30: two changes from the review: `sudo -u USER CMD` is ended with the job only if qrun runs as root. The reviewer tried it as an ordinary user with passwordless sudo in `ubuntu:24.04`, where CMD goes on after a cancel; the trials above were all as
+  root. `docs/using.md` and `docs/features/daemon.md` say so now. `cargo test --test docs` run again: 5 passed.
