@@ -30,4 +30,4 @@ qrun. It ended with 2 before. The line on stderr stays the same.
 - The block for agents says "After 125 read the message". The older one, "After 2 or 125 read the message", stays right.
 - Older records and research name exit 2 for these cases. They keep their text; 125 holds now.
 - Updated: [architecture](../architecture.md), [using](../using.md), [installing](../installing.md), [agents](../agents.md),
-  [daemon](../features/daemon.md), [groups](../features/groups.md), [cancel](../features/cancel.md), [knowledge](../knowledge.md), the README and the block.
+  [daemon](../features/daemon.md), [groups](../features/groups.md), [cancel](../features/cancel.md), [run](../features/run.md), [status](../features/status.md), [submit and wait](../features/submit-wait.md), [knowledge](../knowledge.md), the README and the block.
