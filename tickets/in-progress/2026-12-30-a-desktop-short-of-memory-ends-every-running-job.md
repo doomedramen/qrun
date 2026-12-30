@@ -1,13 +1,13 @@
 ---
 title: Say that a Linux desktop short of memory can end the daemon and every running job
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: docs
 created: 2026-12-30
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-what-stands-behind-the-command-is-not-queued
 rejections: 0
 ---
 

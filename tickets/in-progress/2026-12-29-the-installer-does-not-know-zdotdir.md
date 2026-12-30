@@ -1,13 +1,13 @@
 ---
 title: Name the right .zprofile in the installer if ZDOTDIR is set
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: release
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-a-script-larger-than-the-pipe-still-ends-ok
 rejections: 0
 ---
 

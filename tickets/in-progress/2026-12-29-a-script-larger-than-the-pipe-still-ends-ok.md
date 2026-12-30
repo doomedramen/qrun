@@ -1,13 +1,13 @@
 ---
 title: Refuse a script on standard input that is larger than the pipe
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: cli
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-a-script-larger-than-the-pipe-still-ends-ok
 rejections: 0
 ---
 

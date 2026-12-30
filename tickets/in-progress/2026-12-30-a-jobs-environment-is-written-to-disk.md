@@ -1,13 +1,13 @@
 ---
 title: Tell users that the environment of a job, tokens included, is written to disk
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: docs
 created: 2026-12-30
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-what-stands-behind-the-command-is-not-queued
 rejections: 0
 ---
 

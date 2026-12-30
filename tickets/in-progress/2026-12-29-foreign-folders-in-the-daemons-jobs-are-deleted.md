@@ -1,13 +1,13 @@
 ---
 title: Leave folders in the daemon's `jobs/` alone that no daemon made
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: daemon
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-a-script-larger-than-the-pipe-still-ends-ok
 rejections: 0
 blocked-by: 2026-12-29-hidden-proc-lets-a-cancelled-job-go-on.md
 ---

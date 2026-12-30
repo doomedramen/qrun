@@ -1,13 +1,13 @@
 ---
 title: Say that what stands behind && is not queued, and that Python holds its output back
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: docs
 created: 2026-12-30
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-what-stands-behind-the-command-is-not-queued
 rejections: 0
 blocked-by: 2026-12-29-what-the-docs-say-about-harnesses.md
 ---
