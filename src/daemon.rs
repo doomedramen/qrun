@@ -33,6 +33,8 @@ const SLOW_POLL: Duration = Duration::from_secs(1);
 /// A daemon that has held no unfinished task for this long ends itself. Only so does an upgrade of
 /// qrun reach the daemon: no command ever stops one.
 const IDLE_LIMIT: Duration = Duration::from_secs(600);
+/// What the user is told about a daemon that ends sooner (`end_when_idle`): two of its looks at the queue.
+const OUTSIDE_LIMIT: Duration = Duration::from_secs(20);
 /// A `daemon.log` larger than this is started afresh by the next daemon.
 const LOG_LIMIT: u64 = 1_000_000;
 /// What a line in `daemon.log` begins with that the command prints which started the daemon. Not with
@@ -633,9 +635,72 @@ fn idle(client: &Client, own: (u64, u64)) -> bool {
         && identity(fs::metadata(file("daemon.lock"))) == Some(own)
 }
 
+/// The file in which the daemon notes on macOS whether it is in the login session of the user, for the commands: to ask
+/// launchd takes them longer than all else they do. It holds the daemon's process id, so that of an older one does not count.
+const SESSION: &str = "session";
+
+fn note_session(pid: u32, outside: bool) {
+    let word = if outside { "outside" } else { "inside" };
+    // Without it, the commands ask launchd.
+    let _ = fs::write(file(SESSION), format!("{pid} {word}"));
+}
+
+/// Whether the daemon `pid` is outside the login session, by the text of that file.
+fn noted_session(text: &str, pid: u32) -> Option<bool> {
+    match text.split_once(' ')? {
+        (of, _) if of.parse() != Ok(pid) => None,
+        (_, "outside") => Some(true),
+        (_, "inside") => Some(false),
+        _ => None,
+    }
+}
+
+/// A line for whoever has queued a job, if the user is logged in on this Mac and the daemon runs outside of that
+/// session, where jobs have no keychain. Otherwise empty.
+pub fn outside_login() -> String {
+    if !cfg!(target_os = "macos") {
+        return String::new();
+    }
+    let Some(pid) = holder() else {
+        return String::new();
+    };
+    let noted = fs::read_to_string(file(SESSION));
+    let noted = noted.ok().and_then(|text| noted_session(&text, pid));
+    let (outside, limit) = match noted {
+        Some(outside) => (outside, OUTSIDE_LIMIT),
+        // The daemon of an older qrun.
+        None => match launch::runs_outside_login(&config::daemon_dir(), pid) {
+            Some(true) => (true, IDLE_LIMIT),
+            Some(false) => {
+                note_session(pid, false);
+                (false, IDLE_LIMIT)
+            }
+            None => return String::new(),
+        },
+    };
+    match outside && launch::is_logged_in() {
+        true => outside_line(limit),
+        false => String::new(),
+    }
+}
+
+fn outside_line(limit: Duration) -> String {
+    let limit = match limit.as_secs() {
+        secs if secs < 60 => format!("{secs} seconds"),
+        secs => format!("{} minutes", secs / 60),
+    };
+    format!(
+        "qrun: jobs cannot use your login session (the keychain, dialogs), because the daemon was started outside it; \
+         once no job has run or waited for {limit}, the next qrun command outside a sandbox starts it inside\n"
+    )
+}
+
 /// See to it that this daemon ends, as on SIGTERM, once it has been idle for `IDLE_LIMIT`. `lock` is
 /// its lifetime lock.
-fn end_when_idle(lock: &File) {
+///
+/// One that runs `outside` the login session of a user who is logged in ends at the second look that finds it idle: the
+/// next command starts it inside ([decision](../docs/decisions/2026-12-30-a-daemon-outside-the-login-session-ends-sooner.md)).
+fn end_when_idle(lock: &File, outside: bool) {
     // Without it nobody can tell whose answer it is. Then the daemon stays.
     let Some(own) = identity(lock.metadata()) else {
         return;
@@ -658,7 +723,8 @@ fn end_when_idle(lock: &File) {
                 (seen, since) = (now, Instant::now());
                 continue;
             }
-            if since.elapsed() < limit {
+            let idle_for = since.elapsed();
+            if idle_for < limit && !(outside && idle_for >= pause && launch::is_logged_in()) {
                 continue;
             }
             // Whoever queues a job holds this lock. So none can come between the last look and the
@@ -735,7 +801,11 @@ pub fn run() -> Result<i32> {
     let _ = fs::remove_file(file("pueue.pid"));
     make_secret().map_err(|e| failed("cannot make the daemon's secret", e))?;
     jobs::keep_tidy(jobs.clone());
-    end_when_idle(&lock);
+    let outside = launch::is_outside_login();
+    if cfg!(target_os = "macos") {
+        note_session(std::process::id(), outside);
+    }
+    end_when_idle(&lock, outside);
 
     let config = config::daemon_config();
     settings(&jobs)
@@ -849,6 +919,27 @@ mod tests {
         assert_eq!(note.as_deref(), Some("kept"));
         assert_eq!(none, None);
         assert_eq!(afresh.as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn a_note_on_the_session_counts_only_for_its_daemon() {
+        assert_eq!(noted_session("12 outside", 12), Some(true));
+        assert_eq!(noted_session("12 inside", 12), Some(false));
+        for text in ["12 outside", "", "1", "1 ", "1 out", "x inside"] {
+            assert_eq!(noted_session(text, 1), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_line_on_the_session_says_how_long_the_daemon_stays() {
+        for (limit, time) in [
+            (OUTSIDE_LIMIT, " 20 seconds,"),
+            (IDLE_LIMIT, " 10 minutes,"),
+        ] {
+            let line = outside_line(limit);
+            assert!(line.contains(time), "{line}");
+            assert_eq!(line.find('\n'), Some(line.len() - 1), "{line}");
+        }
     }
 
     #[test]

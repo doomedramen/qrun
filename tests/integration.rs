@@ -8197,6 +8197,134 @@ mod launchd {
         assert!(e.daemon_pid().is_some());
     }
 
+    const OUTSIDE: &str = "qrun: jobs cannot use your login session ";
+
+    impl Env {
+        /// Start the daemon in the domain that qrun takes while nobody is logged in graphically. It looks at its queue
+        /// each second then, and would end after a minute by itself. False if that domain is the right one here.
+        fn start_outside(&self) -> bool {
+            if !qrun::launch::is_logged_in() {
+                eprintln!("not tested: nobody is logged in graphically");
+                return false;
+            }
+            self.idle_limit(60_000);
+            assert_eq!(self.qrun(&["status"]).status.code(), Some(0));
+            self.stop_daemon();
+            assert_eq!(self.unload_jobs(), [""; 0]);
+            let [_, target] = self.targets();
+            let (domain, _) = target.rsplit_once('/').unwrap();
+            let file = self.daemon_file("launchd.plist");
+            let o = launchctl(&["bootstrap", domain, file.to_str().unwrap()]);
+            assert!(o.status.success(), "{}", err(&o));
+            assert!(within_10s(|| self.daemon_pid().is_some()), "no daemon");
+            assert_eq!(self.loaded(), [target]);
+            true
+        }
+
+        /// The kind of session that a job runs in, and what `run` says on stderr. `program` runs the command.
+        fn session_of_a_job(&self, program: &[&str]) -> (String, String) {
+            let args = ["run", "-g", "test", "--", "launchctl", "managername"];
+            let o = match program {
+                [] => self.qrun(&args),
+                _ => self.qrun_under(program, &args),
+            };
+            assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+            let kind =
+                ["Aqua", "Background"].map(|k| out(&o).contains(&format!("{k}\n")).then_some(k));
+            (kind.into_iter().flatten().collect(), err(&o))
+        }
+    }
+
+    /// It does so only once it has no job, running or queued. Nothing is lost, and the next command starts the daemon
+    /// inside.
+    #[test]
+    fn a_daemon_outside_the_login_session_makes_room_for_one_inside() {
+        let e = Env::new("outside");
+        if !e.start_outside() {
+            return;
+        }
+        let pid = e.daemon_pid().unwrap();
+        let go = e.home.join("go");
+        let left = e.home.join("left");
+        let first = format!(
+            "set -m; sleep 60 >/dev/null 2>&1 & echo $! >'{}'; {}; launchctl managername; exit 7",
+            left.display(),
+            until_there(&go)
+        );
+        let mut ids = vec![];
+        for script in [&first, "echo second"] {
+            let o = e.qrun(&["submit", "-g", "test", "--", "sh", "-c", script]);
+            assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+            assert_eq!(err(&o).matches(OUTSIDE).count(), 1, "{}", err(&o));
+            assert!(err(&o).contains(" 20 seconds,"), "{}", err(&o));
+            ids.push(out(&o).trim().to_string());
+        }
+        let left = e.job_group("left");
+        // Longer than it takes when it is idle.
+        std::thread::sleep(Duration::from_millis(3500));
+        assert_eq!(e.daemon_pid(), Some(pid.clone()), "it left its jobs");
+        assert_eq!(e.task_state(&ids[1]).as_deref(), Some("Queued"));
+
+        std::fs::write(go, "x").unwrap();
+        assert!(within_10s(|| process(&pid).is_none()), "it still runs");
+        assert!(e.daemon_ended(), "it did not end as on SIGTERM");
+        let (kind, said) = e.session_of_a_job(&[]);
+        assert_eq!(kind, "Aqua");
+        assert!(!said.contains(OUTSIDE), "{said}");
+        assert_eq!(e.loaded(), [e.targets()[0].clone()]);
+        e.assert_wait(&ids[0], 7, "Background\n");
+        e.assert_wait(&ids[1], 0, "second\n");
+        assert_eq!([&ids[0], &ids[1], &e.last_id()], ["0", "1", "2"]);
+        assert_eq!(left.processes(), [left.0.as_str()]);
+    }
+
+    /// A sandbox does not let it load a definition, but start the one that is there. The session is no reason to refuse
+    /// a job.
+    #[test]
+    fn a_sandboxed_command_starts_the_daemon_outside_the_login_session_again() {
+        if !can_sandbox() {
+            return;
+        }
+        let e = Env::new("outsidebox");
+        if !e.start_outside() {
+            return;
+        }
+        e.stop_daemon();
+        let profile = sandbox("");
+        let profile = profile.each_ref().map(String::as_str);
+        let (kind, said) = e.session_of_a_job(&profile);
+        assert_eq!(kind, "Background");
+        assert_eq!(said.matches(OUTSIDE).count(), 1, "{said}");
+        e.stop_daemon();
+        assert_eq!(e.session_of_a_job(&[]).0, "Aqua");
+    }
+
+    /// Without the daemon's note on its session, launchd is asked.
+    #[test]
+    fn the_session_of_an_older_daemon_is_known_too() {
+        let e = Env::new("oldinside");
+        if !qrun::launch::is_logged_in() {
+            return;
+        }
+        assert_eq!(e.qrun(&["status"]).status.code(), Some(0));
+        let note = e.daemon_file("session");
+        let inside = format!("{} inside", e.daemon_pid().unwrap());
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), inside);
+        // That of an earlier daemon.
+        std::fs::write(&note, "1 outside").unwrap();
+        let (_, said) = e.session_of_a_job(&[]);
+        assert!(!said.contains(OUTSIDE), "{said}");
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), inside);
+
+        let e = Env::new("oldoutside");
+        assert!(e.start_outside());
+        std::fs::remove_file(e.daemon_file("session")).unwrap();
+        let (kind, said) = e.session_of_a_job(&[]);
+        assert_eq!(kind, "Background");
+        assert_eq!(said.matches(OUTSIDE).count(), 1, "{said}");
+        assert!(said.contains(" 10 minutes,"), "{said}");
+    }
+
     /// The daemon still runs, but its directory is gone, so nobody can reach it. It is left alone,
     /// and the message names its process and the way out.
     #[test]

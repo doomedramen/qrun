@@ -1248,6 +1248,9 @@ fn queue(
     if waits {
         queued.waiting = Waiting::begin(queued.id);
     }
+    // It can ask launchd, and nobody has to wait for that.
+    drop(lock);
+    queued.note += &daemon::outside_login();
     Ok(queued)
 }
 

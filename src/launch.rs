@@ -27,6 +27,9 @@ const VERSION_LIMIT: Duration = Duration::from_secs(5);
 /// for a user manager that hangs, and the caller holds the lock.
 const SYSTEMD_LIMIT: Duration = Duration::from_secs(10);
 
+/// How long launchd may take to answer a question that no start depends on.
+const LAUNCHD_LIMIT: Duration = Duration::from_secs(5);
+
 /// The daemon to launch: a program, and what it needs to know.
 pub struct Daemon {
     pub exe: PathBuf,
@@ -127,6 +130,38 @@ pub fn running(dir: &Path) -> Option<u32> {
         .find_map(|domain| pid(&launchctl(&["print", &format!("{domain}/{label}")]).ok()?))
 }
 
+/// Whether this process and what it starts are outside the graphical login session of the user, and so without the
+/// keychain and dialogs. Only on macOS. False if it cannot be told.
+pub fn is_outside_login() -> bool {
+    cfg!(target_os = "macos")
+        && ask_launchctl(&["managername"]).is_some_and(|name| name.trim() == "Background")
+}
+
+/// Whether launchd runs process `pid` as the daemon for `dir` outside the login session. `None` if it gives no answer,
+/// or runs another process there.
+pub fn runs_outside_login(dir: &Path, of: u32) -> Option<bool> {
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let targets = targets(unsafe { libc::getuid() }, true, &label(dir));
+    let runs = |target: &str| ask_launchctl(&["print", target]).and_then(|p| pid(&p)) == Some(of);
+    let [inside, outside] = &targets;
+    match runs(outside) {
+        true => Some(true),
+        false => runs(inside).then_some(false),
+    }
+}
+
+/// Whether the user is logged in graphically, on macOS. That can be in a session that is not on the screen now.
+pub fn is_logged_in() -> bool {
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let gui = format!("gui/{}", unsafe { libc::getuid() });
+    cfg!(target_os = "macos") && ask_launchctl(&["print", &gui]).is_some()
+}
+
+fn ask_launchctl(args: &[&str]) -> Option<String> {
+    let end = Instant::now() + LAUNCHD_LIMIT;
+    ask(Command::new("/bin/launchctl").args(args), end)
+}
+
 /// Whether the file at `exe` is still the one that this process runs. Only on Linux.
 fn is_this_program(exe: &Path) -> bool {
     let identity = |path: &Path| fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
@@ -212,6 +247,11 @@ fn domains(uid: u32, gui_exists: bool) -> [String; 2] {
     }
 }
 
+/// What launchd calls the daemon with this label in each of `domains`.
+fn targets(uid: u32, gui_exists: bool, label: &str) -> [String; 2] {
+    domains(uid, gui_exists).map(|domain| format!("{domain}/{label}"))
+}
+
 /// The process of a job, from what `launchctl print` says about it.
 fn pid(print: &str) -> Option<u32> {
     print
@@ -290,10 +330,9 @@ fn launchd(daemon: &Daemon) -> Result<Launched, String> {
     // SAFETY: getuid has no preconditions and cannot fail.
     let uid = unsafe { libc::getuid() };
     let gui_exists = launchctl(&["print", &format!("gui/{uid}")]).is_ok();
-    let [domain, other] = domains(uid, gui_exists);
+    let [domain, _] = domains(uid, gui_exists);
     let label = label(&daemon.dir);
-    let target = format!("{domain}/{label}");
-    let other_target = format!("{other}/{label}");
+    let [target, other_target] = targets(uid, gui_exists, &label);
     let loaded = launchctl(&["print", &target]).ok();
     let other_loaded = launchctl(&["print", &other_target]).ok();
     if let Some(pid) = [&loaded, &other_loaded]
@@ -306,16 +345,22 @@ fn launchd(daemon: &Daemon) -> Result<Launched, String> {
 
     let definition = definition(daemon, &label, true)?;
     let file = daemon.dir.join("launchd.plist");
-    if loaded.is_some() {
-        // launchd allows this to a caller inside a sandbox, which may not load a definition.
-        if fs::read_to_string(&file).is_ok_and(|f| f == definition)
-            && launchctl(&["kickstart", &target]).is_ok()
-        {
-            return Ok(Launched::Started(None));
-        }
+    // launchd allows this to a caller inside a sandbox, which may not load a definition.
+    let start_loaded = |target: &str| {
+        fs::read_to_string(&file).is_ok_and(|f| f == definition)
+            && launchctl(&["kickstart", target]).is_ok()
+    };
+    if loaded.is_some() && start_loaded(&target) {
+        return Ok(Launched::Started(None));
     }
     if loaded.is_some() || other_loaded.is_some() {
-        try_load(&domain, daemon, &label)?;
+        if let Err(e) = try_load(&domain, daemon, &label) {
+            // Better in the other domain than nowhere: most jobs need nothing of the login session.
+            return match other_loaded.is_some() && start_loaded(&other_target) {
+                true => Ok(Launched::Started(None)),
+                false => Err(e),
+            };
+        }
     }
     for (target, loaded) in [(&target, loaded), (&other_target, other_loaded)] {
         if loaded.is_some() {
@@ -912,6 +957,23 @@ mod tests {
             label(Path::new("/usr/bin/../lib")),
             label(Path::new("/usr/lib"))
         );
+    }
+
+    /// Whatever the path of the daemon's directory is, also an empty one.
+    #[test]
+    fn what_is_unloaded_always_names_a_job() {
+        for dir in ["", "/", ".", "/no such/daemon", "/a/b/"] {
+            for gui_exists in [true, false] {
+                for target in targets(501, gui_exists, &label(Path::new(dir))) {
+                    assert!(is_job(&target), "{dir:?}: {target}");
+                    assert!(is_job(&format!("{target}{TRIAL}")), "{dir:?}: {target}");
+                }
+            }
+        }
+        // Were there no label, the check would refuse what is left.
+        for target in targets(501, true, "") {
+            assert!(!is_job(&target), "{target}");
+        }
     }
 
     /// This asks only the check. A call of `unload` would end the session of whoever runs the tests, once the check
