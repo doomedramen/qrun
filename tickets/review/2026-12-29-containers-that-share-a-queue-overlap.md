@@ -1,6 +1,6 @@
 ---
 title: Keep the jobs of two containers that share one QRUN_HOME apart
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: daemon
