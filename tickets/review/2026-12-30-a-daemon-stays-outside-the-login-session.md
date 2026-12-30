@@ -26,12 +26,12 @@ So every job of every project runs without the keychain, dialogs and other thing
 
 ## Acceptance criteria
 
-- [ ] When somebody is logged in graphically and the daemon runs in `user/UID`, it gets into `gui/UID` without losing a job, running or queued, and without two jobs of a group overlapping: for instance the next command that finds it with nothing running starts it anew there.
+- [x] When somebody is logged in graphically and the daemon runs in `user/UID`, it gets into `gui/UID` without losing a job, running or queued, and without two jobs of a group overlapping: for instance the next command that finds it with nothing running starts it anew there.
       As long as that is not possible, `run` and `submit` say in one line that jobs have no access to the login session (the keychain), and what to do. A `run` that needs none of it is not refused.
-- [ ] A daemon that is started while the session ends or begins is either started in the right domain or corrected by the rule above.
-- [ ] A user who works over ssh only, with nobody logged in, sees no new line and no change.
-- [ ] `docs/features/daemon.md` describes it, `docs/installing.md` or `docs/using.md` says in a sentence what a job can reach of the login session, and a decision record holds the choice.
-- [ ] Tests that need no logout: the choice as a function of what launchctl reports, and an integration test with a daemon put into `user/UID` on purpose, if a test may do that safely.
+- [x] A daemon that is started while the session ends or begins is either started in the right domain or corrected by the rule above.
+- [x] A user who works over ssh only, with nobody logged in, sees no new line and no change.
+- [x] `docs/features/daemon.md` describes it, `docs/installing.md` or `docs/using.md` says in a sentence what a job can reach of the login session, and a decision record holds the choice.
+- [x] Tests that need no logout: the choice as a function of what launchctl reports, and an integration test with a daemon put into `user/UID` on purpose, if a test may do that safely.
 
 ## Notes
 
@@ -41,3 +41,13 @@ So every job of every project runs without the keychain, dialogs and other thing
 ## Log
 
 - 2026-12-30: filed from the issue on GitHub; the domain of the running daemon and the session of a job looked up as described above.
+- 2026-12-30: implementer. Reproduced with a daemon of its own in `user/UID` (qrun of `main`): `qrun run -- launchctl managername` prints `Background`, before the change on each run.
+  - Chosen ([decision](../../docs/decisions/2026-12-30-a-daemon-outside-the-login-session-ends-sooner.md)): the way of an upgrade. The daemon ends itself, under the lock, 10 to 20 seconds after its last
+    unfinished task; the next command starts it inside. `run` and `submit` print one line until then. No command stops a daemon, and there is no new call of `bootout`.
+  - By hand, release build, usual limits: the line and `Background`; 21 seconds later the daemon had ended; the next `run` printed `Aqua` and no line. A caller in a job outside the session started
+    a second daemon, and its job printed `Aqua`. The daemon of the qrun of `main`, outside: the line says 10 minutes. Not waited for: that those 10 minutes then help.
+  - Stress, once: 12 rounds, a daemon put outside, looks every 20 ms, 4 callers with 4 `run` each in one group: 192 jobs, each ran once, none beside another, all exit 0, and all 12 rounds moved inside. 73 s.
+  - Time, medians of 10, qrun of `main` and this one in turn: `submit` 6.7 and 6.7 ms, `run` 546.3 and 546.8 ms; outside: `submit` 6.3 and 9.2 ms, `run` 547.5 and 546.9 ms; start of the daemon 68.9 and 78.4 ms.
+  - The three new tests in `tests/integration.rs` fail with the change turned off in the code (0 passed, 3 failed) and pass with it (8.1 s with 8 neighbours).
+  - Not tried: a real logout or login, SSH itself (no server runs on this Mac), fast user switching, screen sharing, a Mac without a graphical login, reading from the keychain.
+  - A slip in a trial: a script lacked a variable, so six daemons of the trial stayed after their folders were deleted. They were unloaded one by one through the checked script, after launchd had shown for each that its path was in the trial's folder.

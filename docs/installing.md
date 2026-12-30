@@ -24,6 +24,12 @@ terminal does not count. A project in another folder needs none of this.
 The same goes for a job that records the screen, and very likely for one that watches the keyboard or controls other apps: macOS asks about `qrun`, not about the
 program that needs it, and a yes holds for every job of every agent. If you do not want that, answer no and run that program directly, outside the queue.
 
+## The keychain and dialogs on macOS
+
+A job can use your login session, such as the keychain (`git push` over HTTPS) and dialogs, if qrun's daemon was started while you were logged in at the Mac. If it was started
+outside that session, over SSH or in the middle of a login, `qrun run` and `qrun submit` say so. It then ends by itself once no job has run or waited for 20 seconds, and the next qrun
+command, outside an agent's sandbox, starts it inside. If your queue is never empty that long, the `kill` command in the README does it at once, but it kills the running jobs.
+
 ## Logging out
 
 A logout ends the daemon and kills the running jobs, on macOS and on Linux with systemd. On Linux that is about 10 seconds after your last session has closed, so also

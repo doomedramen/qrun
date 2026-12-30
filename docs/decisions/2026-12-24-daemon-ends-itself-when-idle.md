@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | agent |
 | Ticket | 2026-12-24-daemon-upgrade.md |
-| Status | accepted; "the lock file" is two locks since 2026-12-29-commands-lock-the-daemons-directory-too.md, and the daemon takes both |
+| Status | accepted; "the lock file" is two locks since 2026-12-29-commands-lock-the-daemons-directory-too.md, and the daemon takes both; the 10 minutes are 10 to 20 seconds for a daemon outside the login session of macOS since 2026-12-30-a-daemon-outside-the-login-session-ends-sooner.md |
 
 ## Decision
 

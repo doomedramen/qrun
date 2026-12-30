@@ -52,7 +52,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   that one is, exit 125.
 - It ends by itself once it has held no unfinished task for 10 minutes. Until then it runs
   until it is stopped, the user logs out of macOS, or the machine shuts down. It is not a login
-  item: the next command starts it again ("After an upgrade" says why it ends).
+  item: the next command starts it again ("After an upgrade" says why it ends). On macOS it ends sooner if it runs outside the
+  login session of a user who is logged in ("The login session on macOS").
 - On Linux with systemd a logout ends it too: about 10 seconds after the user's last session has closed, also one
   over SSH, systemd ends the user manager and with it the daemon. A running job is killed (exit 137), queued ones go
   on with the next command. After `loginctl enable-linger` the daemon and its jobs go on after the logout. A
@@ -78,8 +79,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   load ([finding](../research/2026-12-24-queued-job-priority.md)). If launchd refuses,
   as it does to a caller inside a sandbox, qrun does not fall back to a plain process: it
   prints one line and exits 125 (see "Errors").
-  - The domain is `gui/<uid>`, or `user/<uid>` where nobody is logged in graphically, as
-    over SSH.
+  - The domain is `gui/<uid>`, or `user/<uid>` where the user is not logged in graphically, as
+    over SSH (see [below](#the-login-session-on-macos)).
   - The label is `dev.qrun.daemon.` and a hash of the path of the daemon's directory, so
     each `QRUN_HOME` has its own. The definition is `launchd.plist` in that directory.
     Nothing is written to `~/Library/LaunchAgents`.
@@ -527,6 +528,35 @@ Queued jobs are kept, as above.
 ([Decision](../decisions/2026-12-24-end-jobs-of-a-dead-daemon.md),
 [setuid programs](../decisions/2026-12-24-setuid-programs-and-the-kept-queue-file.md).)
 
+## The login session on macOS
+
+A job can use the login session of the user, such as the keychain and dialogs, only if the daemon runs in it, in the domain `gui/UID`. While the user is not
+logged in graphically there is no such domain, and the daemon is started in `user/UID`. That is so for somebody who works over SSH only, and for a moment at each logout
+and login. There `launchctl managername` prints `Background` in a job, not `Aqua`, and a `git push` that needs the keychain fails with `-25308`.
+
+If the user is logged in and the daemon is outside, it gets inside without losing a job
+([decision](../decisions/2026-12-30-a-daemon-outside-the-login-session-ends-sooner.md)):
+
+- It ends by itself 10 to 20 seconds after its last unfinished task, and the next command starts it inside. Ids, results and what a job has started in a session or group of its
+  own stay. While a job runs or waits, it stays where it is.
+- Until then each `run` and `submit` queues its job and prints one line on stderr. `status` and the other commands do not. The daemon of an older qrun stays for
+  its 10 minutes, and the line says that.
+
+  ```text
+  qrun: jobs cannot use your login session (the keychain, dialogs), because the daemon was started outside it; once no job has run or waited for 20 seconds, the next qrun command outside a sandbox starts it inside
+  ```
+
+- If launchd does not take the daemon inside, because the caller is in a sandbox or the session is only just beginning, it is started outside again.
+- Where the user is not logged in graphically, nothing is printed, and the daemon stays for 10 minutes as everywhere.
+
+What counts is the user of the daemon, not the caller or who is at the screen:
+
+- A command over SSH, while the same user is logged in at the Mac, uses the same daemon, inside. Its jobs can use the keychain, which the SSH session itself
+  cannot, and a dialog appears on the screen of the Mac.
+- While another user is on the screen (fast user switching), the session of the first one goes on, so its daemon stays inside. A dialog waits there.
+- Screen sharing shows the session at the screen, or one of its own for another user, who then has a daemon inside that.
+- A keychain that is locked stays locked for a job too.
+
 ## After an upgrade
 
 The user has nothing to do. A daemon that an older qrun started finishes the jobs it holds,
@@ -671,6 +701,12 @@ Linux). In `src/launch.rs`: `a_detached_process_has_the_usual_umask_and_signals`
 `src/launch.rs`, on both: `macos_always_uses_launchd_and_linux_systemd_if_it_answers`,
 `the_user_domain_is_used_without_a_graphical_login`, `each_directory_has_its_own_label_that_never_changes`,
 `the_definition_escapes_paths_and_asks_for_full_priority`.
+
+"The login session on macOS", with a daemon that is put into `user/UID` on purpose, and only where the user is logged in graphically:
+`a_daemon_outside_the_login_session_makes_room_for_one_inside` (also that it stays while it has a job, and keeps ids, results and what has left its job),
+`a_sandboxed_command_starts_the_daemon_outside_the_login_session_again`, `the_session_of_an_older_daemon_is_known_too`. In `src/daemon.rs`:
+`a_note_on_the_session_counts_only_for_its_daemon`, `only_a_daemon_outside_a_session_that_is_there_moves`, `the_line_on_the_session_says_how_long_the_daemon_stays`. In `src/launch.rs`:
+`what_is_unloaded_always_names_a_job`, `only_a_job_of_qrun_is_unloaded`.
 
 "How it is launched", Linux only: `each_home_has_its_own_daemon` (a unit of its own, or a session),
 `a_harness_that_ends_a_command_with_all_its_descendants_ends_no_job`,
@@ -824,6 +860,9 @@ Not tested:
 - A logout from Linux with systemd, with and without `enable-linger`: it takes a user who logs in and out. By hand in
   [this ticket](../../tickets/done/2026-12/2026-12-24-linux-daemon-outlives-its-caller.md). A logout from macOS, a shutdown
   and a restart of the machine: they would end the tests too, and were not tried.
+- "The login session on macOS": not tried at all are a real logout and login with a daemon, a login over SSH (only a caller in a job outside the session, by hand), fast user
+  switching, screen sharing, and a Mac where the user is not logged in graphically. What is said about them follows from the domains of launchd. That a job inside reads the
+  keychain was not tried either, only that it is in the session (`Aqua`).
 - A system service, with and without lingering and with a `/tmp` of its own, cron, `sudo -u`, the line that names the service, and a user manager that
   hangs: it takes root. By hand in the ticket `2026-12-29-daemon-of-a-system-service-dies-with-it.md`.
 - Another user and `sudo`: the tests have one user and no password. By hand in a container, with root under a `sudo` that keeps

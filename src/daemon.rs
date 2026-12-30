@@ -678,10 +678,16 @@ pub fn outside_login() -> String {
             None => return String::new(),
         },
     };
-    match outside && launch::is_logged_in() {
+    match can_move_inside(outside, launch::is_logged_in) {
         true => outside_line(limit),
         false => String::new(),
     }
+}
+
+/// Whether there is a login session that the daemon should be in and is not. Without one, as over SSH only, it is where
+/// it belongs.
+fn can_move_inside(outside: bool, logged_in: impl FnOnce() -> bool) -> bool {
+    outside && logged_in()
 }
 
 fn outside_line(limit: Duration) -> String {
@@ -724,7 +730,9 @@ fn end_when_idle(lock: &File, outside: bool) {
                 continue;
             }
             let idle_for = since.elapsed();
-            if idle_for < limit && !(outside && idle_for >= pause && launch::is_logged_in()) {
+            if idle_for < limit
+                && !(idle_for >= pause && can_move_inside(outside, launch::is_logged_in))
+            {
                 continue;
             }
             // Whoever queues a job holds this lock. So none can come between the last look and the
@@ -928,6 +936,14 @@ mod tests {
         for text in ["12 outside", "", "1", "1 ", "1 out", "x inside"] {
             assert_eq!(noted_session(text, 1), None, "{text}");
         }
+    }
+
+    #[test]
+    fn only_a_daemon_outside_a_session_that_is_there_moves() {
+        assert!(can_move_inside(true, || true));
+        assert!(!can_move_inside(true, || false));
+        // launchd is not asked.
+        assert!(!can_move_inside(false, || unreachable!()));
     }
 
     #[test]
