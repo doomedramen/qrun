@@ -9175,7 +9175,19 @@ mod linux {
                         }
                     }
                     let o = status(&e, with_manager).output().unwrap();
-                    assert_names_the_lost_daemon(&o, &lost.0);
+                    match way {
+                        "moved" => {
+                            assert_one_error_line(&o, 2);
+                            let away = e.home.canonicalize().unwrap().join("away");
+                            let said = format!(
+                                "moved to {}: move it back; kill {} ends it",
+                                away.display(),
+                                lost.0
+                            );
+                            assert!(err(&o).contains(&said), "{}", err(&o));
+                        }
+                        _ => assert_names_the_lost_daemon(&o, &lost.0),
+                    }
                     assert!(lost.lives(), "it was stopped");
                     assert_eq!(e.daemon_pid(), None);
 
