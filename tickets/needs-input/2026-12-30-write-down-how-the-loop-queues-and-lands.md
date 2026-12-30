@@ -1,0 +1,50 @@
+---
+title: Decide in which queue group the loop runs its suites, and when a full suite may be left out
+status: needs-input
+milestone: 3. Released
+priority: P2
+area: tests
+created: 2026-12-30
+raised-by: agent
+owner: unassigned
+branch:
+rejections: 0
+---
+
+## Problem
+
+The full suite is asked for more often than it tells something new, and by the written rules it waits in a group that all projects on this machine share. Measured over six days
+([finding](../../docs/research/2026-12-30-tune-up.md)):
+
+- In the group `heavy` a full suite on the Mac waited 39 minutes on average since 2026-12-27, in `qrun-mac` 1 minute. All suites together waited 99 hours for 7.8 hours of running.
+- The loop has used `qrun-mac` and `qrun-linux` since 2026-12-29, but `.loop/config.toml`, `.loop/local.md` and "Dogfooding" in `docs/architecture.md` still say `heavy`. Who follows them waits again.
+- The price of the own groups: the suite runs beside the heavy jobs of other projects. It took 206 s in place of 87 s, and 16 of 37 failed in place of 13 of 64. That day was also the busiest one, so not all of it is due to the groups.
+- 24 full suites ran for research branches until 2026-12-27. All passed.
+- About 51 full suites on the Mac (an estimate) ran on code that had passed already. Three failed, each by an unreliable test. One of the three led to a real fault of qrun.
+- On 2026-12-29 stacks of up to seven branches landed with one suite on each system. The merger's brief says one branch at a time.
+
+## Question
+
+May these entries go into `.loop/local.md`? Each can be answered by itself.
+
+1. **Groups of the loop's own.** Full suites run in `qrun-mac` and `qrun-linux`, each with a limit of 1, and no longer in `heavy`.
+   This changes what you decided on 2026-12-24, that heavy jobs of different projects never overlap ([decision](../../docs/decisions/2026-12-24-dogfood-the-queue.md)): a benchmark of another project would then run beside our suite.
+   - a. Yes (recommended, if no other project measures times in `heavy`).
+   - b. No: back to `heavy`, with the long waits and fewer failures.
+2. **Several finished branches land with one suite** (recommended: yes). The merger stacks approved branches and runs the checks once on top, on each system. If a check fails, it lands the branches one by one.
+3. **A branch that changes only files in `docs/`, `tickets/`, `milestones/` and `.loop/`, or `STATUS.md` and `ROADMAP.md`, needs `cargo test --test docs` only** (recommended: yes). The one other test that reads a doc is in `tests/integration.rs`
+   (`docs/using.md`, the constant `DETACH`), so a branch that changes that file runs the integration tests too.
+4. **The reviewer does not repeat a full suite that passed on the same commit** (recommended: yes). The reviewer looks the result up by the task number in the log, and runs the ticket's own tests, also without the change. The merger's suite stays.
+   What is lost: a second chance to meet an unreliable test.
+5. **After a push the merger looks at the last finished CI run of `main`** (`gh run list --branch main`) (recommended: yes). A failed test gets a ticket. If GitHub had no machine, `gh run rerun ID --failed`. Today no brief tells anyone to look.
+
+## Answer
+
+## Acceptance criteria
+
+- [ ] What was answered with yes stands in `.loop/local.md`. The prefix in `.loop/config.toml`, "Dogfooding" in the architecture and `docs/checks.md` agree with it, and a decision record names the human.
+- [ ] Measured again at the next tune-up: the mean wait of a full suite, the full suites for each closed ticket (2.9 on the Mac now), and the share that fails.
+
+## Log
+
+- 2026-12-30: filed by the tune-up.

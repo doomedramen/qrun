@@ -34,3 +34,4 @@ A test that fails without a fault costs a full run each time, and hides a real o
 ## Log
 
 - 2026-12-29: filed by the implementer of `2026-12-27-lock-file-deleted-while-in-use.md`.
+- 2026-12-30, tune-up: `inside_a_job_only_a_wait_for_itself_is_refused` also failed a full suite on the Mac, on 2026-12-27 (branch `2026-12-26-log-says-that-a-job-has-not-ended`). So it is not only Linux ([finding](../../docs/research/2026-12-30-tune-up.md)).

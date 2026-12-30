@@ -100,6 +100,7 @@ link to the finding. Read this before starting, so that research builds on what 
 known and does not repeat it.
 
 - 2026-12-30, track benchmark isolation: an agent compares two versions the way the README says; can it trust the number? [Finding](2026-12-30-the-readmes-own-comparison.md)
+- 2026-12-30, tune-up: what do building, testing and waiting cost, and what should run when? [Finding](2026-12-30-tune-up.md)
 - 2026-12-29, track CLI release practice: what will strangers build on from 0.2.0 on, is each of it the way we want it, and does a waiting queue survive the way to the next version and back? [Finding](2026-12-29-what-binds-us-after-the-release.md)
 - 2026-12-29, track agent harness conventions: what does each well-known harness do with a tool that takes long, and does `docs/agents.md` still say it rightly? [Finding](2026-12-29-harnesses-that-kill-a-wait.md)
 - 2026-12-29, asked for by the orchestrator: what do six bug hunters find before the first release, and what of it has to be mended first? [Finding](2026-12-29-bug-hunt-before-the-first-release.md)

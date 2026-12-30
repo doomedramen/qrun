@@ -42,3 +42,5 @@ a machine.
 
 ## Log
 
+- 2026-12-30, tune-up: 15 of the 48 full suites on the Mac on 2026-12-29 had a failing test or ran out of time, 64 of 160 minutes; two of these four tests failed one of them (14:04 UTC, branch `2026-12-29-hidden-proc-lets-a-cancelled-job-go-on`). At least four
+  failures of this kind led to real faults of qrun, so the second criterion matters most ([finding](../../docs/research/2026-12-30-tune-up.md)).
