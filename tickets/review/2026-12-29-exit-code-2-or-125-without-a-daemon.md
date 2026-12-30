@@ -35,12 +35,12 @@ Which code should it be when the queue cannot be reached?
 
 ## Acceptance criteria
 
-- [ ] Every command that ended with 2 of its own ends with 125, with the same line on stderr as before. No code of qrun's own is 2 any more. A job that ends with 2 still gives 2.
-- [ ] A test shows both: `run` without a queue that can be reached ends with 125, and a job's own 2 is passed on.
-- [ ] `docs/architecture.md`, `docs/using.md`, the feature docs, the README and `src/instructions.md` say 125, and none still names 2 as a code of qrun. Records of the past (`docs/decisions/`, `docs/research/`, closed tickets) keep their text.
-- [ ] A decision record, made by the human, with the option not taken.
-- [ ] What an agent does with an older block ("After 2 or 125 read the message") stays right.
-- [ ] Open tickets whose criteria ask for exit 2 say 125.
+- [x] Every command that ended with 2 of its own ends with 125, with the same line on stderr as before. No code of qrun's own is 2 any more. A job that ends with 2 still gives 2.
+- [x] A test shows both: `run` without a queue that can be reached ends with 125, and a job's own 2 is passed on.
+- [x] `docs/architecture.md`, `docs/using.md`, the feature docs, the README and `src/instructions.md` say 125, and none still names 2 as a code of qrun. Records of the past (`docs/decisions/`, `docs/research/`, closed tickets) keep their text.
+- [x] A decision record, made by the human, with the option not taken.
+- [x] What an agent does with an older block ("After 2 or 125 read the message") stays right.
+- [x] Open tickets whose criteria ask for exit 2 say 125.
 
 ## Notes
 
@@ -51,3 +51,15 @@ Which code should it be when the queue cannot be reached?
 
 - 2026-12-29: filed by the research turn on CLI release practice.
 - 2026-12-29: answered by the human, moved to `open/`. Best done when no other branch that adds an exit 2 is in flight.
+- 2026-12-30: built. Every error of qrun ends with 125 (`src/main.rs`). Inside the program the two kinds stay apart, because `run`, `wait` and `cancel` go on
+  differently when the daemon is gone: `Error::DAEMON` is now a kind (`Code::Daemon`) and no number. `e.code == Error::DAEMON` reads as before.
+  - The hidden `qrun daemon` ended with 2 in one case, a folder of another user, and now ends with 125 too. Nothing goes by its code: launchd and systemd get no rule
+    that depends on it, and the line `it ended at once (exit status: ...)` only prints it. So that line can say 125 where it said 2.
+  - The 2 of a job, of `getent`, of a shell and of the usage errors of `scripts/release` and `scripts/licences` stay.
+  - An older block, "After 2 or 125 read the message": 125 is in it, and a 2 without a result line can only come from an older qrun. Right for both.
+  - Open tickets: two criteria now say 125. What others say was seen with exit 2 stays as it was seen. No text of the two other tickets in progress was touched.
+  - Decision: `docs/decisions/2026-12-29-exit-125-when-the-queue-cannot-be-reached.md`.
+- 2026-12-30: evidence, on macOS. Not run on Linux; the merger does.
+  - New test `only_a_job_ends_with_2`: fails with the old codes put back in `src/main.rs` (`left: Some(2)`, `right: Some(125)`), passes with the change (2 s).
+  - `cargo build`: ok (1m58s, from nothing). `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: ok (47 s).
+  - `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: ok, exit 0, waited 0 s, ran 2m03s; 290 integration tests and 180 unit tests, none failed.
