@@ -23,6 +23,10 @@ of the loop never replaces this file, and the human may edit it at any time.
   `launchctl bootout` in the header of `scripts/overlap-demo.sh`. Take the process id and the
   label from the files in your own folder, never by guessing which daemon looks new: other
   agents' trials and test runs start daemons that look just like yours.
+- Every role: never run `launchctl bootout` unless the label matches `^dev\.qrun\.daemon\.[0-9a-f]+$`, checked by the
+  script itself right before the call. With an empty label, `launchctl bootout gui/UID/` ends the whole login session of
+  the human: every app, every agent and the shared queue. A trial script did that on 2026-12-30. The check to copy is the
+  one in `clean` of `scripts/overlap-demo.sh`; a variable that is only "not empty" is not enough.
 - Merger brief: here, after each merge that changes code, the merger also runs these in the main
   checkout, one by one (none of them is a heavy command):
   1. `cargo build --release`, so that `scripts/q` finds a `qrun` built from the new `main`.

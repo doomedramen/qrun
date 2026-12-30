@@ -14,6 +14,7 @@
 # seconds; one that waits would start the daemon again). Then:
 #   kill "$(cat DIR/daemon/pueue.pid)"
 #   launchctl bootout "gui/$(id -u)/LABEL"     (only macOS; LABEL is in DIR/daemon/launchd.plist)
+#     Type the whole LABEL, dev.qrun.daemon.HEX. With an empty one this command logs you out.
 #   rm -r DIR
 
 # The time in milliseconds, and as a clock shows it.
@@ -78,9 +79,12 @@ clean() {
     plist=$dir/daemon/launchd.plist
     if [ -f "$plist" ]; then
         label=$(sed -n 's:.*<key>Label</key><string>\(.*\)</string>.*:\1:p' "$plist")
-        for domain in gui user; do
-            launchctl bootout "$domain/$(id -u)/$label" 2>/dev/null
-        done
+        # Without a label, bootout would end the whole login session of the user.
+        case $label in dev.qrun.daemon.*) hex=${label#dev.qrun.daemon.} ;; *) hex= ;; esac
+        case $hex in
+        '' | *[!0-9a-f]*) echo "no label of a qrun daemon in $plist: nothing unloaded" >&2 ;;
+        *) for domain in gui user; do launchctl bootout "$domain/$(id -u)/$label" 2>/dev/null; done ;;
+        esac
     fi
     rm -rf "$dir"
 }
