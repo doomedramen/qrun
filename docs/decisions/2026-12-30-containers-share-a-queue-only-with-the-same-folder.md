@@ -18,9 +18,10 @@ On Linux a command can use the queue of a daemon in another container, sandbox o
      one of them cannot tell, all is as before.
 2. **`cancel`.** Where the numbers in the records do not count for the command, it asks the daemon to end what `timeout` and the like have put into groups of their own, by a file
    `jobs/DIR/cancel.PGID` and a byte into the pipe `jobs/DIR/cancel`. The daemon does that as `cancel` does it, and removes the file.
-3. **After a crash.** The daemon holds a shared lock on `jobs/DIR/alive`, on a descriptor that all jobs inherit. The next daemon tries the lock if the numbers do not count for it.
-   While something holds it, no job starts: one line, exit 125, which says to run `qrun status` where the dead daemon ran, or to end that container. If it is free, the
-   jobs are gone. A container that was started again or replaced finds it free. No such line says `kill`.
+3. **After a crash.** The daemon locks the output file of each job as it starts (`flock`, shared), by the descriptor that pueue gives the job as stdout and stderr. So every process of the
+   job that still has one of the two holds the lock. An empty file `jobs/DIR/locks` says that the daemon does this. The next daemon tries the locks if the numbers do not
+   count for it. While something holds one, no job starts: one line, exit 125, which says to run `qrun status` where the dead daemon ran, or to end that container. If all are free, the
+   jobs are gone. A container that was started again or replaced finds them free. No such line says `kill`.
 
 This overturns one sentence of the [daemon doc](../features/daemon.md): of a folder that exists at the same path outside of a service with files of its own, it said that the job runs in
 that one. Such a job is refused now as well.
@@ -35,11 +36,12 @@ that one. Such a job is refused now as well.
 
 ## What the lock cannot do
 
-- A program that closes descriptors it does not know loses the lock (`sudo`, `ssh`, a child of Python's `subprocess`). The shell that started it mostly keeps it: `dash`, the `sh` of
-  Debian and Ubuntu, stayed in both trials. If all of a job have closed it, its daemon has crashed, and the next command comes from another PID namespace, the next job starts beside it.
-- What a job has detached (`setsid`) keeps the lock. It holds up the queue only if a job was running at the crash and the next command comes from another PID namespace. `qrun status`
-  where the daemon ran gets the queue going, as the line says.
-- A file system without locks: the daemon does not start there, because it needs one for `daemon.lock`. If only this lock fails, `alive` is removed, and all is as with an older qrun.
+- A job of which no process has the stdout or stderr that it was given is not seen: `exec PROGRAM >FILE 2>&1` as the whole job. If its daemon has crashed and the next command comes from
+  another PID namespace, the next job starts beside it. In the trials the job was seen with `sh -c 'PROGRAM >FILE 2>&1'`, with `dash` and with `bash` as `sh`, because a shell above it still had them.
+- The same goes for the moment between the start of a job and the lock, before pueue has saved that the job runs.
+- What a job has detached (`setsid`) without giving it an output of its own holds the lock too. It holds up the queue only if a job was running at the crash and the next command comes
+  from another PID namespace. `qrun status` where the daemon ran gets the queue going, as the line says.
+- A file system without locks: the daemon does not start there, because it needs one for `daemon.lock`. If only these locks fail, `locks` is removed, and all is as with an older qrun.
 
 ## Alternatives considered
 
@@ -48,6 +50,8 @@ that one. Such a job is refused now as well.
 - **Refuse other containers also for the same folder.** Safer: a test run could use another compiler than its caller thinks. But it works today, so there is a line instead.
 - **Compare the folder by device and inode.** Only the daemon could do that, for each job, after the command has attached to a job or queued it.
 - **`cancel` only says that something may go on.** Every `cancel` in a sandbox would say so, and the jobs would still overlap.
+- **A lock on a descriptor of its own that all jobs inherit.** Built first, and it held as well. But a job would see one more open descriptor, and it sees nothing of qrun today
+  (`a_job_does_not_notice_that_it_is_recorded`). `sudo` and the children of Python's `subprocess` close such a one, but keep stdout and stderr.
 - **A lock for each record.** The shell that writes it cannot lock, and `flock` is not everywhere.
 - **`getsid(N)`** to tell a hidden process group from the job: it counts in one PID namespace only.
 
@@ -56,7 +60,7 @@ that one. Such a job is refused now as well.
 - Not covered: `cancel` where the daemon itself sees the `/proc` of another PID namespace (started under `unshare --pid` without `--mount-proc`). It cannot find its own jobs, so what `timeout`
   runs goes on. After its crash the lock holds the next job.
 - Daemons of an older qrun have none of the three files. Until such a one has ended, all is as before. An older command does not look at the files.
-- Every job on Linux has one more open descriptor, 100 or the next free one, only to read. LVM's programs name such a descriptor on stderr.
+- pueue must have the output of a job open when it logs `Started task: `. It is pinned to an exact version, and tests fail if that changes.
 - Containers without a common folder cannot share a queue. With a `QRUN_HOME` for each, their jobs can overlap.
 - Updated: [daemon](../features/daemon.md) ("Containers and sandboxes that share a queue", "How it is launched", "Where `/proc` hides processes"), [run](../features/run.md),
   [cancel](../features/cancel.md), [architecture](../architecture.md), [installing](../installing.md).

@@ -419,7 +419,7 @@ impl Left {
         };
         Ok(Left {
             results: results::noted(dir)?,
-            // Without the lock the job is gone, or has closed it. Only a `/proc` from outside can show the latter.
+            // Without the lock the job is gone, or has closed its output. Only a `/proc` from outside can show the latter.
             family: family.filter(|f| held != Some(false) || is_shown(f)),
             away: held.filter(|h| *h).map(|_| (dir.into(), away)),
             records,
@@ -1072,7 +1072,7 @@ impl Marks<'_> {
         }
     }
 
-    /// Like `is_same_space`, `None` if one of the two is not known.
+    /// `None` if one of the two is not known, as for `is_same_space`.
     fn is_same_start(&self, now: &Boot) -> Option<bool> {
         Some(self.start? == now.start.as_deref()?)
     }
@@ -2482,15 +2482,16 @@ mod tests {
             from_inside: false,
         };
         let base = Dir::new("qrun-unit-away");
-        let dir = base.0.join(boot("m-5").dir_name(Some(7), 12));
-        fs::create_dir(&dir).unwrap();
+        let dir = base.0.join("jobs").join(boot("m-5").dir_name(Some(7), 12));
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir(base.0.join("task_logs")).unwrap();
         let read = |now: &Boot| {
             let left = Left::read(&dir, now).unwrap();
             (left.family.is_some(), left.away.is_some())
         };
         // Of an older qrun: as before.
         assert_eq!(read(&boot("m-6")), (true, false));
-        fs::write(dir.join("alive"), "").unwrap();
+        fs::write(dir.join("locks"), "").unwrap();
         assert_eq!(read(&boot("m-6")), (false, false));
         assert_eq!(read(&boot("m-5")), (true, false));
         // Started again, maybe with the same number for its namespace.
@@ -2501,8 +2502,8 @@ mod tests {
         };
         assert_eq!(read(&again), (false, false));
 
-        let holder = fs::File::open(dir.join("alive")).unwrap();
-        holder.lock_shared().unwrap();
+        let output = fs::File::create(base.0.join("task_logs/0.log")).unwrap();
+        output.lock_shared().unwrap();
         assert_eq!(read(&boot("m-6")), (true, true));
         assert_eq!(read(&boot("m-5")), (true, false));
         assert_eq!(read(&again), (false, true));

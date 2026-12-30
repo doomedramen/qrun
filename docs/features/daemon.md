@@ -300,12 +300,12 @@ that daemon runs, with its files and its process ids. ([Decision](../decisions/2
   daemon that died may still run in another PID namespace, such as that of another container; no job starts before it is gone: run qrun status where that daemon ran, which ends the
   job, or end that container`.
 - A container that was started again, or replaced by a new one on the same volume, goes on at once: the jobs of the old one ended with it.
-- What a job has detached (`setsid`) can bring the line about the crash too, if a job was running at the crash. What the line says helps then as well.
+- What a job has detached (`setsid`) can bring the line about the crash too, if it still has the output of the job and a job was running at the crash. What the line says helps then as well.
 
 Not covered:
 
-- A job of which every process has closed the descriptors that it did not know, as `sudo` does, is not noticed after a crash from another PID namespace, and the next job starts
-  beside it. The shell of the job mostly still has it.
+- A job is noticed after a crash from another PID namespace by its stdout and stderr. One that has given up both in all of its processes (`exec PROGRAM >FILE 2>&1` as the whole job) is not, and
+  the next job starts beside it.
 - A daemon that was itself started in a PID namespace with the `/proc` from outside cannot find its own jobs. `cancel` ends the process group of the job only. After a crash no job
   starts beside the old one: one line, exit 125, which says to end what the job runs, or the PID namespace.
 - With the daemon of an older qrun nothing of this section holds, and jobs can overlap or run with the files of the other container. It ends by itself (see [After an upgrade](#after-an-upgrade)).
@@ -702,9 +702,9 @@ the tests have no other user.
 "Containers and sandboxes that share a queue" (Linux, where the user may make the namespaces, which stand for containers): `a_job_never_runs_with_the_files_of_another_container`,
 `a_job_is_cancelled_as_a_whole_from_another_pid_namespace`, `no_job_starts_beside_that_of_a_dead_daemon_in_another_container`,
 `a_job_that_nobody_can_find_in_proc_holds_the_queue`. In `src/place.rs`: `two_containers_agree_on_a_folder_only_if_it_is_the_same_volume`,
-`a_sandbox_with_the_files_of_the_host_agrees_with_it`, `a_mount_hides_what_was_mounted_below_it`, `what_cannot_be_read_changes_nothing`, and on Linux
-`a_directory_tells_whether_something_of_its_daemon_lives`. In `src/jobs.rs`: `a_job_of_another_pid_namespace_counts_by_its_lock_alone`. Not tested: the line about other programs, a container that
-is started again or replaced, and a job that has closed its descriptors. By hand with Docker in the ticket `2026-12-29-containers-that-share-a-queue-overlap.md`.
+`a_sandbox_with_the_files_of_the_host_agrees_with_it`, `a_mount_hides_what_was_mounted_below_it`, `what_cannot_be_read_changes_nothing`,
+`a_lock_on_an_output_says_that_something_of_a_job_lives`. In `src/jobs.rs`: `a_job_of_another_pid_namespace_counts_by_its_lock_alone`. Not tested: the line about other programs, a container that
+is started again or replaced, and a job that has given up its output. By hand with Docker in the ticket `2026-12-29-containers-that-share-a-queue-overlap.md`.
 
 "What a job leaves running": `what_a_finished_job_leaves_is_ended_with_it`,
 `the_next_job_starts_once_nothing_is_left_of_the_one_before_it`,

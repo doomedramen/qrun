@@ -5,8 +5,9 @@
 //! A daemon on Linux keeps two files for this next to the records of its jobs (`jobs`):
 //!
 //! - `mounts`: its `/proc/self/mountinfo`. By it a command tells whether a path is the same folder there.
-//! - `alive`: locked by the daemon and, because they inherit the descriptor, by all that its jobs start. Such a lock
-//!   counts in every PID namespace of the machine, and ends with the last process that has it.
+//! - `locks`, which is empty: the daemon locks the output file of every job as it starts, by the descriptor that pueue has
+//!   given the job. The lock is that of the open file, so all of the job have it that still have its stdout or stderr. It
+//!   counts in every PID namespace of the machine, and ends with the last of them.
 //!
 //! macOS has neither containers nor PID namespaces, and no such file.
 use std::collections::BTreeSet;
@@ -20,12 +21,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const MOUNTS: &str = "mounts";
-const ALIVE: &str = "alive";
+const LOCKS: &str = "locks";
+/// Where pueue keeps the output of its tasks, in the daemon's directory.
+const OUTPUTS: &str = "task_logs";
 const OWN_MOUNTS: &str = "/proc/self/mountinfo";
 /// A machine can mount and unmount all the time, as one with many containers does.
 const MOUNTS_PAUSE: Duration = Duration::from_millis(100);
-/// The number of the inherited descriptor, or the next free one: a script of a job can use the low ones for itself.
-const HIGH: i32 = 100;
 /// Where the programs of a system are. A sandbox makes a `/` of its own, but shows these.
 const SYSTEM: [&str; 3] = ["/", "/usr", "/nix/store"];
 
@@ -160,10 +161,7 @@ pub fn keep(dir: &Path) {
     if cfg!(target_os = "macos") {
         return;
     }
-    if hold(dir).is_err() {
-        // It would say that no job lives.
-        let _ = fs::remove_file(dir.join(ALIVE));
-    }
+    let _ = private().open(dir.join(LOCKS));
     let Ok(mut own) = File::open(OWN_MOUNTS) else {
         return;
     };
@@ -217,36 +215,64 @@ fn changes(mountinfo: &File) -> bool {
     }
 }
 
-/// Lock `alive` for as long as this process, or one that comes from it, lives. The lock is that of the open file, which
-/// all of them share.
-fn hold(dir: &Path) -> io::Result<()> {
-    let path = dir.join(ALIVE);
-    private().open(&path)?;
-    // Not to write: every job has it.
-    let file = File::open(&path)?;
-    file.lock_shared()?;
-    let dup = |from: i32| {
-        // SAFETY: no pointers. Unlike those of the standard library, the new descriptor is inherited.
-        unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD, from) }
-    };
-    // The limit on open files can be lower.
-    if dup(HIGH) < 0 && dup(3) < 0 {
-        return Err(io::Error::last_os_error());
+/// Lock the output of the job that has just started. pueue calls this, by its log, while it still has the file open
+/// itself. `dir` is where the jobs of this daemon record themselves.
+pub fn lock_output(dir: &Path) {
+    if cfg!(target_os = "macos") || !dir.join(LOCKS).exists() {
+        return;
     }
-    Ok(())
+    if !matches!(lock_open_outputs(), Ok(true)) {
+        // It would say that this job is gone.
+        let _ = fs::remove_file(dir.join(LOCKS));
+    }
 }
 
-/// Whether the daemon of this directory or something that comes from it lives, in whichever PID namespace. What has
-/// closed all descriptors that it did not know, as `sudo` does, is not seen. `None` if the directory does not tell.
-pub fn is_held(dir: &Path) -> Option<bool> {
-    let mut open = OpenOptions::new();
-    // A network disk locks a file for one process only if that one may write to it.
-    let file = open.read(true).write(true).open(dir.join(ALIVE)).ok()?;
-    match file.try_lock() {
-        Ok(()) => Some(false),
-        Err(TryLockError::WouldBlock) => Some(true),
-        Err(TryLockError::Error(_)) => None,
+/// False if there is none.
+fn lock_open_outputs() -> io::Result<bool> {
+    let mut found = false;
+    for entry in fs::read_dir("/proc/self/fd")?.flatten() {
+        let number = entry.file_name().to_str().and_then(|n| n.parse().ok());
+        // Another thread can have closed it by now.
+        let (Some(number), Ok(path)) = (number, fs::read_link(entry.path())) else {
+            continue;
+        };
+        if !is_output(&path) {
+            continue;
+        }
+        // SAFETY: no pointers. If the number belongs to another file by now, that one is locked until it is closed, and
+        // nobody but `is_held` asks for a lock that this one is in the way of.
+        if unsafe { libc::flock(number, libc::LOCK_SH | libc::LOCK_NB) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        found = true;
     }
+    Ok(found)
+}
+
+fn is_output(path: &Path) -> bool {
+    let folder = path.parent().and_then(Path::file_name);
+    folder.is_some_and(|f| f == OUTPUTS) && path.extension().is_some_and(|e| e == "log")
+}
+
+/// Whether something of a job lives that this daemon, or one before it, had started, in whichever PID namespace. What has
+/// neither the stdout nor the stderr of the job any more is not seen. `None` if the daemon did not lock them. `dir` is
+/// where its jobs recorded themselves.
+pub fn is_held(dir: &Path) -> Option<bool> {
+    dir.join(LOCKS).symlink_metadata().ok()?;
+    let outputs = dir.parent()?.parent()?.join(OUTPUTS);
+    let mut held = false;
+    for entry in fs::read_dir(outputs).ok()?.flatten() {
+        let path = entry.path();
+        if !is_output(&path) {
+            continue;
+        }
+        // pueue removes the output of a task that was collected.
+        let Ok(file) = OpenOptions::new().read(true).write(true).open(path) else {
+            continue;
+        };
+        held |= matches!(file.try_lock(), Err(TryLockError::WouldBlock));
+    }
+    Some(held)
 }
 
 #[cfg(test)]
@@ -343,18 +369,19 @@ mod tests {
         assert_eq!(unescape(br"/a\134\011b"), OsString::from("/a\\\tb"));
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
-    fn a_directory_tells_whether_something_of_its_daemon_lives() {
-        let dir = std::env::temp_dir().join(format!("qrun-unit-alive-{}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
-        let unmarked = is_held(&dir);
-        fs::write(dir.join(ALIVE), "").unwrap();
+    fn a_lock_on_an_output_says_that_something_of_a_job_lives() {
+        let base = std::env::temp_dir().join(format!("qrun-unit-locks-{}", std::process::id()));
+        let dir = base.join("jobs/x");
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir(base.join(OUTPUTS)).unwrap();
+        let output = File::create(base.join(OUTPUTS).join("0.log")).unwrap();
+        let of_older_qrun = is_held(&dir);
+        fs::write(dir.join(LOCKS), "").unwrap();
         let free = is_held(&dir);
-        // Until this process ends, and the other programs that the tests start meanwhile.
-        hold(&dir).unwrap();
+        output.lock_shared().unwrap();
         let held = is_held(&dir);
-        let _ = fs::remove_dir_all(&dir);
-        assert_eq!((unmarked, free, held), (None, Some(false), Some(true)));
+        let _ = fs::remove_dir_all(&base);
+        assert_eq!((of_older_qrun, free, held), (None, Some(false), Some(true)));
     }
 }
