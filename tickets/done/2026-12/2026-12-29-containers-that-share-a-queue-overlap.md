@@ -1,6 +1,6 @@
 ---
 title: Keep the jobs of two containers that share one QRUN_HOME apart
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: daemon
@@ -162,3 +162,4 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
   Only tests changed in `src/place.rs`: lines for a renamed folder on tmpfs and on xfs, and `another_path_on_another_disk_is_another_folder_if_the_time_is_not_known`. With `tmpfs` or `xfs` taken out of `NO_SNAPSHOTS` the line of each fails, and
   with `same_path` taken out of the case with an unknown time the new test fails (1 of 15 each time).
   `cargo test --lib place`: 15 passed, 0.2 s. `cargo test --test docs`: 5 passed, 0.8 s. `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` on macOS: clean. No full suite, as the review asked; the merger runs it.
+- 2026-12-30, merger: closed. Containers that share one QRUN_HOME no longer run two jobs at once or a job with the files of another container. Review: approved with changes, which are made. Checks: build, clippy, fmt and the full suite on macOS and Linux, on the top of the stack this was merged with.
