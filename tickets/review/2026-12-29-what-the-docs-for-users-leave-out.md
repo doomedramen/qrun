@@ -1,6 +1,6 @@
 ---
 title: Say in the docs for users what a stranger trips over
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: docs
