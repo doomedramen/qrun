@@ -64,3 +64,4 @@ rejections: 0
   - macOS: `cargo build` exit 0 (2.5 s), `cargo clippy --all-targets -- -D warnings` exit 0 (1.4 s), `cargo fmt --check` exit 0 (0.3 s).
   - macOS: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast`: task 1818 ok, waited 0.2 s, ran 2m08s.
   - Linux (`qrun-linux`), task 1819 ok, waited 0.2 s, ran 2m06s: clippy exit 0 (14 s), `timeout 600 cargo test --no-fail-fast` exit 0 (111 s).
+- 2026-12-30, merger: the human said yes to `repeat.yml`. The commit "Start jobs without a machine again by itself" from `repeat-runs-without-a-machine` landed on `main`, the workflow byte for byte as reviewed.

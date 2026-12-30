@@ -25,7 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
-- A push to `main` ends the unfinished CI run of the push before it, and `scripts/ci` tells a run without a machine on GitHub from a failed check.
+- A push to `main` ends the unfinished CI run of the push before it, and `scripts/ci` tells a run without a machine on GitHub from a failed check. Jobs that got no machine are started again by themselves.
 - The note on a run attached to a running job says that it may miss edits since it began, and the docs say that a job reads its files as it runs, not when it is queued.
 - A daemon stays in its own folder: after a move of the folder or a turned link it no longer writes into the queue that took its place.
 - The README's comparison of two versions stops at a failure and prints a time for each run, and the docs for users say what `ran` cannot measure.

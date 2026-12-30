@@ -3,15 +3,17 @@
 | Field | Value |
 |---|---|
 | Date | 2026-12-30 |
-| Made by | agent |
+| Made by | agent, approved by the human |
 | Ticket | 2026-12-30-a-red-ci-on-main-means-a-fault.md |
-| Status | to review |
+| Status | accepted |
 
 ## Decision
 
 1. `.github/workflows/repeat.yml` runs `scripts/ci repeat ID` each time a run of `CI` or `Release` ends red. What that repeats, and what not, is in
    [the decision before this one](2026-12-30-a-job-without-a-machine-is-started-again.md).
 2. For this, the token of that workflow may write to "actions" (start, stop and delete runs). It runs the script of `main` and reads no code of the run it looks at.
+
+The human approved it on 2026-12-30: `repeat.yml` may be added to the public repository.
 
 ## Why
 
