@@ -8842,7 +8842,7 @@ mod linux {
             inside() { unshare --pid --fork "$qrun" status >&2; }
             qrun=$0
             crash || exit 98
-            inside; [ $? = 2 ] || exit 97
+            inside; [ $? = 125 ] || exit 97
             lives || exit 96
             "$qrun" status >&2 || exit 95
             gone || exit 94
@@ -8854,7 +8854,7 @@ mod linux {
             within_10s gone || exit 91
             # Nothing shows any more that the job has ended.
             mount --bind /dev/null /proc/1/stat || exit 90
-            inside; [ $? = 2 ] || exit 89
+            inside; [ $? = 125 ] || exit 89
             umount /proc/1/stat || exit 88
             inside || exit 87"#;
         let mut program = vec!["env", "-u", "XDG_RUNTIME_DIR"];
