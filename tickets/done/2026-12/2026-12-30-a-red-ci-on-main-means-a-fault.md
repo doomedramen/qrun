@@ -1,6 +1,6 @@
 ---
 title: Make a red CI on main mean a fault
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: release
@@ -57,3 +57,6 @@ rejections: 0
   The second, "Start jobs without a machine again by itself", has `repeat.yml`, its test, its own decision record and its places in the docs. It can be left out as long as the human
   has not answered; the entry above describes both together. Without it, somebody runs `scripts/ci repeat ID`, and point 1 under "Open" falls away.
   I looked at SimoHypers/limusic, run 52607989458: tries 2 to 8 were started by `github-actions[bot]`, 15 minutes apart, and none got a Mac.
+- 2026-12-30, merger: closed. Review approved. Landed: the commit without `repeat.yml`. A push ends the unfinished CI run of an older push, `scripts/ci` tells a missing machine from a failed check, and the docs say what to do.
+  - **Open point for the next tune-up**: the last criterion (two weeks later, the share of red runs without a failed step, now 29 of 104) is not met yet and can only be met later.
+  - **The automatic restart waits for the human** on the branch `repeat-runs-without-a-machine` (`repeat.yml`, which would act on GitHub by itself). Until then `scripts/ci repeat ID` is run by hand.
