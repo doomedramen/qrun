@@ -25,14 +25,14 @@ leads to wrong numbers (measured in `docs/research/2026-12-30-the-readmes-own-co
 
 ## Acceptance criteria
 
-- [ ] The example in the README fails if a version fails, prints a time for each run, and makes 10 rounds. Tried on macOS:
+- [x] The example in the README fails if a version fails, prints a time for each run, and makes 10 rounds. Tried on macOS:
       `qrun run -- sh -ec 'for i in 1 2 3 4 5 6 7 8 9 10; do /usr/bin/time -p ./old; /usr/bin/time -p ./new; done >/dev/null'`.
-- [ ] The example was run with two programs that work (all rounds are in the output, without `--tail`) and with a first one that fails (not `ok`), on macOS and on Linux. On Ubuntu and Debian
+- [x] The example was run with two programs that work (all rounds are in the output, without `--tail`) and with a first one that fails (not `ok`), on macOS and on Linux. On Ubuntu and Debian
       `/usr/bin/time` needs the package `time`; the README says so in a few words or links to the line in `docs/agents.md`.
-- [ ] The section says that queued jobs are kept apart within one group, and names Criterion's comparison with an earlier run beside `hyperfine A B`.
-- [ ] `docs/using.md` says that `ran` is up to 0.3 s too long, more on a busy machine, and that short things are timed inside the job. The README does not contradict it.
-- [ ] The section of the README grows by at most 4 lines. The block for agents (`src/instructions.md`) is not changed.
-- [ ] `cargo test --test docs` passes.
+- [x] The section says that queued jobs are kept apart within one group, and names Criterion's comparison with an earlier run beside `hyperfine A B`.
+- [x] `docs/using.md` says that `ran` is up to 0.3 s too long, more on a busy machine, and that short things are timed inside the job. The README does not contradict it.
+- [x] The section of the README grows by at most 4 lines. The block for agents (`src/instructions.md`) is not changed.
+- [x] `cargo test --test docs` passes.
 
 ## Notes
 
@@ -43,3 +43,19 @@ leads to wrong numbers (measured in `docs/research/2026-12-30-the-readmes-own-co
 ## Log
 
 - 2026-12-30: filed from research turn 148.
+- 2026-12-30, implementer: `README.md` and `docs/using.md`, words only.
+  - The line differs from the one in the first criterion: `qrun run -- bash -ec 'for i in {1..10}; do time -p ./old; time -p ./new; done >/dev/null'`. `time` is a word of bash
+    itself, so Ubuntu and Debian need no package, and the README says nothing about one. It needs bash, which a small system such as Alpine may not have.
+  - Tried as it stands in the README, called from zsh, bash and sh, each with a `QRUN_HOME` of its own; `good` sleeps 0.1 s and prints a line, `bad` ends with 3. The same in all three shells:
+
+    | `./old`, `./new` | macOS (bash 3.2, installed qrun) | Ubuntu 24.04 (bash 5.2, built from `main` 642a12d) |
+    |---|---|---|
+    | good, good | `ok (exit 0)`, 60 lines, 20 times | the same |
+    | bad, good | `failed (exit 3)`, no output | `failed (exit 3)`, 1 time |
+    | good, bad | `failed (exit 3)`, 1 time | `failed (exit 3)`, 2 times |
+    | missing, good | `failed (exit 1)`, `No such file or directory` | `failed (exit 127)`, the same message |
+
+    2 to 3 s for each call with two good programs, at most 1 s for the others.
+  - What the programs print to stderr stays in the output and can push the first rounds out of the 60 lines; they are in the log.
+  - The section grew by 3 lines. In the list at the top, `ran` is now "roughly the time of the job". `src/instructions.md` is unchanged.
+  - `CARGO_BUILD_JOBS=2 cargo test --locked --test docs`: 5 passed in 1.0 s, 82 s with the build. No full suite: no code changed.

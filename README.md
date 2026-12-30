@@ -40,7 +40,7 @@ qrun: task 12 ok (exit 0), waited 3.5s, ran 3.3s, log /Users/me/.cache/qrun/logs
 - **Little to read.** An agent gets the last 60 lines and one line with the result, not thousands of lines. The full
   output is in the log.
 - **The exit code is the job's own**, so scripts work as before.
-- **Waiting is not slowness.** `waited` is the time in the queue, `ran` the time of the job.
+- **Waiting is not slowness.** `waited` is the time in the queue, `ran` roughly the time of the job.
 - **The same command twice runs once.** If it is still queued or running in the same folder, the second caller gets the
   result of the first.
 
@@ -158,10 +158,13 @@ So an agent makes one call and stays with it, or ends its turn if its harness wa
 
 ## Benchmarks you can trust
 
-- qrun keeps queued jobs apart, not what runs beside the queue. A build of another agent [made a benchmark take 1.3 to 2.2 times as long](https://github.com/doomedramen/qrun/blob/main/docs/research/2026-12-27-a-build-beside-the-benchmark.md).
+- qrun keeps the queued jobs of one group apart, not what runs in another group or beside the queue. A build of another agent [made a benchmark take 1.3 to 2.2 times as long](https://github.com/doomedramen/qrun/blob/main/docs/research/2026-12-27-a-build-beside-the-benchmark.md).
   In a project that benchmarks, tell all agents to queue their builds too.
-- Compare two versions in one job, in turns: `qrun run -- sh -c 'for i in 1 2 3; do ./old; ./new; done'`.
-  `hyperfine A B` finishes A before it starts B, and the machine can change in between.
+- Compare two versions in one job, in turns:
+  `qrun run -- bash -ec 'for i in {1..10}; do time -p ./old; time -p ./new; done >/dev/null'`.
+  It prints a time for each run, and the job fails as soon as a version fails.
+  `hyperfine A B` finishes A before it starts B, and Criterion compares with an earlier run: the machine can change in between.
+- Do not compare by `ran`: it is [too coarse for short jobs](https://github.com/doomedramen/qrun/blob/main/docs/using.md#what-run-and-wait-print).
 - On a Mac, turn Low Power Mode off. Battery alone did no harm in [the one test we found](https://eclecticlight.co/2021/12/08/do-m1-pro-and-max-cpus-run-slower-on-battery/).
 
 ## Systems, upgrading, removing

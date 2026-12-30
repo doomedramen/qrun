@@ -32,6 +32,9 @@ at once.
 - Only the result line names the full log.
 - There is no colour unless stdout is a terminal (and `NO_COLOR` is unset).
 
+In the result line, `waited` is the time in the queue and `ran` that of the job. `ran` is up to 0.3 s too long, and more on a busy machine. So time
+short things inside the job: `qrun run -- bash -c 'time -p CMD'`.
+
 A task that is cancelled while it is still queued gives:
 
 ```
