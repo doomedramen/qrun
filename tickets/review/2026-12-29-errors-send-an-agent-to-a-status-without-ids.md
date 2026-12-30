@@ -25,10 +25,10 @@ fault (`2026-12-28-block-looks-for-jobs-in-a-status-without-ids.md`). Found by r
 
 ## Acceptance criteria
 
-- [ ] The three errors lead an agent to the ids whatever another caller did before, for example `(then qrun status --json shows it)`, or the log
+- [x] The three errors lead an agent to the ids whatever another caller did before, for example `(then qrun status --json shows it)`, or the log
       says why they stay.
-- [ ] `docs/features/cancel.md`, which quotes two of them, says the same.
-- [ ] When `status` prints its one line does not change.
+- [x] `docs/features/cancel.md`, which quotes two of them, says the same.
+- [x] When `status` prints its one line does not change.
 
 ## Notes
 
@@ -37,3 +37,8 @@ fault (`2026-12-28-block-looks-for-jobs-in-a-status-without-ids.md`). Found by r
 ## Log
 
 - 2026-12-29: filed by the implementer of the ticket about the block.
+- 2026-12-30: done. All three say `qrun status --json shows it`. `status` itself is not changed. With the old lines
+  `a_removal_that_comes_too_late_is_not_called_a_cancel`, `a_refused_job_may_have_run_if_no_daemon_can_be_started`,
+  `a_refused_job_that_is_lost_with_the_daemon_may_have_run` and `a_cancel_that_was_not_saved_says_that_the_job_may_run` fail.
+  Checks for the three tickets of this branch together, on the final code: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test` on macOS, exit 0, ran 1m48s
+  (299 tests in `tests/integration.rs`, 185 in `src`); `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, a few seconds each.

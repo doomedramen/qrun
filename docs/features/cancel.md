@@ -106,7 +106,7 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
     `qrun: task 12 is not cancelled, it is still queued: the daemon cannot write to PATH (is the disk full?)`
   - If it can be saved then, but no longer a moment later when the task is removed, one line, exit 125:
     `qrun: task 12 is cancelled, but the daemon could not save that: REASON; if it ends before it can, the task
-    is queued again and runs (qrun status shows it)`. The result `cancelled` is deleted, so a `run` or `wait`
+    is queued again and runs (qrun status --json shows it)`. The result `cancelled` is deleted, so a `run` or `wait`
     gets `task 12 is gone`, exit 125, unless it has read the result in that moment.
 - If the log or the result of a task that has ended cannot be saved: one line, `qrun: task 12 has run and ended (exit 137), but its log is
   not saved: cannot write ...`, exit 125, also if `cancel` has ended it. It says where the output is
@@ -124,7 +124,7 @@ Decided by an agent from the docs ([decision](../decisions/2026-12-24-milestone-
   - If `cancel` is killed or stopped just then, the task is back in its place after those 10 seconds. Until then,
     `status` calls it `stashed`, and a job behind it may start first.
   - If the task is gone and the 10 seconds are over, for example because `cancel` was stopped for that long, one
-    line, exit 125: `qrun: task 12 may have run, or may run later (then qrun status shows it): it is gone, and its
+    line, exit 125: `qrun: task 12 may have run, or may run later (then qrun status --json shows it): it is gone, and its
     removal took too long to be certain`. The result `cancelled` is deleted, and a `run` or `wait` gets `task 12 is
     gone`, exit 125, unless it has read the result in that moment.
 - Every `run` and `wait` blocked on the task gets the same answer, also those attached

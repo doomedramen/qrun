@@ -892,7 +892,7 @@ fn other_folder(dir: &str) -> Error {
 /// The error for a job of which that is not certain.
 fn may_have_run(why: &str) -> Error {
     Error::fail(format!(
-        "qrun: the job may have run, or may run later (then qrun status shows it): {why}"
+        "qrun: the job may have run, or may run later (then qrun status --json shows it): {why}"
     ))
 }
 
@@ -1651,14 +1651,14 @@ fn stop(client: &Client, id: u64, so_far: &mut Stopping) -> Result<()> {
                 }
                 if !never_ran {
                     return Err(Error::fail(format!(
-                        "qrun: task {id} may have run, or may run later (then qrun status shows it): it is \
+                        "qrun: task {id} may have run, or may run later (then qrun status --json shows it): it is \
                          gone, and its removal took too long to be certain"
                     )));
                 }
                 return saves.map_err(|e| {
                     Error::fail(format!(
                         "qrun: task {id} is cancelled, but the daemon could not save that: {}; if it \
-                         ends before it can, the task is queued again and runs (qrun status shows it)",
+                         ends before it can, the task is queued again and runs (qrun status --json shows it)",
                         reason(&e)
                     ))
                 });

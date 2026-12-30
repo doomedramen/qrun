@@ -10788,6 +10788,8 @@ fn a_cancel_that_was_not_saved_says_that_the_job_may_run() {
     assert_one_error_line(&o, 125);
     let start = format!("qrun: task {id} is cancelled, but the daemon could not save that: ");
     assert!(err(&o).starts_with(&start), "{}{}", out(&o), err(&o));
+    let end = "the task is queued again and runs (qrun status --json shows it)\n";
+    assert!(err(&o).ends_with(end), "{}", err(&o));
     // Nobody else is told that it was cancelled either.
     assert!(e.results(&id).is_empty());
     assert_one_error_line(&e.qrun(&["wait", &id]), 125);
@@ -10908,7 +10910,9 @@ fn a_removal_that_comes_too_late_is_not_called_a_cancel() {
     let o = cancel.output();
     assert_eq!(e.lines("ran"), 1);
     assert_one_error_line(&o, 125);
-    let start = format!("qrun: task {id} may have run, or may run later ");
+    let start = format!(
+        "qrun: task {id} may have run, or may run later (then qrun status --json shows it): "
+    );
     assert!(err(&o).starts_with(&start), "{}", err(&o));
     // Nobody else is told that it was cancelled either.
     assert!(e.results(&id).is_empty());
@@ -11279,7 +11283,9 @@ fn a_refused_job_that_is_lost_with_the_daemon_may_have_run() {
     assert_eq!(e.lines("ran"), 0);
 }
 
-const MAY_HAVE_RUN: &str = "qrun: the job may have run, or may run later ";
+/// Plain `status` can answer with one line without ids, if somebody else has just asked.
+const MAY_HAVE_RUN: &str =
+    "qrun: the job may have run, or may run later (then qrun status --json shows it): ";
 
 /// The daemon ends because it cannot save that another job has ended, and no other one can start.
 #[test]
