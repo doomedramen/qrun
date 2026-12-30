@@ -59,6 +59,9 @@ Install the new version in the same way as the old one, also while jobs run; not
 A daemon that the old version started finishes the jobs it holds, and those that the new version gives it. It ends when it is idle, as always, and the next command
 starts the new one. No qrun command ever stops it, so no upgrade costs anybody a job.
 
+To go back to an older version, install that one, also with jobs waiting. Put its number in the place of `VERSION`:
+`curl -LsSf https://github.com/doomedramen/qrun/releases/download/vVERSION/install.sh | sh`, or `cargo install --locked qrun@VERSION`.
+
 If you put the program in place by hand, use `mv` or `install`, not `cp`. On macOS, `cp` over a `qrun` whose daemon is running breaks the file: every `qrun`
 command then ends at once with exit 137 and prints nothing. No job was killed, and stopping the daemon does not help. The cure, in the folder of `qrun`:
 `cp qrun fresh && mv fresh qrun`.

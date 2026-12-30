@@ -234,6 +234,10 @@ What has a session of its own (`setsid`) has detached itself and is never ended,
 Nor are a job that this one has queued, a job that runs beside it, or the daemon of another `QRUN_HOME`
 that it has started.
 
+On Linux, `su USER -c CMD` and `runuser USER -c CMD` give CMD a session of its own. So CMD goes on beside the next job when
+the job is cancelled or the daemon ends. `runuser -u USER -- CMD`, `sudo -u USER CMD` and `setpriv --reuid=USER CMD` do not, and
+are ended with the job.
+
 Not found is a process that has left the job's groups and whose parent has ended, as a program does that makes itself
 a daemon. ([Decision](../decisions/2026-12-24-which-processes-belong-to-a-job.md).)
 

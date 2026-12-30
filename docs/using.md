@@ -30,7 +30,7 @@ at once.
 
 - At most 500 characters of a line are printed, half from its start and half from its end, and without `--tail` at most 25,000 characters in all.
 - Only the result line names the full log.
-- There is no colour unless stdout is a terminal (and `NO_COLOR` is unset).
+- qrun's own lines have no colour unless stdout is a terminal (and `NO_COLOR` is unset). Colours that the job prints are kept, except in a line that is cut.
 
 In the result line, `waited` is the time in the queue and `ran` that of the job. `ran` is up to 0.3 s too long, and more on a busy machine. So time
 short things inside the job: `qrun run -- bash -c 'time -p CMD'`.
@@ -59,16 +59,22 @@ saved, where the output is, and how to free its room.
 ## How a job runs
 
 - It runs in the caller's directory with the caller's environment (`CARGO_TARGET_DIR` and the like). A variable that is not UTF-8 is left out.
+- The caller's umask and limits (`ulimit`) do not reach it. So with `umask 077`, others may still be able to read the files it makes. Set them in the job:
+  `qrun run -- sh -c 'umask 077; CMD'`.
 - It gets no input. So `qrun run -- bash -s <<E`, `< file` and `cat file |` are refused with exit 125: put the script into a file and run that. In a
   `while read` loop, a git hook, a hook of your agent (Claude Code gives it JSON), or a script that is itself piped into a shell, add `</dev/null` to the call of qrun:
   `qrun run -- CMD </dev/null`. A pipe whose writer is slow may not be noticed: if it
   has sent something, a line on stderr says that the job does not get it.
 - Arguments arrive as written, so `qrun run -- sh -c 'echo "a b"'` works. The whole command can have about 128 KiB on Linux and 1 MB on macOS; a
   longer one is `not started` when its turn comes.
+- On macOS, `qrun run -- time -l CMD` ends with `-l: command not found`, because `time` is a word of the shell there. Write `/usr/bin/time -l CMD`.
+- If you have exported `SHELLOPTS` with `xtrace` on, lines of qrun's own script (`+ ...`) can appear in the output. `env -u SHELLOPTS qrun run -- CMD` avoids that.
 - It is over when its first process ends. What it leaves running in the background, such as a server or a watcher, is killed then, before the
   next job starts, and nothing is printed about it. `&` or `nohup` does not prevent that. To leave something running on purpose, detach it in the job:
   - macOS: `qrun run -- sh -c 'set -m; CMD &'`
   - Linux: `qrun run -- setsid -w sh -c 'CMD &'`
+- To run a command as another user on Linux, write `runuser -u USER -- CMD` or `sudo -u USER CMD`. With `su USER -c CMD` or `runuser USER -c CMD`, CMD goes on
+  after a `qrun cancel`, beside the next job.
 - On Linux, `> /dev/stderr` or `> /dev/stdout` in a job empties its log: what it printed before is lost, but the exit code stays right. Write `>&2`
   instead, which is safe. macOS is not affected.
 

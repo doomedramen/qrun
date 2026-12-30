@@ -26,10 +26,10 @@ Small things that a stranger meets and that no page for users says, or says wron
 
 ## Acceptance criteria
 
-- [ ] `docs/features/daemon.md`, "The processes of a job", names `su -c` and `runuser -c` with the way out, and `docs/using.md`, "How a job runs", has it in one line.
-- [ ] 2 to 5 are put right in `docs/using.md`, each in a sentence. 5 may go into `docs/features/run.md` instead.
-- [ ] 6 is said in `docs/installing.md`, "Upgrade", in a sentence or two.
-- [ ] No sentence is added to the block for agents.
+- [x] `docs/features/daemon.md`, "The processes of a job", names `su -c` and `runuser -c` with the way out, and `docs/using.md`, "How a job runs", has it in one line.
+- [x] 2 to 5 are put right in `docs/using.md`, each in a sentence. 5 may go into `docs/features/run.md` instead.
+- [x] 6 is said in `docs/installing.md`, "Upgrade", in a sentence or two.
+- [x] No sentence is added to the block for agents.
 
 ## Notes
 
@@ -40,3 +40,13 @@ Small things that a stranger meets and that no page for users says, or says wron
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
 - 2026-12-29: 6 added by the research turn on CLI release practice.
+- 2026-12-30: written, docs only: `docs/using.md`, `docs/installing.md`, `docs/features/daemon.md`. Each point was tried first with `main` of today in a `QRUN_HOME` of its own, and all six still hold.
+  - 1, as root in an `ubuntu:24.04` container (debug build of `main`): `qrun submit -- su bob -c 'sh LOOP'`, a line every 0.2 s, ended with `qrun cancel` or SIGTERM to the daemon, then `qrun run -- sleep 1`. Lines during that next job: `su bob -c`,
+    `su - bob -c` and `runuser bob -c` 7 or 8, one try each way; `runuser -u bob --`, `sudo -u bob` and `setpriv --reuid=bob` 0. A daemon killed with SIGKILL was not tried again.
+  - 2, macOS: `qrun run -- printf '\033[31mred\033[0m\n' | cat -v` prints `^[[31mred^[[0m`. A line that is cut loses its colours, so the sentence says that too.
+  - 3, both systems: with `umask 077; ulimit -n 300` the job has umask 0022 and its own limit. `sh -c 'umask 077; touch f'` makes `f` with `-rw-------` (macOS).
+  - 4, macOS: `qrun run -- time -l true` is `-l: command not found`, exit 127; with `/usr/bin/time` it works.
+  - 5, macOS: 7 lines of the script with `+`; none with `env -u SHELLOPTS`. None on Ubuntu, where `/bin/sh` is dash, so the sentence says "can".
+  - 6, macOS: jobs queued with `main`, its daemon stopped, then the build before the last merge: both waiting jobs ran, with the right output and exit codes 4 and 0. The two addresses cannot be tried before the release; they are
+    those of `scripts/install.sh` and of the README, with a version.
+  - `cargo test --test docs`: 5 passed, 0.87 s. `DETACH`, the one line of `docs/using.md` that an integration test reads, is unchanged, so that suite was not run. Nothing was added to the block for agents.
