@@ -57,5 +57,7 @@ leads to wrong numbers (measured in `docs/research/2026-12-30-the-readmes-own-co
 
     2 to 3 s for each call with two good programs, at most 1 s for the others.
   - What the programs print to stderr stays in the output and can push the first rounds out of the 60 lines; they are in the log.
-  - The section grew by 3 lines. In the list at the top, `ran` is now "roughly the time of the job". `src/instructions.md` is unchanged.
+  - The section grew by 4 lines. In the list at the top, `ran` is now "roughly the time of the job". `src/instructions.md` is unchanged.
   - `CARGO_BUILD_JOBS=2 cargo test --locked --test docs`: 5 passed in 1.0 s, 82 s with the build. No full suite: no code changed.
+- 2026-12-30, implementer: from the review: the README also says that `./old` comes first, and to run each version alone to see which one failed and why, because `>/dev/null` hides
+  errors printed to stdout. `cargo test --locked --test docs`: 5 passed.

@@ -162,7 +162,8 @@ So an agent makes one call and stays with it, or ends its turn if its harness wa
   In a project that benchmarks, tell all agents to queue their builds too.
 - Compare two versions in one job, in turns:
   `qrun run -- bash -ec 'for i in {1..10}; do time -p ./old; time -p ./new; done >/dev/null'`.
-  It prints a time for each run, and the job fails as soon as a version fails.
+  It prints a time for each run, `./old` first, and the job fails as soon as a version fails.
+  To see which one and why, run each alone: `>/dev/null` also hides errors printed to stdout.
   `hyperfine A B` finishes A before it starts B, and Criterion compares with an earlier run: the machine can change in between.
 - Do not compare by `ran`: it is [too coarse for short jobs](https://github.com/doomedramen/qrun/blob/main/docs/using.md#what-run-and-wait-print).
 - On a Mac, turn Low Power Mode off. Battery alone did no harm in [the one test we found](https://eclecticlight.co/2021/12/08/do-m1-pro-and-max-cpus-run-slower-on-battery/).
