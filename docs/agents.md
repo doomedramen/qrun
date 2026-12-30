@@ -25,11 +25,30 @@ What the block leaves out, for you:
   of the block early, one from a subagent does not.
 - **Grok Build**, the desktop app that was called Cursor: its docs do not say that it wakes the agent when a background command ends. A user of its sister product
   Grok Bot [reports](https://forum.cursor.com/t/grok-bot-local-execution-background-shell-exits-but-agent-chat-often-not-woken-silent-miss/176625) that this often
-  fails, and that the app has the same fault. So the block has its agent wait in the foreground. Its program for the terminal, `grok`, does wake the agent
-  ([guide](https://github.com/xai-org/grok-build/blob/HEAD/crates/codegen/xai-grok-pager/docs/user-guide/20-background-tasks.md)).
+  fails, and that the app has the same fault. So the block has its agent wait in the foreground. Whether its program for the terminal, `grok`, wakes the agent
+  is not known either: its [docs](https://docs.grok.com/build/features/background-tasks.md) say only that the agent collects the output when it needs it.
 - **Gemini CLI** is for organisations since June 2026; private accounts have Antigravity CLI. It sets `GEMINI_CLI=1`. There, `run` and `wait` print a short line on stderr every 4
   minutes, because it cancels a command that is silent for 5, and a repeated `status` gets the one line at a terminal too.
-- **Another one** that reads `AGENTS.md`: the block has an agent wait in the foreground if it is not sure that it is woken.
+- **Another one** that reads `AGENTS.md`: the block has an agent wait in the foreground if it is not sure that it is woken. What their docs and sources say
+  (read on 2026-12-30, not tried):
+  - VS Code's agent, Crush, Kiro CLI and Devin CLI wake the agent when a background command ends. Pi and Zed's agent have no time limit unless the agent sets one.
+    In all of these one wait is enough.
+  - Goose ends a command after 5 minutes ([source](https://github.com/aaif-goose/goose/blob/main/crates/goose/src/agents/platform_extensions/developer/shell.rs)),
+    Kilo Code after 2 ([source](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/tool/shell.ts)). There the agent has to give the one wait a long
+    limit: `timeout_secs` in Goose (seconds), `timeout` in Kilo Code (milliseconds).
+  - Cline's CLI ends each command after 30 seconds ([source](https://github.com/cline/cline/blob/main/sdk/packages/core/src/extensions/tools/definitions.ts)), and
+    we found no setting for it. No wait can last there, so that CLI does not fit long jobs.
+
+## Unattended runs
+
+With nobody there, Claude Code and Copilot CLI limit the wait in the background that the block asks for (their docs, read on 2026-12-30). The job goes on after it, but
+its result may stay unread. So set the limit above the longest wait you expect, queue included:
+
+- **Claude Code** stops a background command after 30 minutes, and after 10 in a `claude -p` with its prompt as text
+  ([docs](https://code.claude.com/docs/en/tools-reference#time-limit-for-background-commands)). The agent can ask for up to 2 hours. For 4 hours:
+  `BASH_DEFAULT_TIMEOUT_MS=14400000`. This also becomes the limit of commands in the foreground. `BASH_MAX_TIMEOUT_MS` raises only what the agent can ask for.
+- **Copilot CLI**: `copilot -p` waits at most 10 minutes for background commands, then it exits
+  ([docs](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)). For 4 hours: `COPILOT_TASK_WAIT_TIMEOUT_SECONDS=14400`.
 
 ## What the sandbox settings open
 
@@ -43,6 +62,12 @@ The daemon and its jobs run outside every sandbox. So with these settings an age
   Auto-review mode, the default. In Allowlist mode with sandboxing on they can run inside it.
 - **Copilot CLI**: with its sandbox on, it can ask you to let a blocked command out. We found no
   [setting](https://docs.github.com/en/copilot/how-tos/cloud-and-local-sandboxes/configuring-local-sandbox-settings) that lets out one command for good.
+  A command in the background, as the block asks for, cannot be sandboxed at all: Copilot asks you before it starts, and then runs it outside
+  ([docs](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)). With "Allow sandbox bypass" off it is refused.
+- **Zed**: its sandbox blocks qrun, and no setting lets out qrun alone. The agent can ask you to let out a call; `allow_unsandboxed` turns the sandbox off for all
+  its commands ([docs](https://zed.dev/docs/ai/sandboxing)).
+- **Devin CLI**, with `--sandbox`: `{"sandbox": {"excluded": {"allow": ["Exec(qrun *)"]}}}` in its config lets out qrun alone, but not in a persistent shell, which its
+  [docs](https://docs.devin.ai/cli/sandbox.md) name for interactive sessions.
 - **Gemini CLI** and **`grok`** with their sandbox on: not known.
 
 The settings match only a plain call. Agents should write `qrun run -C DIR -- CMD`, not `cd DIR && qrun run`, and use no redirections.

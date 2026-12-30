@@ -117,7 +117,7 @@ That text, the block, is at the end of this page. Agents that are already runnin
 | Codex | yes | no | setting 2 |
 | Antigravity CLI | yes | yes | setting 3 |
 | Grok Build, the app (Cursor until 2026-11-30) | yes | not known | setting 4 |
-| Grok Build in the terminal, `grok` | yes | yes | off by default |
+| Grok Build in the terminal, `grok` | yes | not known | off by default |
 | Gemini CLI | only with a setting | no | off by default |
 | OpenCode | yes | yes | has none |
 | Copilot CLI | yes | yes | off by default |
@@ -127,7 +127,7 @@ That text, the block, is at the end of this page. Agents that are already runnin
   `{"context": {"fileName": ["AGENTS.md", "GEMINI.md"]}}`
 - **A very long `AGENTS.md`**: move the block near the top. Codex reads 32 KiB of all such files together, and Antigravity CLI
   24,000 bytes of each file. What is cut is the end, where the command above puts the block.
-- **Not woken**: the block tells those agents to wait in the foreground.
+- **Not woken**, or not known: the block tells those agents to wait in the foreground.
 
 ### Settings for sandboxes
 
