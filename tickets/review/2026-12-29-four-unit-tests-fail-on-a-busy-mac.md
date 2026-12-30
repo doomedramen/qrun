@@ -1,6 +1,6 @@
 ---
 title: Make four unit tests about ending jobs hold on a busy Mac
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: daemon
