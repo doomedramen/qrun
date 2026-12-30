@@ -1,6 +1,6 @@
 ---
 title: End with 125, not 2, when the queue cannot be reached
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: cli
@@ -63,3 +63,4 @@ Which code should it be when the queue cannot be reached?
   - New test `only_a_job_ends_with_2`: fails with the old codes put back in `src/main.rs` (`left: Some(2)`, `right: Some(125)`), passes with the change (2 s).
   - `cargo build`: ok (1m58s, from nothing). `cargo clippy --all-targets -- -D warnings && cargo fmt --check`: ok (47 s).
   - `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: ok, exit 0, waited 0 s, ran 2m03s; 290 integration tests and 180 unit tests, none failed.
+- 2026-12-30: closed by the merger. Every error of qrun ends with 125, and 2 is only ever a job's own. Review: approved. Checks on the merged head are in the merger's entry below.

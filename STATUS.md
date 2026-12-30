@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- Every error of qrun ends with 125, also when the queue cannot be reached, so an exit 2 is always the job's own.
 - On a full disk a finished job's result is still given, and qrun says what is wrong and where the output is.
 - On macOS, a cancelled job whose processes keep starting one another is ended as a whole.
 - On Linux a cancelled job is ended as a whole also where `/proc` hides other users' processes.
