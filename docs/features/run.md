@@ -33,6 +33,9 @@ job's exit code. This is the main command.
    A command that begins with `-` or `+` is a command of that name too, not options for the shell: `qrun run -- -g gpu true`
    ends with a line like `-g: command not found`, exit 127.
    How long the line can be: "A command that is too long".
+   - An unquoted `&&`, `||`, `;` or `|` never reaches qrun: the caller's shell ends the command there. So `qrun run -- cd DIR && CMD` queues only
+     `cd DIR`, which ends with exit 0, and CMD runs outside the queue. qrun cannot see it and says nothing; the README, [Using qrun](../using.md#how-a-job-runs)
+     and the [block for agents](instructions.md) warn of it.
 3. To stderr: `qrun: queued task ID in group GROUP, N ahead`. `N` is the number of unfinished jobs of the
    group, running or queued, that come before this one. Without `, N ahead` the job starts at once: there
    are fewer such jobs than the group's limit. `GROUP` is on one line and cut to 60 characters.

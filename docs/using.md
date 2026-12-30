@@ -19,7 +19,8 @@ qrun instructions                                   # print the block for agents
 
 - `-g GROUP`: another queue ([Groups](#groups)).
 - `--tail N`: print the last N lines, not the last 60.
-- `-C DIR`: run the job in this directory, not in the current one.
+- `-C DIR`: run the job in this directory, not in the current one. Do not write `qrun run -- cd DIR && CMD`: that
+  [queues only the `cd`](#how-a-job-runs).
 
 ## What run and wait print
 
@@ -58,6 +59,15 @@ saved, where the output is, and how to free its room.
 
 ## How a job runs
 
+- **What stands behind `&&`, `||`, `;` or `|` is not in the job.** Your shell splits the line there, before qrun sees it. So `qrun run -- cd web && ./bench.sh`
+  queues only `cd web`. qrun says `ok (exit 0)`, and then the shell runs the benchmark outside the queue, beside the jobs of others. The same goes for
+  `source .venv/bin/activate && ...`. Put all the steps into the job, in single quotes or in a script:
+
+  ```sh
+  qrun run -C web -- ./bench.sh
+  qrun run -- sh -c 'cd web && ./bench.sh'
+  qrun run -- bash -c 'source .venv/bin/activate && python bench.py'
+  ```
 - It runs in the caller's directory with the caller's environment (`CARGO_TARGET_DIR` and the like). A variable that is not UTF-8 is left out.
 - The caller's umask and limits (`ulimit`) do not reach it. So with `umask 077`, others may still be able to read the files it makes. Set them in the job:
   `qrun run -- sh -c 'umask 077; CMD'`.
@@ -67,6 +77,9 @@ saved, where the output is, and how to free its room.
   job runs without it and can end with exit 0. If something waited in the pipe, a line on stderr says that the job does not get it.
 - Arguments arrive as written, so `qrun run -- sh -c 'echo "a b"'` works. The whole command can have about 128 KiB on Linux and 1 MB on macOS; a
   longer one is `not started` when its turn comes.
+- Python holds back what it prints when that goes to a file, as in a job. So a script that is ended by `timeout` or `qrun cancel` can leave `qrun: no output`, the log
+  of a running one stays empty, and in a test suite the prints can come after the report of the failure. `python3 -u` prevents that, and so does a variable where
+  Python is started by something else: `qrun run -- PYTHONUNBUFFERED=1 CMD`.
 - On macOS, `qrun run -- time -l CMD` ends with `-l: command not found`, because `time` is a word of the shell there. Write `/usr/bin/time -l CMD`.
 - If you have exported `SHELLOPTS` with `xtrace` on, lines of qrun's own script (`+ ...`) can appear in the output. `env -u SHELLOPTS qrun run -- CMD` avoids that.
 - It is over when its first process ends. What it leaves running in the background, such as a server or a watcher, is killed then, before the

@@ -357,6 +357,14 @@ and the report looks like that of a new job. For a `run` that was attached to a 
 About 8 tokens, only in that case. The price: the line that agents and scripts read gets one more form, so it is better decided before the release than after. It does not help `submit` with a later `wait ID`, which
 does not know who asked. Not tried. ([Finding](research/2026-12-30-a-shared-job-and-later-edits.md), part 3.)
 
+### PROPOSED: refuse a command that does nothing as a job, such as `cd`
+
+`qrun run -- cd web && ./bench.sh` queues only `cd web`; the shell runs the benchmark outside the queue, and qrun has said `ok (exit 0)`. qrun could refuse a command that is nothing but `cd`, `pushd`,
+`export`, `set`, `ulimit` or `umask` with its arguments, with exit 125 and a line such as `qrun: "cd" alone does nothing as a job; what stands behind && is not queued: use -C DIR, or sh -c '...'`. The
+refusal also stops the `&&`, so the benchmark does not run. For it: a [script on standard input](decisions/2026-12-29-a-script-on-standard-input-is-refused.md) is refused for the same reason, and
+a call that works in 0.2.0 is harder to turn into an error later. Against it: `cargo build && ./bench` cannot be seen by qrun at all, so the docs have to warn in any case.
+([Finding](research/2026-12-30-a-first-job-in-an-ordinary-project.md), part 1.)
+
 ### A scheduler of our own in place of pueue
 
 The human, 2026-12-24: needed if the CPU priority problem could not be got around. It

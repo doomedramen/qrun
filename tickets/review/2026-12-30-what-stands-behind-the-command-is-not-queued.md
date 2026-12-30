@@ -34,11 +34,11 @@ after the report, and the failure is not in the last 60 lines. With `python3 -u`
 
 ## Acceptance criteria
 
-- [ ] The block for agents says that what stands behind `&&`, `;` or `|` is not in the job, and shows the right call (`-C DIR`, or `sh -c 'A && B'`). It gets no
+- [x] The block for agents says that what stands behind `&&`, `;` or `|` is not in the job, and shows the right call (`-C DIR`, or `sh -c 'A && B'`). It gets no
       longer than needed: shorten the line about one script for it.
-- [ ] The copy of the block in `README.md` is the same.
-- [ ] `docs/using.md`, "How a job runs", says both things, the second with `python3 -u` and `PYTHONUNBUFFERED=1`.
-- [ ] Each command in the new text was run, and its output is in the log of this ticket.
+- [x] The copy of the block in `README.md` is the same.
+- [x] `docs/using.md`, "How a job runs", says both things, the second with `python3 -u` and `PYTHONUNBUFFERED=1`.
+- [x] Each command in the new text was run, and its output is in the log of this ticket.
 
 ## Notes
 
@@ -49,3 +49,24 @@ after the report, and the failure is not in the last 60 lines. With `python3 -u`
 ## Log
 
 - 2026-12-30: filed.
+- 2026-12-30: done. The trap stands in the README under "Run a first job", in `docs/using.md` (at `-C` and as the first point of "How a job runs"), in the block as its second
+  point, and in `docs/features/run.md`. The proposal of the finding is in `docs/knowledge.md` under "Ideas", marked `PROPOSED:`; nothing of it is built.
+  - The block: two lines on the trap came in, the line about one script went into them, and other points lost words: 578 words and 3,450 bytes before, 580 and 3,448 after.
+  - Each form was run with a build of `main` (`0aa0ca5`) in a `QRUN_HOME` of its own, macOS. `bench.sh` prints its folder, the variable `VENV` and the time. The first four in `/bin/sh` (bash), `/bin/dash`,
+    `/bin/bash` and `/bin/zsh`, with the same result in each; the fifth, sixth and seventh in `sh`, `bash` and `zsh`:
+
+    | Command | Result |
+    |---|---|
+    | `qrun run -- cd web && ./bench.sh` | `qrun: no output`, `task 0 ok (exit 0)`, and after it `in dtr`: the benchmark ran outside the job, in the caller's folder |
+    | `qrun run -C web -- ./bench.sh` | `in web`, inside the report of the job, `ok (exit 0)` |
+    | `qrun run -- sh -c 'cd web && ./bench.sh'` | the same |
+    | `qrun run -- bash -c 'source .venv/bin/activate && ./bench.sh'` | `venv=on`, `ok (exit 0)` |
+    | `qrun run -- bash -c 'source .venv/bin/activate && python bench.py'`, with a real environment | `venv python: True`, `ok (exit 0)` |
+    | `qrun run -- sh -c 'echo A && echo B'` | `A`, `B`, `ok (exit 0)` |
+    | `qrun run --tail 1 -- timeout 2 python3 long.py` | `qrun: no output`, `failed (exit 124)` |
+    | the same with `python3 -u` | `last 1 of 20 lines`, `step 19`, `failed (exit 124)` |
+    | the same with `PYTHONUNBUFFERED=1` in front of `timeout` | `last 1 of 19 lines`, `step 18`, `failed (exit 124)` |
+
+    `qrun run -- echo one ; echo two`, `... | sed` and `sh -c 'exit 3' || echo` ran the second part in the caller's shell too. The log of a running `python3 long.py` had 0 lines after 2.5 s, with `-u` 23.
+  - Checks: `cargo test --test docs`, 5 passed in 0.9 s; `cargo test --test integration instructions`, 2 passed in 0.7 s; `cargo fmt --check` ok; `cargo clippy --all-targets -- -D warnings` ok in 33 s.
+    The full suite was not run; that is left to the merger.
