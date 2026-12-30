@@ -1,13 +1,13 @@
 ---
 title: Keep a daemon whose folder was moved from writing into another queue
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: daemon
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-daemon-writes-into-a-folder-that-took-its-place
 rejections: 0
 blocked-by: 2026-12-27-lock-file-deleted-while-in-use.md
 ---
