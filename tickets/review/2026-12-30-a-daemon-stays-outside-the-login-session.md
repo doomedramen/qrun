@@ -51,3 +51,5 @@ So every job of every project runs without the keychain, dialogs and other thing
   - The three new tests in `tests/integration.rs` fail with the change turned off in the code (0 passed, 3 failed) and pass with it (8.1 s with 8 neighbours).
   - Not tried: a real logout or login, SSH itself (no server runs on this Mac), fast user switching, screen sharing, a Mac without a graphical login, reading from the keychain.
   - A slip in a trial: a script lacked a variable, so six daemons of the trial stayed after their folders were deleted. They were unloaded one by one through the checked script, after launchd had shown for each that its path was in the trial's folder.
+  - Checks: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 1m49s after 0.1 s of waiting (the integration tests: 300 passed, 0 failed). `cargo clippy --all-targets -- -D warnings`
+    and `cargo fmt --check`: clean. Linux was not run: there the new code returns before it asks anything.
