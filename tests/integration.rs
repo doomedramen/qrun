@@ -4325,7 +4325,7 @@ fn a_socket_path_that_is_too_long_is_one_line() {
 fn another_daemon(e: &Env) -> String {
     format!(
         "qrun: another daemon is running, perhaps in another container (its process id there is in {})\n",
-        e.daemon_file("daemon.lock").display()
+        e.daemon_file("daemon.lock").canonicalize().unwrap().display()
     )
 }
 
@@ -5032,6 +5032,8 @@ impl Env {
 
 fn assert_kept_line(o: &Output, kept: &Path) {
     let line = "qrun: the queue could not be read and is empty now; the old file is kept as";
+    // The daemon names its files without links, and macOS has one in the path of the temporary folder.
+    let kept = kept.canonicalize().unwrap();
     assert_eq!(err(o), format!("{line} {}\n", kept.display()));
 }
 
@@ -5718,7 +5720,7 @@ fn a_job_does_not_run_when_the_records_were_deleted() {
 }
 
 /// `daemon/` was deleted under a daemon, so a second one could start. When the first one ends it
-/// removes the socket of the second, which then has to be ended by hand.
+/// takes nothing away from the second. That one has to be ended by hand once its socket is gone.
 #[test]
 fn the_daemon_to_end_by_hand_is_named() {
     let e = Env::new("name");
@@ -5738,7 +5740,8 @@ fn the_daemon_to_end_by_hand_is_named() {
     assert_ne!(pid, first_pid);
     signal(&first_pid, "-TERM");
     first.output();
-    assert!(!e.daemon_file("socket").exists());
+    assert!(e.daemon_file("socket").exists());
+    std::fs::remove_file(e.daemon_file("socket")).unwrap();
 
     let status = e.qrun(&["status"]);
     let daemon = e.qrun(&["daemon"]);
