@@ -420,7 +420,9 @@ person who reads it before running it, so it stays short.
 - **At the end** it prints the version and the path, and what to do next. If the command `qrun` is not the new one, that is the line for `PATH` and the files to put it
   into (and to make, because on a new Mac none is there), so that a new terminal, a login shell and the shell of an agent find it. It exits with 0 then. It writes into no such file itself.
   - zsh: `.zshenv`, which every zsh reads, and `.zprofile`, because in a login shell the system can change `PATH` after `.zshenv`: macOS puts `/usr/local/bin` and
-    the folders of `/etc/paths.d` in front again, and Alpine sets it anew.
+    the folders of `/etc/paths.d` in front again, and Alpine sets it anew. Both are in the folder in `ZDOTDIR` if that is exported, because zsh looks there.
+    But if `~/.zshenv` has the word `ZDOTDIR`, it is what sets it, and zsh reads that file first and only `.zprofile` in the other folder. A `ZDOTDIR` that is not exported
+    cannot be seen by the installer.
   - bash: `.bashrc` for a terminal on Linux, which starts no login shell, and for a login shell the first that is there of `.bash_profile`, `.bash_login` and
     `.profile`. The stock `.bashrc` of Debian and Ubuntu stops before its end if there is no terminal, so it is not enough. `bash -c` reads neither and has the `PATH` of
     the program that started it. The same is said if `SHELL` is not set, as in many containers.

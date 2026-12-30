@@ -113,8 +113,18 @@ main() {
     for file in .bash_login .bash_profile; do
         if [ -e "${HOME:-}/$file" ]; then login=$file; fi
     done
+    # zsh reads its files in ZDOTDIR instead. If ~/.zshenv is what sets that, zsh has read that one before.
+    zdotdir=${ZDOTDIR:-}
+    zdotdir=${zdotdir%/}
+    case $zdotdir/ in
+        "${HOME:-~}"/*) zdotdir="~${zdotdir#"$HOME"}" ;;
+        /?*) ;;
+        *) zdotdir="~" ;;
+    esac
+    zshenv=$zdotdir/.zshenv
+    if grep -q ZDOTDIR "${HOME:-}/.zshenv" 2>/dev/null; then zshenv="~/.zshenv"; fi
     case ${SHELL:-} in
-        */zsh) files="both ~/.zshenv and ~/.zprofile (make them if they are not there)" ;;
+        */zsh) files="both $zshenv and $zdotdir/.zprofile (make them if they are not there)" ;;
         */fish) files="~/.config/fish/config.fish (make it if it is not there)" ;;
         */bash | '') files="both ~/.bashrc and ~/$login (make them if they are not there)" ;;
         *) files="~/.profile (make it if it is not there)" ;;

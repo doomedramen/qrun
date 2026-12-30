@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output};
 
 const TOOLS: &str =
-    "cp curl find gzip mkdir mktemp mv rm rmdir sh sha256sum shasum sysctl tar uname wget";
+    "cp curl find grep gzip mkdir mktemp mv rm rmdir sh sha256sum shasum sysctl tar uname wget";
 
 /// For the scripts of the tests: `fake TOOL BODY` puts a script in the place of a tool.
 const FAKE: &str = r#"fake() {
@@ -328,6 +328,95 @@ fn it_ends_with_the_next_step() {
     assert!(said(&o).starts_with(&first), "{o:?}");
 }
 
+/// zsh reads its files in the folder in `ZDOTDIR`, but `~/.zshenv` first if that is what sets it.
+#[test]
+fn it_names_the_files_that_zsh_reads_with_zdotdir() {
+    let t = Trial::new("zdotdir");
+    let home = t.path("home");
+    let says = |zdotdir: &str, files: &str| {
+        let mut c = t.command();
+        c.env("SHELL", "/bin/zsh").env("ZDOTDIR", zdotdir);
+        let o = c.output().unwrap();
+        let want = format!(" at the end of both {files} (make them if they are not there), ");
+        assert!(
+            o.status.success() && said(&o).contains(&want),
+            "{zdotdir}: {o:?}"
+        );
+    };
+    let (below, beside) = (format!("{home}/my zsh/"), format!("{home}2"));
+    let (own, other) = ("~/.zshenv", format!("{beside}/.zprofile"));
+    for same in ["", &home, &format!("{home}/"), "relative"] {
+        says(same, &format!("{own} and ~/.zprofile"));
+    }
+    // It was set before zsh began, so zsh does not read ~/.zshenv, whether it is there or not.
+    for _ in 0..2 {
+        says(&below, "~/my zsh/.zshenv and ~/my zsh/.zprofile");
+        says(&beside, &format!("{beside}/.zshenv and {other}"));
+        t.sh("echo '. \"$HOME/.cargo/env\"' >home/.zshenv", &[]);
+    }
+    t.sh("echo 'export ZDOTDIR=x' >home/.zshenv", &[]);
+    says(&below, &format!("{own} and ~/my zsh/.zprofile"));
+    says(&beside, &format!("{own} and {other}"));
+    says("", &format!("{own} and ~/.zprofile"));
+
+    // Without a HOME, nothing is below it.
+    let mut c = t.command();
+    c.env("SHELL", "/bin/zsh").env("ZDOTDIR", &beside);
+    c.env("QRUN_INSTALL_DIR", t.path("home/a"))
+        .env_remove("HOME");
+    let text = said(&c.output().unwrap());
+    assert!(
+        text.contains(&format!(" both {beside}/.zshenv and {other} ")),
+        "{text}"
+    );
+}
+
+/// Does what the last two lines of the installer say, with this in its environment.
+fn follow_the_advice(t: &Trial, dir: &str, env: &[(&str, &str)]) {
+    let mut c = t.command();
+    c.env("QRUN_INSTALL_DIR", dir).envs(env.iter().copied());
+    let o = c.output().unwrap();
+    assert!(o.status.success(), "{o:?}");
+    let text = said(&o);
+    let mut lines = text.lines().rev();
+    let (line, advice) = (lines.next().unwrap(), lines.next().unwrap());
+    let files: Vec<&str> = advice
+        .split([' ', ',', ':'])
+        .filter_map(|word| word.strip_prefix("~/"))
+        .collect();
+    assert!(!files.is_empty(), "{text}");
+    for file in files {
+        t.sh(
+            r#"mkdir -p "$(dirname "home/$1")"; printf '%s\n' "$2" >>"home/$1""#,
+            &[file, line],
+        );
+    }
+}
+
+/// What a command prints in a shell that is started this way, with nothing of ours in its `PATH`.
+fn shell_prints(t: &Trial, shell: &str, how: &str, command: &str, env: &[(&str, &str)]) -> String {
+    let o = Command::new(shell)
+        .args([how, &format!("echo it-begins; {command}; echo it-ends")])
+        .env_clear()
+        .env("HOME", t.path("home"))
+        .env("PATH", "/usr/bin:/bin")
+        .envs(env.iter().copied())
+        .output()
+        .unwrap();
+    // The files of the system can print something too: Ubuntu's bash.bashrc has a hint about sudo.
+    let printed = String::from_utf8_lossy(&o.stdout);
+    let found = printed
+        .split_once("it-begins\n")
+        .and_then(|(_, rest)| rest.split_once("it-ends"));
+    let (found, _) = found.unwrap_or_else(|| panic!("{shell} {how}: {o:?}"));
+    found.trim_end().to_string()
+}
+
+fn is_here(shell: &str) -> bool {
+    let there = Command::new(shell).args(["-c", ":"]).output();
+    there.is_ok_and(|o| o.status.success())
+}
+
 /// Whoever does what the last two lines say finds it: in a new terminal (`-ic`), in a login shell and in that of an
 /// agent. `bash -c` reads no file, so it has the `PATH` of what started it. Shells that are not here are left out.
 #[test]
@@ -339,52 +428,49 @@ fn the_shells_find_it_after_the_advice() {
         ("zsh", &["-c", "-lc", "-ic"]),
         ("fish", &["-c", "-lc", "-ic"]),
     ] {
-        let there = Command::new(shell).args(["-c", ":"]).output();
-        if !there.is_ok_and(|o| o.status.success()) {
+        if !is_here(shell) {
             continue;
         }
         let t = fresh.copy(shell);
         let dir = t.path("home/it's a folder");
-        let mut c = t.command();
-        let o = c
-            .env("SHELL", format!("/bin/{shell}"))
-            .env("QRUN_INSTALL_DIR", &dir)
-            .output()
-            .unwrap();
-        assert!(o.status.success(), "{o:?}");
-        let text = said(&o);
-        let mut lines = text.lines().rev();
-        let (line, advice) = (lines.next().unwrap(), lines.next().unwrap());
-        let files: Vec<&str> = advice
-            .split([' ', ',', ':'])
-            .filter_map(|word| word.strip_prefix("~/"))
-            .collect();
-        assert!(!files.is_empty(), "{text}");
-        for file in files {
-            t.sh(
-                r#"mkdir -p "$(dirname "home/$1")"; printf '%s\n' "$2" >>"home/$1""#,
-                &[file, line],
-            );
-        }
+        follow_the_advice(&t, &dir, &[("SHELL", &format!("/bin/{shell}"))]);
         for how in hows {
-            let o = Command::new(shell)
-                .args([*how, "echo it-begins; command -v qrun; echo it-ends"])
-                .env_clear()
-                .env("HOME", t.path("home"))
-                .env("PATH", "/usr/bin:/bin")
-                .output()
-                .unwrap();
-            // The files of the system can print something too: Ubuntu's bash.bashrc has a hint about sudo.
-            let printed = String::from_utf8_lossy(&o.stdout);
-            let found = printed
-                .split_once("it-begins\n")
-                .and_then(|(_, rest)| rest.split_once("it-ends"))
-                .map(|(found, _)| found.trim_end());
-            assert_eq!(found, Some(&*format!("{dir}/qrun")), "{shell} {how}: {o:?}");
+            let found = shell_prints(&t, shell, how, "command -v qrun", &[]);
+            assert_eq!(found, format!("{dir}/qrun"), "{shell} {how}");
         }
         tried += 1;
     }
     assert!(tried > 0, "no shell here");
+}
+
+/// Also with the files of zsh elsewhere, it comes before another `qrun`: in a login shell macOS puts the folders of the
+/// system in front after `.zshenv`.
+#[test]
+fn zsh_looks_there_first_after_the_advice_with_zdotdir() {
+    if !is_here("zsh") {
+        return;
+    }
+    let fresh = Trial::new("zdotdir-advice");
+    let set = "export ZDOTDIR=\"$HOME/zsh\"\n";
+    for (name, zshenv) in [
+        ("file", Some(set)),
+        ("before", None),
+        ("stale", Some(":\n")),
+    ] {
+        let t = fresh.copy(name);
+        let (dir, zdotdir) = (t.path("home/bin"), t.path("home/zsh"));
+        if let Some(text) = zshenv {
+            std::fs::write(t.path("home/.zshenv"), text).unwrap();
+        }
+        let env = [("ZDOTDIR", &*zdotdir)];
+        follow_the_advice(&t, &dir, &[("SHELL", "/bin/zsh"), env[0]]);
+        // Where a file sets it, a new shell does not have it yet.
+        let env = if zshenv == Some(set) { &[][..] } else { &env };
+        for how in ["-c", "-lc", "-ic"] {
+            let first = shell_prints(&t, "zsh", how, "echo \"${PATH%%:*}\"", env);
+            assert_eq!(first, dir, "{name} {how}");
+        }
+    }
 }
 
 /// Answers each request for `/whole/FILE` with the file in `dist`, for `/half/FILE` with the first half of it, and

@@ -21,8 +21,8 @@ Tried on macOS with a `HOME` of its own whose `.zshenv` sets `ZDOTDIR`: the fold
 
 ## Acceptance criteria
 
-- [ ] With `ZDOTDIR` exported, the installer names the `.zprofile` that zsh reads. `tests/install.rs` shows it.
-- [ ] `docs/architecture.md` ("The install script", "At the end") agrees.
+- [x] With `ZDOTDIR` exported, the installer names the `.zprofile` that zsh reads. `tests/install.rs` shows it.
+- [x] `docs/architecture.md` ("The install script", "At the end") agrees.
 
 ## Notes
 
@@ -31,3 +31,8 @@ Tried on macOS with a `HOME` of its own whose `.zshenv` sets `ZDOTDIR`: the fold
 ## Log
 
 - 2026-12-29: filed while working on `2026-12-29-the-installers-advice-does-not-make-the-command-found.md`.
+- 2026-12-30, implementer: with `ZDOTDIR` exported, the installer names `.zprofile` in that folder, and `.zshenv` there too unless `~/.zshenv` has the word `ZDOTDIR`. Tried first with a `HOME` of its own on macOS: with
+  `ZDOTDIR` from `~/.zshenv`, `zsh -lc` reads `~/.zshenv` and `$ZDOTDIR/.zprofile`; with it set before, `$ZDOTDIR/.zshenv` and `$ZDOTDIR/.zprofile`; `zsh -c` the same without `.zprofile`.
+  Tests in `tests/install.rs`: `it_names_the_files_that_zsh_reads_with_zdotdir`, and `zsh_looks_there_first_after_the_advice_with_zdotdir`, which follows the advice and starts `zsh -c`, `-lc` and `-ic` with a
+  `HOME` of its own. With the old installer both fail, the second with `/usr/local/bin` first in `zsh -lc`. Without `ZDOTDIR` the text is as before. One that is set and not exported cannot be seen; `docs/architecture.md` says so.
+  The checks are in the log of `2026-12-29-a-script-larger-than-the-pipe-still-ends-ok.md`.
