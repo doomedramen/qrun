@@ -1,13 +1,13 @@
 ---
 title: Make a red CI on main mean a fault
-status: open
+status: in-progress
 milestone: 3. Released
-priority: P3
+priority: P2
 area: release
 created: 2026-12-30
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-a-red-ci-on-main-means-a-fault
 rejections: 0
 ---
 
@@ -34,3 +34,4 @@ rejections: 0
 ## Log
 
 - 2026-12-30: filed by the tune-up.
+- 2026-12-30: raised to P2 by the orchestrator: the release builds its macOS programs on the same machines of GitHub, and the last macOS jobs were cancelled without one.
