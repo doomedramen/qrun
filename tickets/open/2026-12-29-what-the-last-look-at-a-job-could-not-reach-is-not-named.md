@@ -25,6 +25,7 @@ names the group. Found by reading. It was never seen: each look stops the group 
 ## Notes
 
 - [Decision](../../docs/decisions/2026-12-29-a-process-on-macos-is-stopped-once-no-call-is-under-way.md); `docs/features/daemon.md`, "What a job leaves running".
+- For a chain it is not enough that `end_rest` returns a process: `still_there` drops `Stays::Process` as soon as that one has ended. The group has to be kept and named (`Stays::Group`).
 
 ## Log
 

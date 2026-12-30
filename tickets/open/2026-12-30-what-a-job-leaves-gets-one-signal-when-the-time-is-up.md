@@ -24,7 +24,7 @@ program held in its start (16 jobs that ended, 12 that were cancelled). So it ta
 
 ## Acceptance criteria
 
-- [ ] What can be ended is ended before the next job starts, also if the daemon did not run for the whole 3 seconds in the middle of it, or the ticket log says why that is not worth its price.
+- [ ] What can be ended in the job's own process group is ended before the next job starts, also if the daemon did not run for the whole 3 seconds in the middle of it, or the ticket log says why that is not worth its price.
 - [ ] What cannot be ended still holds up the daemon no longer than `docs/features/daemon.md` says, or that page and a decision say the new limit.
 - [ ] A test fails without the change and does not depend on load.
 
@@ -35,6 +35,7 @@ program held in its start (16 jobs that ended, 12 that were cancelled). So it ta
 - An idea, not tried: `still_there` calls `end` again in its half second and does not only look. `2026-12-29-a-job-held-in-its-start-blocks-the-next-daemon.md` needs the same for the jobs with `hold`.
 - What such a chain does in a process group of its own, which no line names: `2026-12-29-what-the-last-look-at-a-job-could-not-reach-is-not-named.md`.
 - [What a job leaves running](../../docs/features/daemon.md#what-a-job-leaves-running).
+- A second `end` finds only the job's own group: without `hold`, what a process outside it was found by is gone by then. Such a group is the other ticket's.
 
 ## Log
 
