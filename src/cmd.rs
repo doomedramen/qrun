@@ -354,9 +354,8 @@ fn cannot_start(dir: &str, why: &str, shell: bool) -> String {
     let there = why == "No such file or directory" && Path::new(dir).is_dir();
     let dir = fmt::one_line(dir);
     match (there, shell) {
-        (false, _) => format!("cannot start in {dir}: {why}"),
-        // The directory can have been missing until a moment ago.
-        (true, true) => format!("cannot start /bin/sh in {dir}: {why}"),
+        // With both here it was the directory: it can be back by now, or the daemon does not see it.
+        (false, _) | (true, true) => format!("cannot start in {dir}: {why}"),
         (true, false) => format!(
             "cannot start /bin/sh in {dir}: {why}; install a shell there, qrun starts every job with it"
         ),
@@ -1928,11 +1927,15 @@ mod tests {
             cannot_start(&there, "Argument list too long", true),
             format!("cannot start in {there}: Argument list too long")
         );
-        let shell = format!("cannot start /bin/sh in {there}: {why}");
-        assert_eq!(cannot_start(&there, why, true), shell);
+        assert_eq!(
+            cannot_start(&there, why, true),
+            format!("cannot start in {there}: {why}")
+        );
         assert_eq!(
             cannot_start(&there, why, false),
-            format!("{shell}; install a shell there, qrun starts every job with it")
+            format!(
+                "cannot start /bin/sh in {there}: {why}; install a shell there, qrun starts every job with it"
+            )
         );
     }
 

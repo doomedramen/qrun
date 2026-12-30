@@ -37,3 +37,5 @@ Seen with `qrun COMMAND --help`, 0.2.0. Everything else in the help texts is tru
   `a_usage_error_is_short_whatever_the_arguments_are` passes unchanged.
   Checks for the three tickets of this branch together, on the final code: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test` on macOS, exit 0, ran 1m48s
   (299 tests in `tests/integration.rs`, 185 in `src`); `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, a few seconds each.
+- 2026-12-30: after the review, `--json` says `always in full, with the ids`: at a terminal a repeated `status` prints the table, so the old words were not true there.
+  The width of the help is `2026-12-30-help-is-wider-than-80-columns.md`.

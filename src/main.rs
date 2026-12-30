@@ -58,7 +58,7 @@ enum Command {
     },
     /// Show queued and running tasks
     Status {
-        /// Print every task as JSON, always in full: a repeated plain status prints one line without ids
+        /// Print every task as JSON, always in full, with the ids
         #[arg(long)]
         json: bool,
         /// For a person at a terminal: show the table until Ctrl-C, and draw it again every second

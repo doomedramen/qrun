@@ -357,7 +357,7 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
 
   If the directory is there, it is the shell that was not found, as in an image without one:
   `qrun: task 12 cannot start /bin/sh in /: No such file or directory; install a shell there, qrun starts every job with it`.
-  If there is a `/bin/sh` too, the line ends before the `;`: the directory can be back by then.
+  If there is a `/bin/sh` too, the line is the one above: the directory can be back by then, or the daemon does not see it.
 
   ([Decision](../decisions/2026-12-24-report-of-a-job-that-never-started.md).)
 - The saved log cannot be read: one line on stderr with the reason, in place of the header and the

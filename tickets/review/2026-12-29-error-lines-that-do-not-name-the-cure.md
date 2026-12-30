@@ -53,3 +53,6 @@ Each ends as documented, with one line, but the line leads nowhere:
   Checks for the three tickets of this branch together, on the final code: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test` on macOS, exit 0, ran 1m48s
   (299 tests in `tests/integration.rs`, 185 in `src`); `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, a few seconds each.
   On Linux (static build on `qrun-linux`) the tests of the changed lines only, 13 in all, ran 2 s: pass. The full suite was not run there.
+- 2026-12-30: after the review, rebased onto `main`. With the directory and `/bin/sh` both there, the line blames the directory again: a private `/tmp`, or a folder deleted and
+  made again, is the likelier reason. The line for a job of another container has a reason of its own, so `cannot_start` leaves it as it is. `cargo test --lib`, the integration
+  tests of the changed lines, `--test docs`, clippy and fmt pass on macOS. No full suite after the rebase: the merger runs it.
