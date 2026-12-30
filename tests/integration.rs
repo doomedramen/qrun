@@ -5020,9 +5020,11 @@ fn a_job_is_ended_after_a_panic_of_the_daemon() {
 
 /// What the tests of a queue file that cannot be read need.
 impl Env {
-    /// The files kept in the daemon's directory.
+    /// The files kept in the daemon's directory, without links as the daemon names them. macOS has one in the path of
+    /// the temporary folder.
     fn kept(&self) -> Vec<PathBuf> {
-        let dir = std::fs::read_dir(self.home.join("daemon")).unwrap();
+        let dir = self.home.join("daemon").canonicalize().unwrap();
+        let dir = std::fs::read_dir(dir).unwrap();
         let mut paths: Vec<_> = dir.map(|f| f.unwrap().path()).collect();
         paths.retain(|p| p.to_str().unwrap().contains("/state.json.unreadable-"));
         paths.sort();
@@ -5032,8 +5034,6 @@ impl Env {
 
 fn assert_kept_line(o: &Output, kept: &Path) {
     let line = "qrun: the queue could not be read and is empty now; the old file is kept as";
-    // The daemon names its files without links, and macOS has one in the path of the temporary folder.
-    let kept = kept.canonicalize().unwrap();
     assert_eq!(err(o), format!("{line} {}\n", kept.display()));
 }
 

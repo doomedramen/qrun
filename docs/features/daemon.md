@@ -197,6 +197,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     The jobs of the first one go on, and are found again with a `QRUN_HOME` that leads to its folder.
 - After a move the queue can be used where it is now, with a `QRUN_HOME` that leads there. The daemon ends itself there when it is idle.
 - A `run` or `wait` that goes on while `QRUN_HOME` is moved away waits until it is back. It makes no folder for its log at the old path.
+- What the daemon says of a file, as in `daemon.log` or in the line about a queue file that cannot be read, has its path without links. A command names
+  it by the path that it was given.
 - Jobs know nothing of this folder: each runs in the directory of its caller.
 - A daemon of a qrun from before 2026-12-30 looks up the path each time. Until it has ended, the queue of another folder is lost if a link is
   turned to that one while the old daemon has jobs (seen on macOS), and it saves its queue into a folder that somebody makes by hand at its old path.
