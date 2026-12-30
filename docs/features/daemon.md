@@ -170,6 +170,11 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   daemon, but cannot be reached: its files may be gone, or it is slow to start (try again; if that does not help, kill 123
   ends it and its jobs, and the next command starts a new one)`. A daemon that has not taken its lock yet looks the
   same. To try again is enough for that one, and does no harm beside the other.
+  - **The folder was moved** (the daemon's own, or the whole `QRUN_HOME`): the daemon goes on in it, with its queue. No command makes the
+    folder again at the old path, so it can be moved back at any time, also during those 10 seconds, and all goes on. The line
+    is then: `process 123 still runs as the daemon, but its folder was moved to /new/daemon: move it back, or set QRUN_HOME=/new to use its queue
+    there; kill 123 ends it and its jobs that run, the queue stays in that folder, and the next command starts a new daemon here with a queue
+    of its own`. `QRUN_HOME` is named only if it is set and the folder still has the name `daemon`. (See "Where the daemon works".)
   - The line has the number and the `kill` only if qrun knows that process as this daemon. One in another container that
     shares the directory has another number there, and here that number is somebody else's. The line is then: `a daemon still runs,
     but cannot be reached: its files may be gone, or it is slow to start (try again; if that does not help, it has to be ended
@@ -182,6 +187,25 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     or if the daemon has privileges that the command lacks. Also if the program was renamed to something
     other than `qrun` or `qrun-...`.
   - ([Decision](../decisions/2026-12-25-a-lost-daemon-is-found-in-proc.md).)
+
+## Where the daemon works
+
+- The daemon stays in the folder that it was started in: that is its working directory, and it names every file from there. Whatever
+  becomes of the path, it reads and writes its queue, its logs and its records in that folder and in no other. So no job runs twice and no queue is lost when
+  - the folder is moved, and a person makes a new one at the old path or puts another queue there;
+  - `QRUN_HOME`, or a link in it, or the home folder is a link that is turned to another folder. Each folder then has its own queue and its own daemon.
+    The jobs of the first one go on, and are found again with a `QRUN_HOME` that leads to its folder.
+- After a move the queue can be used where it is now, with a `QRUN_HOME` that leads there. The daemon ends itself there when it is idle.
+- A `run` or `wait` that goes on while `QRUN_HOME` is moved away waits until it is back. It makes no folder for its log at the old path.
+- Jobs know nothing of this folder: each runs in the directory of its caller.
+- A daemon of a qrun from before 2026-12-30 looks up the path each time. Until it has ended, the queue of another folder is lost if a link is
+  turned to that one while the old daemon has jobs (seen on macOS), and it saves its queue into a folder that somebody makes by hand at its old path.
+- A disk that is taken away by force (macOS): the daemon ends when it cannot save its queue. A job that ends meanwhile is then `killed (exit 137)`, whatever its own
+  result was, and a queued one runs once the disk is back and a command is used. If the daemon had nothing to save, it lives on without its files, and the line
+  above names the `kill`. A command that is used while the disk is away starts a daemon in the folder under the mount point, and that
+  one is in the way when the disk is back: the line names it too.
+
+([Decision](../decisions/2026-12-30-a-daemon-stays-in-its-own-folder.md).)
 
 ## Jobs
 
@@ -464,9 +488,10 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
 
 - No command stops, signals or replaces a daemon that lives, whatever its version and whether
   or not it holds jobs. The jobs may be those of other agents.
-- A daemon whose directory was moved or deleted does not end by itself, because it can no longer
+- A daemon whose directory was deleted does not end by itself, because it can no longer
   be asked what it holds. It finishes its jobs and stays until it is ended by hand. Until then every command that
-  needs the daemon ends with exit 125 and names it (see "How it is launched").
+  needs the daemon ends with exit 125 and names it (see "How it is launched"). One whose directory was moved ends when it is idle, like any other; one
+  of a qrun from before 2026-12-30 does not.
 - What the daemon does (how a job is started, for example) is as in the older version until
   the new one runs. So an older daemon that is stopped may end only the process group of its job.
 - What a finished job left running under a daemon of an older qrun, which did not end it yet, is ended when the new
@@ -519,7 +544,7 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   ([Decision](../decisions/2026-12-24-client-time-limit-and-lock.md).)
 - The daemon is alive but its socket or `shared_secret` is gone, because its directory or the files in it were deleted or
   moved, or `shared_secret` is empty: as above, after 10 seconds, and the line names the process and the `kill` that ends it,
-  if it is known (see "How it is launched"). Without that file the daemon cannot ask itself whether it is idle either, so it
+  if it is known (see "How it is launched"). Without `shared_secret` the daemon cannot ask itself whether it is idle either, so it
   does not end by itself.
 - `shared_secret` holds what a command has to know to be let in: 512 letters and digits, which only the user may read. A
   daemon that starts and finds it empty or shorter, as a full disk or a power cut can leave it, has a new one made. Nothing is
@@ -624,6 +649,10 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `a_running_daemon_is_never_stopped` (macOS), `a_daemon_whose_directory_is_gone_gets_no_second_one` (Linux),
 `a_lost_daemon_of_another_container_is_in_nobodys_way` (Linux), `a_number_from_another_container_is_not_named` (Linux). In `src/lost.rs`: `only_the_daemon_itself_is_taken_for_one`,
 `a_variable_is_found_by_its_whole_name`.
+
+"Where the daemon works": `a_moved_queue_has_one_daemon_and_runs_its_jobs_once`, `a_queue_that_is_moved_back_goes_on`,
+`a_link_that_is_turned_leaves_each_queue_its_own_daemon`. In `src/jobs.rs`: `a_job_records_itself_also_where_the_directory_was_moved_to`. In
+`src/lost.rs`: `a_daemon_is_that_of_the_directory_it_was_started_for_whatever_a_link_says`.
 
 "Jobs": `a_job_sees_nothing_of_the_command_that_started_the_daemon`, `caller_environment_reaches_the_job`,
 `a_job_has_full_priority_whatever_started_the_daemon` (macOS), `a_job_has_usual_limits_whatever_started_the_daemon`.
@@ -748,6 +777,8 @@ Not tested:
   [decision](../decisions/2026-12-24-the-user-names-the-queue.md).
 - That another user can neither put a queue file under a command nor hold its lock, and a folder that is replaced while a `run` waits: it takes two users. By hand in
   a container, with root in the folder of a user and with user namespaces, in the ticket `2026-12-29-other-users-can-get-into-the-queue.md`.
+- A disk that is taken away under a daemon, a home folder that is a link, a daemon from before 2026-12-30 whose folder is moved, and another queue in the place
+  of a folder that was moved. By hand in the ticket `2026-12-29-daemon-writes-into-a-folder-that-took-its-place.md`.
 - A user of a directory service in the static build, with a `getent` that hangs, fails or is missing: it takes such a user, and root to replace
   `getent`. The same goes for an `nscd` that never answers, whose socket only root can make, also with an empty `HOME`. By hand in a container in the ticket `2026-12-25-static-build-does-not-know-every-user.md`.
 - A real directory service that is off, or whose server refuses: it takes root and such a service. By hand in a container, in both builds, in the ticket

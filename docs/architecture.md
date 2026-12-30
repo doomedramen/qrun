@@ -213,7 +213,7 @@ started it ([daemon](features/daemon.md), "After an upgrade"). So the things the
 their meaning from one version to the next: the lock file, the lock on the daemon's directory (a qrun from before 2026-12-29 does not know it, so the lock file is still taken, and first), `last-id`, `daemon.lock`, the form of a
 task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names, contents and locks of the files in `waited/`, the names and contents of the files in `projects/`, the names and contents of the records in `jobs/` (`cancel`
 reads those of the running daemon, which removes the record of a job that has ended), the names and fields of the saved files, the launchd label, the command line `qrun daemon` with the `HOME` and
-`QRUN_HOME` that it is given and the mark `QRUN_HOME_OF_USER` (`src/lost.rs`), the command line `qrun detach-daemon` and the lines that it
+`QRUN_HOME` that it is given the mark `QRUN_HOME_OF_USER` and, on Linux, `QRUN_DAEMON_DIR` (`src/lost.rs`), the working directory of the daemon, which is its folder, the command line `qrun detach-daemon` and the lines that it
 prints, and `qrun ` at the beginning of what `qrun --version` prints (a wait on Linux can start the qrun that has taken its place, `src/launch.rs`), and the two
 lines by which a command knows a job that could not be recorded (`not_recorded` in `src/jobs.rs`). A new field or file
 must be one that an older qrun can ignore. A new pueue version must read the queue file of the one

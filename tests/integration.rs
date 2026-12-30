@@ -7479,7 +7479,7 @@ fn a_moved_queue_has_one_daemon_and_runs_its_jobs_once() {
 
     let refused = before.qrun(&["submit", "-g", "test", "--", "true"]);
     assert!(!before.home.exists(), "made again: {}", err(&refused));
-    assert_one_error_line(&refused, 2);
+    assert_one_error_line(&refused, 125);
     let now = after.home.canonicalize().unwrap();
     let said = format!(
         "process {pid} still runs as the daemon, but its folder was moved to {}: move it back, or set QRUN_HOME={} to",
@@ -7615,6 +7615,10 @@ struct Unreachable(String);
 
 impl Drop for Unreachable {
     fn drop(&mut self) {
+        // The number of a daemon that has ended can be that of another process by now.
+        if process(&self.0).is_none() {
+            return;
+        }
         let _ = Command::new("kill").args(["-TERM", &self.0]).status();
         if !within_10s(|| process(&self.0).is_none()) {
             let _ = Command::new("kill").args(["-KILL", &self.0]).status();
@@ -9177,7 +9181,7 @@ mod linux {
                     let o = status(&e, with_manager).output().unwrap();
                     match way {
                         "moved" => {
-                            assert_one_error_line(&o, 2);
+                            assert_one_error_line(&o, 125);
                             let away = e.home.canonicalize().unwrap().join("away");
                             let said = format!(
                                 "moved to {}: move it back; kill {} ends it",
