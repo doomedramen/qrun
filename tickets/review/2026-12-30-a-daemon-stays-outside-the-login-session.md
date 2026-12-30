@@ -53,3 +53,11 @@ So every job of every project runs without the keychain, dialogs and other thing
   - A slip in a trial: a script lacked a variable, so six daemons of the trial stayed after their folders were deleted. They were unloaded one by one through the checked script, after launchd had shown for each that its path was in the trial's folder.
   - Checks: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 1m49s after 0.1 s of waiting (the integration tests: 300 passed, 0 failed). `cargo clippy --all-targets -- -D warnings`
     and `cargo fmt --check`: clean. Linux was not run: there the new code returns before it asks anything.
+- 2026-12-30, review: rejected for one fault in `end_when_idle` (`src/daemon.rs`); the rest held (103 sandboxed operations over about 20 restarts, 5 moves, the older build beside the new command, each launchctl call).
+  - **The fault.** `since` is reset at every look that finds a running job, so after a job that spans a look the first idle look already meets `idle_for >= pause`. The daemon ends 0 to 10 s after the job, not 10 to 20 (1.3 s after a job of 18.6 s). The decision, `daemon.md` and
+    the comment are then false. Harm: with looks every 2 s, a sandboxed `run` whose path of qrun differs from the loaded definition got exit 125 for a job that ended with 3, in 6 of 21 runs. The result is kept, and the line names `qrun wait ID`.
+  - **The fix, tried** (gone 11.3 s after the same job, 9 of 9 sandboxed runs gave 3): `let mut since = None;`, and in the loop
+    `if !idle(&client, own) { (seen, since) = (now, None); continue; } let Some(first) = since.filter(|_| now == seen) else { (seen, since) = (now, Some(Instant::now())); continue; }; let idle_for = Instant::elapsed(&first);`
+    A test with a job that spans a look: the daemon still lives just under one `pause` after the end of the job.
+  - **Words**, in point 3 of the decision and in `daemon.md` ("it is started outside again"), add: "if the definition was made by the same path of qrun; otherwise the command ends with exit 125 until one outside a sandbox has run".
+  - Not tried: ssh with nobody logged in, CI without `gui/UID` (by reading: no line, 10 minutes as before).
