@@ -57,7 +57,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
 - **Look at**: every command, run with real jobs the way an agent would. Count the
   output.
 - **Looking for**: anything wrong, confusing, or wordier than it needs to be.
-- **Last run**: 2026-12-28
+- **Last run**: 2026-12-30
 
 ### Races and identity
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-30, track use it as an agent: an agent puts `qrun run --` in front of an ordinary project's command; is it queued, and do the 60 lines say why a suite failed? [Finding](2026-12-30-a-first-job-in-an-ordinary-project.md)
 - 2026-12-30, track the pueue boundary: all jobs go through one daemon and one queue file; what does that mean for a stranger that no page says? [Finding](2026-12-30-what-the-daemon-holds-for-everybody.md)
 - 2026-12-30, track races and identity: when does a caller that is attached to a running or waiting job get a result of something else than it asked for? [Finding](2026-12-30-a-shared-job-and-later-edits.md)
 - 2026-12-30, track benchmark isolation: an agent compares two versions the way the README says; can it trust the number? [Finding](2026-12-30-the-readmes-own-comparison.md)
