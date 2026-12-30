@@ -8821,15 +8821,15 @@ mod linux {
         });
         assert_ne!(pids[0], pids[1]);
         // Each is out of reach of what ends the caller: in a session of its own, and with systemd also
-        // in a unit of its own.
-        for pid in &pids {
+        // in a unit of its own. It works in its own folder, not in that of the caller.
+        for (pid, e) in pids.iter().zip([&a, &b]) {
             let o = Command::new("ps")
                 .args(["-o", "sid=", "-p", pid])
                 .output()
                 .unwrap();
             assert_eq!(out(&o).trim(), pid);
             let dir = std::fs::read_link(format!("/proc/{pid}/cwd")).unwrap();
-            assert_eq!(dir, Path::new("/"));
+            assert_eq!(dir, e.home.join("daemon").canonicalize().unwrap());
         }
         let [a, b] = pids.each_ref().map(|pid| cgroup(pid));
         let own = cgroup("self");
