@@ -615,12 +615,18 @@ fn not_lost(e: Error, id: u64, ended: bool) -> Error {
 /// it is known; it is filled in once the task has been seen in the daemon, so `None` afterwards means
 /// that the result is an older, saved one. Silent for as long as `silence` says. `run` knows its task before
 /// this and has a `stopped::Line` and a `Waiting` already; for `wait` they begin with the first look at the task.
+/// With `waits`, as for these two, an error says what is known of the job. `cancel` knows more about it than this.
 fn wait_for(
     client: &Client,
     id: u64,
     created: &mut Option<DateTime<Utc>>,
     silence: Option<Duration>,
+    waits: bool,
 ) -> Result<Finished> {
+    let told = |e, ended| match waits {
+        true => not_lost(e, id, ended),
+        false => e,
+    };
     let mut sign = silence.map(SignOfLife::new);
     let (mut _line, mut _waiting) = (None, None);
     loop {
@@ -631,13 +637,13 @@ fn wait_for(
             now => now,
         };
         let now = now.map_err(|e| match created {
-            Some(_) => not_lost(e, id, false),
+            Some(_) => told(e, false),
             None => e,
         })?;
         let is_it = |t: &&Task| t.id == id && created.is_none_or(|c| c == t.created_at);
         let task = now.tasks.iter().find(is_it);
         let seen = |e| match task {
-            Some(t) => not_lost(e, id, t.state.is_done()),
+            Some(t) => told(e, t.state.is_done()),
             None => e,
         };
         if !now.paused.is_empty() {
@@ -671,7 +677,7 @@ fn wait_for(
         Some(t) if *created == Some(t.created_at) => finalize(client, &t).map(Ok),
         _ => Ok(saved_result(id, *created)),
     });
-    collected.map_err(|e| not_lost(e, id, true))?
+    collected.map_err(|e| told(e, true))?
 }
 
 fn color() -> bool {
@@ -1230,7 +1236,7 @@ pub fn run(
     if let Err(e) = out::stderr(&q.note) {
         out::error(&e);
     }
-    let fin = wait_for(&client, q.id, &mut Some(q.created_at), silence)?;
+    let fin = wait_for(&client, q.id, &mut Some(q.created_at), silence, true)?;
     drop(q);
     // From here on the job has ended for certain, and the caller gets its result.
     drop(line);
@@ -1266,8 +1272,8 @@ fn check_wait(client: &Client, id: u64) -> Result<Option<Wait>> {
 pub fn wait(id: u64, tail: Option<usize>, silence: Option<Duration>) -> Result<i32> {
     let client = Client::new();
     let mut created = None;
-    let live =
-        check_wait(&client, id).and_then(|_going_on| wait_for(&client, id, &mut created, silence));
+    let live = check_wait(&client, id)
+        .and_then(|_going_on| wait_for(&client, id, &mut created, silence, true));
     let fin = live.or_else(|e| saved_without_daemon(id, created, e))?;
     let first = match created {
         None => saved_line(&fin) + "\n",
@@ -1708,7 +1714,7 @@ pub fn cancel(id: u64) -> Result<i32> {
     drop(lock);
     let mut so_far = so_far.into_inner();
     // Collects a task that was running. For one that was queued this finds the saved result.
-    let fin = match wait_for(&client, id, &mut so_far.created, None) {
+    let fin = match wait_for(&client, id, &mut so_far.created, None, false) {
         // What else is known is said all the same.
         Ok(Finished {
             unsaved: Some(line),

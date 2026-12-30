@@ -52,12 +52,14 @@ queues it again, or runs it without qrun beside the one that goes on. When `run`
   | the report cannot be read or printed | `cannot read ...`, `cannot write to stdout: ...` | nothing: the exit code is that of the job |
   | `run`, before its task is certain (`queue`) | `not queued: ...`, `the job may have run, or may run later ...` | nothing: no ID is known for certain |
   | `run` or `wait` refused inside a job (`check_in_job`) | `... once this job has ended, qrun wait 13 prints its result` | nothing: it says it itself |
+  | `cancel`, which collects with `wait_for` too | any of the errors above | nothing: the task may be cancelled and never have run, and `cancel` says itself that it `has ended, but cannot be collected` |
   | any of them with a full disk | `...: qrun wait ID still gives the result` | without `: qrun wait 12 prints its result`, which would be there twice |
   | any of them as process 1 of a container | | nothing, as for the line of a stopped `run` (decision of 2026-12-27, point 3). Not tried in a container |
 
-  Two moments stay without the addition. A `wait` inside a job looks at its task once before `wait_for` (`check_wait`); if the daemon freezes between the two
+  Three moments stay without the addition. A `wait` inside a job looks at its task once before `wait_for` (`check_wait`); if the daemon freezes between the two
   looks, there is only the error. And a `run` that finds the same command in the queue, and loses the daemon before it has attached, prints the
-  error of the daemon alone (`queue`, not touched here).
+  error of the daemon alone (`queue`, not touched here). And a `wait` that first sees its task while a group is paused does not note that it has seen it; if the
+  next look fails, there is only the error of the daemon.
 - 2026-12-30: evidence, on macOS. `cargo test gives_up`: the 3 new tests pass, 3 runs of 3, 22 s each (the frozen daemon takes 20 s). With `not_lost` changed to return the
   error as it is, all 3 fail. `cargo test an_error_that_ends`: passes, 0.06 s. Raised: `2026-12-30-a-run-hides-a-result-that-is-saved.md`.
 - 2026-12-30: rebased onto `2026-12-29-exit-code-2-or-125-without-a-daemon` (6ae6e67); the new tests expect exit 125 (`Error::QRUN`). On the rebased state, macOS:
@@ -65,3 +67,7 @@ queues it again, or runs it without qrun beside the one that goes on. When `run`
   exit 0, 293 integration and 181 unit tests, ran 1m53s, waited 0 s. Not run on Linux.
   A first run of the suite, before the rebase, has no result: task 1693 was killed (exit 137) after 2m15s, in the middle of the integration tests, when the session on this Mac ended.
   No test had failed by then.
+- 2026-12-30: the review found that `cancel` printed the addition too, where it was false (a task cancelled before it ran) or there twice. `wait_for` now has a parameter
+  `waits`, true for `run` and `wait` only. New test `a_cancel_that_loses_the_daemon_after_the_removal_does_not_say_that_the_job_goes_on`: fails with `true` in `cancel`, passes 3 of 3 without (2 s).
+  Rebased onto `main` (642a12d). On macOS, all exit 0: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` (1 s each, built before), `cargo test --lib` (181 tests, 7 s),
+  `cargo test --test integration -- cancel wait gives_up` (60 tests, 26 s), `cargo test --test docs` (5 tests, 1 s). No full suite on this state: the merger runs both.

@@ -10431,6 +10431,30 @@ fn a_cancel_that_loses_the_daemon_at_its_end_has_still_cancelled() {
     assert_eq!(err(&o).lines().count(), 1, "{}", err(&o));
 }
 
+/// The job is cancelled then and never ran, so nothing may say that it goes on. What answers in the place of the daemon
+/// is one of another version.
+#[test]
+fn a_cancel_that_loses_the_daemon_after_the_removal_does_not_say_that_the_job_goes_on() {
+    let e = Arc::new(Env::new("left7"));
+    let (first, id) = e.next_in_turn();
+    let of_hook = Arc::downgrade(&e);
+    let called = e.before_last_request(&["Remove", "Status"], move || {
+        let e = of_hook.upgrade().unwrap();
+        e.crash();
+        e.greet_with("99.0.0");
+    });
+    let o = e.qrun(&["cancel", &id]);
+    assert!(*called.lock().unwrap());
+    assert_one_error_line(&o, qrun::pueue::Error::QRUN);
+    assert!(err(&o).contains("a daemon of another "), "{}", err(&o));
+    assert!(!err(&o).contains("do not run its command"), "{}", err(&o));
+    // The next daemon does not have it, and ends what the first job has left.
+    std::fs::remove_file(e.daemon_file("socket")).unwrap();
+    assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(130));
+    e.assert_wait(&first, 137, KILLED);
+    assert_eq!(e.lines("ran"), 0);
+}
+
 /// Nobody knows then whether the task was removed. No other daemon starts, because something still listens in
 /// the place of this one.
 #[test]

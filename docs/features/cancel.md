@@ -171,6 +171,7 @@ result: `the_result_line_has_a_colour_on_a_terminal`.
 "Details": `a_cancel_that_cannot_be_saved_leaves_the_task_queued`,
 `a_cancel_that_the_daemon_refuses_leaves_no_result`,
 `a_cancel_that_loses_the_daemon_before_the_removal_keeps_the_result`,
+`a_cancel_that_loses_the_daemon_after_the_removal_does_not_say_that_the_job_goes_on`,
 `a_cancel_that_the_queue_cannot_save_leaves_the_task_queued`,
 `a_cancel_that_was_not_saved_says_that_the_job_may_run`,
 `a_cancel_that_cannot_save_the_log_names_the_jobs_left`,
