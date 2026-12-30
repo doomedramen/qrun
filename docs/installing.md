@@ -41,6 +41,10 @@ when you run `qrun submit` over SSH and disconnect. To let jobs go on after a lo
 The daemon is started by your systemd user manager if there is one, which needs systemd 243 or newer. Without one, as in most containers, it is an ordinary
 background process.
 
+On a Linux desktop that is short of memory, all running jobs can end at once with `killed (exit 137)`, also those that need little. The desktops of Ubuntu and Fedora have
+`systemd-oomd`, which then ends whole groups of processes, and qrun's daemon and its jobs are one such group. `journalctl -u systemd-oomd` shows whether it did that. Queued jobs go on
+with the next qrun command. The cure is a job that needs less memory, such as a build with fewer processes.
+
 In a system service that runs as you (`User=me`: a timer, a CI runner, an agent runner), run `sudo loginctl enable-linger me` once.
 It keeps your systemd user manager running from boot on, also while you are not logged in. The daemon then has your own groups, and none of the service's extra
 groups, limits or protections.

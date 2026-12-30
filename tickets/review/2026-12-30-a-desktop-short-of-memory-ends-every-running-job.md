@@ -30,9 +30,9 @@ Both running jobs were `killed (exit 137)`; the waiting one started the daemon a
 
 ## Acceptance criteria
 
-- [ ] `docs/features/daemon.md` limits its sentence to the kernel and says what happens if something ends the whole control group.
-- [ ] `docs/installing.md`, "Linux and containers", says in a sentence or two what a user of such a desktop sees, and how to find out: `journalctl -u systemd-oomd`.
-- [ ] The log says whether the unit should have `ManagedOOMPreference=avoid`, with the reason. Against it: the user's editor or browser is ended in its place, and an older systemd may refuse the property.
+- [x] `docs/features/daemon.md` limits its sentence to the kernel and says what happens if something ends the whole control group.
+- [x] `docs/installing.md`, "Linux and containers", says in a sentence or two what a user of such a desktop sees, and how to find out: `journalctl -u systemd-oomd`.
+- [x] The log says whether the unit should have `ManagedOOMPreference=avoid`, with the reason. Against it: the user's editor or browser is ended in its place, and an older systemd may refuse the property.
 
 ## Notes
 
@@ -43,3 +43,11 @@ Both running jobs were `killed (exit 137)`; the waiting one started the daemon a
 ## Log
 
 - 2026-12-30: filed by the research turn on the pueue boundary.
+- 2026-12-30: done, text only. `docs/features/daemon.md` limits its sentence to the kernel and has the other case beside it, also under what no test shows; `docs/installing.md` has a paragraph under
+  "Linux and containers".
+  - **`ManagedOOMPreference=avoid`: no, the unit should not have it.** It frees no memory, so `systemd-oomd` ends the next group in its place, which is the user's editor or browser with unsaved work,
+    while a job can be run again. The job that needs too much memory would be the one that is spared. By its manual it counts against memory pressure and not against a full swap, so it would not even
+    be a promise. And an older systemd (qrun takes 243 and newer) may refuse the property; then the unit does not start at all. What would help is a control group for each job, which pueue does not do.
+  - Evidence: that of the finding (`cgroup.kill` by hand, 1 of 1, Ubuntu 24.04, systemd 255). Nothing was tried again, no lack of memory was provoked, and the real `systemd-oomd` is still not tried; the manual
+    was not read again either, because the page could not be fetched.
+  - Check for all three tickets of this branch: `cargo test --test docs`, 5 passed. No code changed here.

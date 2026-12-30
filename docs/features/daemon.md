@@ -160,7 +160,11 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     (`docker run --init`) it has its own.
   - systemd does not end what the jobs have started when the daemon ends. What ends then is the
     same on every system (see "What a job leaves running" and "After a crash").
-  - When the kernel ends a job because memory is short, the daemon and the other jobs go on.
+  - When the *kernel* ends a job because memory is short, the daemon and the other jobs go on.
+  - What ends the whole control group of the unit ends the daemon and the running jobs of all groups, because they are all in that one. `systemd-oomd`, part of the
+    desktops of Ubuntu and Fedora, works like that, and acts before the kernel does. Each of these jobs is then `killed (exit 137)`, and the line
+    gives no reason. Queued jobs stay queued and run once the next command, or a `run` or `wait` that still waits, has started the daemon again.
+    ([Finding](../research/2026-12-30-what-the-daemon-holds-for-everybody.md), part 3.)
 - Nothing is launched when the system does not permit the command to use the daemon's socket or secret, as in
   most sandboxes: a daemon may well be running, and another one would not help (see "Errors"). A socket that
   nobody listens on, or none at all, is a daemon that does not run, and it is started.
@@ -911,6 +915,8 @@ Not tested:
   [this ticket](../../tickets/done/2026-12/2026-12-27-say-that-a-container-outlives-a-cancel.md).
 - That the kernel ends a job for lack of memory and the others go on: a test would press the whole machine. By hand in
   [this ticket](../../tickets/done/2026-12/2026-12-24-suite-passes-on-linux.md); a test looks at the option for systemd.
+- That the end of the whole control group ends the daemon and all running jobs, and that queued ones go on: by hand on Ubuntu 24.04, by writing to `cgroup.kill`, in the
+  [finding](../research/2026-12-30-what-the-daemon-holds-for-everybody.md), part 3. Not tried with `systemd-oomd` itself.
 - That a group has its limit *before* its queued jobs go on: `every_command_sets_the_limit_before_queued_jobs_go_on` shows that it
   has the limit then. If it came just after, a job too many would start only if the daemon looked in the moment between.
 - That the 3 seconds count again for each finished job when the queue cannot be saved: a limit, not a promise.
