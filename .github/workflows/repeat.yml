@@ -1,0 +1,33 @@
+# Starts the jobs of a run again that ended because GitHub had no machine for them, so that a red run means a fault. A
+# check that failed is never repeated. See "A red run" in docs/architecture.md.
+name: Repeat
+
+on:
+  # Also when a run that was repeated ends again.
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions:
+  contents: read
+  checks: read
+  # To start the jobs.
+  actions: write
+
+jobs:
+  repeat:
+    name: Repeat what got no machine
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The script of main, whatever the run was for.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look at the run and start it again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: scripts/ci repeat "$RUN"

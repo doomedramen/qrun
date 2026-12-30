@@ -69,6 +69,7 @@ last `status` call showed, and small files about each task: its processes, who w
 | `scripts/ci` | Tells a run on GitHub that is red for want of a machine from one with a failed check, and repeats the first kind ([a red run](#a-red-run)). |
 | `tests/ci.rs` | Tests of it, with a stand-in for `gh`. |
 | `.github/workflows/ci.yml` | The checks on GitHub ([CI](#ci)). |
+| `.github/workflows/repeat.yml` | Starts jobs again that got no machine ([a red run](#a-red-run)). |
 | `.github/workflows/release.yml` | Builds, tries and drafts a release ([release workflow](#the-release-workflow)). |
 
 ## How a job flows
@@ -336,13 +337,16 @@ any workflow here. It prints a line for each job and ends with:
 |---|---|---|
 | 0 | every job passed or was skipped | nothing |
 | 1 | a job is `failed`, or `stopped` by a newer push, a person or the time limit | `failed`: it is a fault, `gh run view ID --log-failed`. `stopped`: look at the newer run, or at the page of this one |
-| 3 | only a machine was missing: `no machine` | `scripts/ci repeat ID`, see below |
+| 3 | only a machine was missing: `no machine` | nothing as long as it is repeated by itself, see below |
 | 4 | goes on, and nothing has failed so far | wait |
 | 2 | could not be read | |
 
 `scripts/ci repeat ID` starts the jobs without a machine again. The other jobs keep their results. It does nothing if a check failed, so no failure is ever repeated until it
 passes, and nothing if the workflow has a newer run of the same kind (push, pull request or by hand) for the same branch or tag. After eight tries in all it gives up and ends
 with 3; `gh run rerun ID --failed` still goes on.
+
+`.github/workflows/repeat.yml` does this by itself each time a run of `CI` or `Release` ends, always as it is on `main`
+([decision](decisions/2026-12-30-a-workflow-starts-the-jobs-without-a-machine-again.md)). Without a machine, eight tries take about two hours. If it gives up, its own run is red too.
 
 ### The release workflow
 
@@ -365,9 +369,9 @@ Its jobs, each of which waits for the one before:
    is then kept with the run.
 4. `Draft release`, only for a pushed tag, with the files of the run, which are not made again.
 
-**If GitHub has no Mac for a job**, the jobs that wait for it are skipped, `Draft release` among them, so there is no draft and nothing is public. If
-`scripts/ci look ID` ends with 3, `scripts/ci repeat ID` starts the job again, and after eight tries `gh run rerun ID --failed`, up to 30 days after the push; the tag stays
-where it is. Once all jobs have passed, the draft is made in the same run ([a red run](#a-red-run)). A Mac with Apple
+**If GitHub has no Mac for a job**, the jobs that wait for it are skipped, `Draft release` among them, so there is no draft and nothing is public. The job
+is started again by itself, so the human who pushed the tag waits. After eight tries it is `gh run rerun ID --failed`, up to 30 days after the push; the tag stays where it
+is. Once all jobs have passed, the draft is made in the same run ([a red run](#a-red-run)). A Mac with Apple
 silicon is needed twice, for the binary and for the installer. Between 16:00 and 20:00 UTC they are the hardest to get, so the tag is better pushed earlier in the day.
 
 **The archives** are what the install script and tools such as `mise` rely on, so their names and what is in them stay as they are. For each `TARGET`

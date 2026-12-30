@@ -177,3 +177,18 @@ fn an_older_run_is_not_repeated_and_the_eighth_try_is_the_last() {
     let o = github.ci("repeat");
     assert_eq!((o.status.code(), github.started()), (Some(0), 1), "{o:?}");
 }
+
+/// GitHub finds the workflows by their names, and says nothing if there is none of that name.
+#[test]
+fn the_workflows_that_are_repeated_have_the_names_that_are_asked_for() {
+    let read = |file: &str| {
+        std::fs::read_to_string(format!(
+            "{}/.github/workflows/{file}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    };
+    assert!(read("repeat.yml").contains("\n    workflows: [CI, Release]\n"));
+    assert!(read("ci.yml").contains("\nname: CI\n"));
+    assert!(read("release.yml").contains("\nname: Release\n"));
+}

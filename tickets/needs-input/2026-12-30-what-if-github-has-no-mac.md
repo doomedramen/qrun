@@ -14,7 +14,7 @@ rejections: 0
 ## Problem
 
 GitHub has too few Macs with Apple silicon. From 2026-12-24 to 2026-12-30, 74 of 117 of our jobs for one got it. GitHub expects public repositories to be back to normal over January and February
-([numbers and sources](../../docs/decisions/2026-12-30-a-job-without-a-machine-is-started-again.md)). Such a job can now be started again with one command, up to eight tries. What could help more changes
+([numbers and sources](../../docs/decisions/2026-12-30-a-job-without-a-machine-is-started-again.md)). Such a job is now started again by itself, up to eight tries. What could help more changes
 which check runs where, or costs money, and that is yours to say (L17).
 
 ## Question
