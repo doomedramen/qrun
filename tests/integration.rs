@@ -7512,6 +7512,8 @@ fn a_queue_that_is_moved_back_goes_on() {
     let q = e.queue_in("q");
     q.submit("test", &e.until("go"));
     let pid = q.daemon_pid().expect("a running daemon");
+    // Also if it cannot be moved back.
+    let _lost = Unreachable(pid.clone());
     let away = e.home.join("away");
     std::fs::rename(&q.home, &away).unwrap();
     let mut c = q.command();

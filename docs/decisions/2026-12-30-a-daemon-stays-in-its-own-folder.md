@@ -42,6 +42,7 @@
 - A `QRUN_HOME` that is a link to a folder that was moved leads nowhere: `cannot lock .../lock: File exists`, exit 125, as before. Nothing is made.
 - macOS: a disk that is detached by force is gone for the daemon also after it is attached again. It ends when it cannot save. Before, it went on by the
   path, but could not be reached and had to be ended by hand, and a job that ended in between kept its own result, where it is `killed (exit 137)` now.
-- The first command for a folder asks launchd a few more times: 135 ms in place of 106 ms (debug builds, median of 6). An ordinary command asks nothing more.
+- macOS: the first start in a folder takes about 30 ms longer, from two more looks of two `launchctl print` each: 135 ms in place of 106 ms (debug builds,
+  median of 6), and 140 in place of 105 ms in the review (n 12). An ordinary command asks nothing more.
 - Updated: [daemon](../features/daemon.md) ("Where the daemon works", "How it is launched", "After an upgrade"),
   [architecture](../architecture.md) ("Two versions at once").

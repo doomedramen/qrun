@@ -197,6 +197,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     The jobs of the first one go on, and are found again with a `QRUN_HOME` that leads to its folder.
 - After a move the queue can be used where it is now, with a `QRUN_HOME` that leads there. The daemon ends itself there when it is idle.
 - A `run` or `wait` that goes on while `QRUN_HOME` is moved away waits until it is back. It makes no folder for its log at the old path.
+  If a link is turned under a `run`, it ends with `task ID is gone (cancelled or already removed?)`, exit 125, but its job goes on in the first
+  folder: do not run it again, use `wait` with a `QRUN_HOME` that leads there.
 - What the daemon says of a file, as in `daemon.log` or in the line about a queue file that cannot be read, has its path without links. A command names
   it by the path that it was given.
 - Jobs know nothing of this folder: each runs in the directory of its caller.
