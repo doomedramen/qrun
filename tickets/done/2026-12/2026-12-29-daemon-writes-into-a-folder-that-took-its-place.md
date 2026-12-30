@@ -1,6 +1,6 @@
 ---
 title: Keep a daemon whose folder was moved from writing into another queue
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: daemon
@@ -82,3 +82,4 @@ P2 and not P1: the effect is the worst there is, but it takes a folder that is m
     Before that: the first run on macOS (1m51s) failed in three of the tests above, and the second on Linux (1m48s) in `each_home_has_its_own_daemon`; the first on Linux (7 s) stopped at `._` files that my copy with `tar` had made in `docs/`.
 - 2026-12-30 (implementer): the three changes of the review. A link turned under a `run`, tried by hand on macOS, three times (the other folder empty, with a queue, with a task of the same number): `task 1 is gone (cancelled or already removed?)`,
   exit 125; `wait 1` with the first folder then gave the job's own result (exit 3), and the job ran once. In the docs now. The test `a_queue_that_is_moved_back_goes_on` ends its daemon also if the folder cannot be moved back.
+- 2026-12-30 (merger): closed. The review approved 61839af. A daemon works in its own folder and names its files from there, so a moved folder or a turned link no longer lets it write into another queue. The checks of the merged head are in the commit after this one.
