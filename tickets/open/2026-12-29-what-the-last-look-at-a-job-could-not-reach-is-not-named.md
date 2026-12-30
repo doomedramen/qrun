@@ -29,3 +29,5 @@ names the group. Found by reading. It was never seen: each look stops the group 
 ## Log
 
 - 2026-12-29: filed from `2026-12-29-two-processes-of-a-cancelled-job-were-left-on-macos.md`.
+- 2026-12-30, from `2026-12-29-four-unit-tests-fail-on-a-busy-mac.md`: now seen, once in 24 rounds on macOS, with the daemon held by SIGSTOP for 4 seconds in the middle of ending what a job had left. A chain of
+  processes in a process group of its own went on beside the next job. The log named only the job's own group. How to repeat it: `2026-12-30-what-a-job-leaves-gets-one-signal-when-the-time-is-up.md`.
