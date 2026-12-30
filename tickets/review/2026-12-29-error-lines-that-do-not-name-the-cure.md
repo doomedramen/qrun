@@ -24,9 +24,9 @@ Each ends as documented, with one line, but the line leads nowhere:
 
 ## Acceptance criteria
 
-- [ ] 1 and 2 say what to do, and a log is named only if it exists.
-- [ ] 3 names `/bin/sh` if the directory is there. 4 is refused before anything is queued, exit 125. 5 is cut as a group name is elsewhere.
-- [ ] A test for each that can be shown in one, and the docs that quote the lines agree.
+- [x] 1 and 2 say what to do, and a log is named only if it exists.
+- [x] 3 names `/bin/sh` if the directory is there. 4 is refused before anything is queued, exit 125. 5 is cut as a group name is elsewhere.
+- [x] A test for each that can be shown in one, and the docs that quote the lines agree.
 
 ## Notes
 
@@ -35,3 +35,21 @@ Each ends as documented, with one line, but the line leads nowhere:
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-30: done. All five points still held on `main`. Each was made real, and each cure was tried as the line gives it:
+  1. APFS image from `hdiutil attach`: `... (Bootstrap failed: 5: Input/output error), because the disk that holds PATH ignores who owns a file; set QRUN_HOME to a
+     folder on the startup disk`. With such a `QRUN_HOME` the job ran. ExFAT is refused too. From an HFS+ image that ignores owners launchd takes the
+     daemon, so the line does not blame such a disk.
+  2. `docker run -u 1234 alpine`: `...; give this user access, or set QRUN_HOME to a folder where it can write: that is a queue of its own`. With it the job ran. With
+     `-e HOME=/root` the next command ended with `bad config: cannot read /root/...`, so the line then names `QRUN_CONFIG` too, and with both the job ran. It
+     stands wherever a file of the queue is closed to the user, also behind `cannot connect to`, but not where a sandbox is to blame.
+     The log is left out of every such line if there is none.
+  3. A container with an empty `/bin` but for `qrun`: `qrun: task 0 cannot start /bin/sh in /: No such file or directory; install a shell there, qrun starts every job
+     with it`. The cure was not tried: a safety check refused the trial that took `/bin/sh` away and put it back.
+  4. On Linux, before the change: queued, then `not started`. Now `bad directory`, exit 125, with the folder behind a link. After the renaming the job ran.
+  5. Cut to 60 characters. A line break in the name is a space now, as in every other place that shows a group, and not `, `.
+- 2026-12-30: evidence. With `src` of `main`, `a_disk_that_ignores_owners_is_named`, `a_closed_home_folder_is_a_daemon_that_cannot_be_reached`,
+  `a_daemon_that_cannot_be_started_is_one_line` and `a_file_that_is_closed_to_everybody_is_no_sandbox` fail; with only its lines put back also
+  `a_missing_shell_is_not_a_missing_directory`, `errors_are_one_line` and, on Linux, `a_directory_that_is_not_utf_8_is_refused_before_anything_is_queued`.
+  Checks for the three tickets of this branch together, on the final code: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test` on macOS, exit 0, ran 1m48s
+  (299 tests in `tests/integration.rs`, 185 in `src`); `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, a few seconds each.
+  On Linux (static build on `qrun-linux`) the tests of the changed lines only, 13 in all, ran 2 s: pass. The full suite was not run there.

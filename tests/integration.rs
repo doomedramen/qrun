@@ -612,6 +612,37 @@ fn a_long_group_or_directory_is_cut() {
     assert!(err(&o).starts_with(&line), "{}", err(&o));
 }
 
+/// The daemon gets the directory as text. With another character in the place of a byte it would be another one.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_directory_that_is_not_utf_8_is_refused_before_anything_is_queued() {
+    let e = Env::new("notutf8");
+    let dir = e.home.join(OsStr::from_bytes(b"a\xffb"));
+    std::fs::create_dir(&dir).unwrap();
+    let link = e.home.join("link");
+    std::os::unix::fs::symlink(&dir, &link).unwrap();
+    let line = format!(
+        "qrun: bad directory {}: no job can start there, because the path is not UTF-8; rename that folder\n",
+        dir.canonicalize().unwrap().display()
+    );
+    for command in ["run", "submit"] {
+        for given in [&dir, &link] {
+            let mut c = e.command();
+            c.args([command, "-C"]).arg(given).args(["--", "true"]);
+            let o = c.output_in_time();
+            assert_one_error_line(&o, 125);
+            assert_eq!(err(&o), line);
+        }
+    }
+    let o = e
+        .command()
+        .args(["run", "--", "true"])
+        .current_dir(&dir)
+        .output_in_time();
+    assert_eq!((err(&o), o.status.code()), (line, Some(125)));
+    assert!(!e.home.join("daemon").exists());
+}
+
 #[test]
 fn a_group_without_a_name_is_never_used() {
     let e = Env::new("noname");
@@ -1829,6 +1860,10 @@ fn a_closed_home_folder_is_a_daemon_that_cannot_be_reached() {
     assert_eq!(out(&o), "");
     assert_eq!(err.lines().count(), 1, "{err}");
     assert!(err.contains("cannot lock "), "{err}");
+    // No log, because there is none.
+    let end = "(os error 13); give this user access, or set QRUN_HOME to a folder where it can write, and QRUN_CONFIG to \
+               a file in it: that is a queue of its own\n";
+    assert!(err.ends_with(end), "{err}");
 }
 
 /// `make` ends with 2 whenever a target fails.
@@ -4235,6 +4270,8 @@ fn assert_blames_the_sandbox(o: &Output, reason: &str) {
         assert!(err(o).contains(part), "no {part:?}: {}", err(o));
     }
     assert!(!err(o).contains("terminal"), "{}", err(o));
+    // The queue of its own that this gives is not what a command in a sandbox needs.
+    assert!(!err(o).contains("QRUN_HOME"), "{}", err(o));
 }
 
 /// As the folder of somebody else: the reason is its mode, and starting another daemon would not help.
@@ -4270,8 +4307,8 @@ fn a_daemon_that_cannot_be_started_is_one_line() {
         assert_one_error_line(&o, 125);
         let reason = format!("cannot create {}: ", daemon.display());
         assert!(err(&o).contains(&reason), "{}", err(&o));
-        let log = format!(", log {}\n", daemon.join("daemon.log").display());
-        assert!(err(&o).ends_with(&log), "{}", err(&o));
+        // It cannot be there.
+        assert!(!err(&o).contains("daemon.log"), "{}", err(&o));
     }
     // Not even the directory above can be created.
     let o = e
@@ -4281,7 +4318,7 @@ fn a_daemon_that_cannot_be_started_is_one_line() {
         .output()
         .unwrap();
     assert_one_error_line(&o, 125);
-    assert!(err(&o).contains("daemon.log"), "{}", err(&o));
+    assert!(!err(&o).contains("daemon.log"), "{}", err(&o));
 }
 
 /// The daemon starts and ends at once: the reason it logged is the one that is printed.
@@ -4296,6 +4333,8 @@ fn a_daemon_that_fails_gives_its_reason() {
         "{}",
         err(&o)
     );
+    let log = format!(", log {}\n", e.daemon_file("daemon.log").display());
+    assert!(err(&o).ends_with(&log), "{}", err(&o));
 }
 
 #[test]
@@ -8068,6 +8107,9 @@ mod launchd {
                 err(o)
             );
             assert!(!err(o).contains("sandbox"), "{}", err(o));
+            // The config can be read, so nothing is said of it.
+            let cure = "; give this user access, or set QRUN_HOME to a folder where it can write: that is a queue of its own\n";
+            assert!(err(o).ends_with(cure), "{}", err(o));
         };
         std::fs::set_permissions(&lock, PermissionsExt::from_mode(0o400)).unwrap();
         plain(&e.qrun(&["run", "--", "true"]), "Permission denied");
@@ -8351,6 +8393,72 @@ mod launchd {
         assert_eq!(kind, "Background");
         assert_eq!(said.matches(OUTSIDE).count(), 1, "{said}");
         assert!(said.contains(" 10 minutes,"), "{said}");
+    }
+
+    /// A disk image that is mounted on a folder until the test ends.
+    struct Image(PathBuf);
+
+    impl Image {
+        fn mount(e: &Env) -> Image {
+            let (file, on) = (e.home.join("i.dmg"), e.home.join("i"));
+            let hdiutil = |args: &[&str], path: &Path| {
+                let mut c = Command::new("hdiutil");
+                let o = c.args(args).arg(path).output_in_time();
+                assert!(o.status.success(), "{args:?}: {}", err(&o));
+            };
+            hdiutil(
+                &[
+                    "create",
+                    "-size",
+                    "10m",
+                    "-fs",
+                    "APFS",
+                    "-volname",
+                    "qrun-test",
+                ],
+                &file,
+            );
+            let on_text = on.to_str().unwrap();
+            hdiutil(
+                &[
+                    "attach",
+                    "-nobrowse",
+                    "-owners",
+                    "off",
+                    "-mountpoint",
+                    on_text,
+                ],
+                &file,
+            );
+            Image(on)
+        }
+    }
+
+    impl Drop for Image {
+        fn drop(&mut self) {
+            let mut c = Command::new("hdiutil");
+            let _ = c.args(["detach", "-force"]).arg(&self.0).output();
+        }
+    }
+
+    #[test]
+    fn a_disk_that_ignores_owners_is_named() {
+        let e = Env::new("noowner");
+        let image = Image::mount(&e);
+        let home = image.0.join("q");
+        let o = e
+            .command()
+            .arg("status")
+            .env("QRUN_HOME", &home)
+            .output_in_time();
+        assert_one_error_line(&o, 125);
+        let start = "qrun: the daemon is not available: launchd refuses to start the daemon (";
+        assert!(err(&o).starts_with(start), "{}", err(&o));
+        let end = format!(
+            "), because the disk that holds {} ignores who owns a file; set QRUN_HOME to a folder on the startup disk\n",
+            home.join("daemon").display()
+        );
+        assert!(err(&o).ends_with(&end), "{}", err(&o));
     }
 
     /// The daemon still runs, but its directory is gone, so nobody can reach it. It is left alone,
@@ -11166,8 +11274,7 @@ fn a_refused_job_that_is_lost_with_the_daemon_may_have_run() {
     assert!(ended(&mut submit) || ended(&mut submit), "it still runs");
     let o = submit.output();
     assert_one_error_line(&o, 125);
-    let start = "qrun: the job may have run, or may run later ";
-    assert!(err(&o).starts_with(start), "{}", err(&o));
+    assert!(err(&o).starts_with(MAY_HAVE_RUN), "{}", err(&o));
     e.assert_wait(&first, 137, KILLED);
     assert_eq!(e.lines("ran"), 0);
 }

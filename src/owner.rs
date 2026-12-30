@@ -37,6 +37,36 @@ fn may_own(owner: u32, me: u32) -> bool {
     owner == me || owner == 0
 }
 
+/// Whether the disk that holds `path` ignores who owns a file, as macOS mounts disk images and external disks, and
+/// launchd therefore takes no definition from it. Seen with APFS and ExFAT; from such a disk with HFS+ it takes one.
+#[cfg(target_os = "macos")]
+pub fn keeps_launchd_out(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut disk = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: the string ends with a zero byte, and `disk` is read only if the call has filled it.
+    let disk = unsafe {
+        if libc::statfs(path.as_ptr(), disk.as_mut_ptr()) != 0 {
+            return false;
+        }
+        disk.assume_init()
+    };
+    let hfs = disk
+        .f_fstypename
+        .iter()
+        .map(|c| *c as u8)
+        .take(4)
+        .eq(*b"hfs\0");
+    disk.f_flags & libc::MNT_IGNORE_OWNERSHIP as u32 != 0 && !hfs
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn keeps_launchd_out(_: &Path) -> bool {
+    false
+}
+
 /// The user `nobody`, on Linux and on macOS. In a user namespace, and on some network disks, it stands for every owner
 /// that is not known there.
 const NOBODY: [u32; 2] = [65534, u32::MAX - 1];

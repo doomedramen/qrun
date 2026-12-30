@@ -1,6 +1,9 @@
 //! Durations, and texts that have to fit on a line.
 use unicode_width::UnicodeWidthChar;
 
+/// How many characters of a command, or of the name of a group, are shown.
+pub const COMMAND_WIDTH: usize = 60;
+
 /// Format seconds as `4.2s`, `12s`, `3m12s` or `1h02m05s`.
 pub fn duration(secs: f64) -> String {
     let secs = secs.max(0.0);

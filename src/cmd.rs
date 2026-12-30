@@ -4,7 +4,7 @@
 use crate::config::{self, Config};
 use crate::daemon::{self, Lock};
 use crate::deadlock::{self, Target, Wait};
-use crate::fmt;
+use crate::fmt::{self, COMMAND_WIDTH};
 use crate::holders::Holders;
 use crate::input::{self, Input};
 use crate::jobs::{self, Running};
@@ -44,8 +44,6 @@ const POLL: Duration = Duration::from_millis(250);
 /// How long `cancel` waits for a job that has just started to record itself, before it has the daemon stop the
 /// job. The daemon notices within 300 ms that a job has ended.
 const RECORD_LIMIT: Duration = Duration::from_millis(500);
-/// How many characters of a command are shown.
-const COMMAND_WIDTH: usize = 60;
 /// How many characters of a bad directory are shown: the longest path of macOS, so one that can exist is whole.
 const DIR_WIDTH: usize = 1024;
 /// What stands before the command of a task in the table, if each wait for it was stopped.
@@ -350,6 +348,21 @@ fn unsaved(t: &Task, exit: i32, log: Option<&Path>, e: &Error) -> String {
     }
 }
 
+/// Why a job did not start. The system says the same of a directory that is missing and of a shell that is. `shell` is
+/// whether there is a `/bin/sh`.
+fn cannot_start(dir: &str, why: &str, shell: bool) -> String {
+    let there = why == "No such file or directory" && Path::new(dir).is_dir();
+    let dir = fmt::one_line(dir);
+    match (there, shell) {
+        (false, _) => format!("cannot start in {dir}: {why}"),
+        // The directory can have been missing until a moment ago.
+        (true, true) => format!("cannot start /bin/sh in {dir}: {why}"),
+        (true, false) => format!(
+            "cannot start /bin/sh in {dir}: {why}; install a shell there, qrun starts every job with it"
+        ),
+    }
+}
+
 /// Save the log and metadata of a done task, then remove it from the daemon. If they cannot be saved, the task stays
 /// there, and what is returned says so: how the job ended is known all the same. The caller holds the lock.
 fn finalize(client: &Client, t: &Task) -> Result<Finished> {
@@ -358,8 +371,8 @@ fn finalize(client: &Client, t: &Task) -> Result<Finished> {
     };
     let reason = match outcome {
         Outcome::NotStarted(why) => {
-            let dir = fmt::one_line(&t.path);
-            Some(format!("cannot start in {dir}: {why}"))
+            let shell = Path::new("/bin/sh").exists();
+            Some(cannot_start(&t.path, why, shell))
         }
         _ => not_recorded(client, t)?,
     };
@@ -1075,14 +1088,19 @@ fn queue(
         None => std::env::current_dir()
             .map_err(|e| Error::fail(format!("qrun: no current directory: {e}")))?,
     };
-    let bad = |e| {
+    let bad_dir = |dir: &Path, e| {
         let dir = fmt::cell(&dir.to_string_lossy(), DIR_WIDTH);
         Error::fail(format!("qrun: bad directory {dir}: {e}"))
     };
+    let bad = |e| bad_dir(&dir, e);
     // The `.` can be looked up only in a directory that may be entered.
     fs::metadata(dir.join(".")).map_err(bad)?;
     let dir = dir.canonicalize().map_err(bad)?;
-    let dir_s = dir.to_string_lossy().into_owned();
+    let Some(dir_s) = dir.to_str().map(String::from) else {
+        let why = "no job can start there, because the path is not UTF-8; rename that folder";
+        // As it is without links, because that is the folder to rename.
+        return Err(bad_dir(&dir, io::Error::other(why)));
+    };
     let line = quote::join(cmd);
     // Before anything is locked or started.
     let input = input::look(libc::STDIN_FILENO);
@@ -1895,6 +1913,26 @@ mod tests {
         assert!(
             result.contains("qrun: task 5 failed (exit 7), "),
             "{result}"
+        );
+    }
+
+    #[test]
+    fn a_missing_shell_is_not_a_missing_directory() {
+        let why = "No such file or directory";
+        let there = std::env::temp_dir().display().to_string();
+        assert_eq!(
+            cannot_start("/no\nne", why, false),
+            format!("cannot start in /no, ne: {why}")
+        );
+        assert_eq!(
+            cannot_start(&there, "Argument list too long", true),
+            format!("cannot start in {there}: Argument list too long")
+        );
+        let shell = format!("cannot start /bin/sh in {there}: {why}");
+        assert_eq!(cannot_start(&there, why, true), shell);
+        assert_eq!(
+            cannot_start(&there, why, false),
+            format!("{shell}; install a shell there, qrun starts every job with it")
         );
     }
 

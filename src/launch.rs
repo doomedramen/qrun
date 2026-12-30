@@ -1,6 +1,7 @@
 //! Launching the daemon through the operating system, so that it takes on neither the priority nor
 //! the sandbox of the command that needs it.
 use crate::lost;
+use crate::owner;
 use crate::sandbox::{self, Blame, Fate};
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -298,7 +299,15 @@ fn load(domain: &str, file: &Path, definition: &str) -> Result<(), String> {
             sandbox::explain(&reason, sandbox::blame(&e, file))
         })?;
     launchctl(&["bootstrap", domain, &file.to_string_lossy()]).map_err(|e| {
+        let no_owners = owner::keeps_launchd_out(file);
         let _ = fs::remove_file(file);
+        if no_owners {
+            return format!(
+                "launchd refuses to start the daemon ({e}), because the disk that holds {} ignores who owns a file; \
+                 set QRUN_HOME to a folder on the startup disk",
+                file.parent().unwrap_or(file).display()
+            );
+        }
         let blame = match sandbox::sandboxed() {
             Some(false) => Blame::Other,
             _ => Blame::Sandbox,

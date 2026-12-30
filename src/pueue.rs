@@ -68,19 +68,28 @@ impl Error {
             ),
             false => String::new(),
         };
+        Error::unavailable(reason, &cure)
+    }
+    /// The log is named only if there is one: often it is the reason itself that keeps it from being written.
+    fn unavailable(reason: &str, cure: &str) -> Error {
+        let log = config::daemon_log();
+        let log = match log.exists() {
+            true => format!(", log {}", log.display()),
+            false => String::new(),
+        };
+        let reason = one_line(reason);
         Error {
             code: Error::DAEMON,
-            msg: format!(
-                "qrun: the daemon is not available: {}, log {}{cure}",
-                one_line(reason),
-                config::daemon_log().display()
-            ),
+            msg: format!("qrun: the daemon is not available: {reason}{log}{cure}"),
         }
     }
     /// The error for something of the queue that the system keeps from this process.
     pub fn no_access(action: &str, path: &Path, e: &io::Error) -> Error {
         let reason = format!("cannot {action} {}: {e}", path.display());
         match sandbox::blame(e, path) {
+            Blame::Other if e.kind() == ErrorKind::PermissionDenied => {
+                Error::unavailable(&reason, &own_queue())
+            }
             Blame::Other => Error::daemon(&reason),
             // Nothing is wrong with the daemon, as far as is known here.
             blame => Error {
@@ -95,6 +104,19 @@ impl Error {
             msg: msg.into(),
         }
     }
+}
+
+/// What to do where the files of the queue are closed to this user, as in a container whose user has no home folder.
+fn own_queue() -> String {
+    // The config lies in the home folder too, and one that cannot be read is an error. A missing one is none.
+    let closed = |e: io::Error| e.kind() == ErrorKind::PermissionDenied;
+    let config = match config::config_path() {
+        Ok(p) if File::open(&p).is_err_and(closed) => ", and QRUN_CONFIG to a file in it",
+        _ => "",
+    };
+    format!(
+        "; give this user access, or set QRUN_HOME to a folder where it can write{config}: that is a queue of its own"
+    )
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -863,7 +885,7 @@ mod tests {
         assert!(full.contains("delete it in "), "{full}");
         assert!(full.contains("/task_logs: qrun wait ID "), "{full}");
         let other = msg(libc::EACCES);
-        assert!(other.ends_with("daemon.log"), "{other}");
+        assert!(!other.contains("delete it in "), "{other}");
     }
 
     #[test]

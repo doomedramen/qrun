@@ -9,7 +9,7 @@ starts it.
 
 - It ends by itself once it has had nothing to do for 10 minutes. The next qrun command starts it again.
 - The `kill` command in the README, under "Systems, upgrading, removing", stops it at once, which kills the running jobs. Queued jobs are kept and go on with the next qrun command.
-- If it cannot be started or does not answer, qrun prints one line with the reason and the path of the daemon's log, and exits with code 125.
+- If it cannot be started or does not answer, qrun prints one line with the reason and the path of the daemon's log, if there is one, and exits with code 125.
 
 ## Permissions on macOS
 

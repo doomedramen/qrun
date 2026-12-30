@@ -5,7 +5,7 @@
 //! gpu = 1
 //! cpu = 2
 //! ```
-use crate::fmt::one_line;
+use crate::fmt::{cell, one_line, COMMAND_WIDTH};
 use crate::lost;
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, OsStr, OsString};
@@ -87,7 +87,10 @@ impl Config {
                     .as_integer()
                     .and_then(|n| u32::try_from(n).ok())
                     .filter(|n| *n >= 1)
-                    .ok_or_else(|| bad_config(&format!("group {k} needs an integer limit >= 1")))?;
+                    .ok_or_else(|| {
+                        let k = cell(k, COMMAND_WIDTH);
+                        bad_config(&format!("group {k} needs an integer limit >= 1"))
+                    })?;
                 groups.insert(k.clone(), n);
             }
         }
@@ -770,7 +773,15 @@ mod tests {
         );
         assert_eq!(
             Config::parse("[groups]\n\"a\\nb\" = 0\n").unwrap_err(),
-            "qrun: bad config: group a, b needs an integer limit >= 1"
+            "qrun: bad config: group a b needs an integer limit >= 1"
+        );
+        let text = format!("[groups]\n{} = 0\n", "x".repeat(3000));
+        assert_eq!(
+            Config::parse(&text).unwrap_err(),
+            format!(
+                "qrun: bad config: group {}… needs an integer limit >= 1",
+                "x".repeat(59)
+            )
         );
     }
 

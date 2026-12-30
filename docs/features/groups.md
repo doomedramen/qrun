@@ -44,7 +44,7 @@ cpu = 2
   not valid TOML, and is reported as such
   ([decision](../decisions/2026-12-24-limit-beyond-64-bits.md)).
 - A limit must be an integer of 1 or more. Otherwise:
-  `qrun: bad config: group NAME needs an integer limit >= 1`, exit 125.
+  `qrun: bad config: group NAME needs an integer limit >= 1`, exit 125. `NAME` is cut to 60 characters, as everywhere.
 - A file that is not valid TOML: `qrun: bad config: line N: REASON`, exit 125. `REASON`
   is the TOML parser's, put on one line, or `not valid TOML` when the parser gives none.
 - A `groups` value that is not a table: `qrun: bad config: groups must be a table`,

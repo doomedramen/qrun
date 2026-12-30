@@ -37,8 +37,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   - Where the user's own folder cannot be written to, as in a sandbox that opens only its own `HOME`, or the
     folder may not be entered: one line, exit 125 (see "Errors"). qrun does not turn to another folder by itself. If it may
     not be entered, `QRUN_HOME` alone is not enough: the config file lies there too, so `QRUN_CONFIG` has to name another.
-  - Two more cases are `cannot lock ...` or `cannot connect to ...`, exit 125, and `QRUN_HOME` avoids both: qrun under `fakeroot`, which goes to `/root`,
-    and a second account whose home folder in the user database is a shared, world-writable one such as `/tmp`, also with a `HOME` of its own.
+  - More cases are `cannot lock ...` or `cannot connect to ...`, exit 125, and `QRUN_HOME` avoids each, as the line says: qrun under `fakeroot`, which goes to `/root`,
+    a user in a container without a home folder, as under `docker run -u 1234`, and a second account whose home folder in the user database is a shared, world-writable one such as `/tmp`, also with a `HOME` of its own.
 - Commands started at the same moment end up with one daemon, never two. The daemon holds a lock for as long as it lives, and a new
   one does nothing before it has that lock
   ([decision](../decisions/2026-12-24-daemon-lifetime-lock.md)).
@@ -608,7 +608,7 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
 ## Errors
 
 - The daemon cannot be started or reached: one line with the reason and the path of the
-  daemon's log, exit 125.
+  daemon's log, if there is one, exit 125.
   - A `run` or `wait` that has seen its task adds that the job may go on or has ended ([run](run.md), "Errors").
   - `wait` and `log` need no daemon for a job that was collected before: they print its saved result as ever, whatever
     the reason. For a task that was cancelled before it ran they give the error: it may still be in the queue.
@@ -638,11 +638,15 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   `qrun: a sandbox blocks qrun: cannot connect to PATH: Operation not permitted (os error 1); do not run the job
   without qrun; qrun has to be allowed to run outside the sandbox (ask the user if you cannot do that)`.
   Where launchd refuses, or where on Linux the sandbox would kill the daemon with the command, the line begins with
-  `qrun: the daemon is not available:` and ends with the path of the daemon's log.
+  `qrun: the daemon is not available:` and ends with the path of the daemon's log, if there is one.
   - `wait` says it before it waits, if the job is still in the queue.
   - It does not tell anyone to start something in a terminal: that does not help while the sandbox is in the way.
   - Where the reason is the owner or the mode of a file, as in a folder of somebody else, the line has that reason,
-    `cannot lock PATH: Permission denied (os error 13)`, and does not mention a sandbox.
+    `cannot lock PATH: Permission denied (os error 13)`, and does not mention a sandbox. It ends with what to do:
+    `give this user access, or set QRUN_HOME to a folder where it can write: that is a queue of its own`. If the config file may not be read either,
+    as with the `HOME` of somebody else, `, and QRUN_CONFIG to a file in it` stands before the colon. That file need not exist.
+  - On macOS launchd also refuses a daemon whose directory is on a disk that ignores who owns a file, as disk images and external disks are often mounted. (From one with HFS+ it takes the daemon.)
+    The line then says `because the disk that holds PATH ignores who owns a file; set QRUN_HOME to a folder on the startup disk`, also in a sandbox.
   - A folder of another user is refused before anything in it is touched, whatever its mode (see "Starting"):
     `qrun: cannot use /q: it belongs to user 1000, not to you (user 0), and its owner could run commands as you; run qrun as that user, or set
     QRUN_HOME to a folder on a local disk that does not exist yet: qrun makes it, with a queue of its own`. For the user `nobody`, which can stand for an owner
@@ -698,7 +702,8 @@ Linux). In `src/launch.rs`: `a_detached_process_has_the_usual_umask_and_signals`
 
 "How it is launched", macOS only: `a_job_has_full_priority_whatever_started_the_daemon`,
 `a_sandboxed_command_starts_only_a_daemon_that_launchd_knows`, `each_home_has_its_own_daemon` (also that nothing is in
-`~/Library/LaunchAgents`), `only_a_daemon_that_has_ended_is_replaced`, `a_refused_definition_leaves_the_old_one_usable`. In
+`~/Library/LaunchAgents`), `only_a_daemon_that_has_ended_is_replaced`, `a_refused_definition_leaves_the_old_one_usable`,
+`a_disk_that_ignores_owners_is_named`. In
 `src/launch.rs`, on both: `macos_always_uses_launchd_and_linux_systemd_if_it_answers`,
 `the_user_domain_is_used_without_a_graphical_login`, `each_directory_has_its_own_label_that_never_changes`,
 `the_definition_escapes_paths_and_asks_for_full_priority`.

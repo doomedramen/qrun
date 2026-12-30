@@ -338,7 +338,7 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
   - As process 1 of a container `run` leaves this out: the job usually ends with it ("When it is stopped").
 - On Linux, a directory that is another one where the daemon runs, as in two containers that share a queue: one line, exit 125, and nothing is queued
   ([daemon](daemon.md#containers-and-sandboxes-that-share-a-queue)).
-- Bad directory (missing, not a directory, or one that may not be entered) or bad config: one line,
+- Bad directory (missing, not a directory, one that may not be entered, or one whose path is not UTF-8, which the daemon cannot take) or bad config: one line,
   exit 125, and nothing is queued. The directory is cut to 1,024 characters, the longest path of macOS, and not to
   60: the end of a path is what tells two worktrees apart.
 - An error answer from the daemon: one line, exit 125. If the daemon cannot save its queue, nothing is
@@ -354,6 +354,10 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
   qrun: task 12 cannot start in /Users/me/project: No such file or directory
   qrun: task 12 not started (exit 125), waited 3m12s, ran 0s, no log
   ```
+
+  If the directory is there, it is the shell that was not found, as in an image without one:
+  `qrun: task 12 cannot start /bin/sh in /: No such file or directory; install a shell there, qrun starts every job with it`.
+  If there is a `/bin/sh` too, the line ends before the `;`: the directory can be back by then.
 
   ([Decision](../decisions/2026-12-24-report-of-a-job-that-never-started.md).)
 - The saved log cannot be read: one line on stderr with the reason, in place of the header and the
@@ -450,7 +454,7 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 
 "Errors": `a_usage_error_exits_125`, `a_usage_error_is_short_whatever_the_arguments_are`,
 `a_usage_error_does_not_say_to_put_an_option_after_the_dashes`, `a_long_group_or_directory_is_cut`,
-`a_group_without_a_name_is_never_used`,
+`a_group_without_a_name_is_never_used`, `a_directory_that_is_not_utf_8_is_refused_before_anything_is_queued` (Linux),
 `a_daemon_that_cannot_be_started_is_one_line`,
 `a_refused_job_may_have_run_if_no_daemon_can_be_started`,
 `a_bad_directory_is_one_line_and_queues_nothing`, `a_bad_config_stops_only_the_commands_that_queue`,
@@ -462,7 +466,7 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 `a_run_that_is_killed_leaves_its_running_job_alone`,
 `a_run_that_gives_up_on_a_frozen_daemon_says_that_its_job_may_go_on`,
 `a_run_that_gives_up_after_the_end_of_its_job_says_that_it_has_ended`. In `src/cmd.rs`:
-`an_error_that_ends_a_wait_says_once_what_is_known_of_the_job`,
+`an_error_that_ends_a_wait_says_once_what_is_known_of_the_job`, `a_missing_shell_is_not_a_missing_directory`,
 `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.
 
 "When it is stopped": `a_stopped_run_or_wait_says_that_its_job_goes_on`, `a_run_that_is_blocked_is_stopped_at_once` (also a job
