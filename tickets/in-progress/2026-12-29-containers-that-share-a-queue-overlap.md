@@ -1,13 +1,13 @@
 ---
 title: Keep the jobs of two containers that share one QRUN_HOME apart
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: daemon
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-containers-that-share-a-queue-overlap
 rejections: 0
 ---
 
