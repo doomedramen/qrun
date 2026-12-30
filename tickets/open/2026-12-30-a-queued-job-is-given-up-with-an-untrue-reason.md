@@ -1,7 +1,7 @@
 ---
 title: Give a true reason when a queued job is given up although its folder may be the same
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-30

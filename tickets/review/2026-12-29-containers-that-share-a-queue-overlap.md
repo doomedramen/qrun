@@ -142,3 +142,19 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
     (c) Links and paths that lead out of the shared folder: `run -- cat link/name` in `b` printed the file of `a`, `ok`, with only the "other programs" line.
   - A follow-up ticket: under `fuse-overlayfs` a restarted container gives up queued jobs with a reason that is not true there.
   - Not tried: a reboot, `systemd --user`, real bubblewrap, `fuse-overlayfs`.
+- 2026-12-30, implementer, after the second reject. Reasons to deal with: the snapshot hole, the points (a), (b) and (c) in `docs/features/daemon.md`, and the follow-up ticket.
+  **Changed**: `Folder::is_other` in `src/place.rs`. The boot is always recorded, and beside the source also the kind and the device of the file system. An equal inode and time prove something only where no copy can have both. The table is in the
+  decision ("When the inode proves that a folder is the same"). It goes further than the proposal in three points:
+  - Within one boot the device decides, not the name of the source. If the path in the file system is the same too, the inode also counts on btrfs. Otherwise only file systems known to have no snapshots count, not all but three: a network or virtiofs folder can lie on btrfs or ZFS.
+  - After a restart of the machine a disk with another name is the same one only on a plain machine. Between containers it can be an LVM snapshot or a copy.
+  - After a restart of the machine, folders of the Mac (virtiofs) and folders in memory were taken for the same in any two containers, whatever their path. Now the source and the path count, and memory is never shared.
+  What is given up or stays open because of that is in the daemon doc ("Queued jobs that are given up", "Not covered") and in the decision. Follow-up: 2026-12-30-a-queued-job-is-given-up-with-an-untrue-reason.
+  **Docker in OrbStack** (btrfs volume with subvolume `p`, snapshots `p1` for `a` and `p2` for `b` by `volume-subpath`, `/work` and `/work/deep` with the same inode and time in both; an ordinary volume at `/plain`; 32 s for both versions):
+  - `a`: `submit` of a `sleep` and of `cat name` in `/work`, `/work/deep` and `/plain`; `docker kill a`; `status` in `b`; `docker start a`; `wait` in `a`. Before (2a47834): `FILE-OF-p2`, `ok (exit 0)`, 2 of 2, seen in 2 runs. After: both `cannot start in ...`, exit 125, and the one in `/plain` ran, seen in 2 runs.
+  - `a` alone, killed and started again: the jobs from the snapshot, the ordinary volume and its own `/` all ran. A new container on the same volumes: those from the snapshot and the volume ran.
+  **`qrun-linux`, no container** (`/` is btrfs, `/tmp` is tmpfs): jobs queued from both, `kill -9` of the daemon, `status`: all ran.
+  **Tests**: `an_inode_and_its_time_prove_nothing_where_a_copy_can_have_them` has 18 pairs of folders, each in the same boot and after the next, in both directions. Also new: a disk with another name on a file system that does not know the time, and a sandbox that shows one folder of `/tmp`.
+  These unit tests need the new fields, so they were not run against the old code; that it was wrong before is shown with Docker.
+  **Not tried**: a real restart of the machine, LVM, ZFS, `fuse-overlayfs` and a real bubblewrap (unit tests only).
+  **Full suites, final code** (commit af210bd, on main f6e28e4): `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 1m46s, waited 0.1s (297 integration tests).
+  `scripts/q run -g qrun-linux -- orb -m qrun-linux ... timeout 600 cargo test`: exit 0, ran 1m35s, waited 0.1s (312 integration tests). `cargo clippy --all-targets -- -D warnings` on both and `cargo fmt --check`: clean.
