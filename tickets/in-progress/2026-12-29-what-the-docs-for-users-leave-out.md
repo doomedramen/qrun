@@ -1,13 +1,13 @@
 ---
 title: Say in the docs for users what a stranger trips over
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: docs
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-what-the-docs-for-users-leave-out
 rejections: 0
 ---
 
