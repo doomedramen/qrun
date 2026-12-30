@@ -7445,6 +7445,126 @@ fn what_has_left_its_job_outlives_the_daemon() {
     }
 }
 
+impl Env {
+    /// The queue in a folder of this test.
+    fn queue_in(&self, name: &str) -> Env {
+        Env {
+            group: self.group,
+            home: self.home.join(name),
+        }
+    }
+
+    /// The commands in the queue file, without those of another one that this test calls `other`.
+    fn holds(&self, other: &str) -> bool {
+        std::fs::read_to_string(self.daemon_file("state.json")).is_ok_and(|s| s.contains(other))
+    }
+}
+
+/// The whole `QRUN_HOME` was moved. The daemon goes on in it, with its queue. At the old path no command makes a folder,
+/// and nothing is written into one that a person has made.
+#[test]
+fn a_moved_queue_has_one_daemon_and_runs_its_jobs_once() {
+    let e = Env::new("movedq");
+    let (began, starts) = (e.home.join("began"), e.home.join("starts"));
+    let before = e.queue_in("q");
+    let blocks = format!("echo >'{}'; {}", began.display(), e.until("go"));
+    before.submit("test", &blocks);
+    let next = before.submit("test", &format!("echo x >>'{}'", starts.display()));
+    let pid = before.daemon_pid().expect("a running daemon");
+    assert!(within_10s(|| began.exists()), "the job does not run");
+    before.wait_for_state("0", "Running");
+    // Dropped first, so that nothing is left at the path.
+    let after = e.queue_in("q-old");
+    std::fs::rename(&before.home, &after.home).unwrap();
+
+    let refused = before.qrun(&["submit", "-g", "test", "--", "true"]);
+    assert!(!before.home.exists(), "made again: {}", err(&refused));
+    assert_one_error_line(&refused, 2);
+    let now = after.home.canonicalize().unwrap();
+    let said = format!(
+        "process {pid} still runs as the daemon, but its folder was moved to {}: move it back, or set QRUN_HOME={} to",
+        now.join("daemon").display(),
+        now.display()
+    );
+    assert!(err(&refused).contains(&said), "{}", err(&refused));
+
+    // By hand.
+    std::fs::create_dir_all(before.home.join("daemon")).unwrap();
+    e.make("go");
+    let o = after.qrun(&["wait", &next]);
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    let o = after.qrun(&["status"]);
+    assert_eq!(out(&o), "qrun: queue empty\n", "{}", err(&o));
+    assert_eq!(after.daemon_pid(), Some(pid), "another daemon");
+    let written = std::fs::read_dir(before.home.join("daemon"))
+        .unwrap()
+        .count();
+    assert_eq!((e.lines("starts"), written), (1, 0));
+}
+
+/// A command that waits for the end of a daemon whose folder is gone sees that it is back.
+#[test]
+fn a_queue_that_is_moved_back_goes_on() {
+    let e = Env::new("movedb");
+    let q = e.queue_in("q");
+    q.submit("test", &e.until("go"));
+    let pid = q.daemon_pid().expect("a running daemon");
+    let away = e.home.join("away");
+    std::fs::rename(&q.home, &away).unwrap();
+    let mut c = q.command();
+    c.args(["submit", "-g", "test", "--", "true"]);
+    let submit = Background::start(c);
+    std::thread::sleep(Duration::from_millis(500));
+    // This would fail if the command had made the folder again.
+    std::fs::rename(&away, &q.home).unwrap();
+    let o = submit.output_within_10s();
+    e.make("go");
+    assert_eq!(
+        (o.status.code(), out(&o)),
+        (Some(0), "1\n".into()),
+        "{}",
+        err(&o)
+    );
+    assert_eq!(q.qrun(&["wait", "1"]).status.code(), Some(0));
+    assert_eq!(q.daemon_pid(), Some(pid));
+}
+
+/// `QRUN_HOME` is a link that is turned to another folder while its daemon has jobs.
+#[test]
+fn a_link_that_is_turned_leaves_each_queue_its_own_daemon() {
+    let e = Env::new("turned");
+    let [link, one, two] = ["link", "one", "two"].map(|name| e.queue_in(name));
+    for q in [&one, &two] {
+        std::fs::create_dir(&q.home).unwrap();
+    }
+    let turn = |to: &str| {
+        let _ = std::fs::remove_file(&link.home);
+        std::os::unix::fs::symlink(to, &link.home).unwrap();
+    };
+    turn("one");
+    link.submit("test", &format!("{}; : of-one", e.until("go")));
+    let next = link.submit("test", "exit 3 # of-one");
+    let first = one.daemon_pid().expect("a running daemon");
+    turn("two");
+    link.submit("test", &format!("{}; : of-two", e.until("go-two")));
+    link.submit("test", "exit 4 # of-two");
+    let second = two.daemon_pid().expect("a second daemon");
+    assert_ne!(first, second);
+
+    // The first daemon saves its queue whenever a job ends or starts.
+    e.make("go");
+    let o = one.qrun(&["wait", &next]);
+    assert_eq!(o.status.code(), Some(3), "{}{}", out(&o), err(&o));
+    assert!(two.holds("of-two") && !two.holds("of-one"), "overwritten");
+    e.make("go-two");
+    assert_eq!(link.qrun(&["wait", "1"]).status.code(), Some(4));
+    assert!(!one.holds("of-two"));
+    let now = [&one, &two].map(|q| q.daemon_pid());
+    assert_eq!(now, [Some(first), Some(second)]);
+    // Or its end would be that of the daemon in the other folder.
+    std::fs::remove_file(&link.home).unwrap();
+}
+
 /// `daemon/` was moved away under a daemon with a running job, and a command has started a second
 /// daemon at the path. The first must not take the empty queue of the second for its own.
 /// No command starts a second one, but `qrun daemon` by hand does.
@@ -7480,11 +7600,14 @@ fn a_daemon_whose_directory_was_moved_does_not_end_under_its_job() {
     assert!(process(&first_pid).is_some(), "the first daemon ended");
     e.make("go");
     assert!(within_10s(|| done.exists()), "the job was killed");
-    // The second one before the first, which takes away the second's `pueue.pid` when it ends.
+    // Now it is idle, and it can ask itself although its directory is elsewhere. It takes nothing away from the second one.
+    let ended = within_10s(|| process(&first_pid).is_none());
+    drop(first);
+    assert!(ended, "still running");
+    assert_eq!(e.daemon_pid(), second_pid);
+    assert!(e.daemon_file("socket").exists());
     e.stop_daemon();
     second.output();
-    drop(first);
-    assert!(process(&first_pid).is_none(), "still running");
 }
 
 /// A daemon that no command finds any more. It is ended when this is dropped.

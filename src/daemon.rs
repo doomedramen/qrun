@@ -407,7 +407,7 @@ fn moved_away(pid: u32, now: &Path, has_home: bool) -> Error {
     let line = format!(
         "qrun: the daemon is not available: process {pid} still runs as the daemon, but its folder was moved to {}: move \
          it back{there}; kill {pid} ends it and its jobs that run, the queue stays in that folder, and the next command \
-         starts a new daemon here with an empty queue",
+         starts a new daemon here with a queue of its own",
         now.display()
     );
     Error {

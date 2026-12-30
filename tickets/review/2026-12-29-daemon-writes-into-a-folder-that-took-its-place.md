@@ -46,3 +46,22 @@ P2 and not P1: the effect is the worst there is, but it takes a folder that is m
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-30 (implementer, paused on the human's word; work in progress, **not ready for review**).
+  - **On main 6960b87 both trials still happen** (macOS, once each): `starts` had 2 lines, and `state.json` of the second folder held only the jobs of the first.
+  - **Built.** The daemon makes its folder, without links, its working directory (`config::enter`) and names every file from there (`./state.json`), pueue too. So
+    it cannot write into a folder that takes the place of its own, also not into one made by hand (third criterion, no guard in pueue needed). A job records itself
+    by the usual path, and after a move by `/.vol/DEV/INO` (macOS) or `/proc/N/cwd` (Linux). `check_gone` in `src/daemon.rs`: no command makes the folder, or `QRUN_HOME` with the lock file, while the
+    daemon for that path lives; it waits 10 s, also for the folder to come back. The line then says where the folder is now and the ways out (`moved_away`). `QRUN_HOME` goes to the daemon
+    without links, and on Linux also `QRUN_DAEMON_DIR` (`src/lost.rs`), so that `/proc` does not take the daemon of a turned link for that of the other folder.
+    `waits/`, `waited/` and `projects/` are made with `create_dir`, not `create_dir_all`.
+  - **Seen by hand, macOS only, once each, debug build:** both trials of the ticket are right (the second job ran once; each folder kept its own queue); moved and moved back under a `run`; idle end
+    in the moved folder; daemon killed with -9 there; folder made again by hand (stays empty); short link to a long path; a daemon of main under the new commands and the other way round, moved
+    and with a turned link. A disk image detached by force and attached again: on main the daemon has to be ended with the `kill` of the line; now it ends when it cannot save, and the next command goes on. The job that ended while the image was
+    away is then `killed (exit 137)`, where main gave its own result.
+  - **Not proven:** the new tests `a_moved_queue_has_one_daemon_and_runs_its_jobs_once`, `a_queue_that_is_moved_back_goes_on`, `a_link_that_is_turned_leaves_each_queue_its_own_daemon`, two unit tests, and the
+    changed `a_daemon_whose_directory_was_moved_does_not_end_under_its_job` have no result: their first run was stopped. No full suite, no clippy, nothing on Linux, no time measured. So no criterion is ticked.
+  - **Next:** 1. Run the new tests, and show that they fail without the change. 2. The Linux test `a_daemon_whose_directory_is_gone_gets_no_second_one` has to expect the new line for `moved`. 3. After the exit code branch has landed: rebase, `Error::DAEMON`
+    is a kind there (`moved_away`), and the new tests write 2 where it has to be 125. 4. Docs: the decision record `docs/decisions/2026-12-30-a-daemon-stays-in-its-own-folder.md`, which a comment in `src/daemon.rs` names already and which
+    does not exist yet; `docs/features/daemon.md` ("How it is launched", "After an upgrade", "Errors", the test lists); `QRUN_DAEMON_DIR` in `docs/architecture.md`, "Two versions at once". 5. Try a home folder that is a link (container). 6. Measure an ordinary
+    command and a first start, which asks launchd some more times. 7. Clippy, fmt, the full suite on both systems.
+  - **An accident:** at 11:35 the clean-up of a trial script of mine ran `launchctl bootout gui/UID/$L` with an empty `$L` and ended the human's whole login session. The rule against it is in `.loop/local.md` on main.
