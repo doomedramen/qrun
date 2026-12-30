@@ -1,13 +1,13 @@
 ---
 title: Say what a running or waiting job sees of later edits
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: cli
 created: 2026-12-30
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-the-attached-note-is-not-true
 rejections: 0
 ---
 
