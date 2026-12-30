@@ -1,13 +1,13 @@
 ---
 title: End with 125, not 2, when the queue cannot be reached
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: cli
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-exit-code-2-or-125-without-a-daemon
 rejections: 0
 ---
 
