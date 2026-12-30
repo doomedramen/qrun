@@ -30,10 +30,10 @@ P2 and not P1: the effect is the worst there is, but it takes a folder that is m
 
 ## Acceptance criteria
 
-- [ ] After the steps above the second job runs once. No command makes the daemon's folder again while a daemon that was started for this path still lives and is known (launchd, or `/proc` on Linux).
-- [ ] With a `QRUN_HOME` that is a link and is turned to another folder, neither daemon writes into the folder of the other.
-- [ ] If a person makes the folder again by hand, the old daemon does not save its queue there either, or the docs name this as the case that is left, and the log says what the guard would cost.
-- [ ] Tests for the first two. `docs/features/daemon.md` says what happens to the queue when the folder is moved.
+- [x] After the steps above the second job runs once. No command makes the daemon's folder again while a daemon that was started for this path still lives and is known (launchd, or `/proc` on Linux).
+- [x] With a `QRUN_HOME` that is a link and is turned to another folder, neither daemon writes into the folder of the other.
+- [x] If a person makes the folder again by hand, the old daemon does not save its queue there either, or the docs name this as the case that is left, and the log says what the guard would cost.
+- [x] Tests for the first two. `docs/features/daemon.md` says what happens to the queue when the folder is moved.
 
 ## Notes
 
@@ -65,3 +65,18 @@ P2 and not P1: the effect is the worst there is, but it takes a folder that is m
     does not exist yet; `docs/features/daemon.md` ("How it is launched", "After an upgrade", "Errors", the test lists); `QRUN_DAEMON_DIR` in `docs/architecture.md`, "Two versions at once". 5. Try a home folder that is a link (container). 6. Measure an ordinary
     command and a first start, which asks launchd some more times. 7. Clippy, fmt, the full suite on both systems.
   - **An accident:** at 11:35 the clean-up of a trial script of mine ran `launchctl bootout gui/UID/$L` with an empty `$L` and ended the human's whole login session. The rule against it is in `.loop/local.md` on main.
+- 2026-12-30 (implementer, second session; **ready for review**). Branch on main 7b3d543.
+  - **The design holds, with four changes.** A job took the old path whenever a `jobs/` was there, also that of another queue: now only if it is the daemon's own folder (`-ef`). A `run` whose
+    `QRUN_HOME` is away makes no `logs/` at the old path, which would be in the way of moving it back (`new_log_file` in `src/cmd.rs`). `Error::DAEMON` and 125 as on main. The Linux tests expect the new line and
+    the new working directory. Docs and the decision record `2026-12-30-a-daemon-stays-in-its-own-folder.md` are written.
+  - **Existing tests that changed their expectation**, each because of the change: `the_daemon_to_end_by_hand_is_named` (a daemon that ends does not remove the socket of another one any more, so the test does it),
+    `each_home_has_its_own_daemon` (working directory was `/`), `a_second_daemon_gives_up` and `a_queue_file_that_cannot_be_read_is_kept_and_named_once` (the daemon names files without links; on macOS `/private/var/...`).
+  - **New tests fail without the change**: with `src/` of main on macOS the three new ones and `a_daemon_whose_directory_was_moved_does_not_end_under_its_job` failed, 4 of 4 (23 s).
+  - **By hand, debug builds, macOS and Linux (qrun-linux, with systemd and without)**: both trials of the ticket: `starts` has 1 line, each folder keeps its own queue, also after a kill -9 of the second daemon on it. Another queue put in the place of the moved one: refused, stays as it
+    was. A `run` whose folder is away at the end of its job, then moved back: its own result, exit 0. A relative `QRUN_HOME`, one that is a link, and `pwd` and a relative file in a job: as before. A daemon of main with these commands and
+    the other way round, moved: each job ran once; the queue of a daemon of main is taken over. A home folder that is a link, moved and turned: in a container (Ubuntu 24.04), right.
+  - **What is left**, all in the docs: with a daemon of main, a turned link still loses the queue of the second folder (seen on macOS). A disk image detached by force (macOS, new and main, once each): if a command is used while it is away, a daemon starts under
+    the mount point and has to be ended with the `kill` of the line once the disk is back; on main the old daemon needs the same `kill`.
+  - **Time**, debug builds, median: `qrun status` macOS 33 ms (main 35), n 40, load 39; Linux 6 ms (5), n 40, load 4. `submit` 154 (149) and 14 (16), n 25. First start 135 (106) and 50 (49), n 6.
+  - **Checks.** `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`: pass. `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 3m24s, no wait (after it only a test for Linux was changed). Linux `timeout 600 cargo test`: exit 0, ran 2m00s, no wait.
+    Before that: the first run on macOS (1m51s) failed in three of the tests above, and the second on Linux (1m48s) in `each_home_has_its_own_daemon`; the first on Linux (7 s) stopped at `._` files that my copy with `tar` had made in `docs/`.
