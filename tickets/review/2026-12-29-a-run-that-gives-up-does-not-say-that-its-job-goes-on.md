@@ -1,6 +1,6 @@
 ---
 title: Say that the job goes on when run or wait gives up on the daemon
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: cli
