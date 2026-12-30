@@ -949,7 +949,9 @@ mod tests {
         let [domain, _] = domains(unsafe { libc::getuid() }, false);
         let target = format!("{domain}/{}", label(Path::new("/no such dir/q")));
         assert_eq!(unload(&target), Ok(()));
-        assert!(unload("no-domain/x").is_err());
+        assert!(unload("no-domain/x")
+            .unwrap_err()
+            .ends_with(" is not a job of qrun"));
     }
 
     #[test]

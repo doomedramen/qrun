@@ -40,9 +40,9 @@ app, every agent and the shared queue. A trial script of an agent did that on 20
     Two holes were left, both mended here. If `id -u` prints nothing, the target was `gui//LABEL`; what `bootout` makes of that was not tried (`print` takes it for a domain). And see `kill` below.
   - **The check over the files** (`every_call_in_the_repository_has_the_check`). It covers `scripts/`, `tests/`, `docs/`, `.github/` and the README. A call is `launchctl bootout` with a target behind it. It passes with `/dev.qrun.` written out
     in the target or with the check on the line above; a Rust test may not hold `"bootout"` at all and calls `launch::unload`. Prose that names the command is no call: no false alarm in the files of today.
-    It does not see a call put together from variables, or a check above that looks at another variable. Scripts outside the repository, such as those that agents write for a trial, are covered only by the rule in `.loop/local.md`.
+    It does not see a call put together from variables, one that gets its target from `xargs` or backticks, one with two spaces, one with `/dev.qrun.` later on the line, or a check above that looks at another variable. Scripts outside the repository, such as those that agents write for a trial, are covered only by the rule in `.loop/local.md`.
   - **`unload`** refuses whatever is not `gui|user/NUMBER/dev.qrun.daemon.HEX`, with or without `.trial`. `unload_jobs` calls it now, so there is one check. `only_a_job_of_qrun_is_unloaded` asks the check alone (`is_job`) and not `unload`:
-    a test that calls `unload` with an empty label would log the user out on the day the check is lost. So no test notices if `unload` stops asking.
+    a test that calls `unload` with an empty label would log the user out on the day the check is lost. `unload("no-domain/x")`, which names no domain, notices if `unload` stops asking.
   - **Other commands that could reach too far**, found with `rg` for `kill`, `pkill`, `killall`, `rm -r`, `rm -f`, `remove_dir_all`, `kickstart`, `systemctl` and `-delete`:
 
     | Where | Verdict |
