@@ -666,10 +666,12 @@ ext4      - /dev/sdb       8:16  /p   - /dev/sdc       8:32  /p   other one
 ext4      1 /dev/sdb       8:16  /p   2 /dev/sdc       8:32  /p   other other
 ext4      1 /dev/mapper/p1 253:1 /    2 /dev/mapper/p2 253:2 /    other other
 ext4      1 /dev/vda1      254:1 /p   2 /dev/vda1      254:1 /q   one   one
+xfs       1 /dev/vda1      254:1 /p   2 /dev/vda1      254:1 /q   one   one
 zfs       1 tank/p1        0:41  /    2 tank/p2        0:42  /    other other
 zfs       - tank/p1        0:41  /    - tank/p2        0:42  /    other other
 tmpfs     1 none           0:50  /    2 none           0:51  /    other other
 tmpfs     - none           0:50  /    - none           0:51  /    other one
+tmpfs     1 none           0:50  /p   2 none           0:50  /q   one   other
 virtiofs  1 mac            0:38  /a   2 mac            0:38  /b   other other
 virtiofs  1 mac            0:38  /a   2 mac            0:38  /a   one   one
 fuse-overlayfs - fuse-overlayfs 0:60 / - fuse-overlayfs 0:61 /    other other
@@ -704,6 +706,18 @@ fuse-overlayfs - fuse-overlayfs 0:60 / - fuse-overlayfs 0:60 /    one   other
                 assert_eq!(was.is_other(&is), expected == "other", "{boot}: {line}");
             }
         }
+    }
+
+    #[test]
+    fn another_path_on_another_disk_is_another_folder_if_the_time_is_not_known() {
+        let on = |disk: &str, root, boot| {
+            let mounts = format!("{HOST}40 29 {disk} rw\n").replace("ROOT", root);
+            folder_in(&mounts, "/work", 1, boot, None)
+        };
+        let was = on("8:16 ROOT /work rw - ext4 /dev/sdb", "/p", "one");
+        let is = |root| on("8:32 ROOT /work rw - ext4 /dev/sdc", root, "two").is_other(&was);
+        assert!(!is("/p"));
+        assert!(is("/q"));
     }
 
     #[test]

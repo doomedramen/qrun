@@ -50,7 +50,7 @@ that one. Such a job is refused now as well. The price: a job that does not need
 | virtiofs, network and others | the path or the source | another folder | another folder |
 | tmpfs, and `fuse-overlayfs` as `/` | the mount | another folder | containers: another folder; plain machine: the same, since nothing is left of it but the path |
 
-So the start of the machine is always recorded, also for a disk. Each row is a line of a unit test in `src/place.rs`.
+So the start of the machine is always recorded, also for a disk. Each row has at least one line in a unit test in `src/place.rs`.
 
 ## Why
 
@@ -93,7 +93,7 @@ So the start of the machine is always recorded, also for a disk. Each row is a l
 - Not covered, for the next daemon only: a sandbox inside a container that shows the container's own `/`, but has a folder of its own such as `/tmp`, counts as that container. Two containers
   whose `/` is not `overlay` but a FUSE file system without a name (`fuse-overlayfs`) are told apart by a device number, so such a one loses the queued jobs from its own `/` when it is started again, with the line above.
 - Open: a disk that gets the name which another one had counts as that one if the path is the same. And containers whose `/` is neither `overlay` nor `fuse-overlayfs` (Docker with its `btrfs`, `zfs` or `vfs` driver) count as
-  a plain machine: snapshots are told apart, but after a restart of the machine not two copies of a disk whose names differ, and not two folders in memory.
+  a plain machine: snapshots are told apart, but after a restart of the machine not two copies of a disk whose names differ, and not two folders in memory, nor without a restart if each has a boot id of its own (systemd-nspawn, LXC).
 - The queued jobs that are given up although their folder is the same are listed in the [daemon doc](../features/daemon.md#containers-and-sandboxes-that-share-a-queue).
 - A container that was replaced by a new one goes on with the jobs whose folder is in a volume. Those in its own `/` are refused: that one is gone.
 - Daemons of an older qrun have none of these files. Until such a one has ended, all is as before. An older command does not look at the files, and its jobs do not name their folder.

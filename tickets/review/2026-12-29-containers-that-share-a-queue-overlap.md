@@ -158,3 +158,7 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
   **Not tried**: a real restart of the machine, LVM, ZFS, `fuse-overlayfs` and a real bubblewrap (unit tests only).
   **Full suites, final code** (commit af210bd, on main f6e28e4): `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 1m46s, waited 0.1s (297 integration tests).
   `scripts/q run -g qrun-linux -- orb -m qrun-linux ... timeout 600 cargo test`: exit 0, ran 1m35s, waited 0.1s (312 integration tests). `cargo clippy --all-targets -- -D warnings` on both and `cargo fmt --check`: clean.
+- 2026-12-30, implementer, after the third review (approved with changes). Two cases more in `docs/features/daemon.md`, one in the decision under "Open", and the follow-up 2026-12-30-containers-with-a-boot-id-of-their-own-look-like-one-machine.
+  Only tests changed in `src/place.rs`: lines for a renamed folder on tmpfs and on xfs, and `another_path_on_another_disk_is_another_folder_if_the_time_is_not_known`. With `tmpfs` or `xfs` taken out of `NO_SNAPSHOTS` the line of each fails, and
+  with `same_path` taken out of the case with an unknown time the new test fails (1 of 15 each time).
+  `cargo test --lib place`: 15 passed, 0.2 s. `cargo test --test docs`: 5 passed, 0.8 s. `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` on macOS: clean. No full suite, as the review asked; the merger runs it.

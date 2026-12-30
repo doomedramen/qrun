@@ -313,6 +313,7 @@ Queued jobs that are given up, with the line above, although their folder may be
 - The new daemon is in another container, or in a new one that replaced the old, or one of the two ran outside of containers, and
   - the disk of the folder has another name since the machine was started again (`/dev/sdb`, now `/dev/sdc`): it can as well be a copy;
   - or the folder was renamed on a file system with snapshots, such as btrfs.
+- The folder is on a network or FUSE mount whose source has no `/` (such as sshfs `host:`), and that was mounted again before the next daemon started.
 - On a machine without containers: the disk got another name while the machine ran (unplugged, and plugged in again), the folder now lies elsewhere in a btrfs file system, as after a start from another
   snapshot, or somebody gave its ZFS dataset or its file server another name. After a restart that only gives a disk another name all jobs run, also with btrfs.
 
@@ -330,6 +331,8 @@ Not covered:
 - An older `qrun` command beside a new daemon does not ask for the folder, so its jobs can run with the files of the other container. Jobs that an older qrun has queued do not say which folder they
   were queued from, so the next daemon runs them wherever it is. Use the same version in all containers.
 - Two disks with the same content, one a copy of the other, that swap their names when the machine is started again: a queued job can run in the copy.
+- Containers whose `/` is not an overlay and that have a boot id of their own (systemd-nspawn, LXC) look like one machine that was started again: a job queued from a folder in memory, such as `/tmp/x`,
+  or from a copy of a disk can run in the folder of the other container at that path.
 
 ### Work that a server does for a job
 
