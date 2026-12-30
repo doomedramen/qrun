@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# A push to main ends the run of the push before it, whose machines the newer one needs. Every other run is in a group
+# of its own and goes on: by hand, for a pull request, and one that is started again.
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.run_attempt == 1 && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     name: ${{ matrix.name }}

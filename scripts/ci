@@ -1,0 +1,88 @@
+#!/bin/sh
+# Tells whether a run on GitHub is red because a check failed or because GitHub had no machine, and repeats the second
+# kind. See "A red run" in docs/architecture.md. RUN is the number in `gh run list`.
+#
+#   scripts/ci look RUN      prints how each job of the run ended
+#   scripts/ci repeat RUN    starts the jobs again that got no machine, if nothing else is wrong with the run
+#
+# look ends with 0 if every job passed or was skipped, 1 if a check failed or was stopped, 3 if only a machine was
+# missing, 4 if the run goes on and nothing has failed yet, and 2 if it cannot tell. repeat ends with 3 if it gives up.
+set -eu
+
+# The tries of a run, the first one too. GitHub ends each after 15 minutes without a machine.
+tries=8
+tab=$(printf '\t')
+
+die() {
+    echo "scripts/ci: $1" >&2
+    exit 2
+}
+
+# A job that a newer push, a person or the time limit stopped is cancelled too. Only this message tells them apart.
+got_no_machine() {
+    said=$(gh api "repos/{owner}/{repo}/check-runs/$1/annotations" --jq '.[].message') || die "cannot read why job $1 ended"
+    case $said in *"not acquired by Runner"*) ;; *) return 1 ;; esac
+}
+
+look() {
+    jobs=$(gh api --paginate "$run/jobs?per_page=100" --jq '.jobs[] | [.id, .conclusion // "unfinished", .name,
+        ([.steps[]? | select(.conclusion == "failure") | .name] | join(", "))] | @tsv') || die "cannot read the jobs of the run"
+    [ -n "$jobs" ] || die "the run has no jobs"
+    failed='' missing='' unfinished=''
+    while IFS=$tab read -r id how name steps; do
+        case $how in
+            success) how=passed ;;
+            skipped) ;;
+            unfinished) unfinished=1 ;;
+            cancelled)
+                if got_no_machine "$id"; then how="no machine" missing=1; else how=stopped failed=1; fi
+                ;;
+            failure) how=failed failed=1 ;;
+            *) failed=1 ;;
+        esac
+        printf '%-10s  %s\n' "$how" "$name${steps:+ ($steps)}"
+    done <<EOF
+$jobs
+EOF
+    [ -z "$failed" ] || return 1
+    [ -z "$unfinished" ] || return 4
+    [ -z "$missing" ] || return 3
+}
+
+repeat() {
+    code=0
+    look || code=$?
+    if [ "$code" != 3 ]; then
+        echo "Not repeated: that is only for a run in which nothing but a machine is missing"
+        return
+    fi
+    about=$(gh api "$run" --jq '[.run_attempt, .workflow_id, .event, .head_branch] | @tsv') || die "cannot read the run"
+    IFS=$tab read -r try workflow event branch <<EOF
+$about
+EOF
+    newest=$(gh api --method GET "repos/{owner}/{repo}/actions/workflows/$workflow/runs" -f event="$event" -f branch="$branch" \
+        -F per_page=1 --jq '.workflow_runs[0].id') || die "cannot read the newest run"
+    if [ "$newest" != "$id_of_run" ]; then
+        echo "Not repeated: run $newest is newer"
+        return
+    fi
+    if [ "$try" -ge "$tries" ]; then
+        echo "Given up after $try tries. To go on: gh run rerun $id_of_run --failed"
+        return 3
+    fi
+    gh run rerun "$id_of_run" --failed || die "cannot start the run again"
+    echo "Started again, try $((try + 1)) of $tries"
+}
+
+case $#/${1:-}/${2:-} in
+    2/look/*[!0-9]* | 2/repeat/*[!0-9]* | 2/*/) ;;
+    2/look/* | 2/repeat/*)
+        cd -- "$(dirname -- "$0")/.."
+        id_of_run=$2
+        run="repos/{owner}/{repo}/actions/runs/$2"
+        "$1"
+        exit
+        ;;
+esac
+sed -n 's/^#   \(scripts.*\)/\1/p' "$0" >&2
+exit 2

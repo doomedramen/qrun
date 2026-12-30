@@ -60,3 +60,5 @@ steps have to be written so that nobody has to think on the day.
 - 2026-12-27: criteria on trying two versions and on what a later version has to keep added by the research turn on the pueue boundary.
 - 2026-12-27 (orchestrator): before the release, because an installed 0.2.0 can never be mended in this.
 - 2026-12-29: the P1 and P2 tickets of the bug hunt (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`) added to `blocked-by`.
+- 2026-12-30: `docs/releasing.md` also has to say what the human does while GitHub has no Mac for the run of the tag: wait, or `gh run rerun ID --failed`
+  ("The release workflow" in `docs/architecture.md`), and to push the tag before 16:00 UTC. From `2026-12-30-a-red-ci-on-main-means-a-fault.md`.

@@ -13,9 +13,10 @@ on:
 permissions:
   contents: read
 
-# Two runs for the same tag take turns, so that they leave one draft.
+# Two runs for the same tag take turns, so that they leave one draft. Nothing ends a run that has begun, but a push ends
+# one that still waits for its turn. A run by hand makes no draft, so it is in a group of its own and waits for none.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name == 'push' && github.ref || github.run_id }}
 
 jobs:
   check:

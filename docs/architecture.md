@@ -66,6 +66,8 @@ last `status` call showed, and small files about each task: its processes, who w
 | `tests/unload.rs` | Checks that `scripts/overlap-demo.sh` and `scripts/release` unload only their own daemon, and that no file calls `launchctl bootout` without a check: with an empty label it ends the user's login session. |
 | `scripts/install-cargo-deny` | Downloads `cargo-deny`, with a fixed version and checksum, for the workflows. |
 | `deny.toml` | The licences that a dependency may have, and the known notices about dependencies that are accepted. |
+| `scripts/ci` | Tells a run on GitHub that is red for want of a machine from one with a failed check, and repeats the first kind ([a red run](#a-red-run)). |
+| `tests/ci.rs` | Tests of it, with a stand-in for `gh`. |
 | `.github/workflows/ci.yml` | The checks on GitHub ([CI](#ci)). |
 | `.github/workflows/release.yml` | Builds, tries and drafts a release ([release workflow](#the-release-workflow)). |
 
@@ -299,7 +301,8 @@ the packages are `git`, `jq`, `curl` and `perl`, which has `shasum` too.
 ### CI
 
 `.github/workflows/ci.yml` runs on GitHub on each push to `main`, on pull requests, and by hand
-(`gh workflow run ci.yml`). Its jobs:
+(`gh workflow run ci.yml`). A push to `main` ends the unfinished run of the push before it, which GitHub then shows as cancelled. No push ends a run
+by hand, for a pull request, or one that was started again. Its jobs:
 
 - `macOS`, `Linux with a systemd user manager` and `Linux without a systemd user manager` run the
   `build`, `test` and `lint` commands of `.loop/config.toml`. The workflow repeats them word for word,
@@ -320,8 +323,26 @@ The systems and the Rust of the other jobs are the newest that GitHub offers (`m
 `ubuntu-latest`), so a job can turn red without a change here. The queue is not used: each job has a
 machine of its own.
 
-An agent reads the result with `gh run list --branch main`, and what failed with
-`gh run view ID --log-failed`.
+An agent finds the run with `gh run list --branch main`, reads the result with `scripts/ci look ID` ([a red run](#a-red-run)), and what
+failed with `gh run view ID --log-failed`.
+
+### A red run
+
+GitHub has too few Macs with Apple silicon. It looks for one for 15 minutes, then ends the job as cancelled, without a step, and the run is red
+([numbers and sources](decisions/2026-12-30-a-job-without-a-machine-is-started-again.md)). `scripts/ci look ID` tells this from a failed check, for a run of
+any workflow here. It prints a line for each job and ends with:
+
+| Exit code | The run | What to do |
+|---|---|---|
+| 0 | every job passed or was skipped | nothing |
+| 1 | a job is `failed`, or `stopped` by a newer push, a person or the time limit | `failed`: it is a fault, `gh run view ID --log-failed`. `stopped`: look at the newer run, or at the page of this one |
+| 3 | only a machine was missing: `no machine` | `scripts/ci repeat ID`, see below |
+| 4 | goes on, and nothing has failed so far | wait |
+| 2 | could not be read | |
+
+`scripts/ci repeat ID` starts the jobs without a machine again. The other jobs keep their results. It does nothing if a check failed, so no failure is ever repeated until it
+passes, and nothing if the workflow has a newer run of the same kind (push, pull request or by hand) for the same branch or tag. After eight tries in all it gives up and ends
+with 3; `gh run rerun ID --failed` still goes on.
 
 ### The release workflow
 
@@ -344,7 +365,10 @@ Its jobs, each of which waits for the one before:
    is then kept with the run.
 4. `Draft release`, only for a pushed tag, with the files of the run, which are not made again.
 
-If a job ends with "not acquired by Runner", GitHub had no machine free: `gh run rerun ID --failed`.
+**If GitHub has no Mac for a job**, the jobs that wait for it are skipped, `Draft release` among them, so there is no draft and nothing is public. If
+`scripts/ci look ID` ends with 3, `scripts/ci repeat ID` starts the job again, and after eight tries `gh run rerun ID --failed`, up to 30 days after the push; the tag stays
+where it is. Once all jobs have passed, the draft is made in the same run ([a red run](#a-red-run)). A Mac with Apple
+silicon is needed twice, for the binary and for the installer. Between 16:00 and 20:00 UTC they are the hardest to get, so the tag is better pushed earlier in the day.
 
 **The archives** are what the install script and tools such as `mise` rely on, so their names and what is in them stay as they are. For each `TARGET`
 of `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`, a release has two files, and with `install.sh` nine in all:

@@ -1,0 +1,42 @@
+---
+title: Decide what the CI and the release do while GitHub has too few Macs
+status: needs-input
+milestone: 3. Released
+priority: P2
+area: release
+created: 2026-12-30
+raised-by: agent
+owner: unassigned
+branch:
+rejections: 0
+---
+
+## Problem
+
+GitHub has too few Macs with Apple silicon. From 2026-12-24 to 2026-12-30, 74 of 117 of our jobs for one got it. GitHub expects public repositories to be back to normal over January and February
+([numbers and sources](../../docs/decisions/2026-12-30-a-job-without-a-machine-is-started-again.md)). Such a job can now be started again with one command, up to eight tries. What could help more changes
+which check runs where, or costs money, and that is yours to say (L17).
+
+## Question
+
+1. **The macOS job of the CI.**
+   - a. It stays on Apple silicon and is repeated (recommended until the end of February). A push can then wait hours for its Mac result. The suite runs on Apple silicon before each merge anyway.
+   - b. It moves to `macos-15-intel`, which got a machine 6 of 6 times. Lost: the only clean Mac with Apple silicon that runs the whole suite. The suite has never run on Intel, so it may first need work.
+   - c. Both. A run without an Apple silicon machine stays red, but there is a result from a Mac.
+2. **Pushes that change only docs and tickets** (30 of 104 by 2026-12-29) start every job, the Mac too.
+   - a. They go on doing so (recommended: a push to `main` now ends the run before it, which saves much of this).
+   - b. They start only the docs test. A push of code followed by one of docs then keeps its own run. Lost: a full run on commits that change no code.
+3. **The release, if after eight tries there is still no Mac.**
+   - a. Wait, and start it again later (recommended). Nothing is public by then, and the tag can stay.
+   - b. Pay for a larger machine of GitHub for the one binary and its installer. GitHub says these have room. This needs the repository in an organization with a paid GitHub Team plan, and a payment card.
+   - c. Build the Apple silicon binary on the Intel machine. It cannot be tried there, so an untested binary would be released. Not recommended.
+
+## Answer
+
+## Acceptance criteria
+
+- [ ] The workflows do what was answered, `docs/checks.md` lists each check that moved ("Moved or dropped"), and a decision record names the human.
+
+## Log
+
+- 2026-12-30: filed while working on `2026-12-30-a-red-ci-on-main-means-a-fault.md`.
