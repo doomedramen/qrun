@@ -66,15 +66,15 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
 
 ## Acceptance criteria
 
-- [ ] A decision says what qrun does there: refuse to use a queue of another PID namespace, name what it cannot end, or hold the next job until that is gone.
-- [ ] A command never gets the result of a job that ran with the files of another container, or the decision says what is told to the user instead. A sandbox with the same files at the same paths goes on working.
-- [ ] After `cancel` from the other container, and after a crash with the next command in the other container, no job starts beside the old one without a word. Tried with
+- [x] A decision says what qrun does there: refuse to use a queue of another PID namespace, name what it cannot end, or hold the next job until that is gone.
+- [x] A command never gets the result of a job that ran with the files of another container, or the decision says what is told to the user instead. A sandbox with the same files at the same paths goes on working.
+- [x] After `cancel` from the other container, and after a crash with the next command in the other container, no job starts beside the old one without a word. Tried with
       two containers, and the log has the commands.
-- [ ] A container that was started again after a crash, or replaced by a new one on the same volume, does not stop for good: the jobs of the old one are gone, and the next
+- [x] A container that was started again after a crash, or replaced by a new one on the same volume, does not stop for good: the jobs of the old one are gone, and the next
       job runs, or one line says what to do.
-- [ ] The other cases above are covered as well, or the decision says why not. A job whose namespace has ended still holds nothing up.
-- [ ] For a job of another PID namespace no line says `kill`.
-- [ ] `docs/features/daemon.md` says what holds for containers that share a `QRUN_HOME`, and "Where `/proc` hides processes" there no longer names cases that are
+- [x] The other cases above are covered as well, or the decision says why not. A job whose namespace has ended still holds nothing up.
+- [x] For a job of another PID namespace no line says `kill`.
+- [x] `docs/features/daemon.md` says what holds for containers that share a `QRUN_HOME`, and "Where `/proc` hides processes" there no longer names cases that are
       covered now.
 
 ## Notes
@@ -112,3 +112,24 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
   every job could see. The lock moved to the output of the job, which it has anyway; the test is as it was. All trials above are with the new form.
   **Full suites, final code** (commit 1306550): `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 1m57s, waited 0.2s. `scripts/q run -g qrun-linux -- orb -m qrun-linux ... timeout 600 cargo test`: exit 0,
   ran 1m36s, waited 0.2s (303 integration tests). `cargo clippy --all-targets -- -D warnings` on both and `cargo fmt --check`: clean.
+- 2026-12-30, implementer, after the reject. Reasons to deal with, from the review:
+  1. A queued job still runs with another container's files after the daemon of its container has ended and one elsewhere has taken over the queue.
+  2. The saved `mounts` goes stale after `mv p p-old; mkdir p` on the host.
+  3. Words: a daemon of the host runs in no "other container"; and a volume inside the shared folder is the daemon's own.
+  4. Jobs that do not need their folder are refused as well. The decision says so.
+  **Changed**: the command asks the daemon what it finds at the path, instead of reading its saved mounts, which are gone with their thread (2). A job brings along what its folder is known by (`QRUN_FOLDER`), and
+  a daemon that takes over gives up the queued jobs whose folder is another one there (1). One check at the start of a job was considered and is in the decision under "Alternatives considered". Words and docs: 3 and 4.
+  **By hand, Docker in OrbStack**, containers `a` and `c` with one volume at `/work`, `b` with another, `QRUN_HOME` in a third:
+  - `a`: `submit -- sleep 100`, `submit -- cat name`; `docker kill a`; `status` in `b`; `docker start a`; `wait 1` in `a`: `cannot start in /work: ...`, exit 125. With `status` in `c` instead: `FILE-OF-A`, exit 0.
+  - `run -- cat name` blocked in `a`, `kill -9` of the daemon, `status` in `b`: `run` ends with the same line, exit 125.
+  - `a` alone, killed and started again, jobs queued from `/work`, from two folders of its own `/` (`/proj` and `/` itself) and from a `--tmpfs`: all four ran. A new container in its place: the job from the volume ran, the one from `/proj` was refused.
+  - `mv p p-old; mkdir p` in a volume and in a folder of the Mac, then a new container on `p`: `run -- cat name` there is refused, exit 125.
+  - `cancel` from `c`: 3 and 3 lines. Crash, then `status` in `c`: exit 125, in `a`: exit 0, next job in `c`: 38 and 38.
+  - 10 calls of `run -- true`: 6.0 s in `a` with the daemon, 6.1 s in `c`.
+  **In `qrun-linux`, no container**: folders deleted and made anew while their jobs were queued, on the disk and in `/tmp` (tmpfs), then `kill -9` of the daemon: both ran. In a sandbox with a `/tmp` of its own beside a daemon
+  outside: the project folder ran without a word, `/tmp/x` was refused, `/` ran. The daemon started in that sandbox, job from its `/tmp/x`, `kill -9`, next daemon outside: refused. 615 and 626 ms a call of `run -- true`.
+  **Not tried**: a real bubblewrap (not installed there; a unit test has its mounts), a restart of the whole machine (unit test), and `fuse-overlayfs`.
+  **Tests**: 2 new integration tests, `a_queued_job_never_runs_with_the_files_of_another_container` and `a_folder_that_was_replaced_is_not_that_of_the_daemon`. With `src/` from before this change both fail (exit 7 of their scripts, the first after it
+  printed `B`). In `src/place.rs` the unit tests are new but for the one on locks and the one on hidden mounts.
+  **Full suites, final code** (commit 91e9b5f, on main 5b12851): `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 1m49s, waited 0.2s (297 integration tests).
+  `scripts/q run -g qrun-linux -- orb -m qrun-linux ... timeout 600 cargo test`: exit 0, ran 1m36s, waited 0.2s (312 integration tests). `cargo clippy --all-targets -- -D warnings` on both and `cargo fmt --check`: clean.
