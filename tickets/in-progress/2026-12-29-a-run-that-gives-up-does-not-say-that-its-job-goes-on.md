@@ -1,13 +1,13 @@
 ---
 title: Say that the job goes on when run or wait gives up on the daemon
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: cli
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-a-run-that-gives-up-does-not-say-that-its-job-goes-on
 rejections: 0
 ---
 
