@@ -507,6 +507,21 @@ fn a_usage_error_exits_125() {
     assert!(!e.home.join("daemon").exists());
 }
 
+#[test]
+fn help_says_what_each_argument_is() {
+    let e = Env::new("helptext");
+    for command in ["run", "submit", "wait", "status", "log", "cancel"] {
+        let help = out(&e.qrun(&[command, "--help"]));
+        // As `  <ID>  Task id` and `      --json  Print ...`: two spaces stand before the description.
+        let named = |l: &&str| l.starts_with("  <") || l.trim_start().starts_with('-');
+        let lines: Vec<&str> = help.lines().filter(named).collect();
+        assert!(!lines.is_empty(), "{help}");
+        for line in lines {
+            assert!(line.trim().contains("  "), "{command}: {line:?}");
+        }
+    }
+}
+
 /// The argument that is wrong is repeated, and it can be a whole script.
 #[test]
 fn a_usage_error_is_short_whatever_the_arguments_are() {

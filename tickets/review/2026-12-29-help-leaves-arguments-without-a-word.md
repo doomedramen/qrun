@@ -23,8 +23,8 @@ Seen with `qrun COMMAND --help`, 0.2.0. Everything else in the help texts is tru
 
 ## Acceptance criteria
 
-- [ ] Each of them has a short description.
-- [ ] A usage error is still short (`docs/features/run.md`, "Errors").
+- [x] Each of them has a short description.
+- [x] A usage error is still short (`docs/features/run.md`, "Errors").
 
 ## Notes
 
@@ -33,3 +33,7 @@ Seen with `qrun COMMAND --help`, 0.2.0. Everything else in the help texts is tru
 ## Log
 
 - 2026-12-29: filed.
+- 2026-12-30: done. `CMD`, `ID` and `--json` have a line each. New test `help_says_what_each_argument_is`, which fails without them;
+  `a_usage_error_is_short_whatever_the_arguments_are` passes unchanged.
+  Checks for the three tickets of this branch together, on the final code: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test` on macOS, exit 0, ran 1m48s
+  (299 tests in `tests/integration.rs`, 185 in `src`); `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, a few seconds each.

@@ -32,6 +32,7 @@ enum Command {
         /// Directory to run in (default: current)
         #[arg(short = 'C', long)]
         dir: Option<PathBuf>,
+        /// Command to run, with its arguments
         #[arg(last = true, required = true, value_name = "CMD")]
         cmd: Vec<String>,
     },
@@ -43,11 +44,13 @@ enum Command {
         /// Directory to run in (default: current)
         #[arg(short = 'C', long)]
         dir: Option<PathBuf>,
+        /// Command to run, with its arguments
         #[arg(last = true, required = true, value_name = "CMD")]
         cmd: Vec<String>,
     },
     /// Wait for a task, print the tail of its output, exit with its exit code
     Wait {
+        /// Task id: the number that run and submit print
         id: u64,
         /// Lines of output to print [default: 60, or fewer if they are very long]
         #[arg(long)]
@@ -55,6 +58,7 @@ enum Command {
     },
     /// Show queued and running tasks
     Status {
+        /// Print every task as JSON, always in full: a repeated plain status prints one line without ids
         #[arg(long)]
         json: bool,
         /// For a person at a terminal: show the table until Ctrl-C, and draw it again every second
@@ -63,13 +67,17 @@ enum Command {
     },
     /// Path of a task's full log
     Log {
+        /// Task id: the number that run and submit print
         id: u64,
         /// Print the log instead of its path
         #[arg(long)]
         print: bool,
     },
     /// Cancel a queued or running task
-    Cancel { id: u64 },
+    Cancel {
+        /// Task id: the number that run and submit print
+        id: u64,
+    },
     /// Print instructions that teach AI agents to use qrun, for a project's AGENTS.md
     Instructions,
     /// Run the daemon in the foreground until SIGTERM. The other commands start it by themselves

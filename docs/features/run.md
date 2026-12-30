@@ -313,7 +313,7 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
 ## Errors
 
 - A usage error, such as a missing `--` or an unknown option: the reason on stderr, exit 125.
-  This holds for every command. `--help` and `--version` exit 0.
+  This holds for every command. `--help` and `--version` exit 0, and the `--help` of a command says what each of its arguments is.
   - It has at most 500 bytes, whatever the arguments are. An argument that it repeats is cut to 60 characters, as
     commands are in `status`, and a newline or another control character in it is shown as a space. (`qrun` alone
     prints its help, which is a little longer and always the same.)
@@ -452,7 +452,7 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 
 "A command that is too long": `a_command_that_is_too_long_is_not_started`.
 
-"Errors": `a_usage_error_exits_125`, `a_usage_error_is_short_whatever_the_arguments_are`,
+"Errors": `a_usage_error_exits_125`, `help_says_what_each_argument_is`, `a_usage_error_is_short_whatever_the_arguments_are`,
 `a_usage_error_does_not_say_to_put_an_option_after_the_dashes`, `a_long_group_or_directory_is_cut`,
 `a_group_without_a_name_is_never_used`, `a_directory_that_is_not_utf_8_is_refused_before_anything_is_queued` (Linux),
 `a_daemon_that_cannot_be_started_is_one_line`,
