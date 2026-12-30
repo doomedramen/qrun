@@ -5,7 +5,7 @@
 | Date | 2026-12-29 |
 | Made by | agent |
 | Ticket | 2026-12-29-pruning-deletes-files-that-qrun-did-not-write.md |
-| Status | to review |
+| Status | to review; the exception in point 3 is overturned by 2026-12-30-only-folders-with-a-name-of-a-daemon-are-taken-over.md: folders in `jobs/` go by their names too |
 
 ## Decision
 

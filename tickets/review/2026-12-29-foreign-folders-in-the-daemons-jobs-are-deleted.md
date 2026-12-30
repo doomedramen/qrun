@@ -29,12 +29,12 @@ That happened in the first try, on the branch of `2026-12-29-pruning-deletes-fil
 
 ## Acceptance criteria
 
-- [ ] The name of a daemon's folder is defined in one place in `src/jobs.rs`. What writes it (`take_over`) and what reads it (`take_over`, `family_of`, `Running::at`) use that, so that one cannot change without the other.
-- [ ] A daemon never makes a folder that the reader does not know. A test reads back each form that the writer can give on macOS and on Linux, also with `unknown` parts and with `.ended`.
-- [ ] Every form that an earlier qrun wrote is still taken over. A test has each of them written out.
-- [ ] A test with a foreign folder in `jobs/` finds it unchanged after a start of the daemon, and `cancel` still finds the running job beside it. It fails without the change.
-- [ ] A daemon that was killed while a job ran is still taken over, on macOS and on Linux: the job is ended before the next one starts.
-- [ ] `docs/architecture.md`, "Where data lives", says it, and a new decision overturns the exception in point 3 of `docs/decisions/2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md`.
+- [x] The name of a daemon's folder is defined in one place in `src/jobs.rs`. What writes it (`take_over`) and what reads it (`take_over`, `family_of`, `Running::at`) use that, so that one cannot change without the other.
+- [x] A daemon never makes a folder that the reader does not know. A test reads back each form that the writer can give on macOS and on Linux, also with `unknown` parts and with `.ended`.
+- [x] Every form that an earlier qrun wrote is still taken over. A test has each of them written out.
+- [x] A test with a foreign folder in `jobs/` finds it unchanged after a start of the daemon, and `cancel` still finds the running job beside it. It fails without the change.
+- [x] A daemon that was killed while a job ran is still taken over, on macOS and on Linux: the job is ended before the next one starts.
+- [x] `docs/architecture.md`, "Where data lives", says it, and a new decision overturns the exception in point 3 of `docs/decisions/2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md`.
 
 ## Notes
 
@@ -44,3 +44,11 @@ That happened in the first try, on the branch of `2026-12-29-pruning-deletes-fil
 ## Log
 
 - 2026-12-29: filed after the review of `2026-12-29-pruning-deletes-files-that-qrun-did-not-write.md`.
+- 2026-12-30, implementer: `DirName` in `src/jobs.rs` writes and reads the name, and `take_over`, `family_of`, `Left::read` and `Running::at` use it; `Marks` is gone. A name counts only if it reads back
+  as exactly the same text. A mark of the boot or the namespace that the reader would not know counts as not known when the daemon starts, so it cannot get into a name. The forms of earlier versions come
+  from the history of `src/jobs.rs`: `BOOT.FAMILY.PID` (188ef06, where Linux could leave out the UUID), with `unknown` parts (9f710a2), `BOOT.FAMILY.SPACE.PID` (8fa00fa).
+  Tests: `a_daemon_knows_every_name_that_a_daemon_can_give` has each form of both systems written out, with `.ended`, and reads back what this system gives;
+  `a_name_that_no_daemon_gives_is_somebody_elses`; `folders_of_somebody_else_stay_beside_that_of_a_dead_daemon` has 21 foreign folders beside that of a daemon that was killed with a job: they stay, the job is ended before the next one starts, and `cancel` finds all of the next one.
+  Shown to fail: with the old `src/jobs.rs` the foreign file is gone; with a `current` that takes the first folder of any name, `cancel` leaves the job's processes; without the form with `SPACE` in the reader, the first unit test fails.
+  `a_group_that_may_be_a_job_is_named_with_what_to_do` made a name on Linux that no qrun gives, and now changes only the family. The checks are in the log of
+  `2026-12-29-a-script-larger-than-the-pipe-still-ends-ok.md`.

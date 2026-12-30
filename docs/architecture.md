@@ -215,7 +215,7 @@ For [the project](features/status.md#the-project) in `status`, a task that is in
 An installed qrun and a newer one can use the same daemon at the same time, and either may have
 started it ([daemon](features/daemon.md), "After an upgrade"). So the things they share keep
 their meaning from one version to the next: the lock file, the lock on the daemon's directory (a qrun from before 2026-12-29 does not know it, so the lock file is still taken, and first), `last-id`, `daemon.lock`, the form of a
-task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names, contents and locks of the files in `waited/`, the names and contents of the files in `projects/`, the names and contents of the records in `jobs/` (`cancel`
+task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names, contents and locks of the files in `waited/`, the names and contents of the files in `projects/`, the names of the folders in `jobs/` (`DirName` in `src/jobs.rs`; a daemon that does not know the name of the one before leaves its jobs running), the names and contents of the records there (`cancel`
 reads those of the running daemon, which removes the record of a job that has ended), on Linux also `place`, `folder`, `folder.ID` and `answer.folder.ID`, `locks` with the locks on the files in `task_logs/` that it stands for, `cancel` and `cancel.PGID` there (`src/place.rs`, `end_on_request` in `src/jobs.rs`), the variable `QRUN_FOLDER`, the names and fields of the saved files, the launchd label, the command line `qrun daemon` with the `HOME` and
 `QRUN_HOME` that it is given, the mark `QRUN_HOME_OF_USER` and, on Linux, `QRUN_DAEMON_DIR` (`src/lost.rs`), the working directory of the daemon, which is its folder, the command line `qrun detach-daemon` and the lines that it
 prints, and `qrun ` at the beginning of what `qrun --version` prints (a wait on Linux can start the qrun that has taken its place, `src/launch.rs`), and the two
@@ -251,8 +251,9 @@ A `~/.cache/qrun/` or `QRUN_HOME` that qrun makes has mode 0700. If it or the da
 With `QRUN_HOME` set, everything but the config file lives under it: `logs/`,
 `status-last`, `lock`, and the daemon's files in `daemon/`. That can be a folder with files of somebody else. So what qrun finds by listing `logs/`,
 `waits/`, `waited/` or `projects/` it deletes only if the whole name is one that it gives
-([decision](decisions/2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md)). A new daemon takes every folder in `jobs/` for that of an earlier
-daemon, ends its jobs and deletes it. `QRUN_GROUP` sets the
+([decision](decisions/2026-12-29-only-files-with-a-name-of-qrun-are-deleted.md)). In `jobs/` a new daemon takes only a folder
+with such a name, or with one that an earlier qrun gave, for that of an earlier daemon, ends its jobs and deletes it
+([decision](decisions/2026-12-30-only-folders-with-a-name-of-a-daemon-are-taken-over.md)). `QRUN_GROUP` sets the
 default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not set when it is empty.
 `GEMINI_CLI`, which Gemini CLI sets to `1`, changes what [run](features/run.md) and [status](features/status.md) print
 ("Under Gemini CLI" there).

@@ -4589,6 +4589,51 @@ fn a_job_is_ended_before_the_next_one_starts_after_a_crash() {
     e.assert_wait(&first_id, 137, KILLED);
 }
 
+/// `QRUN_HOME` can be a project that has a `daemon/jobs/` of its own.
+#[test]
+fn folders_of_somebody_else_stay_beside_that_of_a_dead_daemon() {
+    let e = Env::new("notours");
+    // So many that one of them is listed before that of the daemon, in whatever order.
+    let mut names: Vec<_> = (0..20).map(|i| format!("release-1.2.{i}")).collect();
+    names.push("old.ended".into());
+    let files: Vec<_> = names
+        .iter()
+        .map(|name| e.daemon_file("jobs").join(name).join("main.rs"))
+        .collect();
+    for file in &files {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "mine").unwrap();
+    }
+    let assert_there = || {
+        for file in &files {
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            assert_eq!(text, "mine", "{}", file.display());
+        }
+    };
+    let first = e.submit("test", &format!("{}; sleep 60; true", e.note_group("a")));
+    let left = e.job_group("a");
+    e.wait_for_state(&first, "Running");
+    assert_there();
+    e.crash();
+
+    // The next daemon ends the job of the one before, and starts this one.
+    let work = in_own_group(&format!("{}; sleep 60; true", e.note_own_group("c")));
+    let script = format!("{}; {}; {work}", e.check_alone("a"), e.note_group("b"));
+    let second = e.submit_bash("test", &script);
+    let [job, other] = ["b", "c"].map(|name| e.job_group(name));
+    assert_eq!(left.processes(), [""; 0]);
+    assert_there();
+    let dirs = std::fs::read_dir(e.daemon_file("jobs")).unwrap();
+    assert_eq!(dirs.count(), names.len() + 1);
+    // What has a process group of its own is found only with the record of the job.
+    e.end_job(&second, "cancel");
+    assert_eq!(job.processes(), [""; 0]);
+    assert_eq!(other.processes(), [""; 0]);
+    e.assert_wait(&second, 137, "\nalone\n");
+    e.assert_wait(&first, 137, KILLED);
+    assert_there();
+}
+
 /// A script that runs `script` in a process group of its own, as `timeout` below a shell and cargo-nextest
 /// do, and waits for it. For `bash`, because the `sh` of Ubuntu ignores `set -m` without a terminal.
 fn in_own_group(script: &str) -> String {
@@ -5213,9 +5258,9 @@ fn a_group_that_may_be_a_job_is_named_with_what_to_do() {
     let dirs: Vec<PathBuf> = jobs.map(|d| d.unwrap().path()).collect();
     assert_eq!(dirs.len(), 1);
     let name = dirs[0].file_name().unwrap().to_str().unwrap();
-    let parts: Vec<_> = name.split('.').collect();
-    let unknown = format!("{}.unknown.{}", parts[0], parts[2]);
-    std::fs::rename(&dirs[0], dirs[0].with_file_name(unknown)).unwrap();
+    let mut parts: Vec<_> = name.split('.').collect();
+    parts[1] = "unknown";
+    std::fs::rename(&dirs[0], dirs[0].with_file_name(parts.join("."))).unwrap();
 
     let o = e.qrun(&["status"]);
     assert_one_error_line(&o, 125);
