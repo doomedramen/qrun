@@ -1,6 +1,6 @@
 ---
 title: Mend the README's example of a comparison, and say in the docs for users what `ran` cannot measure
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: docs
@@ -61,3 +61,4 @@ leads to wrong numbers (measured in `docs/research/2026-12-30-the-readmes-own-co
   - `CARGO_BUILD_JOBS=2 cargo test --locked --test docs`: 5 passed in 1.0 s, 82 s with the build. No full suite: no code changed.
 - 2026-12-30, implementer: from the review: the README also says that `./old` comes first, and to run each version alone to see which one failed and why, because `>/dev/null` hides
   errors printed to stdout. `cargo test --locked --test docs`: 5 passed.
+- 2026-12-30: closed by the merger. The README's comparison of two versions stops at a failure and prints a time for each run, and the docs for users say what `ran` cannot measure. Review: approved. Checks on the top of the stack it was landed in are in the merger's entry below, or in its report.

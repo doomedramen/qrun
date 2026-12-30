@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- The README's comparison of two versions stops at a failure and prints a time for each run, and the docs for users say what `ran` cannot measure.
 - A `run` or `wait` that gives up on the daemon says that its job may still run or have ended, and how to get its result.
 - No script, test or function of the project unloads anything but a service of qrun, so an empty label can no longer end the login session.
 - Every error of qrun ends with 125, also when the queue cannot be reached, so an exit 2 is always the job's own.
