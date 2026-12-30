@@ -298,7 +298,7 @@ that daemon runs, with its files and its process ids. ([Decision](../decisions/2
 - What counts is the folder that the daemon has at that path now. If the folder was replaced on the host since (`mv p p-old; mkdir p`), a new container has another one than the daemon.
 - **If the next daemon runs elsewhere**, a queued job whose folder is another one there does not run: `qrun: task 1 cannot start in /work: the daemon that ran when this was queued has ended, and the
   one that runs now is in another container or sandbox, or outside of one, where this is another folder; run the command again`, exit 125. A container or a machine that was started again goes
-  on with all of its queued jobs, one that was replaced with those whose folder is in a volume.
+  on with its queued jobs, one that was replaced with those whose folder is in a volume. The exceptions are under "Queued jobs that are given up" below.
 - `wait`, `status`, `log` and `cancel` work from everywhere. `cancel` ends all of [the job's processes](#the-processes-of-a-job): where it cannot find them itself, the daemon does it.
 - **After a crash** of the daemon, a command from another PID namespace cannot end the job. No job starts before it is gone: one line, exit 125, `a job of a
   daemon that died may still run in another PID namespace, such as that of another container; no job starts before it is gone: run qrun status where that daemon ran, which ends the
@@ -306,8 +306,20 @@ that daemon runs, with its files and its process ids. ([Decision](../decisions/2
 - A container that was started again, or replaced by a new one on the same volume, goes on at once: the jobs of the old one ended with it.
 - What a job has detached (`setsid`) can bring the line about the crash too, if it still has the output of the job and a job was running at the crash. What the line says helps then as well.
 
+Queued jobs that are given up, with the line above, although their folder may be the same one. All of them need a new daemon: as long as the old one lives, its jobs run.
+
+- **A container whose `/` is `fuse-overlayfs`** (some rootless Podman and Docker) was started again: it loses the jobs whose folder is in its own `/`. Nothing there says that it is the same container.
+  Those from a volume run.
+- The new daemon is in another container, or in a new one that replaced the old, or one of the two ran outside of containers, and
+  - the disk of the folder has another name since the machine was started again (`/dev/sdb`, now `/dev/sdc`): it can as well be a copy;
+  - or the folder was renamed on a file system with snapshots, such as btrfs.
+- On a machine without containers: the disk got another name while the machine ran (unplugged, and plugged in again), the folder now lies elsewhere in a btrfs file system, as after a start from another
+  snapshot, or somebody gave its ZFS dataset or its file server another name. After a restart that only gives a disk another name all jobs run, also with btrfs.
+
 Not covered:
 
+- Only the folder is compared, not what the command names. A link in it that leads out of it, or a path outside such as `/etc/x` or `../x`, is that of the daemon's container: `run -- cat link/name` can print
+  the file of the other one, `ok (exit 0)`. At most the line about other programs is a hint.
 - What is mounted inside the shared folder, such as a volume at `/work/node_modules`, is that of the daemon's container for every job, without a word.
 - For the next daemon, a sandbox inside a container that shows the `/` of the container is that container. If it has a `/tmp` of its own, a job queued from there can run in the `/tmp` of the container.
 - A job is noticed after a crash from another PID namespace by its stdout and stderr. One that has given up both in all of its processes (`exec PROGRAM >FILE 2>&1` as the whole job) is not, and
@@ -315,6 +327,9 @@ Not covered:
 - A daemon that was itself started in a PID namespace with the `/proc` from outside cannot find its own jobs. `cancel` ends the process group of the job only. After a crash no job
   starts beside the old one: one line, exit 125, which says to end what the job runs, or the PID namespace.
 - With the daemon of an older qrun nothing of this section holds, and jobs can overlap or run with the files of the other container. It ends by itself (see [After an upgrade](#after-an-upgrade)).
+- An older `qrun` command beside a new daemon does not ask for the folder, so its jobs can run with the files of the other container. Jobs that an older qrun has queued do not say which folder they
+  were queued from, so the next daemon runs them wherever it is. Use the same version in all containers.
+- Two disks with the same content, one a copy of the other, that swap their names when the machine is started again: a queued job can run in the copy.
 
 ### Work that a server does for a job
 

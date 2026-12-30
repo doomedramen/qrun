@@ -304,14 +304,44 @@ impl Mounts {
 /// What a folder is known by also after its container or the machine was started again. What cannot be found out is `None`.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Folder {
-    /// `Mount::layer` of `/`.
+    /// The one that this process runs in, if its `/` says so: `Mount::layer`, or else a name that ends with it.
     container: Option<String>,
-    /// The file system and the path in it. A folder that was made anew there is the same one, as for every queued job.
-    at: Option<String>,
-    /// The start of the machine, if the name of that file system does not outlive it.
+    /// The start of the machine.
     boot: Option<String>,
-    /// The inode and the time when the folder was made. It keeps both if it, or its disk, gets another name.
+    disk: Option<Disk>,
+    /// The path in the file system. A folder that was made anew there is the same one, as for every queued job.
+    path: Option<String>,
+    /// The inode and the time when the folder was made. It keeps both if it, or its disk, gets another name. But a copy of
+    /// the whole file system has them too.
     made: Option<String>,
+}
+
+/// The file system that a folder lies on.
+#[derive(Clone, Debug, PartialEq)]
+struct Disk {
+    kind: String,
+    /// `Mount::layer`, a disk, a folder of another machine, or any word.
+    source: String,
+    /// The number of the device. Another file system can get it later, at the latest after the next start of the machine.
+    device: String,
+    /// For a source that is any word: when the folder was made that is mounted.
+    since: String,
+}
+
+/// File systems without snapshots. A snapshot is a copy in which each folder has the inode and the time of the first one.
+const NO_SNAPSHOTS: [&str; 6] = ["ext2", "ext3", "ext4", "xfs", "f2fs", "tmpfs"];
+
+impl Disk {
+    /// Its folders end with the mount, and are never those of another container.
+    fn is_private(&self) -> bool {
+        let in_memory = ["tmpfs", "ramfs"].contains(&self.kind.as_str());
+        in_memory || self.kind.contains("overlay") && !self.source.contains('/')
+    }
+
+    /// The system can give such a disk another name whenever it starts.
+    fn is_numbered(&self) -> bool {
+        self.source.starts_with("/dev/")
+    }
 }
 
 /// In nanoseconds since 1970.
@@ -338,40 +368,107 @@ impl Folder {
         boot: &str,
         made: Option<String>,
     ) -> Folder {
-        let container = mounts.first().and_then(Mount::layer).map(str::to_string);
-        let Some((mount, inside)) = mounts.find(path) else {
-            return Folder {
-                container,
-                made,
-                ..Folder::default()
-            };
-        };
-        let (name, lasts) = match mount.layer() {
-            Some(layer) => (layer.to_string(), true),
-            // A disk, or a folder of another machine.
-            None if mount.source.contains('/') => (mount.source.clone(), true),
-            // In memory, for example. The next one can get the same number.
-            None => {
-                let made = made_at(&mount.at).unwrap_or_default();
-                (format!("{} {} {made}", mount.source, mount.device), false)
+        let disk = |mount: &Mount| {
+            let source = mount.layer().unwrap_or(&mount.source).to_string();
+            let since = (!source.contains('/')).then(|| made_at(&mount.at).unwrap_or_default());
+            Disk {
+                kind: mount.kind.clone(),
+                device: mount.device.clone(),
+                since: since.map_or(String::new(), |s| s.to_string()),
+                source,
             }
         };
+        let container = mounts.first().and_then(|first| {
+            let layer = first.layer().map(str::to_string);
+            // `fuse-overlayfs` does not say which layer it is.
+            let nameless = || {
+                let d = disk(first);
+                let name = format!("{} {} {boot}", d.device, d.since);
+                d.kind.contains("overlay").then_some(name)
+            };
+            layer.or_else(nameless)
+        });
+        let found = mounts.find(path);
         Folder {
             container,
-            at: Some(format!("{name} {}", inside.display())),
-            boot: (!lasts).then(|| boot.into()),
+            boot: (!boot.is_empty()).then(|| boot.into()),
             // Containers of one image share the inodes of what they have not changed.
-            made: made.filter(|_| mount.kind != "overlay"),
+            made: made.filter(|_| {
+                found
+                    .as_ref()
+                    .is_none_or(|(m, _)| !m.kind.contains("overlay"))
+            }),
+            disk: found.as_ref().map(|(mount, _)| disk(mount)),
+            path: found.map(|(_, inside)| inside.display().to_string()),
         }
     }
 
-    /// Whether they are two folders for certain.
+    /// Whether they count as two folders. In doubt they do, and the job is given up. Only a machine that was started again
+    /// and shows no container keeps its jobs then.
     fn is_other(&self, other: &Folder) -> bool {
         let same = |a: &Option<String>, b: &Option<String>| a.is_some() && a == b;
-        let both = |a: &Option<String>, b: &Option<String>| a.is_some() && b.is_some();
-        let same_boot = !both(&self.boot, &other.boot) || self.boot == other.boot;
-        let differ = both(&self.at, &other.at) && self.at != other.at && same_boot;
-        differ && !same(&self.container, &other.container) && !same(&self.made, &other.made)
+        let (Some(a), Some(b)) = (&self.disk, &other.disk) else {
+            return false;
+        };
+        if same(&self.container, &other.container) {
+            return false;
+        }
+        let no_container = self.container.is_none() && other.container.is_none();
+        // Not known is not another one: only then does a machine keep a job in doubt.
+        let same_boot = self.boot.is_none() || other.boot.is_none() || self.boot == other.boot;
+        let same_path = self.path == other.path;
+        let same_source = a.source == b.source;
+        let is_private = a.is_private() || b.is_private();
+
+        let same_place = if same_boot {
+            let same_mount =
+                a.source.contains('/') || (&a.device, &a.since) == (&b.device, &b.since);
+            same_source && same_path && same_mount
+        } else if is_private {
+            // Nothing is left of it. On one machine the path is all that such a folder ever had.
+            no_container
+        } else {
+            same_source && same_path
+        };
+        // A copy has another path in the same file system, or lies on another disk.
+        let same_disk = if same_boot {
+            a.device == b.device
+        } else {
+            !is_private && (same_source || no_container && a.is_numbered() && b.is_numbered())
+        };
+        let no_copy = same_path || NO_SNAPSHOTS.contains(&a.kind.as_str());
+        let same_made = match (&self.made, &other.made) {
+            (Some(a), Some(b)) => a == b,
+            // Not every file system knows the time.
+            _ => same_path && no_container && !same_boot,
+        };
+        !same_place && !(same_made && same_disk && no_copy)
+    }
+
+    /// `path` is the one that the job knows it by.
+    fn to_json(&self, path: &str) -> Value {
+        let disk = self.disk.as_ref();
+        let disk = disk.map(|d| [&d.kind, &d.source, &d.device, &d.since]);
+        json!([path, self.container, self.boot, disk, self.path, self.made])
+    }
+
+    fn from_json(all: &Value) -> Folder {
+        let text = |v: &Value| Some(v.as_str()?.to_string());
+        let disk = |v: &Value| {
+            Some(Disk {
+                kind: text(&v[0])?,
+                source: text(&v[1])?,
+                device: text(&v[2])?,
+                since: text(&v[3])?,
+            })
+        };
+        Folder {
+            container: text(&all[1]),
+            boot: text(&all[2]),
+            disk: disk(&all[3]),
+            path: text(&all[4]),
+            made: text(&all[5]),
+        }
     }
 }
 
@@ -381,27 +478,20 @@ pub fn variable(folder: &str) -> Option<(String, String)> {
     if cfg!(target_os = "macos") {
         return None;
     }
-    let f = Folder::at(Path::new(folder));
-    let value = json!([folder, f.container, f.at, f.boot, f.made]);
+    let value = Folder::at(Path::new(folder)).to_json(folder);
     Some((VARIABLE.into(), value.to_string()))
 }
 
-/// Whether the job in `folder` with this variable was queued for another folder than the one that is here for certain.
+/// Whether the job in `folder` with this variable was queued for another folder than the one that is here
+/// (`Folder::is_other`).
 pub fn is_other(folder: &Path, variable: &str) -> bool {
-    let Ok(Value::Array(all)) = serde_json::from_str(variable) else {
+    let Ok(all) = serde_json::from_str::<Value>(variable) else {
         return false;
     };
-    let part = |i: usize| Some(all.get(i)?.as_str()?.to_string());
-    let queued = Folder {
-        container: part(1),
-        at: part(2),
-        boot: part(3),
-        made: part(4),
-    };
-    part(0).is_some_and(|path| Path::new(&path) == folder)
+    all[0].as_str().is_some_and(|path| Path::new(path) == folder)
         // Without it the job cannot start anyway, and the reason says so.
         && folder.exists()
-        && Folder::at(folder).is_other(&queued)
+        && Folder::at(folder).is_other(&Folder::from_json(&all))
 }
 
 /// Lock the output of the job that has just started. pueue calls this, by its log, while it still has the file open
@@ -551,10 +641,69 @@ mod tests {
             );
         }
         // The disks can have changed their names.
-        let after = after.replace("vdb", "vdc");
-        let home = |mounts, made| folder_in(mounts, "/home/me", 1, "one", Some(made));
-        assert!(!home(&after, "5 100").is_other(&home(HOST, "5 100")));
-        assert!(home(&after, "5 200").is_other(&home(HOST, "5 100")));
+        let after = after.replace("254:2", "254:9").replace("vdb", "vdc");
+        let home = |mounts, boot, made| folder_in(mounts, "/home/me", 1, boot, made);
+        let was = home(HOST, "one", Some("5 100"));
+        for (made, is_other) in [(Some("5 100"), false), (None, false), (Some("5 200"), true)] {
+            assert_eq!(
+                home(&after, "two", made).is_other(&was),
+                is_other,
+                "{made:?}"
+            );
+        }
+    }
+
+    /// Each line is two folders with the same inode and time: the layer of the container, and the source, device and path of
+    /// what is mounted at `/work`. Then whether they are one folder in the same boot, and after the next start.
+    const COPIES: &str = "
+btrfs     1 /dev/vdb       0:40  /p1  2 /dev/vdb       0:40  /p2  other other
+btrfs     1 /dev/vdb       0:40  /p1  1 /dev/vdb       0:40  /p2  one   one
+btrfs     1 /dev/vdb       0:40  /p   2 /dev/vdb       0:40  /p   one   one
+btrfs     - /dev/vdb       0:40  /p1  - /dev/vdb       0:40  /p2  other other
+btrfs     - /dev/sdb       0:40  /p   - /dev/sdc       0:44  /p   other one
+btrfs     - /dev/sdb       0:40  /p1  - /dev/sdc       0:44  /p2  other other
+ext4      - /dev/sdb       8:16  /p   - /dev/sdc       8:32  /p   other one
+ext4      1 /dev/sdb       8:16  /p   2 /dev/sdc       8:32  /p   other other
+ext4      1 /dev/mapper/p1 253:1 /    2 /dev/mapper/p2 253:2 /    other other
+ext4      1 /dev/vda1      254:1 /p   2 /dev/vda1      254:1 /q   one   one
+zfs       1 tank/p1        0:41  /    2 tank/p2        0:42  /    other other
+zfs       - tank/p1        0:41  /    - tank/p2        0:42  /    other other
+tmpfs     1 none           0:50  /    2 none           0:51  /    other other
+tmpfs     - none           0:50  /    - none           0:51  /    other one
+virtiofs  1 mac            0:38  /a   2 mac            0:38  /b   other other
+virtiofs  1 mac            0:38  /a   2 mac            0:38  /a   one   one
+fuse-overlayfs - fuse-overlayfs 0:60 / - fuse-overlayfs 0:61 /    other other
+fuse-overlayfs - fuse-overlayfs 0:60 / - fuse-overlayfs 0:60 /    one   other
+";
+
+    #[test]
+    fn an_inode_and_its_time_prove_nothing_where_a_copy_can_have_them() {
+        let of = |kind: &str, side: &[&str], boot| {
+            let [layer, source, device, root] = side else {
+                panic!("{side:?}")
+            };
+            let mounted = |at| format!("{device} {root} {at} rw - {kind} {source} rw");
+            let mounts = match (kind, *layer) {
+                // It is the `/` of the container.
+                ("fuse-overlayfs", _) => format!("1 0 {}", mounted("/")),
+                (_, "-") => format!("{HOST}40 29 {}", mounted("/work")),
+                _ => format!(
+                    "{}2 861 {}",
+                    container(layer, "v").replace("/work", "/v"),
+                    mounted("/work")
+                ),
+            };
+            folder_in(&mounts, "/work", 1, boot, Some("5 100"))
+        };
+        for line in COPIES.trim().lines() {
+            let all: Vec<&str> = line.split_whitespace().collect();
+            for (boot, expected) in [("one", all[9]), ("two", all[10])] {
+                let was = of(all[0], &all[1..5], "one");
+                let is = of(all[0], &all[5..9], boot);
+                assert_eq!(is.is_other(&was), expected == "other", "{boot}: {line}");
+                assert_eq!(was.is_other(&is), expected == "other", "{boot}: {line}");
+            }
+        }
     }
 
     #[test]
@@ -575,6 +724,10 @@ mod tests {
         for path in ["/tmp/x", "/home/me"] {
             assert!(is_other(path), "{path}");
         }
+        // It shows one folder of the `/tmp` outside.
+        let sandbox = format!("{sandbox}304 303 0:30 /p /tmp/p rw - tmpfs tmpfs rw\n");
+        let p = |mounts, at_made| folder_in(mounts, "/tmp/p", at_made, "boot", Some("7 70"));
+        assert!(!p(&sandbox, 2).is_other(&p(HOST, 1)));
     }
 
     #[test]
@@ -633,7 +786,8 @@ mod tests {
             "{}",
             "[]",
             r#"["/tmp"]"#,
-            r#"["/usr", null, "x /", null, null]"#,
+            r#"["/usr", null, null, ["ext4", "/dev/x", "8:1", ""], "/", null]"#,
+            r#"["/tmp", null, null, ["ext4"], "/", null]"#,
         ] {
             assert!(!is_other(Path::new("/tmp"), variable), "{variable}");
         }
@@ -649,7 +803,8 @@ mod tests {
         assert!(!is_other(&dir, &own));
         let mut parts: Vec<Value> = serde_json::from_str(&own).unwrap();
         parts[1..].fill(Value::Null);
-        parts[2] = json!("/dev/x /volumes/x");
+        parts[3] = json!(["btrfs", "/dev/x", "0:1", ""]);
+        parts[4] = json!("/volumes/x");
         let other = Value::from(parts).to_string();
         assert!(is_other(&dir, &other), "{own}");
         // Handed on by a job in another folder.

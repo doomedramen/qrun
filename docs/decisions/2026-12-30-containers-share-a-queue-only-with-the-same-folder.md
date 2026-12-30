@@ -18,13 +18,14 @@ On Linux a command can use the queue of a daemon in another container, sandbox o
      path, a byte into the pipe `jobs/DIR/folder`, and the answer in `answer.folder.ID`. So it counts what the daemon has there now, also if the folder was replaced on the host. Without an
      answer within 5 seconds nothing is queued. A command in the mount namespace of the daemon (`jobs/DIR/place`), and so every one on a plain machine, does not ask.
 2. **The next daemon.** So every queued job has the folder it was queued from, as long as that daemon lives. The next one can run elsewhere. When it takes over, a queued job whose folder is
-   another one there does not run: `cannot start in /work: ...`, exit 125. For that a job brings along what its folder is known by, in the variable `QRUN_FOLDER`. It is another folder only if
-   all of these differ:
-   - the layer into which the container writes (`upperdir` of its `/`). It is the same after a restart, so a container that was started again runs all of its queued jobs;
-   - the disk or volume, and the path in it. So a folder that was deleted and made anew at its place is the same one, as before;
-   - the inode with the time when the folder was made. So one that was renamed, or whose disk got another name, is the same one.
+   another one there does not run: `cannot start in /work: ...`, exit 125. For that a job brings along what its folder is known by, in the variable `QRUN_FOLDER`. It is the same folder if
+   one of these holds:
+   - **The same container**: the layer into which it writes (`upperdir` of its `/`). It is the same after a restart, so a container that was started again runs all of its queued jobs.
+   - **The same place**: the disk or volume, and the path in it. So a folder that was deleted and made anew at its place is the same one, as before.
+   - **The same inode, with the time when the folder was made**, but only where no copy can have both. A snapshot has them too (see the table).
 
-   What cannot be found out counts as the same. Device and inode alone do not do here: a container that is started again can get another device number for its own `/`, and a new
+   In doubt it is another one: a wrong result with exit 0 is worse than a job that is given up with a reason. Only a machine that was started again and shows no container keeps its jobs in doubt.
+   Without a readable `/proc/self/mountinfo` nothing is compared. Device and inode alone do not do here: a container that is started again can get another device number for its own `/`, and a new
    container gets the numbers of one that has ended (in a trial even that of the mount namespace).
 3. **`cancel`.** Where the numbers in the records do not count for the command, it asks the daemon in the same way (`jobs/DIR/cancel.PGID`, pipe `jobs/DIR/cancel`) to end what `timeout`
    and the like have put into groups of their own. The daemon does that as `cancel` does it.
@@ -35,6 +36,21 @@ On Linux a command can use the queue of a daemon in another container, sandbox o
 
 This overturns one sentence of the [daemon doc](../features/daemon.md): of a folder that exists at the same path outside of a service with files of its own, it said that the job runs in
 that one. Such a job is refused now as well. The price: a job that does not need its folder, such as `run -- echo` from the private `/tmp` of a sandbox, is refused too.
+
+## When the inode proves that a folder is the same
+
+"Same place" and "same container" are already ruled out here. A plain machine is one where neither side has an `overlay` as its `/`.
+
+| File system | What differs | Same boot | After the next start of the machine |
+|---|---|---|---|
+| btrfs, bcachefs | the path in it: a snapshot, or renamed | another folder | another folder |
+| ext4, xfs, f2fs, tmpfs: no snapshots | the path in it: renamed | the same | the same (tmpfs: below) |
+| any on a disk | the disk (`/dev/...`), not the path: renamed by the system, or an LVM snapshot or another copy | another folder | containers: another folder; plain machine: the same |
+| zfs | the source: a clone | another folder | another folder |
+| virtiofs, network and others | the path or the source | another folder | another folder |
+| tmpfs, and `fuse-overlayfs` as `/` | the mount | another folder | containers: another folder; plain machine: the same, since nothing is left of it but the path |
+
+So the start of the machine is always recorded, also for a disk. Each row is a line of a unit test in `src/place.rs`.
 
 ## Why
 
@@ -75,7 +91,10 @@ that one. Such a job is refused now as well. The price: a job that does not need
 - Not covered: `cancel` where the daemon itself sees the `/proc` of another PID namespace (started under `unshare --pid` without `--mount-proc`). It cannot find its own jobs, so what `timeout`
   runs goes on. After its crash the lock holds the next job.
 - Not covered, for the next daemon only: a sandbox inside a container that shows the container's own `/`, but has a folder of its own such as `/tmp`, counts as that container. Two containers
-  whose `/` is not `overlay` but a FUSE file system without a name (`fuse-overlayfs`) are told apart by a device number, so such a one can lose its queued jobs when it is started again, with the line above.
+  whose `/` is not `overlay` but a FUSE file system without a name (`fuse-overlayfs`) are told apart by a device number, so such a one loses the queued jobs from its own `/` when it is started again, with the line above.
+- Open: a disk that gets the name which another one had counts as that one if the path is the same. And containers whose `/` is neither `overlay` nor `fuse-overlayfs` (Docker with its `btrfs`, `zfs` or `vfs` driver) count as
+  a plain machine: snapshots are told apart, but after a restart of the machine not two copies of a disk whose names differ, and not two folders in memory.
+- The queued jobs that are given up although their folder is the same are listed in the [daemon doc](../features/daemon.md#containers-and-sandboxes-that-share-a-queue).
 - A container that was replaced by a new one goes on with the jobs whose folder is in a volume. Those in its own `/` are refused: that one is gone.
 - Daemons of an older qrun have none of these files. Until such a one has ended, all is as before. An older command does not look at the files, and its jobs do not name their folder.
 - pueue must have the output of a job open when it logs `Started task: `. It is pinned to an exact version, and tests fail if that changes.
