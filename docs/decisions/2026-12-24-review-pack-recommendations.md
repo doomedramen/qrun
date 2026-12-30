@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | human |
 | Ticket | (review pack of milestone 1) |
-| Status | accepted |
+| Status | accepted; the words of point 2 are changed by 2026-12-30-the-note-says-what-a-job-may-miss.md (the job may miss edits made since it started; that it sees none was not true) |
 
 ## Decision
 

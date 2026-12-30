@@ -127,13 +127,15 @@ attach to that task and do not queue a copy. The environment is not compared. To
 has started and for one that has not:
 
 ```
-qrun: identical command already running for 3m05s, attached to task 12; it does not see later changes
+qrun: identical command already running for 3m05s, attached to task 12; it may miss edits made since
 qrun: identical command already queued, attached to task 12, 3 ahead
 ```
 
-The first tells an agent that has edited its code since that the result will be that of the code before
-the edit. `, 3 ahead` is as in "Behaviour".
-(Human, 2026-12-24, [decision](../decisions/2026-12-24-review-pack-recommendations.md).)
+A job reads each file when it gets to it. So after an edit the result of a job that runs can be of the old files, the new
+ones or a mix, and the first note says so. A job that is still queued has all edits made before the call, and needs no such
+words. `, 3 ahead` is as in "Behaviour".
+(Human, 2026-12-24, [decision](../decisions/2026-12-24-review-pack-recommendations.md); the words by an agent, 2026-12-30,
+[decision](../decisions/2026-12-30-the-note-says-what-a-job-may-miss.md).)
 
 A job that the daemon could not save is attached to only once it can be ([daemon](daemon.md), "When the queue cannot be
 saved").

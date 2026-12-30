@@ -210,7 +210,7 @@ agent asks its human before it posts.
 ## Heavy jobs: use qrun
 
 Run anything heavy (tests, benches, GPU) through `qrun`: all agents here share one queue. `-g GROUP` is another queue
-that runs at the same time, so it does not keep a benchmark undisturbed: leave `-g` out for that.
+that runs at the same time, so never use it for a benchmark.
 
 - `qrun run -- CMD...` queues CMD, waits, prints its last 60 lines and a result line:
   `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. `waited` is queue time, not slowness.
@@ -236,14 +236,14 @@ that runs at the same time, so it does not keep a benchmark undisturbed: leave `
   output line. After stopping another agent, look at `qrun status --json` once and cancel its jobs.
 - Ended without a result line: the exit code is not the job's. After 125 read the message, else use `qrun wait ID`.
   `killed (exit 137)` may be somebody's cancel.
-- The same command in the same directory and group attaches to the unfinished job, which may miss your latest edits.
-  Environment is not compared: put what matters in the command, `qrun run -- MODE=new CMD`.
+- A job reads its files as it runs, not when queued. The same command, directory and group attach to the unfinished
+  job, which may miss your latest edits. Environment is not compared: put what matters in the command,
+  `qrun run -- MODE=new CMD`.
 - If it may hang: `qrun run -- timeout 600 CMD` ends with `failed (exit 124)`. Outside, `timeout` ends only the wait.
 - Compile outside the queue, with the job's profile and target: `cargo test --release --no-run`, then
   `qrun run -- cargo test --release`. But if anyone on this machine benchmarks, queue the build too, in the
   benchmark's group, or it slows the benchmark.
-- Benchmarks: compare versions in one job and in turns (A B A B).
-  Check CPU time: `qrun run -- /usr/bin/time -p CMD`.
+- Benchmarks: compare versions in one job, in turns (A B A B). Check CPU time: `qrun run -- /usr/bin/time -p CMD`.
 - One script for steps that belong together, without `qrun` in it, and in a file: a job gets no input (`<<E`, a pipe).
 - Call it plainly, `qrun run -C DIR -- CMD`: `cd` or a redirection keeps it in your sandbox. If that blocks it, ask
   your user (never set it yourself: it lets out everything) for: Claude Code

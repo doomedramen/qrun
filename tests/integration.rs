@@ -983,7 +983,7 @@ fn submit_then_wait_and_dedupe() {
 fn assert_attached_to_running(o: &Output, id: &str) {
     let note = err(o);
     let time = note.strip_prefix("qrun: identical command already running for ");
-    let rest = format!("s, attached to task {id}; it does not see later changes\n");
+    let rest = format!("s, attached to task {id}; it may miss edits made since\n");
     let time = time.and_then(|t| t.strip_suffix(&rest));
     assert!(time.is_some_and(|t| t.parse::<f64>().is_ok()), "{note}");
 }
@@ -1218,7 +1218,7 @@ fn a_stopped_run_or_wait_says_that_its_job_goes_on() {
         e.wait_for_state("1", "Running");
         let (attached, note) = e.noted_run(&job);
         assert!(
-            note.ends_with("attached to task 1; it does not see later changes\n"),
+            note.ends_with("attached to task 1; it may miss edits made since\n"),
             "{note}"
         );
         assert_eq!(attached.stop(stop), said("1"));
