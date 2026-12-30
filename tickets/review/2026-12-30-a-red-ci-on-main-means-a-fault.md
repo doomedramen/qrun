@@ -1,6 +1,6 @@
 ---
 title: Make a red CI on main mean a fault
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: release
