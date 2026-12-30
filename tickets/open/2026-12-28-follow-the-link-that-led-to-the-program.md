@@ -14,7 +14,7 @@ rejections: 0
 ## Problem
 
 On Linux a command takes the path of its program from `/proc/self/exe` (`program` in `src/daemon.rs`), and the system gives the file itself there, not the link that led to it. With `bin/qrun -> v1/qrun`, an upgrade that turns the link to
-`v2/qrun` and removes `v1` leaves nothing at the path that a `run` or `wait` from before the upgrade knows. If the daemon dies after that, the command ends with exit 2 and names `v1/qrun`, though `bin/qrun` is a good new qrun:
+`v2/qrun` and removes `v1` leaves nothing at the path that a `run` or `wait` from before the upgrade knows. If the daemon dies after that, the command ends with exit 125 (2 before 2026-12-30) and names `v1/qrun`, though `bin/qrun` is a good new qrun:
 
 `qrun: the daemon is not available: cannot start .../v1/qrun: No such file or directory (os error 2); it was replaced or removed since this command began, log ...`
 

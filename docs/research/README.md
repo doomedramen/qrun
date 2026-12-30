@@ -75,7 +75,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
   `pueue-lib`.
 - **Looking for**: what is assumed about the daemon but not checked, what a newer version
   of the crates would break or fix, and whether pueue is still maintained.
-- **Last run**: 2026-12-27
+- **Last run**: 2026-12-30
 
 ### Docs against code
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-30, track the pueue boundary: all jobs go through one daemon and one queue file; what does that mean for a stranger that no page says? [Finding](2026-12-30-what-the-daemon-holds-for-everybody.md)
 - 2026-12-30, track races and identity: when does a caller that is attached to a running or waiting job get a result of something else than it asked for? [Finding](2026-12-30-a-shared-job-and-later-edits.md)
 - 2026-12-30, track benchmark isolation: an agent compares two versions the way the README says; can it trust the number? [Finding](2026-12-30-the-readmes-own-comparison.md)
 - 2026-12-30, tune-up: what do building, testing and waiting cost, and what should run when? [Finding](2026-12-30-tune-up.md)

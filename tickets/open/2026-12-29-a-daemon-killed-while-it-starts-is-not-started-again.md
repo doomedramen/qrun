@@ -13,7 +13,7 @@ rejections: 0
 
 ## Problem
 
-If a new daemon is killed (`kill -9`, out of memory) before it has answered, the command that launched it on macOS waits 10 seconds and ends with exit 2, `no answer in 10s: cannot connect to ...: Connection refused`. If it dies between its first answer and the resuming of the paused
+If a new daemon is killed (`kill -9`, out of memory) before it has answered, the command that launched it on macOS waits 10 seconds and ends with exit 125 (2 before 2026-12-30), `no answer in 10s: cannot connect to ...: Connection refused`. If it dies between its first answer and the resuming of the paused
 groups, the command ends at once with `failed to fill whole buffer`. The next command works.
 
 Seen in 2 of 30 commands while the daemon was killed 22 times, every 0.1 to 1.5 s; 0 of 370 with 1.5 to 4 s between the kills. Both jobs ran, once.
