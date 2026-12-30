@@ -27,6 +27,11 @@ the same name from local `main`, and work only there. Put everything in
      with status `to review`, one line each, with a link. These are the ones to check.
    - **Waiting on your answer**: every ticket in `tickets/needs-input/`.
    - **Waiting on your review**: every ticket in `tickets/review/` owned by `human`.
+   - **Checks**: the newest result on `main` of every check in `docs/checks.md`, with its
+     commit (L17). Run those of the stages up to the merge, heavy ones through the
+     queue. For CI and scheduled checks, look the result up, and start one that has none
+     if you can. A check that failed or has no result is named at the top of the pack and
+     gets a ticket.
    - **Docs changed** since the last milestone.
    - **Tickets done**, and tickets raised but pushed to a later milestone.
 4. In the milestone's row in `STATUS.md`, set the state to `ready for review` and add
@@ -39,7 +44,8 @@ the same name from local `main`, and work only there. Put everything in
 ## Done when
 
 Every item in "Shown by" has a capture in the pack or written steps to see it, the
-"Try it" command has been run by you and works, and the project is stopped.
+"Try it" command has been run by you and works, every check in `docs/checks.md` has a
+result or a ticket in the pack, and the project is stopped.
 
 ## Report
 

@@ -17,6 +17,7 @@ disagree, the docs are right (L1).
 | [`architecture.md`](architecture.md) | The parts, how they fit, the stack, and the constraints. |
 | `features/<name>.md` | One file per feature: behaviour, inputs and outputs, states, errors, acceptance. |
 | [`decisions/`](decisions/README.md) | Decisions, who made them, and the decision procedure. |
+| [`checks.md`](checks.md) | Which check runs when, and why there. |
 | [`research/`](research/README.md) | The research agenda (what research turns look at) and the findings. Background, not requirements. |
 
 ## Areas

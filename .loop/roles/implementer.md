@@ -37,8 +37,9 @@ where it is and leave its frontmatter alone; the orchestrator moves it.
 5. **Record as you go (L4).** Bugs, gaps, friction and out-of-scope work become new
    ticket files in `tickets/open/` on your branch, with `raised-by: agent`. Then return
    to your own ticket.
-6. **Run the checks.** Every command set under `[commands]`, heavy ones through the
-   queue (L9). All must pass. If you started the project, stop it. Tick each acceptance
+6. **Run the checks.** While you work, run only the tests of the part you change
+   (`docs/checks.md`, "While working"). When the work is ready, run every check
+   under `[commands]` (all but `run`) once, heavy ones through the queue (L9). All must pass. If you started the project, stop it. Tick each acceptance
    criterion you have evidence for.
 7. **Hand over.** Append a log entry naming what changed and the evidence (L10). Commit
    everything on your branch.

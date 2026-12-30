@@ -13,6 +13,7 @@ from the rules below, and it wins (L15).
 | `docs/` | What the project is and must do. Start at `docs/README.md`. |
 | `docs/decisions/` | Decisions, who made each one, and the procedure for making one. |
 | `docs/research/` | The research agenda (`README.md`) and the findings from research turns. |
+| `docs/checks.md` | Which check runs when: while working, on commit, before a merge, in CI, on a schedule. |
 | `ROADMAP.md` | The milestones, in the order they are built. |
 | `STATUS.md` | What is built, what is in flight, what waits on the human. |
 | `tickets/` | Every piece of work. Format and states: `tickets/README.md`. |
@@ -22,6 +23,7 @@ from the rules below, and it wins (L15).
 | `.loop/local.md` | Where this project differs from the loop's defaults. Present only if it does. |
 | `.loop/worktrees/` | One git worktree per branch in flight. Not committed. |
 | `.loop/state.toml` | The orchestrator's turn counter. Not committed. |
+| `.loop/VERSION` | The version of the loop's files in this project. |
 | `.agent-notes/inbox.md` | Thoughts the human dropped in while the loop ran. |
 
 ## Rules
@@ -44,8 +46,9 @@ from the rules below, and it wins (L15).
 - **L6. A question never stops the loop.** When only the human can answer, the ticket is
   parked in `tickets/needs-input/` with the question written in it, and work moves to
   another ticket.
-- **L7. A fresh agent for every job.** Each ticket, each review, each merge and each
-  research turn gets a new agent with no earlier context. Nobody reviews their own work.
+- **L7. A fresh agent for every job.** Each ticket, each review, each merge, each
+  research turn and each tune-up gets a new agent with no earlier context. Nobody
+  reviews their own work.
 - **L8. One ticket, one worktree, one branch.** Work happens in a git worktree under
   `.loop/worktrees/`, on a branch named after the ticket. The main checkout is written
   only by the merger, which lands branches, and the orchestrator, which keeps ticket
@@ -57,10 +60,11 @@ from the rules below, and it wins (L15).
   slowness is not a bug in the project. Time spent waiting in the queue is not run
   time.
 - **L10. Evidence, not conclusions.** A report or a ticket log names the exact command
-  that was run and its result. "Tests pass" with no command is not evidence.
-- **L11. The checks gate done.** The commands under `[commands]` in `.loop/config.toml`
-  must pass before a ticket is merged. A failing check is never skipped, silenced or
-  retried until green without a recorded reason.
+  that was run, its result, and for a check how long it ran, apart from any wait. "Tests
+  pass" with no command is not evidence.
+- **L11. The checks gate done.** The commands under `[commands]` in `.loop/config.toml`,
+  all but `run`, must pass before a ticket is merged. A failing check is never skipped,
+  silenced or retried until green without a recorded reason.
 - **L12. State lives in files; reports are short.** Everything the loop needs to resume
   is in `tickets/`, `ROADMAP.md`, `STATUS.md` and `.loop/`. An agent's final report to
   the orchestrator is at most five lines: ticket, outcome, branch, evidence, anything
@@ -86,3 +90,9 @@ from the rules below, and it wins (L15).
   better, write it up as `tickets/README.md`, "Issues for the tools", says, then carry
   on. Only the orchestrator posts it, and only after the human has said yes to the exact
   text. Bugs and ideas about this project follow L4 and `docs/knowledge.md` as always.
+- **L17. Every check has a place.** `docs/checks.md` says when each check runs: while
+  working, on commit, before a merge, in CI, or on a schedule. Only the human decides
+  that a check is removed or moves to after the merge, and the page records it. While
+  you work, run the checks of the stage you are in; the full checks of L11 run once your
+  change is ready, not after each edit. Before a release every check on the page has
+  passed, and each milestone's review pack shows the newest result of each.

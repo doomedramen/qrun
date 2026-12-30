@@ -39,7 +39,7 @@ branch.
 
 ## A branch without a ticket
 
-Branches named `research-*`, `milestone-*` and `plan-*` hold docs and tickets, with no
+Branches named `research-*`, `milestone-*`, `plan-*` and `tune-up-*` hold docs and tickets, with no
 ticket of their own to close. Do steps 1 and 2, then steps 6 to 8.
 
 ## Ticket files only

@@ -3,7 +3,7 @@
 [project]
 kind = "existing"           # "new" or "existing" (a codebase that was here before the loop)
 
-# The checks. Every one that is set must pass before a ticket is merged.
+# The checks. Every one that is set, except `run`, must pass before a ticket is merged.
 [commands]
 build = "cargo build"
 test = "cargo test"
@@ -19,6 +19,7 @@ prefix = "scripts/q run -g heavy --"             # put in front of a heavy comma
 [loop]
 max_parallel = 2        # implementers working at the same time
 research_every = 4      # every fourth turn is a research turn
+tune_up_every = 25      # turns between tune-ups; the first may come sooner, after a milestone; 0 = never
 max_rejections = 3      # times a review or merge sends a ticket back before it is parked
 push = true             # the merger pushes main after each merge
 human_review = false    # true: merged tickets wait in review/ for the human

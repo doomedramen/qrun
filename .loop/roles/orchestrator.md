@@ -20,7 +20,8 @@ who changes them. Each is one small commit made from the main checkout:
 | **Issue** | new in `needs-input/`, later to `done/<YYYY-MM>/` | `status`; see "Issues for the tools" |
 | **Human edits** | none | commit what the human changed under `tickets/`, `docs/`, `.agent-notes/` or `ROADMAP.md` |
 
-You also keep `.loop/state.toml`, which is not committed. It holds one key, `turn`.
+You also keep `.loop/state.toml`, which is not committed. It holds `turn` and, once there
+has been a tune-up, `last_tune_up`, the turn it started on.
 
 **One writer on `main`.** `main` is written by you and by the merger, never both at
 once. Dispatch one merger at a time. While a merger is running, make no commit: hold
@@ -40,19 +41,36 @@ the bookkeeping until it reports.
      branch;
    - each ticket in `review/` whose `owner` is not `human`: dispatch a reviewer;
    - each worktree in `.loop/worktrees/` whose branch has no ticket (`research-*`,
-     `milestone-*`, `plan-*`): dispatch a merger for it.
+     `milestone-*`, `plan-*`, `tune-up-*`): dispatch a merger for it. A `tune-up-*`
+     worktree that holds no committed `docs/research/*-tune-up.md` of its own gets a
+     fresh tune-up agent first, with that branch and worktree in its brief.
 5. The current milestone is the first one in `ROADMAP.md` with `Signed off: not yet`.
    If its `Planned` is `not yet`, go to "Start of a milestone".
 
 ## A turn
 
-A turn is one decision to start new work: claiming a ticket, or starting a researcher.
+A turn is one decision to start new work: claiming a ticket, or starting a researcher or
+a tune-up.
 Add 1 to `turn` in `.loop/state.toml` each time. Work already in flight carries on
 across turns.
 
 **Research turn**: when `turn` divides by `research_every`. Dispatch one researcher.
 Claim no ticket until its branch is merged, because it may close or merge open tickets.
 On its report, dispatch a merger for its branch.
+
+**Tune-up turn**: when one is due and this is not a research turn; it then stays due for
+the next turn. With `tune_up_every` at 0 none is ever due. Otherwise:
+
+- The first is due as soon as a milestone in `ROADMAP.md` is signed off (`unattended`
+  counts) or `turn` has reached `tune_up_every`, whichever comes first.
+- Each later one is due `tune_up_every` turns after `last_tune_up`.
+- If `last_tune_up` is missing but `docs/research/` holds a `*-tune-up.md`, the counter
+  was lost: set it to this turn and carry on.
+
+Set `last_tune_up` to this turn. Dispatch an agent with the `researcher` model and
+`.loop/roles/tune-up.md` as its role file, then a merger for its branch. Tickets may be
+claimed meanwhile, but if `[heavy] queue` is `"none"`, start it with nothing in flight
+and claim none until its branch is merged.
 
 **Ticket turn**: every other turn.
 
@@ -79,11 +97,11 @@ On its report, dispatch a merger for its branch.
    - *push refused*: the merge stands on local `main`, and the merger has filed the
      question for the human. Carry on.
 
-**A branch without a ticket** (`research-*`, `plan-*`, `milestone-*`) that the merger
-reports as *conflict* has no ticket to reject. Dispatch a fresh agent with the same role
-file on the same branch, with the merger's report as the reasons, then a merger again.
-If it fails a second time, leave the branch in place, carry on with whatever can be
-worked, and name the branch in your next message to the human.
+**A branch without a ticket** (`research-*`, `plan-*`, `milestone-*`, `tune-up-*`) that
+the merger reports as *conflict* has no ticket to reject. Dispatch a fresh agent with
+the same role file on the same branch, with the merger's report as the reasons, then a
+merger again. If it fails a second time, leave the branch in place, carry on with
+whatever can be worked, and name the branch in your next message to the human.
 
 ## Briefs
 
@@ -92,7 +110,7 @@ apply:
 
 ```text
 You are the <role> for this project. Read .loop/LOOP.md and .loop/roles/<role file>.md
-first and follow them.
+first and follow them. This role file replaces any other you were given.
 Ticket: tickets/<state>/<file>
 Branch: <branch>
 Worktree: .loop/worktrees/<branch>
@@ -141,8 +159,9 @@ with an `owner` other than `human`. Tickets
 in `needs-input/`, and tickets in `review/` that wait on the human, do not hold it
 open; they go in the pack.
 
-1. Dispatch an agent with the `implementer` model and `.loop/roles/milestone-pack.md`
-   as its role file, then a merger for its branch.
+1. Wait for a tune-up in flight to be merged. Then dispatch an agent with the
+   `implementer` model and `.loop/roles/milestone-pack.md` as its role file, then a
+   merger for its branch.
 2. **If `pause_at_milestone` is true**: start the project yourself with the `run`
    command, in the background, through the queue if it is a heavy command (L9). Tell
    the human where the pack is and where the project is running, and stop. This is

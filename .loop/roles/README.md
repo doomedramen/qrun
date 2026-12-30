@@ -12,8 +12,9 @@ model and effort for each role are in `.loop/config.toml`, under
 | `merger` | Merges one approved branch into `main`. | Mid-range, low effort. The work is mechanical. |
 | `researcher` | Runs one research turn: references, note inbox, ticket hygiene. | Same as the implementer unless set apart. |
 
-Two more briefs in this folder are not roles of their own. `milestone-start.md` is run
-with the researcher's model when a milestone becomes current. `milestone-pack.md` is
+Three more briefs in this folder are not roles of their own. `milestone-start.md` is run
+with the researcher's model when a milestone becomes current. `tune-up.md` is run with
+the researcher's model to make the work on the project faster. `milestone-pack.md` is
 run with the implementer's model when a milestone is finished.
 
 ## Choosing models
