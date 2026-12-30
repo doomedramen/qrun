@@ -133,3 +133,12 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
   printed `B`). In `src/place.rs` the unit tests are new but for the one on locks and the one on hidden mounts.
   **Full suites, final code** (commit 91e9b5f, on main 5b12851): `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 1m49s, waited 0.2s (297 integration tests).
   `scripts/q run -g qrun-linux -- orb -m qrun-linux ... timeout 600 cargo test`: exit 0, ran 1m36s, waited 0.2s (312 integration tests). `cargo clippy --all-targets -- -D warnings` on both and `cargo fmt --check`: clean.
+- 2026-12-30, second review: rejected at 42d9757, for one hole; the rest held (the cases of the first reject, restarts, upgrades, `-C`, links, speed).
+  - **The hole.** A btrfs snapshot keeps the inode and birth time of each folder. Subvolume `p` with snapshots `p1` and `p2` in a Docker volume, `a` with `p1` at `/work`, `b` with `p2`: after `docker kill a`, `status` in `b`, `docker start a`, the queued
+    `cat name` of `a` printed the file of `p2`, `ok (exit 0)` (2 of 2 jobs, one run). In `Folder::is_other` (`src/place.rs`) an equal `made` overrules a different `at` and container; `Folder::new` drops `made` for `overlay` only. ZFS clones and LVM snapshots: the same by reasoning, not tried.
+  - **Proposed.** Always record the boot. Within one boot count `made` only if the source is the same and the file system has no snapshots (not btrfs, zfs, bcachefs). After a reboot, on btrfs, count it only if the path in the file system is the same too. Dropping it for btrfs altogether
+    would lose jobs on a plain machine whose disk gets another name at a reboot. A test with equal `made` and different `at`; the decision names what stays open.
+  - **`docs/features/daemon.md`:** (a) "goes on with all of its queued jobs" contradicts the decision: name `fuse-overlayfs` under "Not covered". (b) The last point there leaves out an older `qrun` command and jobs that an older qrun has queued, which carry no mark.
+    (c) Links and paths that lead out of the shared folder: `run -- cat link/name` in `b` printed the file of `a`, `ok`, with only the "other programs" line.
+  - A follow-up ticket: under `fuse-overlayfs` a restarted container gives up queued jobs with a reason that is not true there.
+  - Not tried: a reboot, `systemd --user`, real bubblewrap, `fuse-overlayfs`.
