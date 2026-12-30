@@ -295,7 +295,11 @@ all the same. So both look at their own input first, before they take the lock o
 
 A pipe or socket that is still open is looked at for 0.1 s, and holds up the command by no more than that. What its writer sends later is not noticed:
 `slow | qrun run -- bash -s` can still end with exit 0 for a script that never ran, with the second line or, if nothing came in that time, without a word.
-The same goes for a script larger than the pipe holds, from `cat big |` or a here-document in dash: it gets the second line only.
+
+A script larger than the pipe holds (64 KiB on macOS and on Linux), from `cat big |` or from a here-document in dash, is not refused either: its writer
+waits until somebody reads. The job runs without the script, can end with exit 0, and only the second line says so. A harness that writes a call with a
+long text behind the command leaves the same full pipe, and there the call is right
+([decision](../decisions/2026-12-30-a-full-pipe-is-no-reason-to-refuse.md)).
 
 ## A command that is too long
 
@@ -445,7 +449,7 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 
 "Options": `a_group_without_a_name_is_never_used`, and the tests of "Behaviour" and "Output".
 
-"Standard input": `a_job_that_reads_its_input_ends_at_once`, `a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it`,
+"Standard input": `a_shell_that_is_fed_more_than_a_pipe_holds_can_queue`, `a_job_that_reads_its_input_ends_at_once`, `a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it`,
 `a_job_that_reads_its_input_is_reported_as_it_was_given`, `a_script_on_standard_input_is_refused`, `a_refused_input_is_left_as_it_was`,
 `a_shell_that_is_fed_through_a_pipe_can_queue`. In `src/input.rs`: `a_pipe_is_whole_only_once_its_writer_is_gone`,
 `a_socket_is_whole_once_nobody_can_write_to_it`, `a_file_counts_from_where_it_is_read`, `what_is_no_file_pipe_or_socket_holds_nothing`.

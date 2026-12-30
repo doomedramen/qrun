@@ -63,8 +63,8 @@ saved, where the output is, and how to free its room.
   `qrun run -- sh -c 'umask 077; CMD'`.
 - It gets no input. So `qrun run -- bash -s <<E`, `< file` and `cat file |` are refused with exit 125: put the script into a file and run that. In a
   `while read` loop, a git hook, a hook of your agent (Claude Code gives it JSON), or a script that is itself piped into a shell, add `</dev/null` to the call of qrun:
-  `qrun run -- CMD </dev/null`. A pipe whose writer is slow may not be noticed: if it
-  has sent something, a line on stderr says that the job does not get it.
+  `qrun run -- CMD </dev/null`. A script of more than 64 KiB from a pipe is not refused, nor is one whose writer is slow: the
+  job runs without it and can end with exit 0. If something waited in the pipe, a line on stderr says that the job does not get it.
 - Arguments arrive as written, so `qrun run -- sh -c 'echo "a b"'` works. The whole command can have about 128 KiB on Linux and 1 MB on macOS; a
   longer one is `not started` when its turn comes.
 - On macOS, `qrun run -- time -l CMD` ends with `-l: command not found`, because `time` is a word of the shell there. Write `/usr/bin/time -l CMD`.

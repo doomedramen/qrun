@@ -34,10 +34,10 @@ matter. If it is, the extra line stays the answer, and this ticket is closed wit
 
 ## Acceptance criteria
 
-- [ ] The question above is answered in the log, with what was read or tried.
+- [x] The question above is answered in the log, with what was read or tried.
 - [ ] If it is built: `run` and `submit` with a full pipe on standard input queue nothing and end with 125 and the line that is there already, on macOS and Linux, for `cat big |` and for a large
       here-document in dash. A pipe with data that is not full, with a living writer, is queued as before.
-- [ ] Tests for both, and [run](../../docs/features/run.md) ("Standard input"), [using](../../docs/using.md) and a decision record say it.
+- [x] Tests for both, and [run](../../docs/features/run.md) ("Standard input"), [using](../../docs/using.md) and a decision record say it.
 
 ## Notes
 
@@ -47,3 +47,17 @@ matter. If it is, the extra line stays the answer, and this ticket is closed wit
 ## Log
 
 - 2026-12-29: filed from the review of `2026-12-29-a-script-on-standard-input-never-runs.md`.
+- 2026-12-30, implementer: **the question.** Yes, such harnesses are in use and such a call is ordinary, so no refusal is built. Read on this day: Anthropic's page on the bash tool
+  writes `{command}\necho {sentinel}\n` in one go in Python, TypeScript, C#, Go, Java, PHP, Ruby and Rust; `computer_use_demo/tools/bash.py` of Anthropic's quickstarts and LangChain's
+  `shell_tool.py` write the whole command and then the mark. None writes several commands ahead. But one call with `qrun run -- make` and then `cat >file <<'E'` with a long text is
+  enough, and agents write files like that.
+  Tried with 220 KB and a small program in the place of qrun that asks `FIONREAD` after 0.1 s, on macOS and on `qrun-linux`: `cat big |`, a here-document in dash, and such a call fed to
+  bash and to dash. On macOS 65536 bytes waited in all four; on Linux 65536 of 65536 in three and 65494 in the call fed to bash. The writer was there each time. So nothing that qrun can
+  see in the pipe tells them apart. Other ways (who else reads the pipe, a wait, reading it) are a guess, a wait, or take the input; the reasons are in
+  `docs/decisions/2026-12-30-a-full-pipe-is-no-reason-to-refuse.md`.
+- 2026-12-30, implementer: the first criterion is met. The second has no tick because it asks only for what is built, and nothing is. The third is met for the behaviour as it stays: the line on stderr was there and is right for this case, `run.md`, `using.md` and the
+  decision say what happens, and `a_shell_that_is_fed_more_than_a_pipe_holds_can_queue` keeps a later change from refusing such a call. With a refusal at more than 60 KB put into `src/input.rs` as a
+  trial it failed (`mark 125`). No code of qrun changed for this ticket.
+  Checks for all three tickets on this branch, on the final code: `cargo build` ok (0.5 s, all built), `cargo clippy --all-targets -- -D warnings && cargo fmt --check` ok (42 s);
+  `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast`: 528 passed, 0 failed, 2 min 1 s, waited 0.2 s;
+  on Linux (`qrun-linux`, `scripts/q run -g qrun-linux -- orb -m qrun-linux bash -lc 'timeout 600 cargo test --no-fail-fast'`): 540 passed, 0 failed, 1 min 47 s, waited 0.2 s.

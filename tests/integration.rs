@@ -5720,6 +5720,43 @@ fn a_shell_that_is_fed_through_a_pipe_can_queue() {
     assert_eq!(err(&o).matches("input").count(), 1, "{}", err(&o));
 }
 
+/// One call of such a harness can have a long text behind the command, and all of it is written at once. The pipe is then
+/// as full as that of `cat big | qrun run -- bash -s`, so a full one is no reason to refuse.
+#[test]
+fn a_shell_that_is_fed_more_than_a_pipe_holds_can_queue() {
+    let e = Env::new("fedlong");
+    let mut c = Command::new("bash");
+    c.envs(e.command().get_envs().filter_map(|(k, v)| Some((k, v?))));
+    own_files_only(&mut c);
+    c.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut shell = c.current_dir(&e.home).spawn().unwrap();
+    let mut input = shell.stdin.take().unwrap();
+    let text = "a line of a file\n".repeat(20_000);
+    let queue =
+        |command| format!("{QRUN} {command} -g test -- sh -c 'cat; exit 3'\necho \"mark $?\"\n");
+    let lines = format!(
+        "{}{}cat >text <<'E'\n{text}E\n",
+        queue("submit"),
+        queue("run")
+    );
+    // It waits until the shell has read most of it. If the shell ends early, that is an error here, and shows below.
+    let writer = std::thread::spawn(move || {
+        let _ = input.write_all(lines.as_bytes());
+    });
+    let o = ended_in_time(shell, "a shell that is fed");
+    writer.join().unwrap();
+    let printed = format!("{}{}", out(&o), err(&o));
+    assert!(out(&o).starts_with("0\nmark 0\n"), "{printed}");
+    assert!(out(&o).ends_with("\nmark 3\n"), "{printed}");
+    let note = "\nqrun: the job does not get the input that waits here: ";
+    assert_eq!(err(&o).matches(note).count(), 2, "{printed}");
+    // qrun has taken nothing of it.
+    let written = std::fs::read_to_string(e.home.join("text")).unwrap();
+    assert!(written == text, "{} bytes", written.len());
+}
+
 /// ripgrep without a path does this: it searches its input if that is a pipe, and else the directory.
 #[test]
 fn a_job_that_reads_its_input_only_from_a_pipe_does_not_read_it() {
