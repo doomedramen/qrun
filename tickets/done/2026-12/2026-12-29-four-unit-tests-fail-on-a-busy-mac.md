@@ -1,6 +1,6 @@
 ---
 title: Make four unit tests about ending jobs hold on a busy Mac
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: daemon
@@ -85,3 +85,4 @@ a machine.
     in the copy, whose unchanged files are those of 63b5689 (compared), so nothing was repeated.
   - The 162 rounds on macOS used one test program, built in this branch's worktree before any change was made, and Linux the sources of the commit. The trial used the `qrun` of `main` built at 16:20 UTC. The next build of that one is from 16:55:36,
     after the file was restored at 16:55:21.
+- 2026-12-30, merger: closed. Review approved. Only tickets changed: nothing failed any more, so no test and no code was changed. The full suites of this stack on both systems ran on its top; numbers in the log of 2026-12-30-a-red-ci-on-main-means-a-fault.
