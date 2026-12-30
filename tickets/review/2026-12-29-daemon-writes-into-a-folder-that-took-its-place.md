@@ -1,6 +1,6 @@
 ---
 title: Keep a daemon whose folder was moved from writing into another queue
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: daemon
