@@ -11,6 +11,7 @@
 //! The results that a daemon could not save lie there too (`results`).
 //!
 //! This code sends SIGKILL, so when something cannot be read it sends no signal, and no job starts.
+use crate::config;
 use crate::out;
 use crate::results::{self, Ended};
 use crate::tree;
@@ -271,13 +272,23 @@ pub fn not_recorded(output: &str) -> Option<(&str, String)> {
 ///
 /// The job's input is empty: pueue gives it a pipe that is never closed, and a job that reads that would
 /// never end.
-pub fn shell_command(dir: &Path) -> Vec<String> {
-    let dir = dir.to_string_lossy().replace('\'', r"'\''");
+/// `still` is another path of the same directory, which leads to it also after it was moved. It is used only then,
+/// because the lines above name the path.
+pub fn shell_command(dir: &Path, still: Option<&Path>) -> Vec<String> {
     // pueue replaces what is in double braces.
-    let dir = dir.replace('{', "{''");
+    let inner = |dir: &Path| {
+        let dir = dir.to_string_lossy().replace('\'', r"'\''");
+        dir.replace('{', "{''")
+    };
+    let moved = still.map(inner).map_or(String::new(), |still| {
+        format!(
+            r#"[ -d "${{2%/*}}" ] || [ ! -d '{still}' ] || set -- "$1" '{still}'/$$
+"#
+        )
+    });
     let script = format!(
         r#"set -- "$1" '{dir}'/$$
-({stat} printf '%s\n%s %s' "$stat" "$PUEUE_WORKER_ID" "$PUEUE_GROUP") >|"$2" && [ -e "$2" ] || {{
+{moved}({stat} printf '%s\n%s %s' "$stat" "$PUEUE_WORKER_ID" "$PUEUE_GROUP") >|"$2" && [ -e "$2" ] || {{
 echo "{NOT_RECORDED}$2" >&2
 echo "{IF_DELETED}wait until no job runs and stop the daemon with kill (its process id is in ${{2%/jobs/*}}/pueue.pid; \
 if it was started in another container, the number counts only there); the next command starts a new one" >&2
@@ -285,6 +296,7 @@ exit 125
 }}
 case $1 in [-+]*) exec /bin/sh -c -- "$1" </dev/null ;; esac
 exec /bin/sh -c "$1" </dev/null"#,
+        dir = inner(dir),
         stat = platform::READ_STAT,
     );
     let command = "{{ pueue_command_string }}".into();
@@ -458,7 +470,8 @@ impl Left {
         }
         // Last, because the file is then newer than the records.
         if changed {
-            let failed = |e: io::Error| format!("cannot write {}: {e}", state_file.display());
+            let failed =
+                |e: io::Error| format!("cannot write {}: {e}", config::named(state_file).display());
             let new = state_file.with_extension("json.qrun");
             let text = serde_json::to_vec(&state).map_err(|e| failed(e.into()))?;
             let written = fs::write(&new, text).and_then(|_| fs::rename(&new, state_file));
@@ -775,6 +788,7 @@ fn has_ended(record: &Record, family: Family) -> bool {
 pub fn end_left(dir: &Path, note: impl Fn(), is_saved: impl Fn(SystemTime) -> bool) {
     let family = Family::own();
     let unread = |e: io::Error| {
+        let dir = config::named(dir);
         let dir = dir.display();
         let _ = out::stderr(format!(
             "cannot tell what a finished job has left running: {dir}: {e}\n"
@@ -939,7 +953,7 @@ fn an_older_process_lives(records: &[Record]) -> bool {
 /// queue file. What fails here is done again by the next daemon. `killed` is that of `Left::settle`.
 pub fn take_over(daemon_dir: &Path, killed: bool) -> Result<PathBuf, String> {
     let jobs = daemon_dir.join("jobs");
-    let failed = |e: io::Error| format!("cannot use {}: {e}", jobs.display());
+    let failed = |e: io::Error| format!("cannot use {}: {e}", config::named(&jobs).display());
     fs::create_dir_all(&jobs).map_err(failed)?;
     let mut old = vec![];
     for entry in fs::read_dir(&jobs).map_err(failed)? {
@@ -2526,7 +2540,11 @@ mod tests {
 
     /// Start a job the way pueue does.
     fn start(dir: &Path, command: &str) -> Output {
-        let parts = shell_command(dir);
+        start_in(dir, None, command)
+    }
+
+    fn start_in(dir: &Path, still: Option<&Path>, command: &str) -> Output {
+        let parts = shell_command(dir, still);
         assert!(parts[..4].iter().all(|p| !p.contains("{{")), "{parts:?}");
         let mut c = Command::new(&parts[0]);
         c.args(&parts[1..4]).arg(command);
@@ -2550,6 +2568,32 @@ mod tests {
         assert_eq!(records(&dir.0).unwrap().len(), 1);
         tidy(&dir.0, all[0].time + Duration::from_secs(1));
         assert_eq!(records(&dir.0).unwrap(), []);
+    }
+
+    #[test]
+    fn a_job_records_itself_also_where_the_directory_was_moved_to() {
+        let dir = Dir::new("qrun-unit-moved's {{a}}");
+        let (before, after) = (dir.0.join("a"), dir.0.join("b {{c}} it's"));
+        fs::create_dir(&after).unwrap();
+        let o = start_in(&before, Some(&after), "exit 3");
+        assert_eq!(o.status.code(), Some(3), "{o:?}");
+        let moved = records(&after).unwrap().len();
+        // While it is at its path, that one counts. This also is so when the other way leads nowhere.
+        fs::create_dir(&before).unwrap();
+        for still in [&after, &dir.0.join("no")] {
+            assert_eq!(
+                start_in(&before, Some(still), "exit 4").status.code(),
+                Some(4)
+            );
+        }
+        let counts = [&before, &after].map(|d| records(d).unwrap().len());
+        // Nothing leads to it: the line has the path that everybody knows.
+        let o = start_in(&dir.0.join("c"), Some(&dir.0.join("no")), "echo ran");
+        assert_eq!((o.status.code(), &*o.stdout), (Some(125), &b""[..]));
+        let text = String::from_utf8(o.stderr).unwrap();
+
+        assert_eq!((moved, counts), (1, [2, 1]));
+        assert!(text.contains("/c/"), "{text}");
     }
 
     #[test]

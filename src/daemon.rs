@@ -1,11 +1,13 @@
 //! The built-in daemon: pueue's daemon run inside qrun, and starting it when a command needs it.
 use crate::config::{self, Config};
+use crate::fmt::one_line;
 use crate::jobs;
 use crate::launch::{self, Daemon, Launched, Starting};
 use crate::lost;
 use crate::out;
 use crate::owner;
 use crate::pueue::{forbidden, Client, Error, Probe, Result};
+use crate::quote::quote;
 use crate::results;
 use crate::sandbox::{self, Blame, Fate};
 use pueue_lib::secret::init_shared_secret;
@@ -24,6 +26,8 @@ const START_LIMIT: Duration = Duration::from_secs(10);
 /// command that started it still sees why it gave up.
 const HANDOVER_LIMIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(20);
+/// The pause between two looks for a daemon whose directory is gone. Each asks launchd, or reads all of `/proc`.
+const GONE_POLL: Duration = Duration::from_millis(250);
 /// The longest pause between two tries at a daemon that listens but does not answer. pueue logs each try.
 const SLOW_POLL: Duration = Duration::from_secs(1);
 /// A daemon that has held no unfinished task for this long ends itself. Only so does an upgrade of
@@ -77,8 +81,24 @@ pub fn is_own_file(m: &fs::Metadata) -> bool {
     m.is_file() && m.uid() == unsafe { libc::geteuid() }
 }
 
-/// `create_private_dir` for the daemon's directory, in a command.
+/// An error if the daemon's directory is gone while a daemon that was started for it still lives: that one has the
+/// queue, wherever it is now. One that is just ending is waited for, and so is a directory that is moved back.
+fn check_gone() -> Result<()> {
+    let dir = config::daemon_dir();
+    let deadline = Instant::now() + START_LIMIT;
+    while matches!(dir.try_exists(), Ok(false)) {
+        match launch::running(&dir) {
+            Some(pid) if Instant::now() > deadline => return Err(unreachable(Some(pid))),
+            Some(_) => std::thread::sleep(GONE_POLL),
+            None => break,
+        }
+    }
+    Ok(())
+}
+
+/// `create_private_dir` for the daemon's directory, in a command. It is never made again under a daemon that lives.
 fn create_daemon_dir() -> Result<()> {
+    check_gone()?;
     let dir = config::daemon_dir();
     create_private_dir(&dir).map_err(|e| Error::no_access("create", &dir, &e))
 }
@@ -90,7 +110,8 @@ fn create_daemon_dir() -> Result<()> {
 /// be deleted while somebody holds it or waits for it, and the next process then makes a new one. The daemon's
 /// directory is there for as long as its queue is.
 pub struct Lock {
-    _file: File,
+    /// `None` only in a daemon whose directory was moved.
+    _file: Option<File>,
     /// `None` where the directory cannot be opened or locked: that keeps nobody from the queue.
     _dir: Option<File>,
 }
@@ -133,6 +154,8 @@ fn close_to_others(file: &File, path: &Path) {
 pub fn check_lock() -> Result<File> {
     check_socket_path()?;
     owner::check()?;
+    // Before the lock file, which can lie in the folder that was moved. It could not be moved back over a new one.
+    check_gone()?;
     let file = open_lock().map_err(|e| cannot_lock(&e))?;
     // Whatever else is wrong with it is said when a log is saved.
     check_sandbox(&config::log_dir())?;
@@ -164,7 +187,7 @@ pub fn lock() -> Result<Lock> {
         }
     });
     Ok(Lock {
-        _file: file,
+        _file: Some(file),
         _dir: dir,
     })
 }
@@ -187,10 +210,20 @@ pub fn check_sandbox(dir: &Path) -> Result<()> {
     }
 }
 
-/// The lock, if nobody holds it.
+/// The lock for a daemon that ends itself, if nobody holds it.
 fn try_lock() -> Option<Lock> {
-    let file = open_lock().ok()?;
-    file.try_lock().ok()?;
+    let own = config::daemon_dir();
+    let is_at_its_path =
+        identity(fs::metadata(config::named(&own))) == identity(fs::metadata(&own));
+    // Otherwise the lock file at the path is not that of the commands that find this daemon, or it is gone, and must not
+    // be made again.
+    let file = match is_at_its_path {
+        true => Some(open_lock().ok()?),
+        false => None,
+    };
+    if let Some(file) = &file {
+        file.try_lock().ok()?;
+    }
     let dir = match open_daemon_dir() {
         Ok(dir) => match dir.try_lock() {
             Ok(()) => Some(dir),
@@ -343,6 +376,10 @@ fn no_secret() -> bool {
 /// For a daemon that lives, and that no command can ask anything. `pid` is its number for whoever reads this, if it is
 /// known: `kill` with another one would end something else.
 fn unreachable(pid: Option<u32>) -> Error {
+    let moved = |pid| Some((pid, lost::moved_to(pid, &config::daemon_dir())?));
+    if let Some((pid, now)) = pid.and_then(moved) {
+        return moved_away(pid, &now, config::qrun_home().is_some());
+    }
     let (who, how) = match pid {
         Some(pid) => (
             format!("process {pid} still runs as the daemon"),
@@ -357,6 +394,26 @@ fn unreachable(pid: Option<u32>) -> Error {
         "{who}, but cannot be reached: its files may be gone, or it is slow to start (try again; if that does not help, \
          {how})"
     ))
+}
+
+/// For a daemon that goes on in its directory, which is at `now`.
+fn moved_away(pid: u32, now: &Path, has_home: bool) -> Error {
+    // Only then the directory has the name that it needs there.
+    let home = now.parent().filter(|_| has_home && now.ends_with("daemon"));
+    let there = home.map_or(String::new(), |home| {
+        let home = quote(&home.to_string_lossy());
+        format!(", or set QRUN_HOME={home} to use its queue there")
+    });
+    let line = format!(
+        "qrun: the daemon is not available: process {pid} still runs as the daemon, but its folder was moved to {}: move \
+         it back{there}; kill {pid} ends it and its jobs that run, the queue stays in that folder, and the next command \
+         starts a new daemon here with an empty queue",
+        now.display()
+    );
+    Error {
+        code: Error::DAEMON,
+        msg: one_line(&line),
+    }
 }
 
 /// The reason a daemon gave for ending, from what it has logged since byte `from`.
@@ -408,8 +465,13 @@ fn definition() -> std::result::Result<Daemon, String> {
         ("PATH", "/usr/bin:/bin:/usr/sbin:/sbin".into()),
         ("NO_COLOR", "1".into()),
     ];
+    // Without links: one that is turned to another folder later must not take the daemon there.
+    let direct = |path: PathBuf| lost::canonical(&path).unwrap_or(path).into_os_string();
     if let Some(home) = config::qrun_home() {
-        env.push(("QRUN_HOME", home.into_os_string()));
+        env.push(("QRUN_HOME", direct(home)));
+    }
+    if cfg!(target_os = "linux") {
+        env.push((lost::DAEMON_DIR, direct(config::daemon_dir())));
     }
     if cfg!(target_os = "linux") && config::is_home_of_user() {
         env.push((lost::HOME_OF_USER, "1".into()));
@@ -439,7 +501,8 @@ fn is_known(pid: u32) -> bool {
     cfg!(target_os = "macos") || dir().is_ok_and(|d| lost::is_daemon_for(pid, &d))
 }
 
-/// `jobs` is where the jobs record their process groups.
+/// `jobs` is where the jobs record their process groups. Every path is one from the daemon's own directory
+/// (`config::enter`), only the jobs have others: they run elsewhere.
 fn settings(jobs: &Path) -> Settings {
     let dir = config::daemon_dir();
     let mut s = Settings::default();
@@ -448,7 +511,9 @@ fn settings(jobs: &Path) -> Settings {
     s.shared.unix_socket_path = Some(config::daemon_socket());
     // Left unset, pueue would apply the aliases of the user's own pueue to our jobs.
     s.shared.alias_file = Some(dir.join("no-aliases"));
-    s.daemon.shell_command = Some(jobs::shell_command(jobs));
+    let still = jobs.strip_prefix(".").ok();
+    let still = still.and_then(|jobs| Some(lost::way_to_working_dir()?.join(jobs)));
+    s.daemon.shell_command = Some(jobs::shell_command(&config::named(jobs), still.as_deref()));
     s
 }
 
@@ -457,7 +522,8 @@ fn settings(jobs: &Path) -> Settings {
 /// a process that has nothing to do with qrun.
 fn lifetime_lock() -> Result<File> {
     let path = file("daemon.lock");
-    let failed = |e| Error::fail(format!("qrun: cannot lock {}: {e}", path.display()));
+    let name = config::named(&path);
+    let failed = |e| Error::fail(format!("qrun: cannot lock {}: {e}", name.display()));
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -479,7 +545,7 @@ fn lifetime_lock() -> Result<File> {
                 // Its number is not named: it can live in another container, and so can whoever reads this in the log.
                 return Err(Error::fail(format!(
                     "qrun: another daemon is running, perhaps in another container (its process id there is in {})",
-                    path.display()
+                    name.display()
                 )));
             }
             Err(TryLockError::Error(e)) => return Err(failed(e)),
@@ -494,7 +560,8 @@ fn make_secret() -> std::result::Result<(), String> {
     let path = file("shared_secret");
     match fs::symlink_metadata(&path) {
         Ok(m) if is_own_file(&m) && m.len() < SECRET_LEN => {
-            fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            fs::remove_file(&path)
+                .map_err(|e| format!("{}: {e}", config::named(&path).display()))?;
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {}
         // Whole, or not a file that qrun has made. If it is of no use, pueue says why.
@@ -561,7 +628,7 @@ fn identity(file: io::Result<fs::Metadata>) -> Option<(u64, u64)> {
 fn idle(client: &Client, own: (u64, u64)) -> bool {
     let tasks = client.status();
     tasks.is_ok_and(|tasks| tasks.iter().all(|t| t.state.is_done()))
-        // When the directory was moved or deleted, another daemon may have answered at its path.
+        // When its files were deleted, another daemon may have answered in the same directory.
         // Asked after the answer, because that daemon has made its lock file before its socket.
         && identity(fs::metadata(file("daemon.lock"))) == Some(own)
 }
@@ -616,16 +683,34 @@ pub fn detach() -> Result<i32> {
 
 /// `qrun daemon`: run pueue's daemon in this process until SIGTERM, which ends the process, or until
 /// it has been idle for long.
+///
+/// It works in its directory and names all files from there, so it never writes into another folder that takes the place
+/// of this one ([decision](../docs/decisions/2026-12-30-a-daemon-stays-in-its-own-folder.md)).
 pub fn run() -> Result<i32> {
-    check_socket_path()?;
-    let dir = config::daemon_dir();
     let failed = |what: &str, e: String| {
-        let e = crate::fmt::one_line(&e);
+        // pueue names the files as it was told to.
+        let e = e.replace(
+            "\"./",
+            &format!("\"{}/", config::named(Path::new(".")).display()),
+        );
+        let e = one_line(&e);
         Error::fail(format!("qrun: {what}: {e}"))
     };
-    create_private_dir(&dir).map_err(|e| failed("cannot create the directory", e.to_string()))?;
+    let dir = match std::env::var_os(lost::DAEMON_DIR) {
+        // Whoever started this daemon has made it.
+        Some(dir) => PathBuf::from(dir),
+        None => {
+            let dir = config::daemon_dir();
+            create_private_dir(&dir)
+                .map_err(|e| failed("cannot create the directory", e.to_string()))?;
+            lost::canonical(&dir).unwrap_or(dir)
+        }
+    };
     // Somebody else can have been faster.
     owner::check()?;
+    config::enter(&dir)
+        .map_err(|e| failed(&format!("cannot use {}", dir.display()), e.to_string()))?;
+    let dir = config::daemon_dir();
     let lock = lifetime_lock()?;
     start_log_afresh();
     #[cfg(target_os = "macos")]
@@ -635,10 +720,12 @@ pub fn run() -> Result<i32> {
     let jobs = jobs::take_over(&dir, killed).map_err(|e| Error::fail(format!("qrun: {e}")))?;
     let state_file = file("state.json");
     let kept = jobs::keep_unreadable(&state_file).map_err(|e| {
-        let what = format!("cannot rename the unreadable {}", state_file.display());
+        let name = config::named(&state_file);
+        let what = format!("cannot rename the unreadable {}", name.display());
         failed(&what, e.to_string())
     })?;
     if let Some(kept) = kept {
+        let kept = config::named(&kept);
         let kept = kept.display();
         let _ = out::stderr(format!(
             "{NOTE}the queue could not be read and is empty now; the old file is kept as {kept}\n"

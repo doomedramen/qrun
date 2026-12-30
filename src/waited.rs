@@ -41,7 +41,8 @@ fn lock(file: &File, what: c_int, kind: c_int) -> io::Result<bool> {
 /// To be called before the daemon gets the new task, so that no wait can come before the file. Without one, as for
 /// a task of an older qrun, nothing is ever said about the task.
 pub fn expect(id: u64) {
-    let _ = fs::create_dir_all(config::waited());
+    // Not `create_dir_all`: a daemon's directory that was moved away must not be made again.
+    let _ = fs::create_dir(config::waited());
     let _ = File::create(path(id));
 }
 

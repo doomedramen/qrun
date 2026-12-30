@@ -9,7 +9,7 @@ use crate::fmt::one_line;
 use crate::lost;
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, OsStr, OsString};
-use std::io::{ErrorKind, Read};
+use std::io::{self, ErrorKind, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -354,7 +354,7 @@ fn passwd_home(uid: u32) -> Option<PathBuf> {
 }
 
 /// Where the files lie that do not depend on the task.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Places {
     config: PathBuf,
     cache: PathBuf,
@@ -383,8 +383,39 @@ pub fn config_path() -> Result<PathBuf, String> {
     Ok(places(named, None, &home).config)
 }
 
+/// The places of a process that is the daemon, and the path that its directory had when it entered it.
+static ENTERED: OnceLock<(Places, PathBuf)> = OnceLock::new();
+
+/// Make the daemon's directory `dir`, a path without links, the working directory of this process, which is the daemon.
+/// From now on `daemon_dir` is `.`: whatever becomes of the path, the daemon stays in this directory and never writes
+/// into another one that has taken its place.
+pub fn enter(dir: &Path) -> io::Result<()> {
+    let Places { config, cache, .. } = queue_places();
+    let own = Places {
+        config,
+        // A link in it can be turned to another queue.
+        cache: lost::canonical(&cache).unwrap_or(cache),
+        daemon: ".".into(),
+    };
+    std::env::set_current_dir(dir)?;
+    let _ = ENTERED.set((own, dir.into()));
+    Ok(())
+}
+
+/// The path of a file in `daemon_dir` for whoever reads it. In the daemon that is the one it had at the start.
+pub fn named(path: &Path) -> PathBuf {
+    match (ENTERED.get(), path.strip_prefix(".")) {
+        // Not `join`, which ends the path with a slash if nothing is left.
+        (Some((_, dir)), Ok(inside)) => dir.components().chain(inside.components()).collect(),
+        _ => path.into(),
+    }
+}
+
 /// Where the queue lies. With `QRUN_HOME` the home folder is not looked up for it.
 fn queue_places() -> Places {
+    if let Some((own, _)) = ENTERED.get() {
+        return own.clone();
+    }
     let named = qrun_home();
     let home = match named {
         Some(_) => PathBuf::new(),

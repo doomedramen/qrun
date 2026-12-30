@@ -49,7 +49,8 @@ impl Wait {
     }
 
     fn begin_in(dir: &Path, job: u64, task: u64) -> Option<Wait> {
-        fs::create_dir_all(dir).ok()?;
+        // As in `waited::expect`.
+        let _ = fs::create_dir(dir);
         let path = dir.join(format!("{job}-{task}-{}", std::process::id()));
         let mut options = OpenOptions::new();
         let file = options.create(true).append(true).open(&path).ok()?;

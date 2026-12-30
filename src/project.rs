@@ -77,7 +77,8 @@ impl Project {
     /// To be called before the daemon gets a new task.
     pub fn note(&self, id: u64) {
         let v = json!({"name": self.name, "checkout": self.checkout, "worktree": self.is_worktree});
-        let _ = fs::create_dir_all(config::projects());
+        // As in `waited::expect`.
+        let _ = fs::create_dir(config::projects());
         let _ = fs::write(path(id), format!("{v}\n"));
     }
 
