@@ -335,6 +335,8 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
     be saved"), it ends after `again`.
   - A task that is gone gets only the line for that ([wait](submit-wait.md)): there is no result to wait for.
   - As process 1 of a container `run` leaves this out: the job usually ends with it ("When it is stopped").
+- On Linux, a directory that is another one where the daemon runs, as in two containers that share a queue: one line, exit 125, and nothing is queued
+  ([daemon](daemon.md#containers-and-sandboxes-that-share-a-queue)).
 - Bad directory (missing, not a directory, or one that may not be entered) or bad config: one line,
   exit 125, and nothing is queued. The directory is cut to 1,024 characters, the longest path of macOS, and not to
   60: the end of a path is what tells two worktrees apart.

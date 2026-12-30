@@ -9,6 +9,7 @@ use crate::holders::Holders;
 use crate::input::{self, Input};
 use crate::jobs::{self, Running};
 use crate::out;
+use crate::place::Files;
 use crate::project::{self, Project, Projects};
 use crate::pueue::{self, Client, Error, Outcome, Result, Snapshot, State, Task};
 use crate::quote;
@@ -866,6 +867,15 @@ fn not_queued(why: &str) -> Error {
     Error::fail(format!("qrun: not queued: {why}"))
 }
 
+/// For a folder that is another one where the daemon runs.
+fn other_folder(dir: &str) -> Error {
+    let dir = fmt::cell(dir, DIR_WIDTH);
+    not_queued(&format!(
+        "the daemon runs in another container or sandbox, where {dir} is not this folder: run this from a folder that \
+         both have at the same path, or set another QRUN_HOME (its jobs can overlap those of this queue)"
+    ))
+}
+
 /// The error for a job of which that is not certain.
 fn may_have_run(why: &str) -> Error {
     Error::fail(format!(
@@ -1145,6 +1155,7 @@ fn queue(
     };
     let note_project = |id| project.iter().for_each(|p| p.note(id));
     let unsaved = RefCell::new(None);
+    let other_system = Cell::new(false);
     let mut queued = retry(ensure, || {
         if let Some(task) = &mut *unsaved.borrow_mut() {
             return undo(task);
@@ -1155,6 +1166,12 @@ fn queue(
         let ours_there = tasks.iter().find(|t| own(t));
         if asked.get() && ours_there.is_none() {
             lost.set(true);
+        }
+        if ours_there.is_none() {
+            match jobs::files(&config::daemon_dir(), &dir) {
+                Files::OtherFolder => return Err(if_lost(other_folder(&dir_s))),
+                files => other_system.set(files == Files::OtherSystem),
+            }
         }
         client.set_limit(group, limit).map_err(refused)?;
         now.groups.insert(group.to_string(), limit as usize);
@@ -1213,6 +1230,10 @@ fn queue(
             saved => saved.and_then(|()| ours()),
         }
     })?;
+    if other_system.get() {
+        queued.note += "qrun: the daemon runs in another container or sandbox: the job sees this folder, but the \
+                        programs and other files there\n";
+    }
     if input == Input::Fed {
         queued.note +=
             "qrun: the job does not get the input that waits here: a script goes into a file; \

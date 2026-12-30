@@ -8,19 +8,24 @@
 //! `BOOT.FAMILY.SPACE.PID` (`Boot`), with `.ended` after it once the next daemon has taken it over. In it is a file
 //! for each job, named after its process group.
 //!
-//! The results that a daemon could not save lie there too (`results`).
+//! The results that a daemon could not save lie there too (`results`), and on Linux what tells other containers and
+//! sandboxes where the daemon runs (`place`), and what they ask it for (`end_on_request`).
 //!
 //! This code sends SIGKILL, so when something cannot be read it sends no signal, and no job starts.
 use crate::config;
 use crate::out;
+use crate::place;
 use crate::results::{self, Ended};
 use crate::tree;
 use chrono::{Local, Utc};
 use pueue_lib::{State, Task, TaskResult, TaskStatus};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
-use std::fs;
-use std::io;
+use std::ffi::CString;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -33,6 +38,8 @@ const TIDY_EVERY: Duration = Duration::from_secs(3600);
 /// A record younger than this is never tidied away: its process group may just have started.
 const TIDY_AGE: Duration = Duration::from_secs(60);
 const ENDED: &str = ".ended";
+/// Linux: a pipe that wakes the daemon, and with a job's process group after it the request to end that job.
+const CANCEL: &str = "cancel";
 
 /// The name of a boot or family that could not be found out.
 const UNKNOWN: &str = "unknown";
@@ -381,21 +388,62 @@ struct Left {
     results: BTreeMap<usize, Ended>,
     /// `None` if none of its processes can live any more.
     family: Option<Family>,
+    /// Its directory, and what to say, if something lives that comes from that daemon and that cannot be found by the
+    /// numbers in the records, because they are those of another PID namespace.
+    away: Option<(PathBuf, Away)>,
+}
+
+/// Why the numbers in the records of a job that may live are of no use here.
+#[derive(Clone, Copy)]
+enum Away {
+    /// It runs in another PID namespace.
+    Elsewhere,
+    /// The same, and this process sees the `/proc` from outside of its own one.
+    Inside,
+    /// It runs in this PID namespace, but `/proc` is that of another one.
+    Unseen,
 }
 
 impl Left {
     fn read(dir: &Path, boot: &Boot) -> io::Result<Left> {
         let name = dir.file_name().unwrap_or_default().to_string_lossy();
         let records = records(dir)?;
+        let family = family_of(&name, boot, || an_older_process_lives(&records));
+        let elsewhere = !Marks::of(&name).count_here(boot);
+        let held = place::is_held(dir).filter(|_| elsewhere);
+        let is_shown = |f: &Family| matches!(f.view, View::Inside | View::Blind);
+        let away = match (boot.from_inside, Marks::of(&name).is_same_space(boot)) {
+            (true, Some(true)) => Away::Unseen,
+            (true, _) => Away::Inside,
+            _ => Away::Elsewhere,
+        };
         Ok(Left {
             results: results::noted(dir)?,
-            family: family_of(&name, boot, || an_older_process_lives(&records)),
+            // Without the lock the job is gone, or has closed it. Only a `/proc` from outside can show the latter.
+            family: family.filter(|f| held != Some(false) || is_shown(f)),
+            away: held.filter(|h| *h).map(|_| (dir.into(), away)),
             records,
         })
     }
 
     fn end(&self, job: &mut Job, deadline: Instant) -> bool {
-        self.family.is_none_or(|family| end(job, family, deadline))
+        let Some((dir, away)) = &self.away else {
+            return self.family.is_none_or(|family| end(job, family, deadline));
+        };
+        // The lock does not tell whose it is, and what a finished job has left running holds nothing up.
+        job.stays = None;
+        while job.hold && place::is_held(dir) == Some(true) {
+            if Instant::now() > deadline {
+                job.stays = Some(match away {
+                    Away::Inside => Stays::Outside(job.record.pgid),
+                    Away::Unseen => Stays::Unseen,
+                    Away::Elsewhere => Stays::Elsewhere,
+                });
+                return false;
+            }
+            std::thread::sleep(POLL);
+        }
+        true
     }
 
     /// End jobs that may still run, and with `hold` unset what is left of those that have ended. The error is about the
@@ -507,6 +555,10 @@ enum Stays {
     Unknown(i32),
     /// The same, and the number counts only outside this PID namespace.
     Outside(i32),
+    /// Something of a job that ran in another PID namespace, where alone it can be ended.
+    Elsewhere,
+    /// Something of a job in this PID namespace, whose processes nobody can find here.
+    Unseen,
 }
 
 impl Stays {
@@ -540,6 +592,18 @@ impl Stays {
                      namespace (not under `unshare --pid`), which ends the job or says what to do"
                 )
             }
+            Stays::Elsewhere => {
+                return "a job of a daemon that died may still run in another PID namespace, such as that of another \
+                        container; no job starts before it is gone: run `qrun status` where that daemon ran, which \
+                        ends the job, or end that container"
+                    .into()
+            }
+            Stays::Unseen => {
+                return "a job of a daemon that died may still run, and cannot be found, because /proc is that of \
+                        another PID namespace (`unshare --pid` without `--mount-proc`); no job starts before it is \
+                        gone: end what it runs, or this PID namespace"
+                    .into()
+            }
             Stays::Unknown(pgid) => (
                 format!("cannot tell whether process group {pgid} is a job of a daemon that died"),
                 format!("pgrep -lf -g {pgid}"),
@@ -567,6 +631,9 @@ impl Stays {
                     "cannot tell whether process group {pgid} outside this PID namespace is what"
                 )
             }
+            Stays::Elsewhere | Stays::Unseen => {
+                "cannot tell whether something in another PID namespace is what".into()
+            }
         };
         format!("{what} a finished job has left running; the next job runs beside it\n")
     }
@@ -581,7 +648,7 @@ impl Stays {
         match self {
             // It cannot be listed. If it is another user's, the system refuses the signal, and that says it is there.
             Stays::Hidden(pgid) => exists(-pgid),
-            Stays::Outside(_) => true,
+            Stays::Outside(_) | Stays::Elsewhere | Stays::Unseen => true,
             Stays::Process(pid) => tree::look(*pid).is_some_and(|p| p.state != tree::State::Ended),
             Stays::Group(pgid) | Stays::Unknown(pgid) => {
                 group(*pgid).map_or(true, |all| all.iter().any(|p| ending || !p.ending))
@@ -704,7 +771,8 @@ fn end(job: &mut Job, family: Family, deadline: Instant) -> bool {
         if Instant::now() > deadline {
             let stays = job.stays.get_or_insert(match family.view {
                 _ if known => Stays::Group(pgid),
-                View::Same | View::Other => Stays::Unknown(pgid),
+                View::Same => Stays::Unknown(pgid),
+                View::Other => Stays::Elsewhere,
                 View::Inside | View::Blind => Stays::Outside(pgid),
             });
             // Without `hold`, nothing is left by which another try could find a process outside the group.
@@ -821,41 +889,135 @@ pub fn end_left(dir: &Path, note: impl Fn(), is_saved: impl Fn(SystemTime) -> bo
 }
 
 /// A job that runs for the live daemon.
-pub struct Running {
-    first: tree::Process,
+pub enum Running {
+    /// By its first process.
+    Here(tree::Process),
+    /// Only the daemon can find its processes: `/proc` or the PID namespace is another one here. By the request to end it.
+    Elsewhere(PathBuf),
+}
+
+/// The directory of the live daemon in `jobs/`.
+fn current(daemon_dir: &Path) -> Option<PathBuf> {
+    let dirs = fs::read_dir(daemon_dir.join("jobs")).ok()?.flatten();
+    let mut dirs = dirs.map(|e| e.path());
+    // The others are those of daemons that have ended.
+    dirs.find(|d| d.is_dir() && d.extension().is_none_or(|e| e != "ended"))
+}
+
+/// What a job in `folder`, a path without links, finds at the live daemon.
+pub fn files(daemon_dir: &Path, folder: &Path) -> place::Files {
+    if cfg!(target_os = "macos") {
+        return place::Files::Same;
+    }
+    current(daemon_dir).map_or(place::Files::Same, |dir| place::files(&dir, folder))
 }
 
 impl Running {
     /// The job at this place, which the caller has to know to run. `None` if it has not recorded itself yet,
     /// if its first process has ended, or if this is not a process of that daemon.
     pub fn at(daemon_dir: &Path, group: &str, worker: &str) -> Option<Running> {
-        let dirs = fs::read_dir(daemon_dir.join("jobs")).ok()?.flatten();
-        let mut dirs = dirs.map(|e| e.path());
-        // The others are those of daemons that have ended.
-        let dir = dirs.find(|d| d.is_dir() && d.extension().is_none_or(|e| e != "ended"))?;
+        let dir = current(daemon_dir)?;
         let name = dir.file_name()?.to_str()?;
+        let boot = Boot::now();
         let mut records = records(&dir).ok()?;
-        let family = family_of(name, &Boot::now(), || an_older_process_lives(&records))?;
+        let family = family_of(name, &boot, || an_older_process_lives(&records));
         let daemon: i32 = name.rsplit('.').next()?.parse().ok()?;
         records.retain(|r| r.group == group && r.worker == worker);
         let record = records.into_iter().max_by_key(|r| r.time)?;
+        // An older qrun has no such pipe.
+        if !Marks::of(name).count_here(&boot) && dir.join(CANCEL).exists() {
+            let request = dir.join(format!("{CANCEL}.{}", record.pgid));
+            return Some(Running::Elsewhere(request));
+        }
+        let family = family?;
         let mut first = self::group(record.pgid).ok()?;
         first.retain(|p| p.pid == record.pgid);
         let is_job = whose(&record, family, &first) == Whose::Job;
         let first = tree::look(record.pgid)?;
-        (is_job && first.parent == daemon).then_some(Running { first })
+        (is_job && first.parent == daemon).then_some(Running::Here(first))
     }
 
     /// End all of it but its first process, which then waits, stopped, for its own end. On macOS that one can be
     /// ended here as well (`tree::end_rest`).
     pub fn end_rest(&self) {
         // What cannot be ended here cannot be ended by the daemon either.
-        let _ = end_rest(&self.first, Instant::now() + END_LIMIT);
+        let _ = match self {
+            Running::Here(first) => end_rest(first, Instant::now() + END_LIMIT).map(|_| ()),
+            Running::Elsewhere(request) => ask_to_end(request),
+        };
     }
 
     pub fn end_first(&self) {
-        tree::signal(&self.first, libc::SIGKILL);
+        // The daemon has ended the other one, if it still ran.
+        if let Running::Here(first) = self {
+            tree::signal(first, libc::SIGKILL);
+        }
     }
+}
+
+/// Have the daemon do what `end_rest` does, and wait until it has.
+fn ask_to_end(request: &Path) -> io::Result<()> {
+    let mut new = OpenOptions::new();
+    new.write(true).create(true).truncate(true).mode(0o600);
+    new.open(request)?;
+    let wake = || {
+        let mut pipe = OpenOptions::new();
+        // Without a daemon nobody would ever read it.
+        pipe.write(true).custom_flags(libc::O_NONBLOCK);
+        pipe.open(request.with_file_name(CANCEL))?.write_all(b"\n")
+    };
+    let deadline = Instant::now() + END_LIMIT + GONE_LIMIT;
+    let done = wake();
+    while done.is_ok() && request.exists() && Instant::now() < deadline {
+        std::thread::sleep(POLL);
+    }
+    let _ = fs::remove_file(request);
+    done
+}
+
+/// End the jobs of this daemon that a command in another PID namespace is about to cancel, which cannot do it itself.
+/// `dir` is where the jobs record themselves. Such a command asks by a file, which is gone once this is done.
+fn end_on_request(dir: &Path) {
+    // Nor could this daemon.
+    if cfg!(target_os = "macos") || platform::from_inside() {
+        return;
+    }
+    let path = dir.join(CANCEL);
+    let Ok(name) = CString::new(path.as_os_str().as_bytes()) else {
+        return;
+    };
+    // SAFETY: the pointer is to a text that ends with a zero and lives until after the call.
+    if unsafe { libc::mkfifo(name.as_ptr(), 0o600) } != 0 {
+        return;
+    }
+    // Also to write, so that it never ends.
+    let opened = OpenOptions::new().read(true).write(true).open(&path);
+    let Ok(mut pipe) = opened else {
+        let _ = fs::remove_file(path);
+        return;
+    };
+    let dir = dir.to_path_buf();
+    std::thread::spawn(move || {
+        while pipe.read(&mut [0; 64]).is_ok() {
+            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let name = entry.file_name();
+                let asked = name
+                    .to_str()
+                    .and_then(|n| n.strip_prefix(CANCEL)?.strip_prefix('.'));
+                let Some(pid) = asked.and_then(|n| n.parse::<i32>().ok()) else {
+                    continue;
+                };
+                let me = std::process::id() as i32;
+                let is_job = |p: &tree::Process| {
+                    p.parent == me && p.group == pid && dir.join(pid.to_string()).exists()
+                };
+                if let Some(first) = tree::look(pid).filter(is_job) {
+                    let _ = end_rest(&first, Instant::now() + END_LIMIT);
+                }
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    });
 }
 
 /// `tree::end_rest` for a job whose first process lives.
@@ -892,6 +1054,41 @@ pub fn end_rest_of_all(dir: &Path) {
     }
 }
 
+/// The parts of the name of a daemon's directory (`Boot::dir_name`).
+struct Marks<'a> {
+    start: Option<&'a str>,
+    family: Option<&'a str>,
+    space: Option<&'a str>,
+}
+
+impl Marks<'_> {
+    fn of(dir_name: &str) -> Marks<'_> {
+        let parts: Vec<&str> = dir_name.trim_end_matches(ENDED).split('.').collect();
+        Marks {
+            start: parts.first().copied().filter(|b| *b != UNKNOWN),
+            family: parts.get(1).copied(),
+            // An older qrun does not write it.
+            space: parts.get(2).copied().filter(|_| parts.len() > 3),
+        }
+    }
+
+    /// Like `is_same_space`, `None` if one of the two is not known.
+    fn is_same_start(&self, now: &Boot) -> Option<bool> {
+        Some(self.start? == now.start.as_deref()?)
+    }
+
+    fn is_same_space(&self, now: &Boot) -> Option<bool> {
+        Some(self.space? == now.space.as_deref()?)
+    }
+
+    /// Whether the process ids in the records are those in this `/proc`.
+    fn count_here(&self, now: &Boot) -> bool {
+        let start = self.is_same_start(now);
+        let space = self.is_same_space(now);
+        !now.from_inside && start != Some(false) && space.or(start) == Some(true)
+    }
+}
+
 /// What the processes of an earlier daemon are known by, from the name of its directory, or `None` if the machine was
 /// restarted since, so that there are none. Without a number it is not known.
 ///
@@ -902,26 +1099,22 @@ pub fn end_rest_of_all(dir: &Path) {
 /// then the jobs live. The numbers in the records do not count there, so nothing is taken for the job. The family still
 /// tells who is somebody else, such as a process that has the number of a job in a namespace that is gone.
 fn family_of(dir_name: &str, now: &Boot, older_lives: impl Fn() -> bool) -> Option<Family> {
-    let parts: Vec<&str> = dir_name.trim_end_matches(ENDED).split('.').collect();
-    let start = parts.first().filter(|b| **b != UNKNOWN);
-    // An older qrun does not write it.
-    let space = parts.get(2).filter(|_| parts.len() > 3);
-    let is_same = |old: Option<&&str>, now: &Option<String>| Some(*old? == now.as_deref()?);
+    let marks = Marks::of(dir_name);
+    let space = marks.space;
     let machine = |space: &str| space.rsplit_once('-').map(|(m, _)| m.to_string());
-    let is_same_machine =
-        || space.and_then(|s| machine(s)) == now.space.as_deref().and_then(machine);
-    let is_same_space = is_same(space, &now.space);
+    let is_same_machine = || space.and_then(machine) == now.space.as_deref().and_then(machine);
+    let is_same_space = marks.is_same_space(now);
     // Where the first process can be seen, so mostly can the others.
     let blind = now.from_inside && now.start.is_none() && is_same_space != Some(true);
-    let is_known = match (is_same(start, &now.start), is_same_space) {
+    let is_known = match (marks.is_same_start(now), is_same_space) {
         (Some(false), _) => return None,
         // Older processes can be hidden as well.
         (None, Some(false)) if !is_same_machine() || !(blind || older_lives()) => return None,
         (_, Some(false)) | (Some(true), _) => true,
-        (None, Some(true)) => space.is_some_and(|s| is_of_machine(s)) || older_lives(),
+        (None, Some(true)) => space.is_some_and(is_of_machine) || older_lives(),
         (None, None) => false,
     };
-    let number = parts.get(1).filter(|_| is_known);
+    let number = marks.family.filter(|_| is_known);
     Some(Family {
         number: number.and_then(|f| f.parse().ok()),
         view: match is_same_space {
@@ -984,6 +1177,8 @@ pub fn take_over(daemon_dir: &Path, killed: bool) -> Result<PathBuf, String> {
     let pid = std::process::id();
     let dir = jobs.join(boot.dir_name(platform::family(pid as i32), pid));
     fs::create_dir(&dir).map_err(failed)?;
+    place::keep(&dir);
+    end_on_request(&dir);
     Ok(dir)
 }
 
@@ -1751,6 +1946,7 @@ mod tests {
             records: vec![of(0, "a"), of(1, "b")],
             results: BTreeMap::new(),
             family: Some(Family::own()),
+            away: None,
         };
         let now = Local::now();
         let running = TaskStatus::Running {
@@ -1899,6 +2095,7 @@ mod tests {
                 }],
                 results: result.map(|r| (0, r)).into_iter().collect(),
                 family: Some(Family::own()),
+                away: None,
             };
             let path = dir.0.join("state.json");
             let tasks = state(vec![(status, "a", "0")]);
@@ -2276,6 +2473,56 @@ mod tests {
         }
     }
 
+    /// A process group of somebody else can have the number of the job, and hold up the queue for ever.
+    #[test]
+    fn a_job_of_another_pid_namespace_counts_by_its_lock_alone() {
+        let boot = |space: &str| Boot {
+            start: Some("m-1".into()),
+            space: Some(space.into()),
+            from_inside: false,
+        };
+        let base = Dir::new("qrun-unit-away");
+        let dir = base.0.join(boot("m-5").dir_name(Some(7), 12));
+        fs::create_dir(&dir).unwrap();
+        let read = |now: &Boot| {
+            let left = Left::read(&dir, now).unwrap();
+            (left.family.is_some(), left.away.is_some())
+        };
+        // Of an older qrun: as before.
+        assert_eq!(read(&boot("m-6")), (true, false));
+        fs::write(dir.join("alive"), "").unwrap();
+        assert_eq!(read(&boot("m-6")), (false, false));
+        assert_eq!(read(&boot("m-5")), (true, false));
+        // Started again, maybe with the same number for its namespace.
+        let start = Some("m-2".into());
+        let again = Boot {
+            start,
+            ..boot("m-5")
+        };
+        assert_eq!(read(&again), (false, false));
+
+        let holder = fs::File::open(dir.join("alive")).unwrap();
+        holder.lock_shared().unwrap();
+        assert_eq!(read(&boot("m-6")), (true, true));
+        assert_eq!(read(&boot("m-5")), (true, false));
+        assert_eq!(read(&again), (false, true));
+        for (from_inside, stays) in [(false, Stays::Elsewhere), (true, Stays::Outside(9))] {
+            let now = Boot {
+                from_inside,
+                ..boot("m-6")
+            };
+            let left = Left::read(&dir, &now).unwrap();
+            let record = record(9, "a", "0", 20);
+            for (hold, expected) in [(true, Some(stays)), (false, None)] {
+                let mut job = Job::new(&record, hold);
+                left.end(&mut job, Instant::now());
+                assert_eq!(job.stays, expected);
+            }
+            assert!(!stays.blocks().contains("kill"), "{}", stays.blocks());
+        }
+        assert!(!Stays::Unseen.blocks().contains("kill"));
+    }
+
     /// `kill` with that number would end nothing in there, or somebody else.
     #[test]
     fn who_cannot_see_a_job_from_inside_a_pid_namespace_is_sent_outside() {
@@ -2474,6 +2721,7 @@ mod tests {
                 (4, noted(TaskResult::Failed(125), 31)),
             ]),
             family: None,
+            away: None,
         };
         let tasks = || {
             vec![

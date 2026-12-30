@@ -13,6 +13,7 @@ pub mod launch;
 pub mod lost;
 pub mod out;
 pub mod owner;
+pub mod place;
 pub mod project;
 pub mod pueue;
 pub mod quote;

@@ -5,7 +5,7 @@
 | Date | 2026-12-29 |
 | Made by | agent |
 | Ticket | 2026-12-29-hidden-proc-lets-a-cancelled-job-go-on.md |
-| Status | to review |
+| Status | to review; for a daemon that keeps a lock, point 4 of the decision and the last case under "Consequences" are overturned by 2026-12-30-containers-share-a-queue-only-with-the-same-folder.md: the lock says whether a job of another PID namespace is gone |
 
 ## Decision
 

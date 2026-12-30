@@ -9095,6 +9095,151 @@ mod linux {
         assert_eq!(err(&o).matches(line).count(), 2, "{}", err(&o));
     }
 
+    /// Runs `script` as root of a user and a PID namespace of its own, which ends with it. In there, `on a COMMAND` and
+    /// `on b COMMAND` run it like `docker exec` in two containers that share the queue, each with a folder of its own at
+    /// `work`. False if this user may not make them.
+    fn in_two_containers(e: &Env, script: &str) -> Option<Output> {
+        let mut program = WITHOUT_MANAGER.to_vec();
+        program.extend(["unshare", "--user", "--map-root-user", "--mount", "--pid"]);
+        program.extend(["--fork", "--mount-proc", "--kill-child"]);
+        let mut may = Command::new(program[0]);
+        may.args(&program[1..]).args(["unshare", "--pid", "--fork"]);
+        if !may.arg("true").output().is_ok_and(|o| o.status.success()) {
+            eprintln!("not tested: this user may not make a user, a mount and a PID namespace");
+            return None;
+        }
+        let start = r#"
+            qrun=$0
+            cd "$QRUN_HOME" && mkdir work shared a b && echo A >a/name && echo B >b/name || exit 99
+            within_10s() {
+                i=0
+                until "$@"; do i=$((i + 1)); [ $i -lt 100 ] || return 1; sleep 0.1; done
+            }
+            for c in a b; do
+                unshare --mount --pid --fork --mount-proc --kill-child sh -c '
+                    mount --bind "$1" work && : >"$1.up" && exec sleep 100' sh $c &
+                eval "$c=$!"
+                within_10s [ -e $c.up ] || exit 98
+            done
+            first() { eval "cat /proc/\$$1/task/\$$1/children"; }
+            on() {
+                target=$(first $1); shift
+                nsenter -t $target -m -p -- sh -c 'cd "$1" && shift && exec "$@"' sh "$PWD/${at-work}" "$@"
+            }
+            # `timeout` gives the second `sleep` a process group of its own.
+            job='timeout 60 sh -c "echo >\"\$QRUN_HOME/up\"; exec sleep 54321" & exec sleep 50'
+            lives() { pgrep -fx 'sleep 54321' >&2; }
+            gone() { ! lives; }
+            submit() {
+                rm -f up
+                on a "$qrun" submit -- sh -c "$job" && within_10s [ -e up ] && lives
+            }
+            crash() { on a sh -c 'kill -KILL "$(cat "$QRUN_HOME/daemon/daemon.lock")"'; }
+            "#;
+        program.extend(["sh", "-c"]);
+        let script = format!("{start}{script}");
+        program.push(&script);
+        Some(e.qrun_under(&program, &[]))
+    }
+
+    #[test]
+    fn a_job_never_runs_with_the_files_of_another_container() {
+        let e = Env::new("two-files");
+        let script = r#"
+            on a "$qrun" run -- cat name || exit 9
+            on b "$qrun" run -- cat name; [ $? = 125 ] || exit 8
+            # Nor is it attached to the same command there.
+            on a "$qrun" submit -- sh -c 'sleep 1; cat name' || exit 7
+            on b "$qrun" submit -- sh -c 'sleep 1; cat name'; [ $? = 125 ] || exit 6
+            # What both have is no other folder, and what needs none works everywhere.
+            at=shared on b "$qrun" run -- echo shared || exit 5
+            on b "$qrun" wait 1 || exit 4
+            # A folder that was mounted while the daemon runs is the same one in a sandbox that is made after that.
+            on a mount --bind "$PWD/a" "$PWD/shared" || exit 3
+            at=shared
+            within_10s on a unshare --mount --pid --fork --mount-proc "$qrun" run -- grep -x A name || exit 2"#;
+        let Some(o) = in_two_containers(&e, script) else {
+            return;
+        };
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(!out(&o).lines().any(|l| l == "B"), "{}", out(&o));
+        let lines = err(&o);
+        let line = "qrun: not queued: the daemon runs in another container or sandbox, where ";
+        assert!(lines.matches(line).count() >= 2, "{lines}");
+        // Not where the job runs in the right place.
+        assert!(!lines.contains("the job sees this folder"), "{lines}");
+    }
+
+    #[test]
+    fn a_job_is_cancelled_as_a_whole_from_another_pid_namespace() {
+        let e = Env::new("two-cancel");
+        let script = r#"
+            submit || exit 9
+            on b "$qrun" cancel 0 || exit 8
+            gone || exit 7
+            submit || exit 6
+            # From outside, and with a `/proc` in which the command itself has another number.
+            "$qrun" cancel 1 || exit 5
+            gone || exit 4
+            submit || exit 3
+            unshare --pid --fork "$qrun" cancel 2 || exit 2
+            gone"#;
+        if let Some(o) = in_two_containers(&e, script) {
+            assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        }
+    }
+
+    #[test]
+    fn no_job_starts_beside_that_of_a_dead_daemon_in_another_container() {
+        let e = Env::new("two-crash");
+        let script = r#"
+            submit && crash || exit 9
+            for try in 1 2; do
+                on b "$qrun" run -- true; [ $? = 125 ] && lives || exit 8
+            done
+            "$qrun" status; [ $? = 125 ] && lives || exit 7
+            on a "$qrun" status || exit 6
+            gone || exit 5
+            # The container ends, and its jobs with it.
+            submit && crash && kill -KILL "$(first a)" || exit 4
+            on b "$qrun" run -- echo next || exit 3
+            gone"#;
+        let Some(o) = in_two_containers(&e, script) else {
+            return;
+        };
+        let lines = err(&o);
+        assert_eq!(o.status.code(), Some(0), "{lines}");
+        let line = "run `qrun status` where that daemon ran";
+        assert_eq!(lines.matches(line).count(), 3, "{lines}");
+        assert!(!lines.contains("kill"), "{lines}");
+        assert!(out(&o).contains("\nnext\n"), "{}", out(&o));
+    }
+
+    /// Daemon, job and command under one `unshare --pid --fork`: no number in this `/proc` is one of theirs.
+    #[test]
+    fn a_job_that_nobody_can_find_in_proc_holds_the_queue() {
+        let e = Env::new("two-unseen");
+        let script = r#"
+            unshare --pid --fork --kill-child sh -c '
+                "$0" submit -- sh -c "$1" || exit 9
+                i=0
+                until [ -e up ]; do i=$((i + 1)); [ $i -lt 100 ] || exit 8; sleep 0.1; done
+                kill -KILL "$(cat daemon/daemon.lock)"
+                "$0" status; [ $? = 125 ]' "$qrun" "$job" || exit 7
+            within_10s gone || exit 6
+            "$qrun" status"#;
+        let Some(o) = in_two_containers(&e, script) else {
+            return;
+        };
+        let lines = err(&o);
+        assert_eq!(o.status.code(), Some(0), "{lines}");
+        assert!(
+            lines.contains("cannot be found, because /proc is"),
+            "{lines}"
+        );
+        assert!(!lines.contains("kill"), "{lines}");
+    }
+
     /// The daemon has the number 1 in there. Here that is another process, and nobody must be told to end it.
     #[test]
     fn a_number_from_another_container_is_not_named() {

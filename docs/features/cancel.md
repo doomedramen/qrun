@@ -20,7 +20,8 @@ unfinished job that the task was waiting for.
     `docker kill NAME`: once it runs, instead of the `cancel`, or after it.
   - Nothing of the job goes on in between, and a job that catches SIGHUP does not get one. macOS would send it, and let
     the job go on ([decision](../decisions/2026-12-25-a-job-is-ended-from-the-outside-in.md)).
-  - The command does this itself, so it holds with the daemon of an older qrun, but not for the `cancel` of
+  - The command does this itself, or on Linux from another container or PID namespace has the daemon do it
+    ([more](daemon.md#containers-and-sandboxes-that-share-a-queue)). So elsewhere it holds with the daemon of an older qrun, but not for the `cancel` of
     an older qrun, which ends the process group only. On macOS, with the daemon of an older qrun, the next job can start
     some milliseconds before the last processes are gone that the job has left in its own process group (`(CMD &)`). They
     have got their SIGKILL by then.

@@ -48,6 +48,9 @@ does not see them. `ProtectHome=yes` and `ProtectHome=tmpfs` hide `/run/user` as
 
 When the first process of a container ends, everything in it is killed. So in `docker run IMAGE ...` use `qrun run`, not `qrun submit`.
 
+Containers can share a queue by a `QRUN_HOME` in a volume that all of them have. Every job runs in the container that started the daemon, so mount the project at the same path in
+all of them too. Otherwise the job is refused, exit 125. If the containers have different programs, qrun says that the job uses those of the other one.
+
 Root in a container cannot use a `QRUN_HOME` that belongs to an ordinary user of the host: that user could run commands as root. The command ends with one line, exit 125. Either
 start the container as that user (`docker run --user UID`), or let `QRUN_HOME` name a folder that does not exist yet, which may lie in the shared one.
 

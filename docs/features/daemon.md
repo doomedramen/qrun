@@ -114,8 +114,7 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     those, set XDG_RUNTIME_DIR=/run/user/1000 in the service`, and without lingering also `and run "sudo loginctl enable-linger
     1000"`. With both, the daemon is started by the user manager, and the jobs outlive the service.
   - One daemon serves all callers, and jobs see the files that it sees. If it runs already, outside a service that has a `/tmp` of its own,
-    a job from a folder in that `/tmp` is `not started (exit 125)`, with the line `qrun: task 7 cannot start in
-    /tmp/work: No such file or directory`. If there is a folder at the same path outside, the job runs in that one.
+    a job from a folder in that `/tmp` is not queued (see [Containers and sandboxes that share a queue](#containers-and-sandboxes-that-share-a-queue)).
   - A user manager that hangs is given up after 10 seconds, and the daemon is a detached process. If the system's own systemd
     does not answer either, the start can take 20 seconds, and the line about the service is missing.
   - The detached daemon is no descendant of the command that started it, also not of a blocked `run` or `wait` that
@@ -279,21 +278,37 @@ numbers of the processes there. After the crash of a daemon that ran outside:
   job as after any crash.
 - With `hidepid`, `/proc` can hide all that runs outside, so the line comes also if the job is gone. `qrun status` outside helps then too.
 
-`cancel` from there ends the process group of the job only, and what `timeout` below a shell runs goes on beside the next job.
-
-Four cases are not covered, and the next job starts beside the old one without a word
-([ticket](../../tickets/open/2026-12-29-containers-that-share-a-queue-overlap.md)): the command has a `/proc` of its own (`--mount-proc`, or another
-container that shares the `QRUN_HOME`); the daemon that died ran in such a namespace itself, its job lives on there, and the command comes from outside;
-both ran in the same one, with the `/proc` from outside, and a process group outside has the number of the job (if none has it, no job starts, and the
-line names the group, but `pgrep` cannot show it in there); or `/proc` hides the job from the command but not `/proc/1/stat` (root without `CAP_SYS_PTRACE` under
-`hidepid=ptraceable`, and a job that has given up root's rights). If a namespace ends, its jobs end with it, and the next job runs.
-
-With `hidepid=2` or `ptraceable`, if the daemon and its job died with a PID namespace that had a `/proc` of its own, a hidden process group of another user with the
-job's number holds up the next job, and the line names that group: do not end it before `sudo pgrep -lf -g N` shows that it is the job.
+The other cases with two PID namespaces are [below](#containers-and-sandboxes-that-share-a-queue).
 
 Where `/proc` is not mounted, no daemon starts: one line, exit 125. Where only the boot id is hidden (`/proc/sys/kernel/random/boot_id`), and
 with it both marks of the start of the system, `cancel` ends the process group of a job only, and after a crash no job starts before that
 group is gone.
+
+### Containers and sandboxes that share a queue
+
+On Linux, containers can share a `QRUN_HOME` in a volume, and a sandbox can reach the daemon outside of it. One daemon serves them all, and every job runs where
+that daemon runs, with its files and its process ids. ([Decision](../decisions/2026-12-30-containers-share-a-queue-only-with-the-same-folder.md).)
+
+- **`run` and `submit` need the same folder on both sides**, at the same path: a volume or a folder of the host that both have. Otherwise nothing is queued, also if the same
+  command is in the queue already: one line, exit 125: `qrun: not queued: the daemon runs in another container or sandbox, where /work is not this folder: run this from a
+  folder that both have at the same path, or set another QRUN_HOME (its jobs can overlap those of this queue)`.
+- Two containers that share only the folder have programs of their own. The job is queued, and one more line on stderr says so: `qrun: the daemon runs in another container or
+  sandbox: the job sees this folder, but the programs and other files there`.
+- Nothing is said in a sandbox that shows the folder and the `/usr` (or `/nix/store`) of the host, nor after `docker exec` into the container of the daemon. In `/` itself only the second counts.
+- `wait`, `status`, `log` and `cancel` work from everywhere. `cancel` ends all of [the job's processes](#the-processes-of-a-job): where it cannot find them itself, the daemon does it.
+- **After a crash** of the daemon, a command from another PID namespace cannot end the job. No job starts before it is gone: one line, exit 125, `a job of a
+  daemon that died may still run in another PID namespace, such as that of another container; no job starts before it is gone: run qrun status where that daemon ran, which ends the
+  job, or end that container`.
+- A container that was started again, or replaced by a new one on the same volume, goes on at once: the jobs of the old one ended with it.
+- What a job has detached (`setsid`) can bring the line about the crash too, if a job was running at the crash. What the line says helps then as well.
+
+Not covered:
+
+- A job of which every process has closed the descriptors that it did not know, as `sudo` does, is not noticed after a crash from another PID namespace, and the next job starts
+  beside it. The shell of the job mostly still has it.
+- A daemon that was itself started in a PID namespace with the `/proc` from outside cannot find its own jobs. `cancel` ends the process group of the job only. After a crash no job
+  starts beside the old one: one line, exit 125, which says to end what the job runs, or the PID namespace.
+- With the daemon of an older qrun nothing of this section holds, and jobs can overlap or run with the files of the other container. It ends by itself (see [After an upgrade](#after-an-upgrade)).
 
 ### Work that a server does for a job
 
@@ -683,6 +698,13 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 `only_a_process_that_is_older_than_a_job_shows_that_nothing_was_restarted` and
 `a_hidden_process_outside_the_group_of_the_job_is_named_by_its_group`. A real `hidepid`, and a container that is started again, were tried by hand:
 the tests have no other user.
+
+"Containers and sandboxes that share a queue" (Linux, where the user may make the namespaces, which stand for containers): `a_job_never_runs_with_the_files_of_another_container`,
+`a_job_is_cancelled_as_a_whole_from_another_pid_namespace`, `no_job_starts_beside_that_of_a_dead_daemon_in_another_container`,
+`a_job_that_nobody_can_find_in_proc_holds_the_queue`. In `src/place.rs`: `two_containers_agree_on_a_folder_only_if_it_is_the_same_volume`,
+`a_sandbox_with_the_files_of_the_host_agrees_with_it`, `a_mount_hides_what_was_mounted_below_it`, `what_cannot_be_read_changes_nothing`, and on Linux
+`a_directory_tells_whether_something_of_its_daemon_lives`. In `src/jobs.rs`: `a_job_of_another_pid_namespace_counts_by_its_lock_alone`. Not tested: the line about other programs, a container that
+is started again or replaced, and a job that has closed its descriptors. By hand with Docker in the ticket `2026-12-29-containers-that-share-a-queue-overlap.md`.
 
 "What a job leaves running": `what_a_finished_job_leaves_is_ended_with_it`,
 `the_next_job_starts_once_nothing_is_left_of_the_one_before_it`,

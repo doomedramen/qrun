@@ -89,3 +89,26 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
 ## Log
 
 - 2026-12-30: the research turn on races and identity added that jobs run with the files of the daemon's container, and a criterion for it. The priority was left at P2; a wrong result with exit 0 speaks for more.
+- 2026-12-30, implementer. The text and the criterion of the research turn are taken over from its branch.
+  **Decision**: [containers share a queue only with the same folder](../../docs/decisions/2026-12-30-containers-share-a-queue-only-with-the-same-folder.md). In short: `run` and `submit` are refused if the folder is another
+  one at the daemon; `cancel` from elsewhere has the daemon end the job; after a crash a lock on the output file of the job, which its processes inherit with stdout and stderr, holds the next job, also across containers.
+  New `src/place.rs`; changed `src/jobs.rs`, one call in `src/results.rs`, and `queue` in `src/cmd.rs`. `src/daemon.rs` is not touched.
+  **By hand, Docker in OrbStack** (`ubuntu:24.04`, `--init`, one volume with `QRUN_HOME=/q/h`; `a` and `c` have the same volume at `/work`, `b` a folder of its own; 57 s for all). The job is the
+  one of "Problem", `submit -- sh -c "timeout 60 sh -c 'while ...' & sleep 50"`, the next one `run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'`:
+  - `docker exec -w /work b qrun run -- cat name`, daemon in `a`: refused, exit 125. In `c`: the right file, and the line about other programs. In `b` from `/`: refused.
+  - `cancel 3` in `c`, next job in `c`: 6 and 6 lines.
+  - `kill -9` of the daemon in `a`, next job in `c`, then `status` in `b`: both exit 125 with the line. `status` in `a`: exit 0. Next job in `c`: 73 and 73.
+  - Crash, then `docker kill a`, next job in `c`: runs, 80 and 80.
+  - `docker kill a; docker start a` with a job running, next job in `a`, 2 of 2: runs at once (5 and 5, both times). `docker rm -f a` and a new container on the volume: runs (5 and 5).
+  - Which jobs hold the lock (`python:3-slim`, daemon in `a` killed, next command in `c`; the same with `dash` and with `bash` as `sh`): `sleep`; Python that closes descriptors 3 to 1023; Python with a child of
+    `subprocess`; `sh -c 'sleep 40 >FILE 2>&1'`, also with `; true`; `exec sleep 40 >FILE`: exit 125 each. A finished job that left `setsid sleep 40 >/dev/null 2>&1`: exit 0.
+  - Fourth case of "On one machine": `/proc` with `hidepid=ptraceable`, job under `setpriv --reuid 1000`, command as root without `CAP_SYS_PTRACE` under `unshare --pid --fork`, `/proc/1/stat` readable: exit 125, line
+    `run qrun status outside of this namespace`; that `status` then ended the job.
+  - A folder of the Mac (virtiofs) in two containers: the lock of one is seen in the other, and `QRUN_HOME` works there.
+  **On a plain Linux machine** (`qrun-linux`, no container; 30 calls of `run -- true`, twice each): 608 and 610 ms a call with `main`, 606 and 621 ms with this branch. No new line. The
+  daemon's folder in `jobs/` has three more files, all with mode 0600. macOS: no file, no thread, no lock.
+  **Tests**: 4 integration tests with namespaces that stand for containers, and 6 unit tests. With `src/` of `main` all 4 integration tests fail (exits 8, 7 and 8 of their scripts, and a line with `kill -s KILL -- -16`), 3.9 s.
+  **Full suites, first run** (commit 370c2b2): macOS green, 1m47s. Linux: 302 of 303 integration tests, `a_job_does_not_notice_that_it_is_recorded` failed, 1m35s. It was right: the lock was then on a descriptor of its own, which
+  every job could see. The lock moved to the output of the job, which it has anyway; the test is as it was. All trials above are with the new form.
+  **Full suites, final code** (commit 1306550): `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 1m57s, waited 0.2s. `scripts/q run -g qrun-linux -- orb -m qrun-linux ... timeout 600 cargo test`: exit 0,
+  ran 1m36s, waited 0.2s (303 integration tests). `cargo clippy --all-targets -- -D warnings` on both and `cargo fmt --check`: clean.
