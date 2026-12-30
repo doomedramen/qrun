@@ -40,7 +40,7 @@ example, and has a section on the old name. It is also the page on crates.io, wh
       Nothing true today is lost: the log names where each section went.
 - [x] The section "Renamed from agentq" is gone.
 - [x] It says on which systems qrun is tested, how to upgrade, how to remove it (the binary, the daemon, its folders), and that `qrun` in an active
-      Python environment with Qlib is another program (`tickets/needs-input/2026-12-26-keep-the-name-qrun.md`, or where that ticket is now).
+      Python environment with Qlib is another program (`tickets/done/2026-12/2026-12-26-keep-the-name-qrun.md`, or where that ticket is now).
 - [x] A short paragraph on when something else fits better, with pueue and task-spooler, and `qex`, which shares cores and memory
       out among agents. Fair and checked against their own pages.
 - [x] One line says where bugs and ideas go: a GitHub issue at https://github.com/doomedramen/qrun/issues, with the version, the system and the steps, and nothing

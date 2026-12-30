@@ -1,6 +1,6 @@
 ---
 title: Decide whether the name stays qrun, now that a known tool has a command of that name
-status: needs-input
+status: done
 milestone: 3. Released
 priority: P1
 area: release
@@ -32,6 +32,8 @@ Answer with "keep" or the new name.
 
 ## Answer
 
+Keep qrun. (The human, 2026-12-30.)
+
 ## Notes
 
 - `docs/decisions/2026-12-24-rename-to-qrun.md`. Qlib's command: `[project.scripts]` in its `pyproject.toml`.
@@ -40,3 +42,4 @@ Answer with "keep" or the new name.
 ## Log
 
 - 2026-12-26: filed while preparing milestone 3. Trademarks were not looked up.
+- 2026-12-30: answered by the human: keep. Recorded in `docs/decisions/2026-12-30-the-name-stays-qrun.md`.
