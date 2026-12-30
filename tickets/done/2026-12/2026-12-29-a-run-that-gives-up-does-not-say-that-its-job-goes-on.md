@@ -1,6 +1,6 @@
 ---
 title: Say that the job goes on when run or wait gives up on the daemon
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: cli
@@ -71,3 +71,4 @@ queues it again, or runs it without qrun beside the one that goes on. When `run`
   `waits`, true for `run` and `wait` only. New test `a_cancel_that_loses_the_daemon_after_the_removal_does_not_say_that_the_job_goes_on`: fails with `true` in `cancel`, passes 3 of 3 without (2 s).
   Rebased onto `main` (642a12d). On macOS, all exit 0: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` (1 s each, built before), `cargo test --lib` (181 tests, 7 s),
   `cargo test --test integration -- cancel wait gives_up` (60 tests, 26 s), `cargo test --test docs` (5 tests, 1 s). No full suite on this state: the merger runs both.
+- 2026-12-30: closed by the merger. A `run` or `wait` that gives up on the daemon says that its job may still run or have ended, and how to get its result. Review: approved. Checks on the top of the stack it was landed in are in the merger's entry below, or in its report.
