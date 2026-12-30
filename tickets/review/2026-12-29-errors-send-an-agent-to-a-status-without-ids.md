@@ -1,6 +1,6 @@
 ---
 title: Name status --json in the errors that say where a job may still show up
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: cli
