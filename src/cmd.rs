@@ -871,8 +871,8 @@ fn not_queued(why: &str) -> Error {
 fn other_folder(dir: &str) -> Error {
     let dir = fmt::cell(dir, DIR_WIDTH);
     not_queued(&format!(
-        "the daemon runs in another container or sandbox, where {dir} is not this folder: run this from a folder that \
-         both have at the same path, or set another QRUN_HOME (its jobs can overlap those of this queue)"
+        "the daemon runs outside of this container or sandbox, or in another one, where {dir} is not this folder: run \
+         this from a folder that both have at the same path, or set another QRUN_HOME (its jobs can overlap those of this queue)"
     ))
 }
 
@@ -1169,8 +1169,13 @@ fn queue(
         }
         if ours_there.is_none() {
             match jobs::files(&config::daemon_dir(), &dir) {
-                Files::OtherFolder => return Err(if_lost(other_folder(&dir_s))),
-                files => other_system.set(files == Files::OtherSystem),
+                Ok(Files::OtherFolder) => return Err(if_lost(other_folder(&dir_s))),
+                Ok(files) => other_system.set(files == Files::OtherSystem),
+                Err(e) => {
+                    let dir = fmt::cell(&dir_s, DIR_WIDTH);
+                    let why = format!("the daemon did not say whether {dir} is this folder there ({e}); try again");
+                    return Err(if_lost(not_queued(&why)));
+                }
             }
         }
         client.set_limit(group, limit).map_err(refused)?;
@@ -1231,8 +1236,8 @@ fn queue(
         }
     })?;
     if other_system.get() {
-        queued.note += "qrun: the daemon runs in another container or sandbox: the job sees this folder, but the \
-                        programs and other files there\n";
+        queued.note += "qrun: the daemon runs outside of this container or sandbox, or in another one: the job sees this \
+                        folder, but the programs and other files there\n";
     }
     if input == Input::Fed {
         queued.note +=

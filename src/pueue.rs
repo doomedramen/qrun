@@ -3,6 +3,7 @@ use crate::config;
 use crate::fmt::one_line;
 use crate::holders;
 use crate::owner;
+use crate::place;
 use crate::sandbox::{self, Blame};
 use chrono::{DateTime, Local, Utc};
 use pueue_lib::error::Error as LibError;
@@ -574,6 +575,7 @@ impl Client {
             envs: std::env::vars_os()
                 .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
                 .chain([(holders::VARIABLE.to_string(), holders)])
+                .chain(place::variable(dir))
                 .collect(),
             group: group.to_string(),
             label: Some(label.to_string()),

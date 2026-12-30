@@ -12,7 +12,8 @@ job's exit code. This is the main command.
    UTF-8 is left out, without a message: the daemon cannot take it. The job's input is
    empty: nothing that is given to `qrun run` as input reaches it ("Standard input").
    - Added to its environment are `PUEUE_GROUP` and `PUEUE_WORKER_ID`, which pueue sets, and `QRUN_HOLDERS`
-     ([architecture](../architecture.md), "Inside a job").
+     ([architecture](../architecture.md), "Inside a job"). On Linux also `QRUN_FOLDER`, which says for the next daemon which folder the job was queued from
+     ([daemon](daemon.md#containers-and-sandboxes-that-share-a-queue)).
    - The caller's umask, nice value and limits (`ulimit`) do not reach it. It has those of the daemon
      ([daemon](daemon.md), "Starting"). A job that needs others sets them itself:
      `qrun run -- sh -c 'umask 077; CMD'`.

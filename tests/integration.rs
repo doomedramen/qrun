@@ -9115,13 +9115,19 @@ mod linux {
                 i=0
                 until "$@"; do i=$((i + 1)); [ $i -lt 100 ] || return 1; sleep 0.1; done
             }
-            for c in a b; do
+            # Start the container $1, with the folder $2 at `work`.
+            up() {
+                rm -f $1.up
                 unshare --mount --pid --fork --mount-proc --kill-child sh -c '
-                    mount --bind "$1" work && : >"$1.up" && exec sleep 100' sh $c &
-                eval "$c=$!"
-                within_10s [ -e $c.up ] || exit 98
-            done
+                    mount --bind "$2" work && : >"$1.up" && exec sleep 100' sh $1 $2 &
+                eval "$1=$!"
+                within_10s [ -e $1.up ] || exit 98
+            }
             first() { eval "cat /proc/\$$1/task/\$$1/children"; }
+            # End it, and with it all that runs in it.
+            down() { kill -KILL "$(first $1)" && { eval "wait \$$1"; true; }; }
+            up a a
+            up b b
             on() {
                 target=$(first $1); shift
                 nsenter -t $target -m -p -- sh -c 'cd "$1" && shift && exec "$@"' sh "$PWD/${at-work}" "$@"
@@ -9164,10 +9170,59 @@ mod linux {
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
         assert!(!out(&o).lines().any(|l| l == "B"), "{}", out(&o));
         let lines = err(&o);
-        let line = "qrun: not queued: the daemon runs in another container or sandbox, where ";
+        let line = "qrun: not queued: the daemon runs outside of this container or sandbox, or in another one, where ";
         assert!(lines.matches(line).count() >= 2, "{lines}");
         // Not where the job runs in the right place.
         assert!(!lines.contains("the job sees this folder"), "{lines}");
+    }
+
+    #[test]
+    fn a_queued_job_never_runs_with_the_files_of_another_container() {
+        let e = Env::new("two-queued");
+        let script = r#"
+            echo S >shared/name
+            queue() {
+                on a "$qrun" submit -- sleep 54321 && on a "$qrun" submit -- cat name &&
+                    at=shared on a "$qrun" submit -- cat name && within_10s lives
+            }
+            # The next daemon runs in the other container.
+            queue && down a || exit 9
+            on b "$qrun" status || exit 8
+            up a a
+            on a "$qrun" wait 1; [ $? = 125 ] || exit 7
+            # Both have this one.
+            on a "$qrun" wait 2 | grep -x S || exit 6
+            down b || exit 5
+            # The same container again.
+            queue && down a || exit 4
+            up a a
+            on a "$qrun" wait 4 | grep -x A || exit 3
+            on a "$qrun" wait 5 | grep -x S"#;
+        let Some(o) = in_two_containers(&e, script) else {
+            return;
+        };
+        assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        assert!(!out(&o).lines().any(|l| l == "B"), "{}", out(&o));
+        let line = "work: the daemon that ran when this was queued has ended, and the one that runs now is in another";
+        let both = format!("{}{}", out(&o), err(&o));
+        assert_eq!(both.matches(line).count(), 1, "{both}");
+    }
+
+    /// The daemon still has the old folder at `work`, whatever that is called now.
+    #[test]
+    fn a_folder_that_was_replaced_is_not_that_of_the_daemon() {
+        let e = Env::new("two-replaced");
+        let script = r#"
+            on a "$qrun" run -- cat name || exit 9
+            mv a old && mkdir a && echo NEW >a/name || exit 8
+            up c a
+            on c "$qrun" run -- cat name; [ $? = 125 ] || exit 7
+            on a "$qrun" run -- grep A name || exit 6
+            up d old
+            on d "$qrun" run -- grep -x A name"#;
+        if let Some(o) = in_two_containers(&e, script) {
+            assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+        }
     }
 
     #[test]
@@ -9201,7 +9256,7 @@ mod linux {
             on a "$qrun" status || exit 6
             gone || exit 5
             # The container ends, and its jobs with it.
-            submit && crash && kill -KILL "$(first a)" || exit 4
+            submit && crash && down a || exit 4
             on b "$qrun" run -- echo next || exit 3
             gone"#;
         let Some(o) = in_two_containers(&e, script) else {

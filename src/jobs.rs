@@ -21,11 +21,8 @@ use chrono::{Local, Utc};
 use pueue_lib::{State, Task, TaskResult, TaskStatus};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
-use std::ffi::CString;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Read, Write};
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -38,7 +35,7 @@ const TIDY_EVERY: Duration = Duration::from_secs(3600);
 /// A record younger than this is never tidied away: its process group may just have started.
 const TIDY_AGE: Duration = Duration::from_secs(60);
 const ENDED: &str = ".ended";
-/// Linux: a pipe that wakes the daemon, and with a job's process group after it the request to end that job.
+/// Linux: what a command in another PID namespace asks the daemon for, by the job's process group (`place::serve`).
 const CANCEL: &str = "cancel";
 
 /// The name of a boot or family that could not be found out.
@@ -520,15 +517,7 @@ impl Left {
         }
         // Last, because the file is then newer than the records.
         if changed {
-            let failed =
-                |e: io::Error| format!("cannot write {}: {e}", config::named(state_file).display());
-            let new = state_file.with_extension("json.qrun");
-            let text = serde_json::to_vec(&state).map_err(|e| failed(e.into()))?;
-            let written = fs::write(&new, text).and_then(|_| fs::rename(&new, state_file));
-            written.map_err(|e| {
-                let _ = fs::remove_file(&new);
-                failed(e)
-            })?;
+            save_state(&state, state_file)?;
         }
         Ok(())
     }
@@ -892,8 +881,9 @@ pub fn end_left(dir: &Path, note: impl Fn(), is_saved: impl Fn(SystemTime) -> bo
 pub enum Running {
     /// By its first process.
     Here(tree::Process),
-    /// Only the daemon can find its processes: `/proc` or the PID namespace is another one here. By the request to end it.
-    Elsewhere(PathBuf),
+    /// Only the daemon can find its processes: `/proc` or the PID namespace is another one here. By the directory of its
+    /// record and its process group.
+    Elsewhere(PathBuf, i32),
 }
 
 /// The directory of the live daemon in `jobs/`.
@@ -905,11 +895,12 @@ fn current(daemon_dir: &Path) -> Option<PathBuf> {
 }
 
 /// What a job in `folder`, a path without links, finds at the live daemon.
-pub fn files(daemon_dir: &Path, folder: &Path) -> place::Files {
+pub fn files(daemon_dir: &Path, folder: &Path) -> io::Result<place::Files> {
+    let same = Ok(place::Files::Same);
     if cfg!(target_os = "macos") {
-        return place::Files::Same;
+        return same;
     }
-    current(daemon_dir).map_or(place::Files::Same, |dir| place::files(&dir, folder))
+    current(daemon_dir).map_or(same, |dir| place::files(&dir, folder))
 }
 
 impl Running {
@@ -926,8 +917,7 @@ impl Running {
         let record = records.into_iter().max_by_key(|r| r.time)?;
         // An older qrun has no such pipe.
         if !Marks::of(name).count_here(&boot) && dir.join(CANCEL).exists() {
-            let request = dir.join(format!("{CANCEL}.{}", record.pgid));
-            return Some(Running::Elsewhere(request));
+            return Some(Running::Elsewhere(dir, record.pgid));
         }
         let family = family?;
         let mut first = self::group(record.pgid).ok()?;
@@ -943,7 +933,11 @@ impl Running {
         // What cannot be ended here cannot be ended by the daemon either.
         let _ = match self {
             Running::Here(first) => end_rest(first, Instant::now() + END_LIMIT).map(|_| ()),
-            Running::Elsewhere(request) => ask_to_end(request),
+            // It does what `end_rest` does.
+            Running::Elsewhere(dir, pgid) => {
+                let limit = END_LIMIT + GONE_LIMIT;
+                place::ask_as(dir, CANCEL, &pgid.to_string(), b"", limit).map(|_| ())
+            }
         };
     }
 
@@ -955,68 +949,25 @@ impl Running {
     }
 }
 
-/// Have the daemon do what `end_rest` does, and wait until it has.
-fn ask_to_end(request: &Path) -> io::Result<()> {
-    let mut new = OpenOptions::new();
-    new.write(true).create(true).truncate(true).mode(0o600);
-    new.open(request)?;
-    let wake = || {
-        let mut pipe = OpenOptions::new();
-        // Without a daemon nobody would ever read it.
-        pipe.write(true).custom_flags(libc::O_NONBLOCK);
-        pipe.open(request.with_file_name(CANCEL))?.write_all(b"\n")
-    };
-    let deadline = Instant::now() + END_LIMIT + GONE_LIMIT;
-    let done = wake();
-    while done.is_ok() && request.exists() && Instant::now() < deadline {
-        std::thread::sleep(POLL);
-    }
-    let _ = fs::remove_file(request);
-    done
-}
-
 /// End the jobs of this daemon that a command in another PID namespace is about to cancel, which cannot do it itself.
-/// `dir` is where the jobs record themselves. Such a command asks by a file, which is gone once this is done.
+/// `dir` is where the jobs record themselves.
 fn end_on_request(dir: &Path) {
     // Nor could this daemon.
     if cfg!(target_os = "macos") || platform::from_inside() {
         return;
     }
-    let path = dir.join(CANCEL);
-    let Ok(name) = CString::new(path.as_os_str().as_bytes()) else {
-        return;
-    };
-    // SAFETY: the pointer is to a text that ends with a zero and lives until after the call.
-    if unsafe { libc::mkfifo(name.as_ptr(), 0o600) } != 0 {
-        return;
-    }
-    // Also to write, so that it never ends.
-    let opened = OpenOptions::new().read(true).write(true).open(&path);
-    let Ok(mut pipe) = opened else {
-        let _ = fs::remove_file(path);
-        return;
-    };
-    let dir = dir.to_path_buf();
-    std::thread::spawn(move || {
-        while pipe.read(&mut [0; 64]).is_ok() {
-            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
-                let name = entry.file_name();
-                let asked = name
-                    .to_str()
-                    .and_then(|n| n.strip_prefix(CANCEL)?.strip_prefix('.'));
-                let Some(pid) = asked.and_then(|n| n.parse::<i32>().ok()) else {
-                    continue;
-                };
-                let me = std::process::id() as i32;
-                let is_job = |p: &tree::Process| {
-                    p.parent == me && p.group == pid && dir.join(pid.to_string()).exists()
-                };
-                if let Some(first) = tree::look(pid).filter(is_job) {
-                    let _ = end_rest(&first, Instant::now() + END_LIMIT);
-                }
-                let _ = fs::remove_file(entry.path());
-            }
+    let jobs = dir.to_path_buf();
+    // Without it all is as with an older qrun.
+    let _ = place::serve(dir, CANCEL, move |id, _| {
+        let me = std::process::id() as i32;
+        let is_job = |p: &tree::Process| {
+            p.parent == me && p.group == p.pid && jobs.join(p.pid.to_string()).exists()
+        };
+        let first = id.parse().ok().and_then(tree::look).filter(is_job);
+        if let Some(first) = first {
+            let _ = end_rest(&first, Instant::now() + END_LIMIT);
         }
+        String::new()
     });
 }
 
@@ -1174,6 +1125,7 @@ pub fn take_over(daemon_dir: &Path, killed: bool) -> Result<PathBuf, String> {
         left.settle(killed, &state_file, deadline)?;
         fs::remove_dir_all(&dir).map_err(failed)?;
     }
+    give_up_elsewhere(&state_file)?;
     let pid = std::process::id();
     let dir = jobs.join(boot.dir_name(platform::family(pid as i32), pid));
     fs::create_dir(&dir).map_err(failed)?;
@@ -1185,6 +1137,54 @@ pub fn take_over(daemon_dir: &Path, killed: bool) -> Result<PathBuf, String> {
 fn saved_state(path: &Path) -> Option<(State, SystemTime)> {
     let saved = fs::metadata(path).ok()?.modified().ok()?;
     Some((read_state(path).ok()?, saved))
+}
+
+fn save_state(state: &State, path: &Path) -> Result<(), String> {
+    let failed = |e: io::Error| format!("cannot write {}: {e}", config::named(path).display());
+    let new = path.with_extension("json.qrun");
+    let text = serde_json::to_vec(state).map_err(|e| failed(e.into()))?;
+    let written = fs::write(&new, text).and_then(|_| fs::rename(&new, path));
+    written.map_err(|e| {
+        let _ = fs::remove_file(&new);
+        failed(e)
+    })
+}
+
+/// Why a queued job does not run any more. It stands after `cannot start in /work: `.
+const OTHER_FOLDER: &str = "the daemon that ran when this was queued has ended, and the one that runs now is in another \
+                            container or sandbox, or outside of one, where this is another folder; run the command again";
+
+/// Give up the queued jobs whose folder is another one where this daemon runs: they would run with the wrong files.
+fn give_up_elsewhere(state_file: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    let Some((mut state, _)) = saved_state(state_file) else {
+        return Ok(());
+    };
+    let mut changed = false;
+    for task in state.tasks.values_mut() {
+        let now = Local::now();
+        let enqueued_at = match task.status {
+            TaskStatus::Queued { enqueued_at } => enqueued_at,
+            TaskStatus::Stashed { .. } => now,
+            _ => continue,
+        };
+        let folder = task.envs.get(place::VARIABLE);
+        if folder.is_some_and(|f| place::is_other(&task.path, f)) {
+            task.status = TaskStatus::Done {
+                enqueued_at,
+                start: now,
+                end: now,
+                result: TaskResult::FailedToSpawn(OTHER_FOLDER.into()),
+            };
+            changed = true;
+        }
+    }
+    match changed {
+        true => save_state(&state, state_file),
+        false => Ok(()),
+    }
 }
 
 /// Read the queue file the way pueue does, so that both find the same files unreadable.

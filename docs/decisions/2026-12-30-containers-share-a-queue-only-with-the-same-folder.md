@@ -14,17 +14,27 @@ On Linux a command can use the queue of a daemon in another container, sandbox o
 1. **Files.** `run` and `submit` queue nothing, and attach to nothing, if the folder of the job is another one where the daemon runs: one line, exit 125. If the folder is
    the same, but the system around it is not (none of `/`, `/usr` and `/nix/store` is the same), the job is queued, and one line says that it sees the programs there. If
    both are the same, as in a sandbox that shows the files of the host, nothing is said. For the folder `/` itself, which every sandbox makes anew, the system decides.
-   - The daemon keeps its `/proc/self/mountinfo` in `jobs/DIR/mounts`, up to date. The command looks up the folder there and in its own: file system and path in it. If
-     one of them cannot tell, all is as before.
-2. **`cancel`.** Where the numbers in the records do not count for the command, it asks the daemon to end what `timeout` and the like have put into groups of their own, by a file
-   `jobs/DIR/cancel.PGID` and a byte into the pipe `jobs/DIR/cancel`. The daemon does that as `cancel` does it, and removes the file.
-3. **After a crash.** The daemon locks the output file of each job as it starts (`flock`, shared), by the descriptor that pueue gives the job as stdout and stderr. So every process of the
+   - The command asks the daemon which device and inode it finds at the path, and at `/`, `/usr` and `/nix/store`, and compares them with its own: a file `jobs/DIR/folder.ID` with the
+     path, a byte into the pipe `jobs/DIR/folder`, and the answer in `answer.folder.ID`. So it counts what the daemon has there now, also if the folder was replaced on the host. Without an
+     answer within 5 seconds nothing is queued. A command in the mount namespace of the daemon (`jobs/DIR/place`), and so every one on a plain machine, does not ask.
+2. **The next daemon.** So every queued job has the folder it was queued from, as long as that daemon lives. The next one can run elsewhere. When it takes over, a queued job whose folder is
+   another one there does not run: `cannot start in /work: ...`, exit 125. For that a job brings along what its folder is known by, in the variable `QRUN_FOLDER`. It is another folder only if
+   all of these differ:
+   - the layer into which the container writes (`upperdir` of its `/`). It is the same after a restart, so a container that was started again runs all of its queued jobs;
+   - the disk or volume, and the path in it. So a folder that was deleted and made anew at its place is the same one, as before;
+   - the inode with the time when the folder was made. So one that was renamed, or whose disk got another name, is the same one.
+
+   What cannot be found out counts as the same. Device and inode alone do not do here: a container that is started again can get another device number for its own `/`, and a new
+   container gets the numbers of one that has ended (in a trial even that of the mount namespace).
+3. **`cancel`.** Where the numbers in the records do not count for the command, it asks the daemon in the same way (`jobs/DIR/cancel.PGID`, pipe `jobs/DIR/cancel`) to end what `timeout`
+   and the like have put into groups of their own. The daemon does that as `cancel` does it.
+4. **After a crash.** The daemon locks the output file of each job as it starts (`flock`, shared), by the descriptor that pueue gives the job as stdout and stderr. So every process of the
    job that still has one of the two holds the lock. An empty file `jobs/DIR/locks` says that the daemon does this. The next daemon tries the locks if the numbers do not
    count for it. While something holds one, no job starts: one line, exit 125, which says to run `qrun status` where the dead daemon ran, or to end that container. If all are free, the
    jobs are gone. A container that was started again or replaced finds them free. No such line says `kill`.
 
 This overturns one sentence of the [daemon doc](../features/daemon.md): of a folder that exists at the same path outside of a service with files of its own, it said that the job runs in
-that one. Such a job is refused now as well.
+that one. Such a job is refused now as well. The price: a job that does not need its folder, such as `run -- echo` from the private `/tmp` of a sandbox, is refused too.
 
 ## Why
 
@@ -48,7 +58,12 @@ that one. Such a job is refused now as well.
 - **Refuse every daemon of another PID namespace.** The simplest rule. It would lock out all agents in a sandbox with `--unshare-pid`, and it does not tell a container that
   runs from one that was replaced, so after a crash it needs the lock as well.
 - **Refuse other containers also for the same folder.** Safer: a test run could use another compiler than its caller thinks. But it works today, so there is a line instead.
-- **Compare the folder by device and inode.** Only the daemon could do that, for each job, after the command has attached to a job or queued it.
+- **The daemon keeps its `/proc/self/mountinfo` in a file, and the command compares the paths in it.** Built first. The file goes stale without a mount: after `mv p p-old; mkdir p` on
+  the host it still named `p`, and a new container got the files of the old folder. And it says nothing of the jobs that the next daemon finds in the queue.
+- **One check for everything, when a job starts.** It would cover both points. But pueue has no place for it before the job runs, so the shell in front of each job would have to start
+  qrun, on plain machines too. The user would hear of a wrong folder only after the wait, and `run` would have to tell apart the same command in two folders before it attaches.
+- **A mark in the folder itself.** qrun writes nothing into a project, and some are mounted read-only.
+- **Leave the queued jobs of another container until a daemon runs there again.** They would keep their place in the group, and nobody might ever start that container again.
 - **`cancel` only says that something may go on.** Every `cancel` in a sandbox would say so, and the jobs would still overlap.
 - **A lock on a descriptor of its own that all jobs inherit.** Built first, and it held as well. But a job would see one more open descriptor, and it sees nothing of qrun today
   (`a_job_does_not_notice_that_it_is_recorded`). `sudo` and the children of Python's `subprocess` close such a one, but keep stdout and stderr.
@@ -59,7 +74,10 @@ that one. Such a job is refused now as well.
 
 - Not covered: `cancel` where the daemon itself sees the `/proc` of another PID namespace (started under `unshare --pid` without `--mount-proc`). It cannot find its own jobs, so what `timeout`
   runs goes on. After its crash the lock holds the next job.
-- Daemons of an older qrun have none of the three files. Until such a one has ended, all is as before. An older command does not look at the files.
+- Not covered, for the next daemon only: a sandbox inside a container that shows the container's own `/`, but has a folder of its own such as `/tmp`, counts as that container. Two containers
+  whose `/` is not `overlay` but a FUSE file system without a name (`fuse-overlayfs`) are told apart by a device number, so such a one can lose its queued jobs when it is started again, with the line above.
+- A container that was replaced by a new one goes on with the jobs whose folder is in a volume. Those in its own `/` are refused: that one is gone.
+- Daemons of an older qrun have none of these files. Until such a one has ended, all is as before. An older command does not look at the files, and its jobs do not name their folder.
 - pueue must have the output of a job open when it logs `Started task: `. It is pinned to an exact version, and tests fail if that changes.
 - Containers without a common folder cannot share a queue. With a `QRUN_HOME` for each, their jobs can overlap.
 - Updated: [daemon](../features/daemon.md) ("Containers and sandboxes that share a queue", "How it is launched", "Where `/proc` hides processes"), [run](../features/run.md),

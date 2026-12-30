@@ -290,11 +290,15 @@ On Linux, containers can share a `QRUN_HOME` in a volume, and a sandbox can reac
 that daemon runs, with its files and its process ids. ([Decision](../decisions/2026-12-30-containers-share-a-queue-only-with-the-same-folder.md).)
 
 - **`run` and `submit` need the same folder on both sides**, at the same path: a volume or a folder of the host that both have. Otherwise nothing is queued, also if the same
-  command is in the queue already: one line, exit 125: `qrun: not queued: the daemon runs in another container or sandbox, where /work is not this folder: run this from a
+  command is in the queue already: one line, exit 125: `qrun: not queued: the daemon runs outside of this container or sandbox, or in another one, where /work is not this folder: run this from a
   folder that both have at the same path, or set another QRUN_HOME (its jobs can overlap those of this queue)`.
-- Two containers that share only the folder have programs of their own. The job is queued, and one more line on stderr says so: `qrun: the daemon runs in another container or
-  sandbox: the job sees this folder, but the programs and other files there`.
+- Two containers that share only the folder have programs of their own. The job is queued, and one more line on stderr says so: `qrun: the daemon runs outside of this container or
+  sandbox, or in another one: the job sees this folder, but the programs and other files there`.
 - Nothing is said in a sandbox that shows the folder and the `/usr` (or `/nix/store`) of the host, nor after `docker exec` into the container of the daemon. In `/` itself only the second counts.
+- What counts is the folder that the daemon has at that path now. If the folder was replaced on the host since (`mv p p-old; mkdir p`), a new container has another one than the daemon.
+- **If the next daemon runs elsewhere**, a queued job whose folder is another one there does not run: `qrun: task 1 cannot start in /work: the daemon that ran when this was queued has ended, and the
+  one that runs now is in another container or sandbox, or outside of one, where this is another folder; run the command again`, exit 125. A container or a machine that was started again goes
+  on with all of its queued jobs, one that was replaced with those whose folder is in a volume.
 - `wait`, `status`, `log` and `cancel` work from everywhere. `cancel` ends all of [the job's processes](#the-processes-of-a-job): where it cannot find them itself, the daemon does it.
 - **After a crash** of the daemon, a command from another PID namespace cannot end the job. No job starts before it is gone: one line, exit 125, `a job of a
   daemon that died may still run in another PID namespace, such as that of another container; no job starts before it is gone: run qrun status where that daemon ran, which ends the
@@ -304,6 +308,8 @@ that daemon runs, with its files and its process ids. ([Decision](../decisions/2
 
 Not covered:
 
+- What is mounted inside the shared folder, such as a volume at `/work/node_modules`, is that of the daemon's container for every job, without a word.
+- For the next daemon, a sandbox inside a container that shows the `/` of the container is that container. If it has a `/tmp` of its own, a job queued from there can run in the `/tmp` of the container.
 - A job is noticed after a crash from another PID namespace by its stdout and stderr. One that has given up both in all of its processes (`exec PROGRAM >FILE 2>&1` as the whole job) is not, and
   the next job starts beside it.
 - A daemon that was itself started in a PID namespace with the `/proc` from outside cannot find its own jobs. `cancel` ends the process group of the job only. After a crash no job
@@ -700,11 +706,13 @@ both: `systemd_gets_a_transient_user_unit` (also the options for `KillMode` and 
 the tests have no other user.
 
 "Containers and sandboxes that share a queue" (Linux, where the user may make the namespaces, which stand for containers): `a_job_never_runs_with_the_files_of_another_container`,
+`a_queued_job_never_runs_with_the_files_of_another_container` (also a container that is started again), `a_folder_that_was_replaced_is_not_that_of_the_daemon`,
 `a_job_is_cancelled_as_a_whole_from_another_pid_namespace`, `no_job_starts_beside_that_of_a_dead_daemon_in_another_container`,
-`a_job_that_nobody_can_find_in_proc_holds_the_queue`. In `src/place.rs`: `two_containers_agree_on_a_folder_only_if_it_is_the_same_volume`,
-`a_sandbox_with_the_files_of_the_host_agrees_with_it`, `a_mount_hides_what_was_mounted_below_it`, `what_cannot_be_read_changes_nothing`,
+`a_job_that_nobody_can_find_in_proc_holds_the_queue`. In `src/place.rs`: `a_folder_of_another_container_is_known_although_its_numbers_are_the_same`,
+`a_container_that_was_started_again_has_the_same_folders`, `a_machine_that_was_started_again_has_the_same_folders`, `a_sandbox_shares_with_the_host_what_it_shows_of_it`,
+`a_job_sees_the_folder_and_the_system_of_its_daemon`, `a_job_brings_its_folder_along`, `a_daemon_answers_who_asks_it`, `a_mount_hides_what_was_mounted_below_it`, `what_cannot_be_read_changes_nothing`,
 `a_lock_on_an_output_says_that_something_of_a_job_lives`. In `src/jobs.rs`: `a_job_of_another_pid_namespace_counts_by_its_lock_alone`. Not tested: the line about other programs, a container that
-is started again or replaced, and a job that has given up its output. By hand with Docker in the ticket `2026-12-29-containers-that-share-a-queue-overlap.md`.
+is replaced, and a job that has given up its output. By hand with Docker in the ticket `2026-12-29-containers-that-share-a-queue-overlap.md`.
 
 "What a job leaves running": `what_a_finished_job_leaves_is_ended_with_it`,
 `the_next_job_starts_once_nothing_is_left_of_the_one_before_it`,
