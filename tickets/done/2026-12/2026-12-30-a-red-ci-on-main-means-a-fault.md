@@ -60,3 +60,7 @@ rejections: 0
 - 2026-12-30, merger: closed. Review approved. Landed: the commit without `repeat.yml`. A push ends the unfinished CI run of an older push, `scripts/ci` tells a missing machine from a failed check, and the docs say what to do.
   - **Open point for the next tune-up**: the last criterion (two weeks later, the share of red runs without a failed step, now 29 of 104) is not met yet and can only be met later.
   - **The automatic restart waits for the human** on the branch `repeat-runs-without-a-machine` (`repeat.yml`, which would act on GitHub by itself). Until then `scripts/ci repeat ID` is run by hand.
+- 2026-12-30, merger: checks of the stack of this ticket and the two landed with it, on 4d97020. None had a failing test.
+  - macOS: `cargo build` exit 0 (2.5 s), `cargo clippy --all-targets -- -D warnings` exit 0 (1.4 s), `cargo fmt --check` exit 0 (0.3 s).
+  - macOS: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast`: task 1818 ok, waited 0.2 s, ran 2m08s.
+  - Linux (`qrun-linux`), task 1819 ok, waited 0.2 s, ran 2m06s: clippy exit 0 (14 s), `timeout 600 cargo test --no-fail-fast` exit 0 (111 s).
