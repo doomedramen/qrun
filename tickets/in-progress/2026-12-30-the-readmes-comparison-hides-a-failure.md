@@ -1,13 +1,13 @@
 ---
 title: Mend the README's example of a comparison, and say in the docs for users what `ran` cannot measure
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: docs
 created: 2026-12-30
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-the-readmes-comparison-hides-a-failure
 rejections: 0
 ---
 
