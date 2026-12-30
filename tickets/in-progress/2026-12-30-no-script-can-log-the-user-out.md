@@ -1,13 +1,13 @@
 ---
 title: No script or test of the project can end the user's login session
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: daemon
 created: 2026-12-30
 raised-by: human
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-no-script-can-log-the-user-out
 rejections: 0
 ---
 
