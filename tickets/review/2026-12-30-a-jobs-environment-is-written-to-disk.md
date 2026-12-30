@@ -29,9 +29,9 @@ The daemon needs the variables to start the job later, so this is no fault of th
 
 ## Acceptance criteria
 
-- [ ] `docs/using.md`, "How a job runs" or "Logs and results", says in a sentence or two: where the environment is saved, until when, who can read it, and that the logs hold the command line and the output but not the environment.
-- [ ] `docs/features/daemon.md` says it for `state.json` and for `state.json.unreadable-*`, and says that the latter can be deleted by hand once nobody needs it.
-- [ ] Nothing is added to the block for agents.
+- [x] `docs/using.md`, "How a job runs" or "Logs and results", says in a sentence or two: where the environment is saved, until when, who can read it, and that the logs hold the command line and the output but not the environment.
+- [x] `docs/features/daemon.md` says it for `state.json` and for `state.json.unreadable-*`, and says that the latter can be deleted by hand once nobody needs it.
+- [x] Nothing is added to the block for agents.
 
 ## Notes
 
@@ -40,3 +40,24 @@ The daemon needs the variables to start the job later, so this is no fault of th
 ## Log
 
 - 2026-12-30: filed by the research turn on the pueue boundary.
+- 2026-12-30: done. `docs/using.md` has a part "Secrets" under "Logs and results", linked from "How a job runs"; `docs/features/daemon.md` says it under "Jobs" and at the kept queue file.
+  Nothing was added to the block for this.
+  - Without `QRUN_HOME` the file is `~/.local/state/qrun/state.json`, not `.../qrun/daemon/state.json` as "Problem" says; only a `QRUN_HOME` has the folder `daemon/`.
+  - New beside the finding: the command line of each started job is also in `daemon.log` (`Started task: ...`), which is not pruned. So `qrun run -- TOKEN=... CMD` is worse than an exported variable.
+  - Tried on macOS with a build of `main` (`0aa0ca5`), a `QRUN_HOME` of its own and made-up values, by `grep -l` over all files below it:
+
+    | Case | Files with the value |
+    |---|---|
+    | exported, `qrun submit -- true`, ended and not read | `daemon/state.json` (0644, in a folder with 0700) |
+    | after `qrun wait ID` | none |
+    | `qrun run`, while the job runs / after its end | `daemon/state.json` / none |
+    | queued, then cancelled | `daemon/state.json`, then none |
+    | `env -u TOKEN qrun submit -- ...`, not read | none; the job saw an empty variable |
+    | `qrun run -- sh -c 'TOKEN=$(cat FILE) ./CMD'`, from `sh`, `bash` and `zsh` | none; the job had the 15 characters |
+    | the same in double quotes | `logs/...-15.json`, `daemon/daemon.log` |
+    | `qrun run -- TOKEN=value true` | `logs/...-36.json`, `daemon/daemon.log` |
+    | not read, daemon ended | `daemon/state.json` |
+    | then one word in the file changed by hand, and `qrun run -- true` | `daemon/state.json.unreadable-...` (0644) |
+    | that file deleted, and `qrun run -- echo works` | none; the job ran, `ok` |
+
+    That an unread result goes after 7 days was read in `prune_tasks` (`src/cmd.rs`), not tried.

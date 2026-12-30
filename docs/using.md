@@ -68,7 +68,8 @@ saved, where the output is, and how to free its room.
   qrun run -- sh -c 'cd web && ./bench.sh'
   qrun run -- bash -c 'source .venv/bin/activate && python bench.py'
   ```
-- It runs in the caller's directory with the caller's environment (`CARGO_TARGET_DIR` and the like). A variable that is not UTF-8 is left out.
+- It runs in the caller's directory with the caller's environment (`CARGO_TARGET_DIR` and the like), which is
+  [saved on disk](#secrets) until the result is read. A variable that is not UTF-8 is left out.
 - The caller's umask and limits (`ulimit`) do not reach it. So with `umask 077`, others may still be able to read the files it makes. Set them in the job:
   `qrun run -- sh -c 'umask 077; CMD'`.
 - It gets no input. So `qrun run -- bash -s <<E`, `< file` and `cat file |` are refused with exit 125: put the script into a file and run that. In a
@@ -156,6 +157,25 @@ qrun: 1 running, 2 queued, no change since 20s ago; do not poll, a wait returns 
   `qrun: saved result of task 12, created 2026-12-18 21:15:00: cargo test --release`. `log` says the same, on stderr unless `--print` is given.
 - `log` of a job that has not ended gives the path of a copy of the output so far. That file does not grow; call `log` again for a newer copy.
 - An ID is never given to another job, so `wait`, `log` and `cancel` cannot hit the wrong one.
+
+### Secrets
+
+A job gets every variable that is exported where you call qrun, tokens included. qrun has to keep them on disk until the job starts, and keeps them until its result is read:
+
+- **Where**: as plain text in `~/.local/state/qrun/state.json`, or in `daemon/state.json` in `QRUN_HOME`.
+- **Until when**: until `run` or `wait` has given the result, or the job was cancelled before it ran. If nobody reads the result, until the first `run` or `wait` that gives a result more
+  than 7 days after the job's end.
+- **Who can read it**: you, every program that runs as you, root, and whoever has a backup or a copy of your home folder. Other users cannot, because the folder is closed to them.
+- **A copy that stays**: a queue file that qrun cannot read is set aside beside it as `state.json.unreadable-...`, variables included, and never deleted. qrun prints its path when that happens. Delete
+  it yourself once you need nothing from that queue.
+- **The logs** do not hold the variables, but all that the job printed and its command line. The command line is also in `daemon.log`, beside `state.json`, which is not deleted after 7 days.
+
+So, with a token that must not be on disk:
+
+- Do not export it in the shell in which you start your agents, or leave it out for one job: `env -u TOKEN qrun run -- CMD`.
+- If the job needs it, let the job itself fetch it, from a file or a password store: `qrun run -- sh -c 'TOKEN=$(cat FILE) CMD'`. The single quotes matter: in double quotes your
+  shell puts the token into the command line.
+- Never write it into the command, as in `qrun run -- TOKEN=... CMD`.
 
 ## Groups
 

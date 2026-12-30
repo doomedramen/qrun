@@ -215,6 +215,11 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
 
 - A job runs in the directory and with the environment of the `run` or `submit` that
   queued it, never with those of the command that happened to start the daemon.
+- The queue file, `state.json` in the daemon's directory, holds the whole environment of each job as plain text, tokens included: the daemon needs it to start the job, also after a
+  restart. It goes with the task: when the result is collected, when the job is cancelled before it ran, or by [pruning](log.md#pruning), 7 days after
+  its end at the earliest. The directory has mode 0700 and the file the usual one, so other users cannot read it, but root and a backup can. The saved
+  logs do not hold the environment. `daemon.log` does not either, but it has the command line of each job that was started, and is not pruned.
+  [Using qrun](../using.md#secrets) says so to the user.
 - On macOS a queued job has the same priority as a process in an ordinary shell.
 - On macOS a job's limit on open files (`ulimit -n`) is `kern.maxfilesperproc`, the most the
   system lets one process open, and not launchd's default of 256. On Linux it is what
@@ -595,6 +600,8 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   daemon starts with an empty queue, and the command that started it prints one line on stderr: `qrun: the
   queue could not be read and is empty now; the old file is kept as PATH`. Later commands print nothing
   about it.
+  - The kept file holds the environment of the jobs in it, tokens included ("Jobs"). Nothing in qrun reads it again, so it can be deleted by
+    hand once nobody needs it.
   - Jobs that a dead daemon left running are ended as after any crash. The ids go on, so no new job gets
     the id of one in the kept file.
   - If the daemon renames the file and then fails, that line comes before the one with the error.
@@ -893,6 +900,8 @@ Not tested:
   [this ticket](../../tickets/done/2026-12/2026-12-24-linux-daemon-outlives-its-caller.md) and
   [this one](../../tickets/done/2026-12/2026-12-24-say-when-a-sandbox-blocks-qrun.md). On macOS in the
   [finding](../research/2026-12-24-agent-sandboxes.md).
+- That the queue file and a kept `state.json.unreadable-*` hold the environment, and the logs do not: pueue's own format, a warning and not a promise. By hand
+  in the ticket `2026-12-30-a-jobs-environment-is-written-to-disk.md`.
 - Containers: `docker exec`, `--init`, `qrun daemon` as process 1, and Debian's `sh`. The tests need no Docker. By hand in
   [this ticket](../../tickets/done/2026-12/2026-12-24-suite-passes-on-linux.md) and
   [this one](../../tickets/done/2026-12/2026-12-25-submit-as-the-first-process-of-a-container.md). The latter also has the cases
