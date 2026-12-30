@@ -967,8 +967,8 @@ fn note(t: &Task, attached: bool, now: &Snapshot) -> String {
     let ahead = ahead(t, now);
     match t.start {
         Some(_) if attached => format!(
-            "qrun: identical command already running for {}, attached to task {id}; it may miss \
-             edits made since\n",
+            "qrun: identical command already running for {}, attached to task {id}; may miss \
+             edits since it began\n",
             since(t.start)
         ),
         None if attached => {

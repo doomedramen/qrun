@@ -87,7 +87,7 @@ If a job with the same command, directory and group is queued or running, `run` 
 
 ```
 qrun: identical command already queued, attached to task 12, 3 ahead
-qrun: identical command already running for 3m05s, attached to task 12; it may miss edits made since
+qrun: identical command already running for 3m05s, attached to task 12; may miss edits since it began
 ```
 
 A job reads each file when it gets to it, not when it is queued. So a job that waits gets every edit made before it starts, also those of others in the

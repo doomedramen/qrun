@@ -127,7 +127,7 @@ attach to that task and do not queue a copy. The environment is not compared. To
 has started and for one that has not:
 
 ```
-qrun: identical command already running for 3m05s, attached to task 12; it may miss edits made since
+qrun: identical command already running for 3m05s, attached to task 12; may miss edits since it began
 qrun: identical command already queued, attached to task 12, 3 ahead
 ```
 

@@ -75,8 +75,8 @@ Chosen 2026-12-24, for milestone 2 ([decision](decisions/2026-12-24-review-pack-
 1, 2, 4, 5 and 6). Detail in [run](features/run.md) and [status](features/status.md).
 
 - The "do not poll" line of `status` also says how many jobs run and wait.
-- The note on attaching to a running job says how long it has been running, and that it may miss edits made
-  since. ([Finding](research/2026-12-24-one-id-two-jobs.md), part 4; the words are of 2026-12-30,
+- The note on attaching to a running job says how long it has been running, and that it may miss edits
+  since it began. ([Finding](research/2026-12-24-one-id-two-jobs.md), part 4; the words are of 2026-12-30,
   [decision](decisions/2026-12-30-the-note-says-what-a-job-may-miss.md).)
 - `run` and `submit` point to a finished result of the same command that nobody has read.
   ([Finding](research/2026-12-24-one-id-two-jobs.md), part 5.)

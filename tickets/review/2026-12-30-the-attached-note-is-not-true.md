@@ -64,3 +64,5 @@ rejections: 0
   - The note is not changed to `it may miss edits since it began`: that has 32 characters, more than the 29 of the old words, and the first criterion rules that out. `may miss edits since it began`, without the
     first "it", has 29 and cannot be read as "since attached". Offered to the coordinator.
   - `cargo build`, clippy and fmt exit 0 (1 s or less each); `cargo test --test docs` 5 passed (2 s); the four tests that compare the note and the two of `instructions` 6 passed (5 s).
+- 2026-12-30, implementer: the coordinator said yes, so the note now ends with `may miss edits since it began` (29 characters, as many as the old words), in the code, the tests, the docs and the decision.
+  Checks after it, all exit 0: `cargo build`, clippy, fmt, `cargo test --test docs`, and the tests that compare the note with those of `instructions`.
