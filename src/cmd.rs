@@ -117,8 +117,12 @@ fn log_file(created_at: DateTime<Utc>, id: u64) -> PathBuf {
 /// `log_file`, in a directory that exists.
 fn new_log_file(t: &Task) -> Result<PathBuf> {
     let dir = config::log_dir();
-    daemon::create_private_dir(&dir)
-        .map_err(|e| Error::fail(format!("qrun: cannot create {}: {e}", dir.display())))?;
+    // `QRUN_HOME` was moved away under a command that waits. It could not be moved back over a new one.
+    let made = match config::qrun_home() {
+        Some(_) if !config::daemon_dir().exists() => Err(io::ErrorKind::NotFound.into()),
+        _ => daemon::create_private_dir(&dir),
+    };
+    made.map_err(|e| Error::fail(format!("qrun: cannot create {}: {e}", dir.display())))?;
     Ok(log_file(t.created_at, t.id))
 }
 

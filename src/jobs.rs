@@ -272,8 +272,10 @@ pub fn not_recorded(output: &str) -> Option<(&str, String)> {
 ///
 /// The job's input is empty: pueue gives it a pipe that is never closed, and a job that reads that would
 /// never end.
-/// `still` is another path of the same directory, which leads to it also after it was moved. It is used only then,
-/// because the lines above name the path.
+///
+/// `still` is another path of the same directory, which leads to it also after it was moved. It is used only when `dir`
+/// is not that directory any more, because the lines above name the path. There can be the directory of another queue
+/// by then, whose daemon would take the record for one of its own jobs.
 pub fn shell_command(dir: &Path, still: Option<&Path>) -> Vec<String> {
     // pueue replaces what is in double braces.
     let inner = |dir: &Path| {
@@ -282,7 +284,7 @@ pub fn shell_command(dir: &Path, still: Option<&Path>) -> Vec<String> {
     };
     let moved = still.map(inner).map_or(String::new(), |still| {
         format!(
-            r#"[ -d "${{2%/*}}" ] || [ ! -d '{still}' ] || set -- "$1" '{still}'/$$
+            r#"[ "${{2%/*}}" -ef '{still}' ] || [ ! -d '{still}' ] || set -- "$1" '{still}'/$$
 "#
         )
     });
@@ -2578,13 +2580,14 @@ mod tests {
         let o = start_in(&before, Some(&after), "exit 3");
         assert_eq!(o.status.code(), Some(3), "{o:?}");
         let moved = records(&after).unwrap().len();
-        // While it is at its path, that one counts. This also is so when the other way leads nowhere.
+        // Another one has taken its place.
         fs::create_dir(&before).unwrap();
-        for still in [&after, &dir.0.join("no")] {
-            assert_eq!(
-                start_in(&before, Some(still), "exit 4").status.code(),
-                Some(4)
-            );
+        start_in(&before, Some(&after), "exit 4");
+        let replaced = [&before, &after].map(|d| records(d).unwrap().len());
+        // The other way leads nowhere, or to the same one.
+        for still in [&dir.0.join("no"), &dir.0.join("a/../a")] {
+            let o = start_in(&before, Some(still), "exit 4");
+            assert_eq!(o.status.code(), Some(4), "{o:?}");
         }
         let counts = [&before, &after].map(|d| records(d).unwrap().len());
         // Nothing leads to it: the line has the path that everybody knows.
@@ -2592,7 +2595,7 @@ mod tests {
         assert_eq!((o.status.code(), &*o.stdout), (Some(125), &b""[..]));
         let text = String::from_utf8(o.stderr).unwrap();
 
-        assert_eq!((moved, counts), (1, [2, 1]));
+        assert_eq!((moved, replaced, counts), (1, [0, 2], [2, 2]));
         assert!(text.contains("/c/"), "{text}");
     }
 
