@@ -1,6 +1,6 @@
 ---
 title: Mend the README's example of a comparison, and say in the docs for users what `ran` cannot measure
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: docs
