@@ -1,7 +1,7 @@
 ---
 title: A first start on a full disk does not say why
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-29

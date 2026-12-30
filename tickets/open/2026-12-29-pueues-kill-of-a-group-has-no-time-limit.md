@@ -1,7 +1,7 @@
 ---
 title: Keep the daemon answering while pueue kills a group whose program is held in its start
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-29

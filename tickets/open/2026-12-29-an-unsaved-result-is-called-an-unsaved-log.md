@@ -1,7 +1,7 @@
 ---
 title: Put right two lines about a full disk, on an unsaved result and on which file in task_logs to delete
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: cli
 created: 2026-12-29

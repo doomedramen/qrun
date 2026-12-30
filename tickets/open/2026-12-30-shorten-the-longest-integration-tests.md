@@ -1,7 +1,7 @@
 ---
 title: Shorten the integration tests that take longest
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: tests
 created: 2026-12-30

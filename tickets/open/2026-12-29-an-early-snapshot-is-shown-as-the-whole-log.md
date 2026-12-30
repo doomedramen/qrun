@@ -1,7 +1,7 @@
 ---
 title: Do not show an early snapshot as the whole log of a job
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: cli
 created: 2026-12-29

@@ -1,7 +1,7 @@
 ---
 title: A command that waits long for the lock says who holds it, and launchctl has a limit
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-29

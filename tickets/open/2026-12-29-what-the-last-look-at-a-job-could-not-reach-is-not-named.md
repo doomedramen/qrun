@@ -1,7 +1,7 @@
 ---
 title: Name a process group that never came to rest when the time to end a job is up
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-29

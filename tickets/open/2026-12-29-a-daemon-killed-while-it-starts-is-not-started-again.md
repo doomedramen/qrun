@@ -1,7 +1,7 @@
 ---
 title: Start the daemon once more when the new one dies before it has answered
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-29

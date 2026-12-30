@@ -1,7 +1,7 @@
 ---
 title: In a service that hides /run/user, the line about the daemon names a cure that does nothing there
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-29

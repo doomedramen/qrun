@@ -1,7 +1,7 @@
 ---
 title: Let run print the saved result when the daemon goes away after the end of the job
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: cli
 created: 2026-12-30

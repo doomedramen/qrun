@@ -1,7 +1,7 @@
 ---
 title: Print the whole report also to a stdout that does not block
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: cli
 created: 2026-12-29

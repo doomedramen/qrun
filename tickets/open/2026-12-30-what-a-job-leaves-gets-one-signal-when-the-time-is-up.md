@@ -1,7 +1,7 @@
 ---
 title: End what a finished job has left also when the 3 seconds went by without the daemon
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-30

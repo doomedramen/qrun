@@ -1,7 +1,7 @@
 ---
 title: On macOS, say so when the qrun that would start the daemon again is gone or is another program
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-28

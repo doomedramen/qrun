@@ -1,7 +1,7 @@
 ---
 title: On Linux, start the daemon again through the link that led to qrun
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-28

@@ -1,7 +1,7 @@
 ---
 title: On macOS a job with something stopped in it can be hung up by the system
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-29

@@ -90,3 +90,14 @@ milestone, or `unattended <date>` when the loop runs without the pause.
   macOS machine and a clean Linux container; the overlap demo run from that install.
 - **Planned**: 2026-12-26
 - **Signed off**: not yet
+
+### 4. After the release
+
+- **Goal**: the small faults known when 0.2.0 came out are gone, and the queue can be steered: a waiting job moved up, a job run
+  with low priority, a queue paused and resumed.
+- **Done when**:
+  - each ticket that was moved here on 2026-12-30 is done or was turned down by the human;
+  - `bump`, `--low` and `pause`/`resume`, chosen by the human on 2026-12-29 and 2026-12-30, are planned together and built.
+- **Shown by**: a transcript of each new command with two agents' jobs in the queue, and the list of what was fixed.
+- **Planned**: not yet
+- **Signed off**: not yet

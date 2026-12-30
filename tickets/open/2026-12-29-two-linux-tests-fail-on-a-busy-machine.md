@@ -1,7 +1,7 @@
 ---
 title: Two tests give up too early on a busy Linux machine
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: tests
 created: 2026-12-29

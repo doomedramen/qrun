@@ -1,7 +1,7 @@
 ---
 title: Start a worktree with a copy of the build of main
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: tests
 created: 2026-12-30

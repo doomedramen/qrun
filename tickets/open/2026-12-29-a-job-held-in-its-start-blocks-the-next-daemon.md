@@ -1,7 +1,7 @@
 ---
 title: Start the next daemon although a job's program was held in its start when the last one died
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: daemon
 created: 2026-12-29
