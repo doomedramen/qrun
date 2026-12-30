@@ -1,6 +1,6 @@
 ---
 title: No script or test of the project can end the user's login session
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: daemon
@@ -60,3 +60,4 @@ app, every agent and the shared queue. A trial script of an agent did that on 20
     | `remove_dir_all` in tests and `src/` | fine: a joined path with a name of its own; what the daemon deletes has a ticket of its own (`2026-12-29-pruning-deletes-files-that-qrun-did-not-write.md`) |
   - **Checks** on macOS, all passed: `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo build` (together 57 s with `cargo test --no-run`);
     `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 2 min 0 s, waited 0.3 s. On Linux only `tests/unload.rs` was run, not the suite.
+- 2026-12-30: closed by the merger. No script, test or function of the project unloads anything but a service of qrun, so an empty label can no longer end the login session. Review: approved. Checks on the top of the stack it was landed in are in the merger's entry below, or in its report.
