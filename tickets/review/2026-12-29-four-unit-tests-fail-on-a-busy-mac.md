@@ -79,3 +79,9 @@ a machine.
     - `end_all` goes through the jobs once only: `what_hangs_...` and `a_job_that_hangs_...` fail.
     - `stop` takes one that is gone for nothing new, and no group gets a signal as a whole (as before 2026-12-25): `a_chain_...` fails. Without the first of the two only, it passes on macOS: the signal to the group is enough there.
   - **Checks**: only tickets changed, so the full suite was not run. `cargo test --test docs`: 5 passed (0.8 s).
+- 2026-12-30, implementer, after the merger found a changed `src/tree.rs` in the main checkout: **that was my mistake, and the results above hold.** My script for the third change (`share`, `end_all` and `stop` are the three) failed at
+  its first try to load its first lines, so it did not go to the copy: its `gsed` changed `src/tree.rs` in the main checkout, uncommitted, from about 16:40 to 16:55 UTC. It built nothing in that try. The merger restored the file.
+  - The second try ran in the copy: it began by putting back the whole file, and the change in the main checkout was still there afterwards. All results of "Each still fails without its behaviour" are from programs built
+    in the copy, whose unchanged files are those of 63b5689 (compared), so nothing was repeated.
+  - The 162 rounds on macOS used one test program, built in this branch's worktree before any change was made, and Linux the sources of the commit. The trial used the `qrun` of `main` built at 16:20 UTC. The next build of that one is from 16:55:36,
+    after the file was restored at 16:55:21.
