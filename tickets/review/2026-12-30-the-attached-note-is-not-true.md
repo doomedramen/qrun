@@ -1,6 +1,6 @@
 ---
 title: Say what a running or waiting job sees of later edits
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: cli
