@@ -588,6 +588,29 @@ fn still(t: &Task, now: &Snapshot, at: DateTime<Utc>) -> String {
     format!("qrun: task {} still {}{more}\n", t.id, t.state.word())
 }
 
+/// The error `e` that ends a wait for a task that this process has seen in the daemon: whoever reads only `e` takes the
+/// job for lost, and starts it a second time. `ended` says that it has been seen to be done.
+fn not_lost(e: Error, id: u64, ended: bool) -> Error {
+    // The job of a container ends with process 1, as for `stopped::Line`.
+    if std::process::id() == 1 {
+        return e;
+    }
+    let state = match ended {
+        true => "has ended",
+        false => "may still run or have ended",
+    };
+    // The line about a full disk says it already.
+    let result = match e.msg.contains(": qrun wait ID ") {
+        true => String::new(),
+        false => format!(": qrun wait {id} prints its result"),
+    };
+    let msg = format!(
+        "{}; task {id} {state}, so do not run its command again{result}",
+        e.msg
+    );
+    Error { msg, ..e }
+}
+
 /// Block until the task is done and return its result. `created` is the creation time of the task, if
 /// it is known; it is filled in once the task has been seen in the daemon, so `None` afterwards means
 /// that the result is an older, saved one. Silent for as long as `silence` says. `run` knows its task before
@@ -607,13 +630,24 @@ fn wait_for(
             Err(e) if e.code == Error::DAEMON => ask_alone(client, || client.snapshot()),
             now => now,
         };
-        match now? {
-            now if !now.paused.is_empty() => daemon::ready(client)?,
-            now => match now.tasks.iter().find(|t| t.id == id) {
-                Some(t) if created.is_none_or(|c| c == t.created_at) => {
+        let now = now.map_err(|e| match created {
+            Some(_) => not_lost(e, id, false),
+            None => e,
+        })?;
+        let is_it = |t: &&Task| t.id == id && created.is_none_or(|c| c == t.created_at);
+        let task = now.tasks.iter().find(is_it);
+        let seen = |e| match task {
+            Some(t) => not_lost(e, id, t.state.is_done()),
+            None => e,
+        };
+        if !now.paused.is_empty() {
+            daemon::ready(client).map_err(seen)?;
+        } else {
+            match task {
+                Some(t) => {
                     if created.is_none() {
                         // Only `wait` has not had the lock yet, and could wait for nothing.
-                        daemon::check_lock()?;
+                        daemon::check_lock().map_err(seen)?;
                         // The line first: whoever sees that this process waits can count on it.
                         _line = Some(stopped::Line::of(id));
                         _waiting = Waiting::begin(id);
@@ -626,16 +660,18 @@ fn wait_for(
                         sign.show(t, &now);
                     }
                 }
-                _ => return saved_result(id, *created),
-            },
+                None => return saved_result(id, *created),
+            }
         }
         std::thread::sleep(POLL);
     }
-    // Several processes can wait for one task. The first collects it, the others find its result.
-    ask_alone(client, || match client.task(id)? {
-        Some(t) if *created == Some(t.created_at) => finalize(client, &t),
-        _ => saved_result(id, *created),
-    })
+    // Several processes can wait for one task. The first collects it, the others find its result. If there is none,
+    // the task is gone, and that error is complete.
+    let collected = ask_alone(client, || match client.task(id)? {
+        Some(t) if *created == Some(t.created_at) => finalize(client, &t).map(Ok),
+        _ => Ok(saved_result(id, *created)),
+    });
+    collected.map_err(|e| not_lost(e, id, true))?
 }
 
 fn color() -> bool {
@@ -1740,6 +1776,26 @@ mod tests {
         assert_eq!(shares(20, 28, 23), (13, 10));
         assert_eq!(shares(20, 28, 8), (10, 10), "the least");
         assert_eq!(shares(7, 5, 0), (7, 5), "less than that");
+    }
+
+    #[test]
+    fn an_error_that_ends_a_wait_says_once_what_is_known_of_the_job() {
+        let said = |reason: &str, ended| {
+            let e = not_lost(Error::daemon(reason), 12, ended);
+            assert_eq!(e.code, Error::DAEMON);
+            assert_eq!(e.msg.lines().count(), 1);
+            let (_, said) = e.msg.rsplit_once("; ").unwrap();
+            (said.to_string(), e.msg.matches("qrun wait").count())
+        };
+        let rest = "so do not run its command again";
+        let result = "qrun wait 12 prints its result";
+        let may = format!("task 12 may still run or have ended, {rest}");
+        assert_eq!(said("frozen", false), (format!("{may}: {result}"), 1));
+        let ended = format!("task 12 has ended, {rest}: {result}");
+        assert_eq!(said("frozen", true), (ended, 1));
+        // This one names `qrun wait` itself.
+        let full = io::Error::from_raw_os_error(libc::ENOSPC).to_string();
+        assert_eq!(said(&full, false), (may, 1));
     }
 
     /// A log that can be read `reads` times from its start, and once more only in part.

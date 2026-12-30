@@ -320,6 +320,19 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
 - An empty group name (`-g ''`): `qrun: -g needs the name of a group`, exit 125, and nothing is queued.
 - The daemon cannot be started or reached: one line, exit 125 (see [daemon](daemon.md)). If it had been given the job already,
   the line says that the job may have run (there, "When the queue cannot be saved").
+- An error ends the wait after `run` has noted its task, for example because the daemon is frozen or was lost and cannot be started:
+  the same line and exit code as without a task, and at the end of the line what is known of the job. The first
+  is for a job that was not seen to end, the second for one that was:
+
+  ```
+  qrun: the daemon is not available: no answer in 10s from process 4711: no answer within 5s, log PATH; task 12 may still run or have ended, so do not run its command again: qrun wait 12 prints its result
+  qrun: the daemon is not available: ..., log PATH; task 12 has ended, so do not run its command again: qrun wait 12 prints its result
+  ```
+
+  - If the line already says that `qrun wait ID` gives the result, as with a full disk ([daemon](daemon.md), "When the queue cannot
+    be saved"), it ends after `again`.
+  - A task that is gone gets only the line for that ([wait](submit-wait.md)): there is no result to wait for.
+  - As process 1 of a container `run` leaves this out: the job usually ends with it ("When it is stopped").
 - Bad directory (missing, not a directory, or one that may not be entered) or bad config: one line,
   exit 125, and nothing is queued. The directory is cut to 1,024 characters, the longest path of macOS, and not to
   60: the end of a path is what tells two worktrees apart.
@@ -441,7 +454,10 @@ In `src/fmt.rs`: `a_duration_has_at_most_three_parts`.
 `a_log_that_cannot_be_read_is_one_line_and_keeps_the_exit_code`,
 `a_log_or_result_that_cannot_be_saved_leaves_the_task_in_the_daemon`,
 `a_run_that_is_killed_leaves_its_queued_job_in_the_queue`,
-`a_run_that_is_killed_leaves_its_running_job_alone`. In `src/cmd.rs`:
+`a_run_that_is_killed_leaves_its_running_job_alone`,
+`a_run_that_gives_up_on_a_frozen_daemon_says_that_its_job_may_go_on`,
+`a_run_that_gives_up_after_the_end_of_its_job_says_that_it_has_ended`. In `src/cmd.rs`:
+`an_error_that_ends_a_wait_says_once_what_is_known_of_the_job`,
 `a_read_error_after_the_first_lines_leaves_the_result_line_and_the_exit_code`.
 
 "When it is stopped": `a_stopped_run_or_wait_says_that_its_job_goes_on`, `a_run_that_is_blocked_is_stopped_at_once` (also a job

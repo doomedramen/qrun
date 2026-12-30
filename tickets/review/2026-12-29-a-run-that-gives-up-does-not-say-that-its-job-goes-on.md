@@ -25,10 +25,10 @@ queues it again, or runs it without qrun beside the one that goes on. When `run`
 
 ## Acceptance criteria
 
-- [ ] When `run` or `wait` ends with an error after its task is known to be in the queue, the message also says that task ID may still run or have ended, and that `qrun wait ID` prints its result. It stays one line, and the exit code is the same.
-- [ ] A `wait` for a number that the daemon has never shown says nothing of the kind.
-- [ ] A test with a frozen daemon fails without the change.
-- [ ] `docs/features/run.md` and `docs/features/submit-wait.md`, "Errors", have the line.
+- [x] When `run` or `wait` ends with an error after its task is known to be in the queue, the message also says that task ID may still run or have ended, and that `qrun wait ID` prints its result. It stays one line, and the exit code is the same.
+- [x] A `wait` for a number that the daemon has never shown says nothing of the kind.
+- [x] A test with a frozen daemon fails without the change.
+- [x] `docs/features/run.md` and `docs/features/submit-wait.md`, "Errors", have the line.
 
 ## Notes
 
@@ -37,3 +37,26 @@ queues it again, or runs it without qrun beside the one that goes on. When `run`
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-30: done. `not_lost` in `src/cmd.rs` adds to an error `; task 12 may still run or have ended, so do not run its command again: qrun wait 12
+  prints its result`, or `; task 12 has ended, so do not run ...` once the task was seen to be done. The exit code stays. Every way in which `run` and `wait` can
+  end with an error after the ID is known:
+
+  | Where | Error | What is added |
+  |---|---|---|
+  | `wait_for`, asking for the state | daemon frozen, lost, of another version or closed by a sandbox; lock cannot be taken; unreadable answer | may still run or have ended |
+  | `wait_for`, a paused group cannot be resumed | as above | may still run or have ended; has ended if the last answer said so; nothing if the task was not in it |
+  | `wait`, first look, the lock or `logs/` is closed to it (`check_lock`) | `a sandbox blocks qrun: ...`, `cannot lock ...` | as above |
+  | `wait_for`, collecting after the end | the same, `cannot read the output of task 12`, or the daemon goes away when the task is removed (its result is saved then) | has ended |
+  | `wait_for`, the task is not in the daemon and has no saved result | `task 12 is gone (...)`, `is gone and may have run: ...` | nothing: `wait` would print the same |
+  | the log or the result cannot be saved | `task 12 has run and ended (exit 0), but its log is not saved: ...` | nothing: it is a note before the report, not the end, and says it all itself |
+  | the report cannot be read or printed | `cannot read ...`, `cannot write to stdout: ...` | nothing: the exit code is that of the job |
+  | `run`, before its task is certain (`queue`) | `not queued: ...`, `the job may have run, or may run later ...` | nothing: no ID is known for certain |
+  | `run` or `wait` refused inside a job (`check_in_job`) | `... once this job has ended, qrun wait 13 prints its result` | nothing: it says it itself |
+  | any of them with a full disk | `...: qrun wait ID still gives the result` | without `: qrun wait 12 prints its result`, which would be there twice |
+  | any of them as process 1 of a container | | nothing, as for the line of a stopped `run` (decision of 2026-12-27, point 3). Not tried in a container |
+
+  Two moments stay without the addition. A `wait` inside a job looks at its task once before `wait_for` (`check_wait`); if the daemon freezes between the two
+  looks, there is only the error. And a `run` that finds the same command in the queue, and loses the daemon before it has attached, prints the
+  error of the daemon alone (`queue`, not touched here).
+- 2026-12-30: evidence, on macOS. `cargo test gives_up`: the 3 new tests pass, 3 runs of 3, 22 s each (the frozen daemon takes 20 s). With `not_lost` changed to return the
+  error as it is, all 3 fail. `cargo test an_error_that_ends`: passes, 0.06 s. Raised: `2026-12-30-a-run-hides-a-result-that-is-saved.md`.

@@ -506,6 +506,7 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
 
 - The daemon cannot be started or reached: one line with the reason and the path of the
   daemon's log, exit 125.
+  - A `run` or `wait` that has seen its task adds that the job may go on or has ended ([run](run.md), "Errors").
   - `wait` and `log` need no daemon for a job that was collected before: they print its saved result as ever, whatever
     the reason. For a task that was cancelled before it ran they give the error: it may still be in the queue.
 - The daemon is alive but does not answer (frozen): a command gives up on an answer after 5

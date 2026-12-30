@@ -1256,6 +1256,102 @@ fn a_run_that_is_blocked_is_stopped_at_once() {
     assert_eq!(e.qrun(&["wait", "1"]).status.code(), Some(3));
 }
 
+/// Checks that a command gave up on the daemon with this at the end of its only error line, and printed nothing else.
+fn assert_gave_up(o: &Output, end: &str) {
+    assert_eq!(out(o), "");
+    let text = err(o);
+    let line = text.lines().last().unwrap_or_default();
+    assert!(line.starts_with("qrun: "), "{text}");
+    assert!(line.ends_with(end), "{text}");
+    assert_eq!(text.matches("do not run").count(), 1, "{text}");
+    assert_eq!(text.matches("qrun wait").count(), 1, "{text}");
+}
+
+const MAY_RUN: &str = "; task 0 may still run or have ended, so do not run its command again: qrun wait 0 prints its result";
+
+/// A daemon that is stopped as long as this lives, also in a test that fails: `Env` would have to kill it, and its job
+/// would go on for ever.
+struct Frozen(String);
+
+impl Frozen {
+    fn new(pid: String) -> Frozen {
+        signal(&pid, "-STOP");
+        Frozen(pid)
+    }
+}
+
+impl Drop for Frozen {
+    fn drop(&mut self) {
+        let _ = Command::new("kill").args(["-CONT", &self.0]).status();
+    }
+}
+
+/// The job goes on, and the daemon does not answer.
+#[test]
+fn a_run_that_gives_up_on_a_frozen_daemon_says_that_its_job_may_go_on() {
+    let e = Env::new("gaveup");
+    let (run, note) = e.noted_run(&format!("{}; exit 3", e.until("go")));
+    assert_eq!(note, "qrun: queued task 0 in group test\n");
+    let pid = e.daemon_pid().expect("a running daemon");
+    let frozen = Frozen::new(pid);
+    let o = run.output();
+    drop(frozen);
+    assert_one_error_line(&o, qrun::pueue::Error::QRUN);
+    assert!(err(&o).contains("no answer within "), "{}", err(&o));
+    assert_gave_up(&o, MAY_RUN);
+    // The line was right.
+    e.make("go");
+    assert_eq!(e.qrun(&["wait", "0"]).status.code(), Some(3));
+}
+
+/// A daemon of another version takes its place, so that nobody has to wait for an answer.
+#[test]
+fn a_wait_that_gives_up_speaks_only_of_a_task_that_it_has_seen() {
+    let e = Env::new("gaveup2");
+    let id = e.submit("test", &format!("{}; exit 3", e.until("go")));
+    let wait = e.wait_that_has_looked(&id, |_| ());
+    e.greet_with("99.0.0");
+    let o = wait.output();
+    assert_one_error_line(&o, qrun::pueue::Error::QRUN);
+    assert_gave_up(&o, MAY_RUN);
+    for id in ["0", "99"] {
+        let o = e.qrun(&["wait", id]);
+        assert_one_error_line(&o, qrun::pueue::Error::QRUN);
+        assert!(!err(&o).contains("task"), "{}", err(&o));
+    }
+    e.make("go");
+    std::fs::rename(e.daemon_file("real"), e.daemon_file("socket")).unwrap();
+    assert_eq!(e.qrun(&["wait", &id]).status.code(), Some(3));
+}
+
+/// The daemon goes away when `run` has seen the end of the job and saved its result, and none can be started.
+#[test]
+fn a_run_that_gives_up_after_the_end_of_its_job_says_that_it_has_ended() {
+    let e = Arc::new(Env::new("gaveup3"));
+    let (run, _) = e.noted_run(&format!("{}; exit 3", e.until("go")));
+    let of_hook = Arc::downgrade(&e);
+    let called = e.before_request("Remove", move || {
+        // The request is lost with it. What answers from now on is of another version.
+        let e = of_hook.upgrade().unwrap();
+        e.crash();
+        e.greet_with("99.0.0");
+    });
+    e.make("go");
+    let o = run.output();
+    assert!(*called.lock().unwrap());
+    assert_eq!(
+        o.status.code(),
+        Some(qrun::pueue::Error::QRUN),
+        "{}",
+        err(&o)
+    );
+    assert_gave_up(
+        &o,
+        "; task 0 has ended, so do not run its command again: qrun wait 0 prints its result",
+    );
+    assert_eq!(e.qrun(&["wait", "0"]).status.code(), Some(3));
+}
+
 #[test]
 fn a_line_that_cannot_be_written_keeps_no_stopped_wait() {
     let (_reader, writer) = full_pipe();
