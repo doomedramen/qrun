@@ -1,6 +1,6 @@
 ---
 title: No script or test of the project can end the user's login session
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: daemon
