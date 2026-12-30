@@ -1,13 +1,13 @@
 ---
 title: Put right what the README and docs/agents.md say about grok, unattended runs and other harnesses
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: docs
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-what-the-docs-say-about-harnesses
 rejections: 0
 ---
 

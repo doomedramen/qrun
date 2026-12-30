@@ -1,13 +1,13 @@
 ---
 title: Say in --help what ID, CMD and --json are
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: cli
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-error-lines-that-do-not-name-the-cure
 rejections: 0
 ---
 
