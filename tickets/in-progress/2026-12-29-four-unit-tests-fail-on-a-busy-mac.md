@@ -1,13 +1,13 @@
 ---
 title: Make four unit tests about ending jobs hold on a busy Mac
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: daemon
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-29-four-unit-tests-fail-on-a-busy-mac
 rejections: 0
 ---
 
