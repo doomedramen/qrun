@@ -60,3 +60,8 @@ queues it again, or runs it without qrun beside the one that goes on. When `run`
   error of the daemon alone (`queue`, not touched here).
 - 2026-12-30: evidence, on macOS. `cargo test gives_up`: the 3 new tests pass, 3 runs of 3, 22 s each (the frozen daemon takes 20 s). With `not_lost` changed to return the
   error as it is, all 3 fail. `cargo test an_error_that_ends`: passes, 0.06 s. Raised: `2026-12-30-a-run-hides-a-result-that-is-saved.md`.
+- 2026-12-30: rebased onto `2026-12-29-exit-code-2-or-125-without-a-daemon` (6ae6e67); the new tests expect exit 125 (`Error::QRUN`). On the rebased state, macOS:
+  `cargo build` (11 s), `cargo clippy --all-targets -- -D warnings` (5 s) and `cargo fmt --check` pass; `cargo test gives_up` passes (22 s). The full suite, `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`,
+  exit 0, 293 integration and 181 unit tests, ran 1m53s, waited 0 s. Not run on Linux.
+  A first run of the suite, before the rebase, has no result: task 1693 was killed (exit 137) after 2m15s, in the middle of the integration tests, when the session on this Mac ended.
+  No test had failed by then.
