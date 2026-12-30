@@ -46,10 +46,9 @@ qrun: task 12 cancelled (exit 130), waited 3m12s, ran 0s, no log
 | the job's own | The job ran. A reader that closes the output early (`\| head`, `\| grep -q`) does not change the code. |
 | 130 | The task was cancelled before it ran. |
 | 137, `killed` | A cancel or any signal ended the job, also a segfault of its own. On Linux such a segfault can be `failed (exit 139)`. |
-| 125 | An error of qrun itself, a wrong call included. Or the job could not be started when its turn came, for example because its directory was deleted: then the result line says `not started`. |
-| 2 | The daemon, the background process that runs the jobs, cannot be started or reached. |
+| 125 | An error of qrun itself, a wrong call included, or the daemon, the background process that runs the jobs, cannot be started or reached. Or the job could not be started when its turn came, for example because its directory was deleted: then the result line says `not started`. |
 
-A job can end with 2, 125, 130 or 137 too. The result line tells the two apart.
+A job can end with 125, 130 or 137 too. The result line tells the two apart. A qrun from before 2026-12-30 ends with 2 where the daemon cannot be started or reached.
 
 If the disk is full or `logs/` cannot be written to, `run` and `wait` still give the job's result and its exit code. A line on stderr says that the log is not
 saved, where the output is, and how to free its room.
@@ -162,5 +161,5 @@ for a user without a usable folder there, as in some containers and for many sys
 own, and qrun says so. To keep a trial apart, or in a sandbox that can write only to a `HOME` of its own, set `QRUN_HOME`.
 
 `QRUN_HOME` belongs in a folder that only you can write to, such as one in your home folder. In `/tmp` another user can make the folder before you, and whoever owns it
-could run commands as you. So qrun refuses a folder that belongs neither to you nor to root: one line, exit 2. The easiest is a path that does not exist yet: qrun
+could run commands as you. So qrun refuses a folder that belongs neither to you nor to root: one line, exit 125. The easiest is a path that does not exist yet: qrun
 makes the folder, and closes it to others.

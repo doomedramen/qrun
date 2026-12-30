@@ -23,7 +23,7 @@ The place is `Left::end_jobs` in `src/jobs.rs`, for the jobs with `hold`.
 ## Acceptance criteria
 
 - [ ] `run` starts its job if what was held up is gone within a short, documented time after the 3 seconds, and nothing of the old job is left then, stopped or running.
-- [ ] What really cannot be ended still blocks, with the same line and exit 2.
+- [ ] What really cannot be ended still blocks, with the same line and exit 125.
 - [ ] A test fails without the change and does not depend on load (`SlowStart` in `src/jobs.rs` holds up a real start).
 
 ## Notes

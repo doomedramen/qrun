@@ -186,7 +186,7 @@ their agents come back for. An empty queue prints `[]`.
 
 ## Errors
 
-The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)). `status` never says that the
+The daemon cannot be started or reached: one line, exit 125 (see [daemon](daemon.md)). `status` never says that the
 queue is empty then, because only the daemon knows. `--watch` is different ("Watching").
 
 ## Works when

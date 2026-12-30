@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn the_refusal_is_one_line_with_the_folder_its_owner_and_a_way_out() {
         let e = refusal(Path::new("/tmp/a\nb"), 1001, 1000);
-        assert_eq!(e.code, 2);
+        assert_eq!(e.code, Error::DAEMON);
         assert_eq!(e.msg.lines().count(), 1, "{}", e.msg);
         for part in ["/tmp/a", "user 1001", "user 1000", "QRUN_HOME"] {
             assert!(e.msg.contains(part), "{}", e.msg);

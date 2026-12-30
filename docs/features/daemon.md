@@ -18,7 +18,7 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     folder does not exist (as in some containers), or it is neither theirs nor writable for them (as for many
     system accounts, with `/` or `/dev`).
   - The static Linux build finds the same users as every other program: one who is not in `/etc/passwd`, but in a directory service such as
-    LDAP or SSSD, it looks up with the system's `getent`. Where that hangs (it gets 5 seconds) or fails, the command ends with one line, exit 2 (see "Errors"). It
+    LDAP or SSSD, it looks up with the system's `getent`. Where that hangs (it gets 5 seconds) or fails, the command ends with one line, exit 125 (see "Errors"). It
     does not go by `HOME`, because that could be a second queue. No `getent`, or a user that it does not know: no entry, as above.
     ([Decision](../decisions/2026-12-27-the-static-build-asks-getent.md).)
   - While a directory service is off or its server refuses, its users look like users without an entry. On Linux a command then looks for a
@@ -31,13 +31,13 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
     With `QRUN_HOME` set it says nothing. `qrun run -- sudo CMD` waits in the user's own line, if `sudo` asks for no password.
   - `QRUN_HOME` is the way to a queue of one's own: there is one more daemon for each `QRUN_HOME`.
   - The cache folder (`QRUN_HOME`, if set) and the daemon's have to belong to the user or to root, and so does a link to one of them. Every other owner
-    could run commands as the user, by the queue file. So a command touches nothing there and ends with one line, exit 2 (see "Errors"). That holds for root
+    could run commands as the user, by the queue file. So a command touches nothing there and ends with one line, exit 125 (see "Errors"). That holds for root
     too, also in a container that shares a folder with an ordinary user of the host.
     ([Decision](../decisions/2026-12-29-no-folder-of-another-user.md), also with what is not closed.)
   - Where the user's own folder cannot be written to, as in a sandbox that opens only its own `HOME`, or the
-    folder may not be entered: one line, exit 2 (see "Errors"). qrun does not turn to another folder by itself. If it may
+    folder may not be entered: one line, exit 125 (see "Errors"). qrun does not turn to another folder by itself. If it may
     not be entered, `QRUN_HOME` alone is not enough: the config file lies there too, so `QRUN_CONFIG` has to name another.
-  - Two more cases are `cannot lock ...` or `cannot connect to ...`, exit 2, and `QRUN_HOME` avoids both: qrun under `fakeroot`, which goes to `/root`,
+  - Two more cases are `cannot lock ...` or `cannot connect to ...`, exit 125, and `QRUN_HOME` avoids both: qrun under `fakeroot`, which goes to `/root`,
     and a second account whose home folder in the user database is a shared, world-writable one such as `/tmp`, also with a `HOME` of its own.
 - Commands started at the same moment end up with one daemon, never two. The daemon holds a lock for as long as it lives, and a new
   one does nothing before it has that lock
@@ -77,7 +77,7 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   is throttled, and so is every job in it: 7 to 13 times less CPU than a shell under
   load ([finding](../research/2026-12-24-queued-job-priority.md)). If launchd refuses,
   as it does to a caller inside a sandbox, qrun does not fall back to a plain process: it
-  prints one line and exits 2 (see "Errors").
+  prints one line and exits 125 (see "Errors").
   - The domain is `gui/<uid>`, or `user/<uid>` where nobody is logged in graphically, as
     over SSH.
   - The label is `dev.qrun.daemon.` and a hash of the path of the daemon's directory, so
@@ -130,7 +130,7 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   - Some sandboxes kill everything in them when their command ends, also a detached daemon and its jobs. Those that Claude
     Code and Codex put around each command on Linux are of this kind. A systemd user manager does not answer in them, also
     on a host that has one. A daemon that already runs outside is used. If none runs:
-    - Where qrun is certain that the daemon would be killed when this command ends, it starts none: one line, exit 2
+    - Where qrun is certain that the daemon would be killed when this command ends, it starts none: one line, exit 125
       (see "Errors"). That is so when qrun itself is the command that bubblewrap (`bwrap`) runs with the options
       `--die-with-parent` and `--unshare-pid` (or `--unshare-all`), or when it is process 1 and the kernel kills it when
       its parent ends.
@@ -143,7 +143,7 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
       unless the CI job runs in a system service (see above).
       But when process 1 of a container ends, everything in it is killed. So a `submit` that is itself process 1
       (`docker run IMAGE qrun submit ...`, also through a shell that replaces itself with the command, as `bash -c` does with
-      a single one, and `sh -c 'exec qrun submit ...'`) starts none: one line, exit 2, that
+      a single one, and `sh -c 'exec qrun submit ...'`) starts none: one line, exit 125, that
       tells to use `qrun run`. `run` works there, because its job has ended when it does, and so do the
       other commands. With a shell, an init program or a harness as process 1 nothing is refused or said.
     - Not recognised, so that **`submit` prints an id and the job is lost**: Codex with a `/proc` of its own, if qrun is
@@ -166,7 +166,7 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   nobody listens on, or none at all, is a daemon that does not run, and it is started.
 - A start never stops or replaces a daemon that runs, whichever `qrun` binary started it. If one still runs
   that cannot be reached, because its directory was deleted or moved, or the files in it were deleted, qrun starts no
-  second one beside it: it waits 10 seconds for its end, then exits 2 with one line: `process 123 still runs as the
+  second one beside it: it waits 10 seconds for its end, then exits 125 with one line: `process 123 still runs as the
   daemon, but cannot be reached: its files may be gone, or it is slow to start (try again; if that does not help, kill 123
   ends it and its jobs, and the next command starts a new one)`. A daemon that has not taken its lock yet looks the
   same. To try again is enough for that one, and does no harm beside the other.
@@ -232,7 +232,7 @@ is ended as everywhere else, by `cancel` and after a crash. ([Decision](../decis
   `timeout` in a shell or alone in a group of its own (`set -m; PROG &`):
   - After `cancel` it goes on beside the next job, and nothing names it. `timeout` and what it has started are ended if the user may end them; a
     setuid program that leads its own group is not, although it would be without `hidepid`.
-  - After a crash no job starts before it is gone: one line, exit 2, as in "After a crash". It names the process group, with
+  - After a crash no job starts before it is gone: one line, exit 125, as in "After a crash". It names the process group, with
     `sudo pgrep -lf -g N` and `sudo kill -s KILL -- -N`. Without `sudo`, `kill` ends only a part of the group and does not say so, and the next job then starts
     beside the rest. Until the group is gone, what qrun can stop of the job stays stopped. This too is so for a setuid program that would be ended without `hidepid`.
     It needs Linux 5.3 and a kernel that names the children of a process (`/proc/PID/task/PID/children`, as those of Debian and Ubuntu do), and the process
@@ -243,7 +243,7 @@ is ended as everywhere else, by `cancel` and after a crash. ([Decision](../decis
 A command in a PID namespace of its own that sees the `/proc` from outside (`unshare --pid --fork` without `--mount-proc`) cannot use the
 numbers of the processes there. After the crash of a daemon that ran outside:
 
-- It ends nothing, and no job starts before the job is gone: one line, exit 2, which says to run `qrun status` outside of the namespace. That ends the
+- It ends nothing, and no job starts before the job is gone: one line, exit 125, which says to run `qrun status` outside of the namespace. That ends the
   job as after any crash.
 - With `hidepid`, `/proc` can hide all that runs outside, so the line comes also if the job is gone. `qrun status` outside helps then too.
 
@@ -259,7 +259,7 @@ line names the group, but `pgrep` cannot show it in there); or `/proc` hides the
 With `hidepid=2` or `ptraceable`, if the daemon and its job died with a PID namespace that had a `/proc` of its own, a hidden process group of another user with the
 job's number holds up the next job, and the line names that group: do not end it before `sudo pgrep -lf -g N` shows that it is the job.
 
-Where `/proc` is not mounted, no daemon starts: one line, exit 2. Where only the boot id is hidden (`/proc/sys/kernel/random/boot_id`), and
+Where `/proc` is not mounted, no daemon starts: one line, exit 125. Where only the boot id is hidden (`/proc/sys/kernel/random/boot_id`), and
 with it both marks of the start of the system, `cancel` ends the process group of a job only, and after a crash no job starts before that
 group is gone.
 
@@ -375,8 +375,8 @@ The daemon saves its queue at every change. If it cannot, because the disk is fu
   ([cancel](cancel.md), "Details").
 - **When a job starts or ends at that moment, the daemon ends**, and with it every other running job. That
   is what pueue does. Until the queue can be saved again, every command that needs the daemon ends with
-  one line, exit 2, or, after a job was given to the daemon as above, exit 125. If the disk is full, the line ends with `if the output of a
-  job filled the disk, delete it in PATH: qrun wait ID still gives the result`. `PATH` is `task_logs` in the daemon's directory.
+  one line, exit 125. After a job was given to the daemon, that is the line `the job may have run, or may run later` above. If the disk is full,
+  the line ends with `if the output of a job filled the disk, delete it in PATH: qrun wait ID still gives the result`. `PATH` is `task_logs` in the daemon's directory.
 - **Once it can be saved again, the next command goes on**, with nothing to repair. Jobs that were queued
   are still there and run.
 - **A job that had ended keeps its own result**, and the jobs that ended with the daemon are reported as
@@ -430,7 +430,7 @@ Queued jobs are kept, as above.
 - A process that has nothing to do with qrun is never ended, also when it has been given a
   process id that an old job had.
 - The job is reported as killed also when the first start after the crash ends it and then fails.
-- If the processes of the job cannot be ended within 3 seconds, no job starts: one line, exit 2 (see
+- If the processes of the job cannot be ended within 3 seconds, no job starts: one line, exit 125 (see
   "Errors"). The next command tries again. The same holds if qrun cannot tell whether the processes are
   those of the job: it does not end them then. The line names the process group and says what to do: look
   at it with `pgrep -lf -g N`, then end it with `kill -s KILL -- -N`, with `sudo` if needed. Where Linux
@@ -466,27 +466,27 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   or not it holds jobs. The jobs may be those of other agents.
 - A daemon whose directory was moved or deleted does not end by itself, because it can no longer
   be asked what it holds. It finishes its jobs and stays until it is ended by hand. Until then every command that
-  needs the daemon ends with exit 2 and names it (see "How it is launched").
+  needs the daemon ends with exit 125 and names it (see "How it is launched").
 - What the daemon does (how a job is started, for example) is as in the older version until
   the new one runs. So an older daemon that is stopped may end only the process group of its job.
 - What a finished job left running under a daemon of an older qrun, which did not end it yet, is ended when the new
   daemon starts.
 - If the running daemon holds another version of pueue that this qrun cannot talk to: one line
-  that says so, and that it ends 10 minutes after its last job, exit 2. Its queue is not touched.
+  that says so, and that it ends 10 minutes after its last job, exit 125. Its queue is not touched.
 - A `run` or `wait` from before the upgrade goes on as ever. If the daemon goes away during that time, it starts the next one from
   the file that is now at the path that it was started from itself:
   - On Linux that is the file itself, not a link that led to it: if an upgrade turns the link to another file, the old file is started if it is
     still there, and if not, the command ends as for "Nothing" below.
   - A newer or older qrun: that one runs as the daemon, and the command goes on waiting.
-  - A qrun whose daemon it cannot talk to: the line of the point above, exit 2. A queued job stays in the queue, and goes on with the next command
+  - A qrun whose daemon it cannot talk to: the line of the point above, exit 125. A queued job stays in the queue, and goes on with the next command
     of the qrun that is installed now. Until such a command comes, nothing in the queue starts.
-  - Nothing, a folder, or a file that cannot be run: one line, exit 2, and a queued job stays in the queue: `qrun: the daemon is not
+  - Nothing, a folder, or a file that cannot be run: one line, exit 125, and a queued job stays in the queue: `qrun: the daemon is not
     available: cannot start PATH: No such file or directory (os error 2); it was replaced or removed since this command began, log ...`.
   - Another program: on Linux the file is asked for its `--version` first, if it is not the one that the command itself runs. If the answer does
     not begin with `qrun `, or takes more than 5 seconds, it is not started as the daemon: `PATH does not answer as qrun; it was replaced or
-    removed since this command began`, exit 2, and a queued job stays in the queue.
+    removed since this command began`, exit 125, and a queued job stays in the queue.
   - macOS does neither of the last two: it has launchd start whatever is at the path, and the line comes after 10 seconds and does not name
-    the path: `no answer in 10s: cannot connect to ...`, exit 2. A queued job stays in the queue there too.
+    the path: `no answer in 10s: cannot connect to ...`, exit 125. A queued job stays in the queue there too.
 - A queue file (`state.json`) that the daemon cannot read, because it is damaged or in another format, is
   kept as `state.json.unreadable-YYYYMMDD-HHMMSS.UUUUUUZ` in the same directory, and never deleted. The
   daemon starts with an empty queue, and the command that started it prints one line on stderr: `qrun: the
@@ -505,7 +505,7 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
 ## Errors
 
 - The daemon cannot be started or reached: one line with the reason and the path of the
-  daemon's log, exit 2.
+  daemon's log, exit 125.
   - `wait` and `log` need no daemon for a job that was collected before: they print its saved result as ever, whatever
     the reason. For a task that was cancelled before it ran they give the error: it may still be in the queue.
 - The daemon is alive but does not answer (frozen): a command gives up on an answer after 5
@@ -523,14 +523,14 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
 - `shared_secret` holds what a command has to know to be let in: 512 letters and digits, which only the user may read. A
   daemon that starts and finds it empty or shorter, as a full disk or a power cut can leave it, has a new one made. Nothing is
   printed about it. A whole one is kept, and so is a link or a file of somebody else. If it cannot be written, nothing
-  is left of it, and the command ends with the reason, exit 2:
+  is left of it, and the command ends with the reason, exit 125:
   `cannot make the daemon's secret: ... No space left on device (os error 28)`. If the disk is so full that `daemon.log`
   cannot take the reason either, as at a first start, the line does not have it: a detached daemon
   `ended at once (exit status: 125)`, and on macOS there is `no answer in 10s: cannot connect to ...`.
   ([Decision](../decisions/2026-12-29-a-secret-that-is-cut-short-is-replaced.md).)
 - The daemon answers with an error: one line with its reason, exit 125.
 - A sandbox keeps the command from the daemon's socket or from qrun's files, or launchd refuses to start the
-  daemon because of it: one line, exit 2, at once and before anything is queued.
+  daemon because of it: one line, exit 125, at once and before anything is queued.
   `qrun: a sandbox blocks qrun: cannot connect to PATH: Operation not permitted (os error 1); do not run the job
   without qrun; qrun has to be allowed to run outside the sandbox (ask the user if you cannot do that)`.
   Where launchd refuses, or where on Linux the sandbox would kill the daemon with the command, the line begins with
@@ -546,10 +546,10 @@ starts the new one. ([Decision](../decisions/2026-12-24-daemon-ends-itself-when-
   - On Linux a sandbox often makes the files read-only, but so do some containers, and qrun cannot always tell. The line
     then has the reason and `if this command runs in a sandbox, qrun has to be allowed ...`.
   - ([Decision](../decisions/2026-12-24-how-qrun-tells-a-sandbox.md).)
-- The static Linux build cannot look up the user's home folder: one line, exit 2, before anything is queued, such as
+- The static Linux build cannot look up the user's home folder: one line, exit 125, before anything is queued, such as
   `qrun: cannot look up the home folder of user 5001: the user database did not answer within 5 seconds`. With `QRUN_HOME` set, only
-  `run` and `submit` can end so, with exit 125, and with `QRUN_CONFIG` set too no command does. If `HOME` is empty or unset as well, a
-  command that has to start the daemon can take 20 seconds and end with exit 2.
+  `run` and `submit` can end so, and with `QRUN_CONFIG` set too no command does. If `HOME` is empty or unset as well, a
+  command that has to start the daemon can take 20 seconds and end with exit 125.
 - The path of the socket is too long for the system (about 100 characters; it lies in
   `QRUN_HOME`): one line, exit 125.
 

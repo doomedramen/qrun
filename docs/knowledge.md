@@ -291,10 +291,10 @@ release with a fault cannot be mended, and its tag never used again, only follow
 
 ### PROPOSED: a daemon says which older commands it can serve
 
-Of use only if it is in 0.2.0, the first release. A command of 0.2.0 refuses each daemon whose pueue library has another version number, exit 2, and no later release can change that. pueue raises the
+Of use only if it is in 0.2.0, the first release. A command of 0.2.0 refuses each daemon whose pueue library has another version number, exit 125, and no later release can change that. pueue raises the
 number with every release, although the messages have stayed the same since 4.0.0. A daemon could write the numbers it can serve into a file beside its socket, and a command that does not know the
 greeting would look there for its own. Later versions could then decide what 0.2.0 may do. It helps a `run` or `wait` that goes on through an upgrade and loses its daemon, and a
-machine with two installations of different age. Without it both are safe, but get exit 2 until the newer daemon has ended. The price: one more file that every later version has to keep, and a wrong
+machine with two installations of different age. Without it both are safe, but get exit 125 until the newer daemon has ended. The price: one more file that every later version has to keep, and a wrong
 number in it would let an old command misread a new daemon. Not tried. ([Finding](research/2026-12-27-what-0-2-0-fixes-for-good.md), part 3.)
 
 ### PROPOSED: a `run` in the group that its own job holds just runs the command

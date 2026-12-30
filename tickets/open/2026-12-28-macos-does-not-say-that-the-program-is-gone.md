@@ -23,7 +23,7 @@ Rare: an upgrade puts a qrun there again, and that works. No job is lost. The pr
 
 ## Acceptance criteria
 
-- [ ] In both cases the command ends with one line that names the path, exit 2, and starts nothing that is not qrun.
+- [ ] In both cases the command ends with one line that names the path, exit 125, and starts nothing that is not qrun.
 - [ ] A wait that goes on through an upgrade starts the new qrun as before, also inside a sandbox, where launchd only starts a definition that it knows.
 - [ ] A test on macOS shows the first, and `docs/features/daemon.md`, "After an upgrade", no longer says that macOS differs.
 

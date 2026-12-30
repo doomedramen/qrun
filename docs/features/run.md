@@ -318,8 +318,8 @@ same. When its turn comes it is `not started`, exit 125, with the reason `Argume
     there is the command or the id, so the job would be a wrong one. A tip that names a similar option stays.
 - Input that the job would not get ("Standard input"): one line, exit 125, and nothing is queued.
 - An empty group name (`-g ''`): `qrun: -g needs the name of a group`, exit 125, and nothing is queued.
-- The daemon cannot be started or reached: one line, exit 2 (see [daemon](daemon.md)). If it had been given the job already:
-  exit 125 (there, "When the queue cannot be saved").
+- The daemon cannot be started or reached: one line, exit 125 (see [daemon](daemon.md)). If it had been given the job already,
+  the line says that the job may have run (there, "When the queue cannot be saved").
 - Bad directory (missing, not a directory, or one that may not be entered) or bad config: one line,
   exit 125, and nothing is queued. The directory is cut to 1,024 characters, the longest path of macOS, and not to
   60: the end of a path is what tells two worktrees apart.

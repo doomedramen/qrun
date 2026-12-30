@@ -16,7 +16,7 @@ queues and returns at once, `wait` blocks until the task is done.
   agent to choose between waiting and coming back later.
 - Input that the job would not get, such as a here-document, is refused or noted as in `run` ([run](run.md), "Standard input").
 - Exit 0.
-- As process 1 of a container it queues nothing, unless a daemon outside can be reached: one line, exit 2. The daemon and the
+- As process 1 of a container it queues nothing, unless a daemon outside can be reached: one line, exit 125. The daemon and the
   job would be killed when `submit` ends ([daemon](daemon.md), "How it is launched").
 
 ## wait

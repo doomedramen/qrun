@@ -1729,10 +1729,24 @@ fn a_closed_home_folder_is_a_daemon_that_cannot_be_reached() {
         .unwrap();
     std::fs::set_permissions(&closed, PermissionsExt::from_mode(0o700)).unwrap();
     let err = err(&o);
-    assert_eq!(o.status.code(), Some(2), "{err}");
+    assert_eq!(o.status.code(), Some(125), "{err}");
     assert_eq!(out(&o), "");
     assert_eq!(err.lines().count(), 1, "{err}");
     assert!(err.contains("cannot lock "), "{err}");
+}
+
+/// `make` ends with 2 whenever a target fails.
+#[test]
+fn only_a_job_ends_with_2() {
+    let e = Env::new("only-jobs-2");
+    let o = e.run(&[], &["sh", "-c", "exit 2"]);
+    assert_eq!(o.status.code(), Some(2), "{}", err(&o));
+    assert!(out(&o).contains(" failed (exit 2), "), "{}", out(&o));
+
+    let mut c = e.command();
+    c.args(["run", "--", "sh", "-c", "exit 2"]);
+    let o = c.env("QRUN_HOME", "/dev/null/q").output().unwrap();
+    assert_one_error_line(&o, 125);
 }
 
 #[test]
@@ -2704,7 +2718,7 @@ fn a_wait_that_ends_with_an_error_leaves_no_mark() {
     let e = Env::new("markerr");
     let (run, _) = e.noted_run("sleep 60");
     let _version = e.greet_with("99.0.0");
-    assert_eq!(run.output_within_10s().status.code(), Some(2));
+    assert_eq!(run.output_within_10s().status.code(), Some(125));
     std::fs::rename(e.daemon_file("real"), e.daemon_file("socket")).unwrap();
     assert_eq!(e.marked(), [""; 0]);
 }
@@ -3373,7 +3387,7 @@ fn an_error_ends_a_watch_below_its_last_table() {
     let mut w = Window::open(&e, 12, 200);
     w.until_tasks(&["running"]);
     e.greet_with("0.1.0");
-    assert_eq!(w.ended().code(), Some(2));
+    assert_eq!(w.ended().code(), Some(125));
     w.look();
     let text = w.screen.text();
     assert_eq!(text.len(), 4, "{text:?}");
@@ -3614,7 +3628,7 @@ fn a_status_without_a_daemon_says_nothing_about_the_queue() {
     let before = last();
     e.block_daemon();
     for args in [&["status"][..], &["status", "--json"]] {
-        assert_one_error_line(&e.qrun(args), 2);
+        assert_one_error_line(&e.qrun(args), 125);
     }
     assert_eq!(last(), before);
 }
@@ -3636,7 +3650,7 @@ fn a_saved_result_needs_no_daemon() {
     assert_eq!(out(&o), format!("{line}\nkept\n"));
     let o = e.qrun(&["log", &id]);
     assert_eq!((o.status.code(), err(&o)), (Some(0), format!("{line}\n")));
-    assert_one_error_line(&e.qrun(&["wait", "99"]), 2);
+    assert_one_error_line(&e.qrun(&["wait", "99"]), 125);
 }
 
 /// The pipe is one that Rust has made for another test and not marked close-on-exec yet.
@@ -4054,7 +4068,7 @@ fn a_folder_of_another_user_is_not_used() {
                 .env("QRUN_HOME", home)
                 .args(args)
                 .output_in_time();
-            assert_one_error_line(&o, 2);
+            assert_one_error_line(&o, 125);
             let start = format!(
                 "qrun: cannot use {}: it belongs to {owner}",
                 named.display()
@@ -4115,7 +4129,7 @@ fn assert_one_error_line(o: &Output, code: i32) {
 
 /// The line for whoever meets a sandbox: it says why, what has to be done, and what not to do.
 fn assert_blames_the_sandbox(o: &Output, reason: &str) {
-    assert_one_error_line(o, 2);
+    assert_one_error_line(o, 125);
     for part in [
         "a sandbox blocks qrun: ",
         reason,
@@ -4143,7 +4157,7 @@ fn a_socket_in_a_closed_folder_is_no_sandbox() {
     mode(0o700);
     assert!(start.elapsed() < Duration::from_secs(5), "it waited");
     for o in outputs {
-        assert_one_error_line(&o, 2);
+        assert_one_error_line(&o, 125);
         assert!(err(&o).contains("cannot connect to "), "{}", err(&o));
         assert!(!err(&o).contains("sandbox"), "{}", err(&o));
     }
@@ -4157,7 +4171,7 @@ fn a_daemon_that_cannot_be_started_is_one_line() {
     std::fs::write(&daemon, "in the way").unwrap();
     for args in [&["status"][..], &["run", "--", "true"]] {
         let o = e.qrun(args);
-        assert_one_error_line(&o, 2);
+        assert_one_error_line(&o, 125);
         let reason = format!("cannot create {}: ", daemon.display());
         assert!(err(&o).contains(&reason), "{}", err(&o));
         let log = format!(", log {}\n", daemon.join("daemon.log").display());
@@ -4170,7 +4184,7 @@ fn a_daemon_that_cannot_be_started_is_one_line() {
         .env("QRUN_HOME", daemon.join("x"))
         .output()
         .unwrap();
-    assert_one_error_line(&o, 2);
+    assert_one_error_line(&o, 125);
     assert!(err(&o).contains("daemon.log"), "{}", err(&o));
 }
 
@@ -4180,7 +4194,7 @@ fn a_daemon_that_fails_gives_its_reason() {
     let e = Env::new("fails");
     std::fs::create_dir_all(e.daemon_file("pueue.yml")).unwrap();
     let o = e.qrun(&["status"]);
-    assert_one_error_line(&o, 2);
+    assert_one_error_line(&o, 125);
     assert!(
         err(&o).contains("cannot write the daemon's config: "),
         "{}",
@@ -5002,7 +5016,7 @@ fn a_kept_queue_file_is_named_although_the_daemon_fails() {
     std::fs::create_dir_all(e.daemon_file("pueue.yml")).unwrap();
     std::fs::write(e.daemon_file("state.json"), "").unwrap();
     let o = e.qrun(&["status"]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(125));
     let text = err(&o);
     let lines: Vec<_> = text.lines().collect();
     assert_eq!(lines.len(), 2, "{text}");
@@ -5025,7 +5039,7 @@ fn a_job_is_killed_also_when_the_start_after_the_crash_fails() {
     std::fs::remove_file(&config).unwrap();
     std::fs::create_dir(&config).unwrap();
     let o = e.qrun(&["status"]);
-    assert_one_error_line(&o, 2);
+    assert_one_error_line(&o, 125);
     assert!(err(&o).contains("cannot write the daemon's config: "));
     assert_eq!(group.processes(), [""; 0]);
     std::fs::remove_dir(&config).unwrap();
@@ -5052,7 +5066,7 @@ fn a_group_that_may_be_a_job_is_named_with_what_to_do() {
     std::fs::rename(&dirs[0], dirs[0].with_file_name(unknown)).unwrap();
 
     let o = e.qrun(&["status"]);
-    assert_one_error_line(&o, 2);
+    assert_one_error_line(&o, 125);
     let pgid = &group.0;
     let what = format!("cannot tell whether process group {pgid} is a job of a daemon that died");
     assert!(err(&o).contains(&what), "{}", err(&o));
@@ -6506,7 +6520,7 @@ fn a_daemon_directory_that_cannot_be_listed_keeps_nobody_from_the_queue() {
 
 /// The line of a command that finds a daemon whose files are gone. It names the process and the way out.
 fn assert_names_the_lost_daemon(o: &Output, pid: &str) {
-    assert_one_error_line(o, 2);
+    assert_one_error_line(o, 125);
     let said = format!(
         ": process {pid} still runs as the daemon, but cannot be reached: its files may be gone, or it is slow to \
          start (try again; if that does not help, kill {pid} ends it and its jobs, and the next command starts"
@@ -6916,7 +6930,7 @@ fn a_frozen_daemon_does_not_block_for_ever() {
     let o = rx.recv_timeout(Duration::from_secs(60));
     signal(&pid, "-CONT");
     let o = o.expect("an answer within a minute");
-    assert_one_error_line(&o, 2);
+    assert_one_error_line(&o, 125);
     assert!(err(&o).contains("no answer within "), "{}", err(&o));
 
     // The same daemon is used again once it answers.
@@ -6941,7 +6955,7 @@ fn a_frozen_daemon_that_refuses_connections_is_not_called_lost() {
     signal(&pid, "-CONT");
     assert_eq!(refused.err(), Some(std::io::ErrorKind::ConnectionRefused));
     drop(open);
-    assert_one_error_line(&o, 2);
+    assert_one_error_line(&o, 125);
     let said = format!(": no answer in 10s from process {pid}: cannot connect to ");
     assert!(err(&o).contains(&said), "{}", err(&o));
     assert!(!err(&o).contains("kill"), "{}", err(&o));
@@ -6976,7 +6990,7 @@ fn a_frozen_daemon_with_a_full_queue_does_not_block_for_ever() {
     let o = e.qrun(&["status"]);
     signal(&pid, "-CONT");
     assert_eq!(full, Some(std::io::ErrorKind::WouldBlock));
-    assert_one_error_line(&o, 2);
+    assert_one_error_line(&o, 125);
     let said = format!(": no answer in 10s from process {pid}: no answer within 5s");
     assert!(err(&o).contains(&said), "{}", err(&o));
 
@@ -7141,7 +7155,7 @@ fn a_new_daemon_starts_a_large_log_afresh() {
     std::fs::remove_file(e.daemon_file("pueue.yml")).unwrap();
     std::fs::create_dir(e.daemon_file("pueue.yml")).unwrap();
     let o = e.qrun(&["status"]);
-    assert_one_error_line(&o, 2);
+    assert_one_error_line(&o, 125);
     let reason = "cannot write the daemon's config: ";
     assert!(err(&o).contains(reason), "{}", err(&o));
     assert!(e.log_size() < 10_000, "{} bytes", e.log_size());
@@ -7580,7 +7594,7 @@ fn a_daemon_with_an_unknown_version_is_told_nothing() {
         &["cancel", "0"],
     ] {
         let o = e.qrun(args);
-        assert_one_error_line(&o, 2);
+        assert_one_error_line(&o, 125);
         for part in [
             "another qrun version",
             "99.0.0",
@@ -7819,7 +7833,7 @@ mod launchd {
         let lock = e.home.join("lock");
         std::fs::write(&lock, "").unwrap();
         let plain = |o: &Output, reason: &str| {
-            assert_one_error_line(o, 2);
+            assert_one_error_line(o, 125);
             assert!(
                 err(o).contains("cannot lock ") && err(o).contains(reason),
                 "{}",
@@ -7883,7 +7897,7 @@ mod launchd {
         let profile = sandbox("");
         let profile = profile.each_ref().map(String::as_str);
         let o = e.qrun_under(&profile, &["status"]);
-        assert_one_error_line(&o, 2);
+        assert_one_error_line(&o, 125);
         assert_blames_the_sandbox(&o, "launchd refuses");
         assert_eq!(e.daemon_pid(), None);
         assert!(!e.daemon_file("daemon.lock").exists(), "a daemon ran");
@@ -7945,7 +7959,7 @@ mod launchd {
             c.env(key, value.unwrap());
         }
         let o = c.output().unwrap();
-        assert_one_error_line(&o, 2);
+        assert_one_error_line(&o, 125);
         assert!(err(&o).contains("launchd refuses"), "{}", err(&o));
         assert_eq!(plist(), before);
         assert_eq!(e.loaded().len(), 1);
@@ -8206,7 +8220,7 @@ mod linux {
         let submit = ["submit", "-g", "test", "--", "echo", "hi"];
 
         let o = e.qrun_under(&first, &submit);
-        assert_one_error_line(&o, 2);
+        assert_one_error_line(&o, 125);
         assert!(err(&o).contains("use qrun run, which"), "{}", err(&o));
         assert_eq!(e.daemon_pid(), None);
 
@@ -8516,7 +8530,7 @@ mod linux {
             signal(&daemon, "-KILL");
 
             let o = run.output();
-            assert_one_error_line(&o, 2);
+            assert_one_error_line(&o, 125);
             for part in [
                 reason,
                 program.to_str().unwrap(),
@@ -8542,7 +8556,7 @@ mod linux {
         std::os::unix::fs::symlink("/dev/null", e.daemon_file("daemon.log")).unwrap();
         let start = Instant::now();
         let o = detaching(&e, &["status"]).output().unwrap();
-        assert_one_error_line(&o, 2);
+        assert_one_error_line(&o, 125);
         let reason = "not available: it ended at once (exit status: 125)";
         assert!(err(&o).contains(reason), "{}", err(&o));
         assert!(start.elapsed() < Duration::from_secs(5), "it waited");
@@ -8893,7 +8907,7 @@ mod linux {
         assert!(matches!(unshare.try_wait(), Ok(None)), "the daemon ended");
         unshare.kill().unwrap();
         daemon.output();
-        assert_one_error_line(&o, 2);
+        assert_one_error_line(&o, 125);
         let said = ": a daemon still runs, but cannot be reached: its files may be gone, or it is slow to start (try again; \
                     if that does not help, it has to be ended where it was started, ";
         assert!(err(&o).contains(said), "{}", err(&o));
@@ -9962,7 +9976,7 @@ fn end_unsaved(name: &str, code: i32, before: impl FnOnce(&Env)) -> (Env, [Strin
     assert!(within_10s(|| process(&pid).is_none()), "the daemon goes on");
     // No result is made up while it is not known.
     let o = e.qrun(&["wait", &ends]);
-    assert_one_error_line(&o, 2);
+    assert_one_error_line(&o, 125);
     assert!(err(&o).contains("Failed to save state"), "{}", err(&o));
     drop(blocked);
     (e, [ends, runs, queued])
@@ -10347,7 +10361,7 @@ fn a_cancel_that_loses_the_daemon_before_the_removal_keeps_the_result() {
     let _ = std::fs::remove_file(e.daemon_file("socket"));
     assert!(ended, "cancel still runs");
     assert!(*called.lock().unwrap());
-    assert_one_error_line(&cancel.output(), 2);
+    assert_one_error_line(&cancel.output(), 125);
     assert_eq!(e.results(&id)[0]["result"], "cancelled");
 }
 

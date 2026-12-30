@@ -121,7 +121,7 @@ fn main() {
             home.and_then(|line| owner::check().map(|()| line))
                 .unwrap_or_else(|e| {
                     out::error(&e);
-                    std::process::exit(e.code)
+                    std::process::exit(Error::QRUN)
                 })
         }
     };
@@ -154,7 +154,7 @@ fn main() {
         Ok(code) => std::process::exit(code),
         Err(e) => {
             out::error(&e);
-            std::process::exit(e.code);
+            std::process::exit(Error::QRUN);
         }
     }
 }

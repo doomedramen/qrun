@@ -40,7 +40,7 @@ last `status` call showed, and small files about each task: its processes, who w
 | `src/owner.rs` | Whether the folders of the queue belong to another user, and the line that refuses them ([daemon](features/daemon.md), "Starting"). |
 | `src/sandbox.rs` | Whether a sandbox is the reason for a permission error, and the line that says so ([daemon](features/daemon.md), "Errors"). Whether a sandbox kills a daemon that is started in it, and when. |
 | `src/project.rs` | Which project a task belongs to ([which project](#which-project-a-task-belongs-to)). |
-| `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type with its exit code. |
+| `src/pueue.rs` | `Client`: sends typed messages to the daemon and turns its answers into `Task`, `State`, `Outcome`. Every request has its own connection and a time limit. Also the `Error` type and its exit code. |
 | `src/config.rs` | Group limits from the config file, the paths, and the home folder of the user. |
 | `src/fmt.rs` | Durations, texts without control characters, and texts cut to the columns of the status table, at the end or at the start. |
 | `src/tail.rs` | The end of a log as `run` and `wait` print it: which lines, how much of each, and the header. |
@@ -256,9 +256,10 @@ default group. Each of `QRUN_CONFIG`, `QRUN_HOME` and `QRUN_GROUP` counts as not
 
 - The job's own exit code, for `run` and `wait`.
 - `125`: an error of qrun itself, a usage error included, or a job that could not be started or whose own code got lost
-  ([log](features/log.md), "Result words").
+  ([log](features/log.md), "Result words"). Also if the daemon cannot be started or reached, or the static Linux build cannot look
+  up whose queue it is: one line with the reason is printed ([decision](decisions/2026-12-29-exit-125-when-the-queue-cannot-be-reached.md)).
+  Shown by `only_a_job_ends_with_2`.
 - `130`: the task was cancelled while queued (see [cancel](features/cancel.md)).
-- `2`: the daemon cannot be started or reached, or the static Linux build cannot look up whose queue it is. One line with the reason is printed.
 - No code, but the signal, for a `run` or `wait` that SIGTERM, SIGINT or SIGHUP stops: a shell sees 143, 130 or 129
   ([run](features/run.md), "When it is stopped").
 - A reader that goes away (`| head`) changes nothing: no message, and the exit code is the one

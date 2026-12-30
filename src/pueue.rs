@@ -37,17 +37,24 @@ fn speaks(greeting: &str) -> bool {
     SPOKEN.contains(&greeting)
 }
 
-/// A qrun failure with the process exit code to use.
+/// What failed. The exit code is `Error::QRUN` for both.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Code {
+    Daemon,
+    Other,
+}
+
+/// A qrun failure.
 #[derive(Debug)]
 pub struct Error {
-    pub code: i32,
+    pub code: Code,
     pub msg: String,
 }
 
 impl Error {
-    /// The exit code for a daemon that cannot be started or reached.
-    pub const DAEMON: i32 = 2;
-    /// The exit code for every other error of qrun itself, also for a wrong call.
+    /// The daemon cannot be started or reached.
+    pub const DAEMON: Code = Code::Daemon;
+    /// The exit code for every error of qrun itself, also for a wrong call.
     pub const QRUN: i32 = 125;
 
     pub fn daemon(reason: &str) -> Error {
@@ -83,7 +90,7 @@ impl Error {
     }
     pub fn fail(msg: impl Into<String>) -> Error {
         Error {
-            code: Error::QRUN,
+            code: Code::Other,
             msg: msg.into(),
         }
     }
@@ -868,7 +875,7 @@ mod tests {
         assert!(silence(LibError::Connection("went away".into())).is_ok());
         let secret = LibError::MessageDeserialization("SECRET=1".into());
         let e = silence(secret).unwrap_err();
-        assert_eq!(e.code, 125);
+        assert_eq!(e.code, Code::Other);
         assert_eq!(e.msg, "qrun: unreadable answer from the daemon");
     }
 }

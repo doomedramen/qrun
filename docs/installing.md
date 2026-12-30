@@ -9,7 +9,7 @@ starts it.
 
 - It ends by itself once it has had nothing to do for 10 minutes. The next qrun command starts it again.
 - The `kill` command in the README, under "Systems, upgrading, removing", stops it at once, which kills the running jobs. Queued jobs are kept and go on with the next qrun command.
-- If it cannot be started or does not answer, qrun prints one line with the reason and the path of the daemon's log, and exits with code 2.
+- If it cannot be started or does not answer, qrun prints one line with the reason and the path of the daemon's log, and exits with code 125.
 
 ## Permissions on macOS
 
@@ -48,7 +48,7 @@ does not see them. `ProtectHome=yes` and `ProtectHome=tmpfs` hide `/run/user` as
 
 When the first process of a container ends, everything in it is killed. So in `docker run IMAGE ...` use `qrun run`, not `qrun submit`.
 
-Root in a container cannot use a `QRUN_HOME` that belongs to an ordinary user of the host: that user could run commands as root. The command ends with one line, exit 2. Either
+Root in a container cannot use a `QRUN_HOME` that belongs to an ordinary user of the host: that user could run commands as root. The command ends with one line, exit 125. Either
 start the container as that user (`docker run --user UID`), or let `QRUN_HOME` name a folder that does not exist yet, which may lie in the shared one.
 
 ## Upgrade
