@@ -14,6 +14,12 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+/// What the label of every daemon of qrun begins with, for launchd.
+const LABEL: &str = "dev.qrun.daemon.";
+
+/// What follows the label of a definition that is loaded only to see whether launchd takes it.
+const TRIAL: &str = ".trial";
+
 /// How long a program may take to say its version.
 const VERSION_LIMIT: Duration = Duration::from_secs(5);
 
@@ -192,7 +198,7 @@ pub fn label(dir: &Path) -> String {
         .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
             (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
         });
-    format!("dev.qrun.daemon.{hash:016x}")
+    format!("{LABEL}{hash:016x}")
 }
 
 /// launchd's domains of a user: the one to launch in, and the other one. `gui` exists only while the
@@ -213,9 +219,22 @@ fn pid(print: &str) -> Option<u32> {
         .find_map(|l| l.trim().strip_prefix("pid = ")?.parse().ok())
 }
 
-/// Have launchd forget a job. One that it does not know is forgotten already: something else can have
-/// unloaded it since it was seen.
-fn unload(target: &str) -> Result<(), String> {
+/// Whether this names a job of qrun in a domain of a user, and not the domain itself.
+fn is_job(target: &str) -> bool {
+    let mut parts = target.splitn(3, '/');
+    let in_domain = matches!(parts.next(), Some("gui" | "user"))
+        && parts.next().is_some_and(|uid| uid.parse::<u32>().is_ok());
+    let hash = parts.next().and_then(|label| label.strip_prefix(LABEL));
+    let hash = hash.map(|h| h.strip_suffix(TRIAL).unwrap_or(h));
+    in_domain && hash.is_some_and(|h| !h.is_empty() && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// Have launchd forget a job of qrun. One that it does not know is forgotten already: something else can
+/// have unloaded it since it was seen. Without a label, `bootout` would end the login session of the user.
+pub fn unload(target: &str) -> Result<(), String> {
+    if !is_job(target) {
+        return Err(format!("{target:?} is not a job of qrun"));
+    }
     match launchctl(&["bootout", target]) {
         Err(e) if !e.ends_with(": 3: No such process") => Err(e),
         _ => Ok(()),
@@ -252,7 +271,7 @@ fn load(domain: &str, file: &Path, definition: &str) -> Result<(), String> {
 /// Whether launchd takes this daemon's definition from this process. It is loaded under another
 /// label, does not start anything, and is unloaded again.
 fn try_load(domain: &str, daemon: &Daemon, label: &str) -> Result<(), String> {
-    let label = format!("{label}.trial");
+    let label = format!("{label}{TRIAL}");
     let target = format!("{domain}/{label}");
     let definition = definition(daemon, &label, false)?;
     let file = daemon.dir.join("launchd.trial.plist");
@@ -893,6 +912,27 @@ mod tests {
             label(Path::new("/usr/bin/../lib")),
             label(Path::new("/usr/lib"))
         );
+    }
+
+    /// This asks only the check. A call of `unload` would end the session of whoever runs the tests, once the check
+    /// is lost.
+    #[test]
+    fn only_a_job_of_qrun_is_unloaded() {
+        let label = label(Path::new("/no/a"));
+        for domain in domains(501, true) {
+            assert!(is_job(&format!("{domain}/{label}")));
+            assert!(is_job(&format!("{domain}/{label}{TRIAL}")));
+            let none = [LABEL, "dev.qrun.daemon..trial", "dev.qrun.daemon.1 x"];
+            for other in ["", "/", "com.example.other"].into_iter().chain(none) {
+                let target = format!("{domain}/{other}");
+                assert!(!is_job(&target), "{target}");
+            }
+            assert!(!is_job(&domain));
+        }
+        let [no_user, system] = ["gui/", "system"].map(|domain| format!("{domain}/{label}"));
+        for target in ["", &label, &no_user, &system] {
+            assert!(!is_job(target), "{target}");
+        }
     }
 
     #[test]

@@ -3317,7 +3317,7 @@ fn a_watch_does_not_call_the_queue_of_a_lost_daemon_empty() {
                     "deleted" => std::fs::remove_dir_all(&dir).unwrap(),
                     _ => {
                         let mut rm = Command::new("sh");
-                        rm.args(["-c", r#"rm -rf "$0"/*"#]).arg(&dir);
+                        rm.args(["-c", r#"rm -rf "${0:?}"/*"#]).arg(&dir);
                         assert!(rm.status().unwrap().success());
                     }
                 }
@@ -7659,7 +7659,7 @@ mod launchd {
         /// Unload this test's jobs and return those that are still there.
         pub(super) fn unload_jobs(&self) -> Vec<String> {
             for t in self.loaded() {
-                launchctl(&["bootout", &t]);
+                let _ = qrun::launch::unload(&t);
             }
             within_10s(|| self.loaded().is_empty());
             self.loaded()
@@ -8951,7 +8951,7 @@ mod linux {
                         "deleted" => std::fs::remove_dir_all(&dir).unwrap(),
                         _ => {
                             let mut rm = Command::new("sh");
-                            rm.args(["-c", r#"rm -rf "$0"/*"#]).arg(&dir);
+                            rm.args(["-c", r#"rm -rf "${0:?}"/*"#]).arg(&dir);
                             assert!(rm.status().unwrap().success());
                         }
                     }

@@ -77,6 +77,7 @@ unpack() {
 stop_daemon() {
     daemon=
     read -r daemon 2>/dev/null <"$tmp/daemon/pueue.pid" || :
+    case $daemon in 0* | *[!0-9]*) daemon= ;; esac # not a process id
     if [ -n "$daemon" ] && kill "$daemon" 2>/dev/null; then
         for _ in 1 2 3 4 5 6 7 8 9 10; do
             kill -0 "$daemon" 2>/dev/null || break
@@ -85,11 +86,12 @@ stop_daemon() {
     fi
     if [ -f "$tmp/daemon/launchd.plist" ]; then
         label=$(sed -n 's:.*<key>Label</key><string>\(.*\)</string>.*:\1:p' "$tmp/daemon/launchd.plist")
-        # Without a label, bootout would end the whole login session of the user.
+        uid=$(id -u)
+        # Without a label or a user, bootout could end the whole login session.
         case $label in dev.qrun.daemon.*) hex=${label#dev.qrun.daemon.} ;; *) hex= ;; esac
-        case $hex in
-        '' | *[!0-9a-f]*) echo "no label of a qrun daemon in $tmp/daemon/launchd.plist: nothing unloaded" >&2 ;;
-        *) for domain in gui user; do launchctl bootout "$domain/$(id -u)/$label" 2>/dev/null || :; done ;;
+        case $uid:$hex in
+        :* | *: | *[!0-9a-f:]*) echo "no label of a qrun daemon in $tmp/daemon/launchd.plist: nothing unloaded" >&2 ;;
+        *) for domain in gui user; do launchctl bootout "$domain/$uid/$label" 2>/dev/null || :; done ;;
         esac
     fi
 }

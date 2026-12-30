@@ -63,6 +63,7 @@ last `status` call showed, and small files about each task: its processes, who w
 | `tests/install.rs` | Tests of it. |
 | `scripts/release` | The steps of the [release workflow](#the-release-workflow). |
 | `tests/release.rs` | Tests of its draft. |
+| `tests/unload.rs` | Checks that `scripts/overlap-demo.sh` and `scripts/release` unload only their own daemon, and that no file calls `launchctl bootout` without a check: with an empty label it ends the user's login session. |
 | `scripts/install-cargo-deny` | Downloads `cargo-deny`, with a fixed version and checksum, for the workflows. |
 | `deny.toml` | The licences that a dependency may have, and the known notices about dependencies that are accepted. |
 | `.github/workflows/ci.yml` | The checks on GitHub ([CI](#ci)). |
@@ -291,8 +292,8 @@ blocks test nothing when they run inside a sandbox themselves, and say so. Nor d
 does not: run it in a container. Nor does `a_lost_daemon_of_another_container_is_in_nobodys_way` where the user may
 not make a mount namespace.
 
-`cargo test` needs `git` (`tests/integration.rs`, `tests/q.rs`, `tests/release.rs`), `jq` (`tests/licences.rs`, `tests/release.rs`), `shasum` (these two and
-`tests/install.rs`), `perl` (`tests/integration.rs`) and `curl` (`tests/install.rs`). macOS and the runners of GitHub have them. On Ubuntu and Debian
+`cargo test` needs `git` (`tests/integration.rs`, `tests/q.rs`, `tests/release.rs`), `jq` (`tests/licences.rs`, `tests/release.rs`), `shasum` (these two,
+`tests/install.rs` and `tests/unload.rs`), `perl` (`tests/integration.rs`, `tests/unload.rs`) and `curl` (`tests/install.rs`). macOS and the runners of GitHub have them. On Ubuntu and Debian
 the packages are `git`, `jq`, `curl` and `perl`, which has `shasum` too.
 
 ### CI
