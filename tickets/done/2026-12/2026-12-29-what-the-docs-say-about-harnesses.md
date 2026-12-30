@@ -1,6 +1,6 @@
 ---
 title: Put right what the README and docs/agents.md say about grok, unattended runs and other harnesses
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: docs
@@ -60,3 +60,4 @@ each fact). Most of what we say holds. This does not:
   sentence on Devin CLI, and a link to the finding. The names were checked first: `GOOSE_DEFAULT_EXTENSION_TIMEOUT` in Goose's `config/base.rs`,
   `KILO_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS` in Kilo Code's `effect/runtime-flags.ts` (both `main`), `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` in the docs of Claude Code.
   `cargo test --test docs`: 5 passed, under 1 s.
+- 2026-12-30, merger: closed. README.md and docs/agents.md now say what the harnesses do about grok, unattended runs, limits of a wait and sandboxes. Review: approved. Checks: build, clippy, fmt and the full suite on macOS and Linux, on the top of the stack this was merged with.

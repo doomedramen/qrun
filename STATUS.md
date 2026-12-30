@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- The README and docs/agents.md say of grok, unattended runs, the limits of a wait and sandboxes what the harnesses’ own docs and sources say.
 - The docs for users say what a stranger trips over: a command under `su -c` outlives a cancel, when output has colour, the umask and limits of a job, `time -l`, and the way back to an older version.
 - A push to `main` ends the unfinished CI run of the push before it, and `scripts/ci` tells a run without a machine on GitHub from a failed check. Jobs that got no machine are started again by themselves.
 - The note on a run attached to a running job says that it may miss edits since it began, and the docs say that a job reads its files as it runs, not when it is queued.
