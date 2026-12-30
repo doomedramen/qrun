@@ -94,7 +94,7 @@ A job reads each file when it gets to it, not when it is queued. So a job that w
 folder, and one that runs can test the old files, the new ones or a mix. Leave the files alone until it has ended, or queue it from a git worktree of your
 own. Give a script a name that nobody else uses: if two agents both write `job.sh`, one can get the result of the other's.
 
-To test your edits while the job with the old files still runs, change the command with a variable: `qrun run -- AFTER=edit CMD` is a job of its own, and
+To queue a test of your edits while the job with the old files still runs, change the command with a variable: `qrun run -- AFTER=edit CMD` is a job of its own, and
 the other one keeps its result, which a `cancel` would take from everybody who waits for it. After the next edit take another value.
 
 The environment is not compared: a call with another value of a variable gets the result of the first. Put a variable that matters into the command:

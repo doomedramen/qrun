@@ -59,3 +59,8 @@ rejections: 0
   - The four tests that compare the note fail with the old `src/cmd.rs` (`0 passed; 4 failed`) and pass with the new one.
   - Checks: `cargo build` exit 0 (3 s); `cargo clippy --all-targets -- -D warnings` exit 0 (41 s); `cargo fmt --check` exit 0 (under 1 s); `cargo test --lib` 184 passed (13 s); `cargo test --test docs` 5 passed (3 s).
     Full suite once, `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: `task 1814 ok (exit 0), waited 0.2s, ran 3m08s`, no test failed. Only this log was written after it. No run on Linux: only words change.
+- 2026-12-30, implementer, after the review:
+  - `docs/using.md`: "To queue a test of your edits while the job with the old files still runs", because the new job waits behind the old one.
+  - The note is not changed to `it may miss edits since it began`: that has 32 characters, more than the 29 of the old words, and the first criterion rules that out. `may miss edits since it began`, without the
+    first "it", has 29 and cannot be read as "since attached". Offered to the coordinator.
+  - `cargo build`, clippy and fmt exit 0 (1 s or less each); `cargo test --test docs` 5 passed (2 s); the four tests that compare the note and the two of `instructions` 6 passed (5 s).
