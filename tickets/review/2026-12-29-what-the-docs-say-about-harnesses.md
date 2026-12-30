@@ -56,3 +56,7 @@ each fact). Most of what we say holds. This does not:
     Copilot refuses a background command if "Allow sandbox bypass" is off.
   - The block (`src/instructions.md`) is unchanged.
   - Evidence: `cargo test --test docs`: 5 passed, 0.7 s (55 s with the build). No code changed, so the full suite is left to the merger.
+- 2026-12-30: four changes from the review, all in `docs/agents.md`: the variables that raise the limit in Goose and Kilo Code, the one for a background subagent in `claude -p`, a clearer
+  sentence on Devin CLI, and a link to the finding. The names were checked first: `GOOSE_DEFAULT_EXTENSION_TIMEOUT` in Goose's `config/base.rs`,
+  `KILO_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS` in Kilo Code's `effect/runtime-flags.ts` (both `main`), `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` in the docs of Claude Code.
+  `cargo test --test docs`: 5 passed, under 1 s.

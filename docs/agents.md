@@ -30,12 +30,13 @@ What the block leaves out, for you:
 - **Gemini CLI** is for organisations since June 2026; private accounts have Antigravity CLI. It sets `GEMINI_CLI=1`. There, `run` and `wait` print a short line on stderr every 4
   minutes, because it cancels a command that is silent for 5, and a repeated `status` gets the one line at a terminal too.
 - **Another one** that reads `AGENTS.md`: the block has an agent wait in the foreground if it is not sure that it is woken. What their docs and sources say
-  (read on 2026-12-30, not tried):
+  (read on 2026-12-30, not tried; links in the [finding](research/2026-12-29-harnesses-that-kill-a-wait.md)):
   - VS Code's agent, Crush, Kiro CLI and Devin CLI wake the agent when a background command ends. Pi and Zed's agent have no time limit unless the agent sets one.
     In all of these one wait is enough.
   - Goose ends a command after 5 minutes ([source](https://github.com/aaif-goose/goose/blob/main/crates/goose/src/agents/platform_extensions/developer/shell.rs)),
-    Kilo Code after 2 ([source](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/tool/shell.ts)). There the agent has to give the one wait a long
-    limit: `timeout_secs` in Goose (seconds), `timeout` in Kilo Code (milliseconds).
+    Kilo Code after 2 ([source](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/tool/shell.ts)). Raise that before
+    you start them, for 4 hours: `GOOSE_DEFAULT_EXTENSION_TIMEOUT=14400`, `KILO_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS=14400000`. Or the agent gives the one wait
+    a limit: `timeout_secs` (seconds), `timeout` (milliseconds). Goose's variable also covers its extensions.
   - Cline's CLI ends each command after 30 seconds ([source](https://github.com/cline/cline/blob/main/sdk/packages/core/src/extensions/tools/definitions.ts)), and
     we found no setting for it. No wait can last there, so that CLI does not fit long jobs.
 
@@ -47,6 +48,8 @@ its result may stay unread. So set the limit above the longest wait you expect, 
 - **Claude Code** stops a background command after 30 minutes, and after 10 in a `claude -p` with its prompt as text
   ([docs](https://code.claude.com/docs/en/tools-reference#time-limit-for-background-commands)). The agent can ask for up to 2 hours. For 4 hours:
   `BASH_DEFAULT_TIMEOUT_MS=14400000`. This also becomes the limit of commands in the foreground. `BASH_MAX_TIMEOUT_MS` raises only what the agent can ask for.
+  If a background subagent waits, `claude -p` also needs `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=14400000`
+  ([docs](https://code.claude.com/docs/en/headless#background-tasks-at-exit)).
 - **Copilot CLI**: `copilot -p` waits at most 10 minutes for background commands, then it exits
   ([docs](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)). For 4 hours: `COPILOT_TASK_WAIT_TIMEOUT_SECONDS=14400`.
 
@@ -66,8 +69,8 @@ The daemon and its jobs run outside every sandbox. So with these settings an age
   ([docs](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)). With "Allow sandbox bypass" off it is refused.
 - **Zed**: its sandbox blocks qrun, and no setting lets out qrun alone. The agent can ask you to let out a call; `allow_unsandboxed` turns the sandbox off for all
   its commands ([docs](https://zed.dev/docs/ai/sandboxing)).
-- **Devin CLI**, with `--sandbox`: `{"sandbox": {"excluded": {"allow": ["Exec(qrun *)"]}}}` in its config lets out qrun alone, but not in a persistent shell, which its
-  [docs](https://docs.devin.ai/cli/sandbox.md) name for interactive sessions.
+- **Devin CLI**, with `--sandbox`: `{"sandbox": {"excluded": {"allow": ["Exec(qrun *)"]}}}` in its config lets out qrun alone, but not in an interactive session:
+  commands in its persistent shell always stay inside ([docs](https://docs.devin.ai/cli/sandbox.md)).
 - **Gemini CLI** and **`grok`** with their sandbox on: not known.
 
 The settings match only a plain call. Agents should write `qrun run -C DIR -- CMD`, not `cd DIR && qrun run`, and use no redirections.
