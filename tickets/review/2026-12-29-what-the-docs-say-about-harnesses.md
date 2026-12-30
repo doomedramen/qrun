@@ -1,6 +1,6 @@
 ---
 title: Put right what the README and docs/agents.md say about grok, unattended runs and other harnesses
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: docs
