@@ -43,6 +43,10 @@ of the loop never replaces this file, and the human may edit it at any time.
   job is still queued or running, cancel it first, with the built `qrun cancel ID` and the
   id that `run` printed. Otherwise the rerun attaches to it.
 - Every role: no `sudo` on this Mac, not even to look.
+- Added to `docs/decisions/README.md`: when only a part of a record is changed, the record keeps its status, followed by the part and the newer record:
+  `to review; point 2 is overturned by <file>`, with a few words on what holds now. The rest of it still holds, and only
+  that is accepted at the gate. Whoever writes the newer record adds this to the older one, in the same branch. Nothing
+  else in the older record changes.
 - Every role: a queued job holds up every other agent on the machine, so keep it under 5
   minutes. To show that a fault is gone, repeat the one test for as many rounds as fit in
   that time, and prefer a test that provokes the fault directly over more rounds. Give it a limit of its own, because a test that hangs ends by itself
