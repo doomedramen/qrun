@@ -42,6 +42,10 @@ On one machine, without a container, the same happens after a crash in these cas
 The other way round, a job that is gone holds up the queue, and the line tells the user to `kill` somebody else's processes (the same review, 1 of 1, on `main` as well): with
 `hidepid`, the daemon and its job died with a PID namespace that had a `/proc` of its own, and outside a hidden process group of another user has the job's number.
 
+**A job also runs with the wrong files** (added 2026-12-30, [finding](../../docs/research/2026-12-30-a-shared-job-and-later-edits.md), part 4). Every job runs in the container of the daemon. Containers `a` and `b`
+each have a project of their own at `/work`, and the daemon was started from `a`: `qrun run -- cat name` in `b` printed the file of `a`, `ok (exit 0)`, also with nothing else in the queue (3 calls from `b`, 2 of them with a folder
+that both have: 2 of 2). The same command in both is attached as well. A test suite so passes or fails for another project, without a word. This takes no cancel and no crash.
+
 To see it, with a Linux `qrun` that the image can run in `$PWD/in`:
 
 ```
@@ -63,6 +67,7 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
 ## Acceptance criteria
 
 - [ ] A decision says what qrun does there: refuse to use a queue of another PID namespace, name what it cannot end, or hold the next job until that is gone.
+- [ ] A command never gets the result of a job that ran with the files of another container, or the decision says what is told to the user instead. A sandbox with the same files at the same paths goes on working.
 - [ ] After `cancel` from the other container, and after a crash with the next command in the other container, no job starts beside the old one without a word. Tried with
       two containers, and the log has the commands.
 - [ ] A container that was started again after a crash, or replaced by a new one on the same volume, does not stop for good: the jobs of the old one are gone, and the next
@@ -82,3 +87,5 @@ docker exec b /in/qrun run -- sh -c 'wc -l </q/tr; sleep 0.7; wc -l </q/tr'     
 - Code: `family_of`, `Running::at` and `take_over` in `src/jobs.rs`.
 
 ## Log
+
+- 2026-12-30: the research turn on races and identity added that jobs run with the files of the daemon's container, and a criterion for it. The priority was left at P2; a wrong result with exit 0 speaks for more.

@@ -349,6 +349,13 @@ see one called `docker` or `podman` and add one line: `qrun: the job used docker
 and reaches the agent at the moment it matters. The price: a list of names in the code, and a line that is sometimes wrong, as after a `docker ps`. Not tried.
 ([Finding](research/2026-12-27-where-two-jobs-still-overlap.md), part 1.)
 
+### PROPOSED: the result line says that the job had begun before the call
+
+An agent that edits its code and runs the same command again while the old job runs gets the old job's result. The note that says so is the first line, on stderr. With `2>&1 | tail -3` it is gone,
+and the report looks like that of a new job. For a `run` that was attached to a running job the result line could say it again: `ok (exit 0), began 3m05s before this call, waited ...`.
+About 8 tokens, only in that case. The price: the line that agents and scripts read gets one more form, so it is better decided before the release than after. It does not help `submit` with a later `wait ID`, which
+does not know who asked. Not tried. ([Finding](research/2026-12-30-a-shared-job-and-later-edits.md), part 3.)
+
 ### A scheduler of our own in place of pueue
 
 The human, 2026-12-24: needed if the CPU priority problem could not be got around. It

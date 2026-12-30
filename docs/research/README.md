@@ -66,7 +66,7 @@ so every track gets its share. Add, change or remove tracks freely. Each track s
   killed `run`.
 - **Looking for**: any way a job can be lost, doubled, or reported with the wrong
   result (see "Must never happen" in `docs/goals.md`).
-- **Last run**: 2026-12-27
+- **Last run**: 2026-12-30
 
 ### The pueue boundary
 
@@ -99,6 +99,7 @@ One line per finding, newest first: the date, the track or topic, the question, 
 link to the finding. Read this before starting, so that research builds on what is
 known and does not repeat it.
 
+- 2026-12-30, track races and identity: when does a caller that is attached to a running or waiting job get a result of something else than it asked for? [Finding](2026-12-30-a-shared-job-and-later-edits.md)
 - 2026-12-30, track benchmark isolation: an agent compares two versions the way the README says; can it trust the number? [Finding](2026-12-30-the-readmes-own-comparison.md)
 - 2026-12-30, tune-up: what do building, testing and waiting cost, and what should run when? [Finding](2026-12-30-tune-up.md)
 - 2026-12-29, track CLI release practice: what will strangers build on from 0.2.0 on, is each of it the way we want it, and does a waiting queue survive the way to the next version and back? [Finding](2026-12-29-what-binds-us-after-the-release.md)
