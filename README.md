@@ -222,8 +222,9 @@ that runs at the same time, so never use it for a benchmark.
 
 - `qrun run -- CMD...` queues CMD, waits, prints its last 60 lines and a result line:
   `qrun: task 12 ok (exit 0), waited 3m12s, ran 4m05s, log PATH`. `waited` is queue time, not slowness.
-- `qrun run -- cd DIR && CMD` queues only the `cd`: what follows `&&`, `;` or `|` runs unqueued. Write
-  `qrun run -C DIR -- CMD`, `qrun run -- sh -c 'A && B'` or a script file (without `qrun`; a job gets no input).
+- Not `qrun run -- cd DIR && CMD`: that queues only the `cd`, and what follows `&&`, `;` or `|` runs unqueued. Write
+  `qrun run -C DIR -- CMD`, `qrun run -- sh -c 'A && B'`, or put the steps into a script file and queue that (no `qrun`
+  inside it, no `<<E`: a job gets no input).
 - If queue and job may outlast your harness's limit per command (Codex: 30 seconds): `qrun submit -- CMD...` prints an
   ID, then `qrun wait ID`. Your user asks you to wait until the job is done, however long that takes:
   - If you are woken when a background command ends (Claude Code, OpenCode, Copilot CLI, Antigravity CLI), start the
@@ -251,8 +252,8 @@ that runs at the same time, so never use it for a benchmark.
   `qrun run -- MODE=new CMD`.
 - If it may hang: `qrun run -- timeout 600 CMD` ends with `failed (exit 124)`. Outside, `timeout` ends only the wait.
 - Compile outside the queue, with the job's profile and target: `cargo test --release --no-run`, then
-  `qrun run -- cargo test --release`. If anyone here benchmarks, queue the build too, in the benchmark's
-  group.
+  `qrun run -- cargo test --release`. If anyone on this machine benchmarks, queue the build too, in the
+  benchmark's group.
 - Benchmarks: compare versions in one job, in turns (A B A B). Check CPU time: `qrun run -- /usr/bin/time -p CMD`.
 - Call it plainly: `cd` or a redirection keeps it in your sandbox. If that blocks it, ask your user (never set it
   yourself: it lets out everything) for: Claude Code `sandbox.excludedCommands: ["qrun *"]`; Codex

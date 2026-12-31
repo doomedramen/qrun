@@ -70,3 +70,5 @@ after the report, and the failure is not in the last 60 lines. With `python3 -u`
     `qrun run -- echo one ; echo two`, `... | sed` and `sh -c 'exit 3' || echo` ran the second part in the caller's shell too. The log of a running `python3 long.py` had 0 lines after 2.5 s, with `-u` 23.
   - Checks: `cargo test --test docs`, 5 passed in 0.9 s; `cargo test --test integration instructions`, 2 passed in 0.7 s; `cargo fmt --check` ok; `cargo clippy --all-targets -- -D warnings` ok in 33 s.
     The full suite was not run; that is left to the merger.
+- 2026-12-31: after the review, the point on the trap says "Not `qrun run -- cd DIR && CMD`" and that the script file itself is queued, and "on this machine" is back in the point on benchmarks. The block has
+  596 words and 3,525 bytes now (578 and 3,450 on `main` before this ticket).

@@ -163,7 +163,7 @@ qrun: 1 running, 2 queued, no change since 20s ago; do not poll, a wait returns 
 A job gets every variable that is exported where you call qrun, tokens included. qrun has to keep them on disk until the job starts, and keeps them until its result is read:
 
 - **Where**: as plain text in `~/.local/state/qrun/state.json`, or in `daemon/state.json` in `QRUN_HOME`.
-- **Until when**: until `run` or `wait` has given the result, or the job was cancelled before it ran. If nobody reads the result, until the first `run` or `wait` that gives a result more
+- **Until when**: until `run` or `wait` has given the result, or the job was cancelled. If nobody reads the result, until the first `run` or `wait` that gives a result more
   than 7 days after the job's end.
 - **Who can read it**: you, every program that runs as you, root, and whoever has a backup or a copy of your home folder. Other users cannot, because the folder is closed to them.
 - **A copy that stays**: a queue file that qrun cannot read is set aside beside it as `state.json.unreadable-...`, variables included, and never deleted. qrun prints its path when that happens. Delete
@@ -173,7 +173,7 @@ A job gets every variable that is exported where you call qrun, tokens included.
 So, with a token that must not be on disk:
 
 - Do not export it in the shell in which you start your agents, or leave it out for one job: `env -u TOKEN qrun run -- CMD`.
-- If the job needs it, let the job itself fetch it, from a file or a password store: `qrun run -- sh -c 'TOKEN=$(cat FILE) CMD'`. The single quotes matter: in double quotes your
+- If the job needs it, let the job itself fetch it, from a file or a password store: `qrun run -- sh -c 'export TOKEN="$(cat FILE)"; CMD'`. The single quotes matter: in double quotes your
   shell puts the token into the command line.
 - Never write it into the command, as in `qrun run -- TOKEN=... CMD`.
 

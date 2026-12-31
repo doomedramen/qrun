@@ -61,3 +61,7 @@ The daemon needs the variables to start the job later, so this is no fault of th
     | that file deleted, and `qrun run -- echo works` | none; the job ran, `ok` |
 
     That an unread result goes after 7 days was read in `prune_tasks` (`src/cmd.rs`), not tried.
+- 2026-12-31: after the review:
+  - Cancelling a running job removes its variables at once too: `made-up-value-9` was in `daemon/state.json` while `sleep 30` ran, and in no file after `qrun cancel ID`, without a `wait`. Both docs say so.
+  - The form for a job that fetches its token is `qrun run -- sh -c 'export TOKEN="$(cat FILE)"; CMD'`. From `sh`, `dash`, `bash` and `zsh`: a script saw 15 characters, `echo "${#TOKEN}"` in the command itself too, and
+    the value was in no file below `QRUN_HOME`. The old form gave `[]` for a `$TOKEN` in the command.

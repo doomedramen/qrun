@@ -220,7 +220,7 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
 - A job runs in the directory and with the environment of the `run` or `submit` that
   queued it, never with those of the command that happened to start the daemon.
 - The queue file, `state.json` in the daemon's directory, holds the whole environment of each job as plain text, tokens included: the daemon needs it to start the job, also after a
-  restart. It goes with the task: when the result is collected, when the job is cancelled before it ran, or by [pruning](log.md#pruning), 7 days after
+  restart. It goes with the task: when the result is collected, when the job is cancelled, or by [pruning](log.md#pruning), 7 days after
   its end at the earliest. The directory has mode 0700 and the file the usual one, so other users cannot read it, but root and a backup can. The saved
   logs do not hold the environment. `daemon.log` does not either, but it has the command line of each job that was started, and is not pruned.
   [Using qrun](../using.md#secrets) says so to the user.
