@@ -29,6 +29,8 @@ that never ran.
   shell of another user, or outside of a sandbox or container, cannot be seen, so its calls would be refused. That is still a guess, and a search through all processes.
 - **Wait whether the writer goes on or goes away.** Nobody reads, so it does neither, and each call of such a harness would wait.
 - **Read the input** to see how it ends: it takes from the shell the lines that come next.
+- **Refuse by the command**: a shell without a script or with `-s` does nothing without input, so with data waiting it could be refused also while the writer
+  lives. It does not see through `timeout 600 bash -s`. Not built here; it has a ticket of its own.
 
 ## Consequences
 
