@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- On macOS a daemon that was started outside the login session ends soon after its last job, so that the next one starts inside and jobs get the keychain and dialogs; until then `run` and `submit` say so.
 - Containers that share one `QRUN_HOME` share a queue only for the same folder, and their jobs no longer overlap after a cancel or a crash from another one.
 - The README and docs/agents.md say of grok, unattended runs, the limits of a wait and sandboxes what the harnesses' own docs and sources say.
 - The docs for users say what a stranger trips over: a command under `su -c` outlives a cancel, when output has colour, the umask and limits of a job, `time -l`, and the way back to an older version.

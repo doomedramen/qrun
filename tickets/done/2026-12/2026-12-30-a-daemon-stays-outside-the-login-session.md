@@ -1,6 +1,6 @@
 ---
 title: On macOS a daemon that was started while nobody was logged in stays outside the login session, so jobs cannot use the keychain
-status: review
+status: done
 milestone: 3. Released
 priority: P1
 area: daemon
@@ -72,3 +72,5 @@ So every job of every project runs without the keychain, dialogs and other thing
   - Not repeated: the reviewer's trial with a sandboxed `run` whose path of qrun differs (exit 125). Not run: Linux.
   - Checks, rebased onto `main` at acd9e98: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 1m50s after 0.0 s of waiting (the integration tests: 301 passed, 0 failed).
     `cargo clippy --all-targets -- -D warnings` (2.9 s) and `cargo fmt --check`: clean.
+- 2026-12-31: closed by the merger. On macOS a daemon outside the login session makes room for one inside without losing a job, and `run` and `submit` say so until then. Review: approved.
+- 2026-12-31: merger, checks on the top of the stack of four branches (1e0c3b9). macOS: build (4 s), clippy (3 s) and fmt (under 1 s) pass; `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast` 539 passed, 0 failed, ran 2m10s after 0.1 s of waiting. Linux (`qrun-linux`): clippy (13 s), and `cargo test --no-fail-fast` 547 passed, 0 failed (116 s; job ran 2m10s with clippy, after 0.0 s of waiting).
