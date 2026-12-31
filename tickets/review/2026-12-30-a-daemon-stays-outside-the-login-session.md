@@ -1,6 +1,6 @@
 ---
 title: On macOS a daemon that was started while nobody was logged in stays outside the login session, so jobs cannot use the keychain
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: daemon
