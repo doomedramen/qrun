@@ -219,14 +219,14 @@ Scripts can rely on this, from 0.2.0 on:
 
 - **The commands and options** under [Commands](#commands), and that `submit` prints only the ID on stdout.
 - **The [exit codes](#exit-codes).**
-- **The fields of the JSON**, by name and meaning. Times are in seconds:
+- **The fields of the JSON**, by name and meaning. `waited_s` and `ran_s` are in seconds:
 
   | Where | Fields |
   |---|---|
   | `status --json`, a list with an object for each queued or running job | `id`, `group`, `state` (such as `queued` or `running`), `waited_s`, `ran_s` (0 while it is queued), `dir`, `command` |
-  | the `.json` beside a [saved log](#logs-and-results) | `id`, `group`, `command`, `dir`, `created_at` (in UTC), `result` (the word in the result line), `exit` (the exit code), `reason` (why a job was `not started`, else null), `waited_s`, `ran_s`, `log` (the path, null if there is none) |
+  | the `.json` beside a [saved log](#logs-and-results) | `id`, `group`, `command`, `dir`, `created_at` (RFC 3339, in UTC), `result` (the word in the result line), `exit` (the exit code), `reason` (why a job was `not started`, else null), `waited_s`, `ran_s`, `log` (the path, null if there is none) |
 - **The three variables** under [Settings](#settings), and the [config file](#groups).
-- **The places**: `~/.config/qrun/config.toml`, `~/.cache/qrun/logs/` with the names of the files in it, and `~/.local/state/qrun/`; in `QRUN_HOME`, `logs/` and `daemon/`. What is inside `~/.local/state/qrun/` and `daemon/` is qrun's own and no part of this.
+- **The places**: `~/.config/qrun/config.toml`, `~/.cache/qrun/logs/` and `~/.local/state/qrun/`; in `QRUN_HOME`, `logs/` and `daemon/`. What is inside `~/.local/state/qrun/` and `daemon/` is qrun's own and no part of this.
 - **The block for agents**: whatever that of 0.2.0 or of a later version tells an agent to do goes on working.
 
 If one of these has to change, the second number of the version goes up, as from 0.2 to 0.3, and the notes of that release say so first. New commands, options, fields, states and result words can come

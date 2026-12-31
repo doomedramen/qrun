@@ -43,11 +43,11 @@ of the loop never replaces this file, and the human may edit it at any time.
   If a step fails, the merger stops there, says so in its report and files a P1 ticket. The installed
   `qrun` then stays as it was. If it was the build that failed, `scripts/q` falls back to it by itself.
 - L11 and every brief, for a branch that changes only files in `docs/`, `tickets/`, `milestones/` and `.loop/`, or `STATUS.md` and `ROADMAP.md` (the human's yes of 2026-12-31): it needs
-  `cargo test --test docs` and no other check, from the implementer, the reviewer and the merger. If it changes `docs/using.md`, it needs `cargo test --test integration` too, which reads that page. `README.md` and
+  `cargo test --test docs`, with `cargo test --test unload` if it changes anything in `docs/`, and no other check, from the implementer, the reviewer and the merger. (`tests/unload.rs` reads all of `docs/`, and guards against another logout.) If it changes `docs/using.md`, it needs `cargo test --test integration` too, which reads that page. `README.md` and
   `SECURITY.md` are not in this list.
 - Reviewer brief, step 3 (the human's yes of 2026-12-31): do not repeat a full suite that passed on the same commit. The implementer writes the task number and the commit into the ticket log. Look the result up with
   `target/release/qrun wait ID --tail 5` in the main checkout: the first line names the command, the last one the result. Commits after that one count as the same only if
-  they change nothing but files of the rule above. Run the ticket's own tests yourself, also without the change, to see them fail. If there is no such result, run the suite.
+  they change nothing but files of the rule above, and not `docs/using.md`; after other changes in `docs/`, run the docs and unload tests again. Run the ticket's own tests yourself, also without the change, to see them fail. If there is no such result, run the suite.
 - Merger brief and orchestrator (the human's yes of 2026-12-31): several approved branches may land together. Stack them, each rebased onto the one before, and run the checks once on top, on each system. If a check fails,
   land the branches one by one, each with its own checks. The merger's suite is never left out, unless every branch falls under the rule for docs above.
 - Merger brief, after the push (the human's yes of 2026-12-31): look at the last finished CI run of `main`, with `gh run list --branch main` and `scripts/ci look ID` ([a red run](../docs/architecture.md#a-red-run)). Do not wait for the run

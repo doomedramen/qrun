@@ -40,6 +40,7 @@ That is what qrun is there to prevent. The human chose on 2026-12-31 that qrun r
 ## Notes
 
 - Tried on macOS on 2026-12-31 with the qrun of `main`: `cd`, `export`, `set`, `ulimit` and `umask` without arguments each end with `ok (exit 0)`; `pushd` without one ends with 1.
+- `dash`, the `sh` of Debian and Ubuntu, has no `pushd` (exit 127), so a test must not expect today's `ok` on Linux.
 - `ulimit -a`, `umask` and `export -p` print something, so they are refused although they do a little. `sh -c 'ulimit -a'` still shows a job's limits.
 - `A=1` alone also does nothing and ends with exit 0 (`docs/features/run.md`, "Behaviour", 2). The human was not asked about it, so it stays.
 - `not_queued` in `src/cmd.rs` makes the beginning of the line; a script on standard input is refused with it for the same reason

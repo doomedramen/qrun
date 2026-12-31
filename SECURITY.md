@@ -1,6 +1,6 @@
 # Security
 
-**Report a hole in private, not in a public issue.** Log in to GitHub, open the "Security" tab of [this repository](https://github.com/doomedramen/qrun/security) and choose "Report a vulnerability".
+**Report a hole in private, not in a public issue.** Log in to GitHub, open the "Security and quality" tab (once "Security") of [this repository](https://github.com/doomedramen/qrun/security) and choose "Report a vulnerability".
 If you do not see that, open an [issue](https://github.com/doomedramen/qrun/issues) that says only that you have found a hole, without any detail, and wait for an answer.
 
 Say which version of qrun and which system you have, and the steps to see it.

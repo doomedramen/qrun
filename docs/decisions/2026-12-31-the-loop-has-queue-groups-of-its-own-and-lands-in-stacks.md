@@ -34,6 +34,8 @@ for 7.8 hours of running. 24 suites for branches with only docs all passed, and 
 
 ## Consequences
 
-- The price of point 1: beside other jobs the suite took 206 s in place of 87 s, and 16 of 37 failed in place of 13 of 64. The next tune-up measures again.
+- The price of point 1: beside other jobs the suite took 206 s in place of 87 s, and 16 of 37 failed in place of 13 of 64. The next tune-up measures again
+  (`tickets/draft/2026-12-31-measure-the-loops-own-groups-again.md`).
+- A branch of point 3 that changes anything in `docs/` also needs `cargo test --test unload`: that test reads all of `docs/` and guards against another logout of the human. (Detail added by an agent; the question did not name this test.)
 - If another project measures times in `heavy`, point 1 has to be looked at again.
 - Updated: `.loop/local.md`, `.loop/config.toml`, [architecture](../architecture.md#dogfooding), [checks](../checks.md).
