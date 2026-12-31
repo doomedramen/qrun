@@ -1,6 +1,6 @@
 ---
 title: Leave folders in the daemon's `jobs/` alone that no daemon made
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: daemon

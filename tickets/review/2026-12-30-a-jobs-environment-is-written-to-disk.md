@@ -1,6 +1,6 @@
 ---
 title: Tell users that the environment of a job, tokens included, is written to disk
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: docs

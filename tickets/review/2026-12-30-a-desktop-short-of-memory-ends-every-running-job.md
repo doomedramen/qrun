@@ -1,6 +1,6 @@
 ---
 title: Say that a Linux desktop short of memory can end the daemon and every running job
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: docs

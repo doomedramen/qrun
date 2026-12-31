@@ -1,6 +1,6 @@
 ---
 title: Name the right .zprofile in the installer if ZDOTDIR is set
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: release
