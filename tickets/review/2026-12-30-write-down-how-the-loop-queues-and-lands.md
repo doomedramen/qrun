@@ -54,3 +54,4 @@ Yes to all five points, 1a included. (The human's "Yes" in chat on 2026-12-31 to
   that of 2026-12-24 on dogfooding. Details that the answer left open: a suite still counts as "on the same commit" if only files of point 3 changed after it (else the log entry itself would undo it), and `README.md` and `SECURITY.md` are not files of point 3, so this branch
   itself needs the full checks before the merge.
 - The second criterion stays open: it needs the numbers of the next tune-up.
+- 2026-12-31: checks on `7285894`, for all five tickets of this branch: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast --test docs --test release --test ci --test integration`, task 1974, exit 0, 317 passed, 0 failed, waited 0.2 s, ran 1 min 36 s. Not run: the unit tests, the other test files, clippy, fmt, and Linux; no code changed.

@@ -44,3 +44,4 @@ which check runs where, or costs money, and that is yours to say (L17).
 - 2026-12-30: filed while working on `2026-12-30-a-red-ci-on-main-means-a-fault.md`.
 - 2026-12-31: 1a, 2a and 3a, so no workflow changes and no check moved. Read again: `ci.yml` has `macos-latest` and no `paths`, `repeat.yml` repeats up to eight tries, and `docs/checks.md`, `docs/releasing.md` and "A red run" in the architecture say the same. `docs/checks.md` notes that it was
   asked. [Decision](../../docs/decisions/2026-12-31-the-checks-stay-while-github-has-too-few-macs.md).
+- 2026-12-31: checks on `7285894`, for all five tickets of this branch: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast --test docs --test release --test ci --test integration`, task 1974, exit 0, 317 passed, 0 failed, waited 0.2 s, ran 1 min 36 s. Not run: the unit tests, the other test files, clippy, fmt, and Linux; no code changed.
