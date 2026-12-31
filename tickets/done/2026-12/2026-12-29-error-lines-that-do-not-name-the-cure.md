@@ -1,6 +1,6 @@
 ---
 title: Let five rare errors name what is wrong and what to do
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: cli
@@ -56,3 +56,4 @@ Each ends as documented, with one line, but the line leads nowhere:
 - 2026-12-30: after the review, rebased onto `main`. With the directory and `/bin/sh` both there, the line blames the directory again: a private `/tmp`, or a folder deleted and
   made again, is the likelier reason. The line for a job of another container has a reason of its own, so `cannot_start` leaves it as it is. `cargo test --lib`, the integration
   tests of the changed lines, `--test docs`, clippy and fmt pass on macOS. No full suite after the rebase: the merger runs it.
+- 2026-12-31: closed by the merger. Five rare errors name what is wrong and what to do, errors about a job that may still show up name `status --json`, and `--help` says what `ID`, `CMD` and `--json` are. The checks of the stack are in the log of the first ticket closed today, and here: 1e0c3b9, macOS 539 and Linux 547 passed, 0 failed. Review: approved.

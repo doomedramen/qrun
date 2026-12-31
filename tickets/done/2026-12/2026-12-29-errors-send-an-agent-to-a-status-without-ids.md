@@ -1,6 +1,6 @@
 ---
 title: Name status --json in the errors that say where a job may still show up
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: cli
@@ -42,3 +42,4 @@ fault (`2026-12-28-block-looks-for-jobs-in-a-status-without-ids.md`). Found by r
   `a_refused_job_that_is_lost_with_the_daemon_may_have_run` and `a_cancel_that_was_not_saved_says_that_the_job_may_run` fail.
   Checks for the three tickets of this branch together, on the final code: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test` on macOS, exit 0, ran 1m48s
   (299 tests in `tests/integration.rs`, 185 in `src`); `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, a few seconds each.
+- 2026-12-31: closed by the merger. Five rare errors name what is wrong and what to do, errors about a job that may still show up name `status --json`, and `--help` says what `ID`, `CMD` and `--json` are. The checks of the stack are in the log of the first ticket closed today, and here: 1e0c3b9, macOS 539 and Linux 547 passed, 0 failed. Review: approved.

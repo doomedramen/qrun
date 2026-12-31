@@ -1,6 +1,6 @@
 ---
 title: Say in --help what ID, CMD and --json are
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: cli
@@ -39,3 +39,4 @@ Seen with `qrun COMMAND --help`, 0.2.0. Everything else in the help texts is tru
   (299 tests in `tests/integration.rs`, 185 in `src`); `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, a few seconds each.
 - 2026-12-30: after the review, `--json` says `always in full, with the ids`: at a terminal a repeated `status` prints the table, so the old words were not true there.
   The width of the help is `2026-12-30-help-is-wider-than-80-columns.md`.
+- 2026-12-31: closed by the merger. Five rare errors name what is wrong and what to do, errors about a job that may still show up name `status --json`, and `--help` says what `ID`, `CMD` and `--json` are. The checks of the stack are in the log of the first ticket closed today, and here: 1e0c3b9, macOS 539 and Linux 547 passed, 0 failed. Review: approved.
