@@ -1,6 +1,6 @@
 ---
 title: Rehearse the release from end to end, and write down the steps for the human
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P1
 area: release
