@@ -546,7 +546,8 @@ If the user is logged in and the daemon is outside, it gets inside without losin
   qrun: jobs cannot use your login session (the keychain, dialogs), because the daemon was started outside it; once no job has run or waited for 20 seconds, the next qrun command outside a sandbox starts it inside
   ```
 
-- If launchd does not take the daemon inside, because the caller is in a sandbox or the session is only just beginning, it is started outside again.
+- If launchd does not take the daemon inside, because the caller is in a sandbox or the session is only just beginning, it is started outside again, if the
+  definition was made by the same path of qrun; otherwise the command ends with exit 125 until one outside a sandbox has run.
 - Where the user is not logged in graphically, nothing is printed, and the daemon stays for 10 minutes as everywhere.
 
 What counts is the user of the daemon, not the caller or who is at the screen:
@@ -704,6 +705,7 @@ Linux). In `src/launch.rs`: `a_detached_process_has_the_usual_umask_and_signals`
 
 "The login session on macOS", with a daemon that is put into `user/UID` on purpose, and only where the user is logged in graphically:
 `a_daemon_outside_the_login_session_makes_room_for_one_inside` (also that it stays while it has a job, and keeps ids, results and what has left its job),
+`a_daemon_outside_the_login_session_stays_a_while_after_a_long_job`,
 `a_sandboxed_command_starts_the_daemon_outside_the_login_session_again`, `the_session_of_an_older_daemon_is_known_too`. In `src/daemon.rs`:
 `a_note_on_the_session_counts_only_for_its_daemon`, `only_a_daemon_outside_a_session_that_is_there_moves`, `the_line_on_the_session_says_how_long_the_daemon_stays`. In `src/launch.rs`:
 `what_is_unloaded_always_names_a_job`, `only_a_job_of_qrun_is_unloaded`.

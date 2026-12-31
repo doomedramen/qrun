@@ -719,17 +719,23 @@ fn end_when_idle(lock: &File, outside: bool) {
     // Changes with every job, also with one that came and went between two looks.
     let newest = || fs::read_to_string(config::last_id()).ok();
     let mut seen = newest();
-    let mut since = Instant::now();
+    // The first of the looks in a row that found it idle. Not the last one that found a job: that job can have ended
+    // much later.
+    let mut since: Option<Instant> = None;
     std::thread::spawn(move || {
         let client = Client::new();
         loop {
             std::thread::sleep(pause);
             let now = newest();
-            if now != seen || !idle(&client, own) {
-                (seen, since) = (now, Instant::now());
+            if !idle(&client, own) {
+                (seen, since) = (now, None);
                 continue;
             }
-            let idle_for = since.elapsed();
+            let Some(first) = since.filter(|_| now == seen) else {
+                (seen, since) = (now, Some(Instant::now()));
+                continue;
+            };
+            let idle_for = first.elapsed();
             if idle_for < limit
                 && !(idle_for >= pause && can_move_inside(outside, launch::is_logged_in))
             {

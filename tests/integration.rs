@@ -8203,11 +8203,16 @@ mod launchd {
         /// Start the daemon in the domain that qrun takes while nobody is logged in graphically. It looks at its queue
         /// each second then, and would end after a minute by itself. False if that domain is the right one here.
         fn start_outside(&self) -> bool {
+            self.start_outside_with_looks_each(1)
+        }
+
+        /// The same with another number of seconds between two looks.
+        fn start_outside_with_looks_each(&self, secs: u32) -> bool {
             if !qrun::launch::is_logged_in() {
                 eprintln!("not tested: nobody is logged in graphically");
                 return false;
             }
-            self.idle_limit(60_000);
+            self.idle_limit(secs * 60_000);
             assert_eq!(self.qrun(&["status"]).status.code(), Some(0));
             self.stop_daemon();
             assert_eq!(self.unload_jobs(), [""; 0]);
@@ -8276,6 +8281,29 @@ mod launchd {
         e.assert_wait(&ids[1], 0, "second\n");
         assert_eq!([&ids[0], &ids[1], &e.last_id()], ["0", "1", "2"]);
         assert_eq!(left.processes(), [left.0.as_str()]);
+    }
+
+    /// The time without a job begins when the job ends, not at the last look that found it running. Otherwise the daemon
+    /// is gone at the first look after a job that spans one, perhaps before whoever waited has its result.
+    #[test]
+    fn a_daemon_outside_the_login_session_stays_a_while_after_a_long_job() {
+        let e = Env::new("outsidelong");
+        if !e.start_outside_with_looks_each(2) {
+            return;
+        }
+        let pid = e.daemon_pid().unwrap();
+        let go = e.home.join("go");
+        let id = e.submit("test", &format!("{}; exit 7", until_there(&go)));
+        // So one look has found the job, and the next one comes about a second after its end.
+        std::thread::sleep(Duration::from_secs(3));
+        assert_eq!(e.daemon_pid(), Some(pid.clone()), "it left its job");
+        // Before the end of the job, so a slow machine makes the time only longer.
+        let before = Instant::now();
+        std::fs::write(go, "x").unwrap();
+        assert!(within_10s(|| process(&pid).is_none()), "it still runs");
+        let stayed = before.elapsed();
+        assert!(stayed >= Duration::from_secs(2), "only {stayed:?}");
+        e.assert_wait(&id, 7, "");
     }
 
     /// A sandbox does not let it load a definition, but start the one that is there. The session is no reason to refuse
