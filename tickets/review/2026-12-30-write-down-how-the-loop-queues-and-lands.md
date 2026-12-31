@@ -54,3 +54,4 @@ Yes to all five points, 1a included. (The human's "Yes" in chat on 2026-12-31 to
   itself needs the full checks before the merge.
 - The second criterion, to measure again at the next tune-up, is a ticket of its own now, so that this one can close: `tickets/draft/2026-12-31-measure-the-loops-own-groups-again.md`.
 - 2026-12-31: checks on `7285894`, for all five tickets of this branch: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast --test docs --test release --test ci --test integration`, task 1974, exit 0, 317 passed, 0 failed, waited 0.2 s, ran 1 min 36 s. Not run: the unit tests, the other test files, clippy, fmt, and Linux; no code changed.
+- 2026-12-31: approved with changes; all six made. Checks on `2d297a1`, after the rebase: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast --test docs --test unload --test integration`, task 1980, exit 0, 314 passed, 0 failed, waited 0.3 s, ran 1 min 44 s.
