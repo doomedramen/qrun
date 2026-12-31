@@ -85,7 +85,8 @@ cargo publish --dry-run --locked
 
 - `git clone` prints a long note about a `detached HEAD`. That is as it should be.
 - `check-draft` prints `The draft for v0.2.0 is the only one, and has all 9 files.` If it prints anything else, do not go on: see the table in [step 3](#3-publish-the-draft).
-- The dry run builds the crate, which takes a minute or two. Its last line is `warning: aborting upload due to dry run`. It needs no token and publishes nothing.
+- The dry run builds the crate, which takes a minute or two. Its last line is `warning: aborting upload due to dry run`, and the warnings `ignoring test ...` before
+  it are as they should be. It needs no token and publishes nothing.
 
 Now make the token, at <https://crates.io/settings/tokens/new>:
 

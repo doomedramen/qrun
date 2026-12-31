@@ -156,8 +156,7 @@ fn a_second_run_leaves_one_complete_draft() {
 
 #[test]
 fn a_draft_is_published_only_if_it_is_whole_and_alone() {
-    let release =
-        |id: u32, draft: bool| json!({"id": id, "tag_name": "v1.2.3", "draft": draft, "assets": []});
+    let release = |id: u32, draft: bool| json!({"id": id, "tag_name": "v1.2.3", "draft": draft, "assets": []});
     let one = json!([release(1, true)]);
     for (name, releases, tag, broken, message) in [
         ("whole", &one, "v1.2.3", "", ""),
