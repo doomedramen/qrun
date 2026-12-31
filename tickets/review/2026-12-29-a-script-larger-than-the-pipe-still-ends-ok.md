@@ -1,6 +1,6 @@
 ---
 title: Refuse a script on standard input that is larger than the pipe
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: cli
