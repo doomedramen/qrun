@@ -1,6 +1,6 @@
 ---
 title: Have the human publish the first release, then show the install on clean machines
-status: open
+status: needs-input
 milestone: 3. Released
 priority: P1
 area: release
@@ -53,6 +53,8 @@ Stop at the first command that fails: a published crate cannot be taken back.
 
 Answer "done", or the step that went wrong and the last lines it printed.
 
+## Answer
+
 ## Notes
 
 - What lands on `main` after the named commit goes into the next version. The other tickets of the milestone do not hold up this one.
@@ -64,3 +66,4 @@ Answer "done", or the step that went wrong and the last lines it printed.
   (`docs/research/2026-12-29-what-binds-us-after-the-release.md`, part 4).
 - 2026-12-31 (implementer of the rehearsal, first half): the question is above. The commit is d373441, on which Release 52885812317, CI 52885812190 and Try a release 52887907222 are green. It is named by its number, so
   nothing in it can have changed since; why not the head of `main` is in the log of `2026-12-26-rehearse-the-release.md`. **Before the question goes to the human**, one thing is to be seen there: the crate built without `--locked` on a clean Mac.
+- 2026-12-31 (orchestrator): the first half is done, the question waits for the human. The rehearsal holds for d373441: its `Release`, `CI` and `Try a release` runs are green, and what came after it changes neither the crate nor the binaries.

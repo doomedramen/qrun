@@ -1,6 +1,6 @@
 ---
 title: Rehearse the release from end to end, and write down the steps for the human
-status: in-progress
+status: done
 milestone: 3. Released
 priority: P1
 area: release
@@ -39,7 +39,7 @@ steps have to be written so that nobody has to think on the day.
       container, without Rust. In each, a first job ran, and `scripts/overlap-demo.sh` passed with the installed `qrun`.
 - [x] On the macOS runner, a `qrun` with the quarantine mark of a browser download was started under a time limit, and the log says what happened. The README
       agrees with it.
-- [ ] The same on both from the packaged crate (`cargo package`), built with and without `--locked`.
+- [x] The same on both from the packaged crate (`cargo package`), built with and without `--locked`.
 - [ ] A workflow that is started by hand does this again with the public addresses, for `2026-12-26-publish-the-first-release.md`.
 - [x] The text of the draft release is written: what qrun is, how to install it, what it runs on. No list of commits.
 - [x] The repository is public with the MIT licence, seen without a login. A search of what a visitor sees finds no private names or
@@ -144,3 +144,6 @@ steps have to be written so that nobody has to think on the day.
   The number 1.101 is what `cargo --version` printed in `rust:slim`. The log of the runner does not show the version on the Mac; there only the 0.80 s without building are known.
   `cargo test --test docs --test release`: exit 0; `sh -n scripts/release`: clean.
 - 2026-12-31 (merger): the second half, approved, is on `main`. The ticket stays in progress: the criterion on the crate without `--locked` needs a run of `Try a release` with a run of `Release` of this push.
+- 2026-12-31 (orchestrator): on GitHub for 3ec50ac: `Release` run 52896051237, `CI` run 52896051173 and `Try a release` run 52899320449 are green. In the last one, both `cargo install` say
+  `Compiling qrun` on macos-26 (1m 49s, 1m 43s) and on ubuntu-24.04 (1m 20s, 1m 14s), with thiserror 2.0.24 under `--locked` and 2.0.28 without it. After each, a first job gave its exit 7 and the demo said
+  "did not overlap". So that criterion is met. Closed with one open: the public addresses can only be tried once the release is out, and `2026-12-26-publish-the-first-release.md` asks for it.
