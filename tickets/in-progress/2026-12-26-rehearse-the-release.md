@@ -1,13 +1,13 @@
 ---
 title: Rehearse the release from end to end, and write down the steps for the human
-status: open
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: release
 created: 2026-12-26
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-26-rehearse-the-release
 rejections: 0
 blocked-by: 2026-12-24-crate-holds-only-the-crate.md, 2026-12-26-install-script.md, 2026-12-26-readme-for-a-newcomer.md, 2026-12-26-keep-the-name-qrun.md, 2026-12-27-a-wait-that-outlives-an-upgrade-on-linux.md, 2026-12-28-block-looks-for-jobs-in-a-status-without-ids.md, 2026-12-28-a-test-gives-up-before-its-job-has-started.md, 2026-12-29-variable-with-a-space-is-not-set.md, 2026-12-29-saved-logs-can-be-read-by-other-users.md, 2026-12-29-a-script-on-standard-input-never-runs.md, 2026-12-29-pruning-deletes-files-that-qrun-did-not-write.md, 2026-12-29-daemon-of-a-system-service-dies-with-it.md, 2026-12-29-hidden-proc-lets-a-cancelled-job-go-on.md, 2026-12-29-a-run-that-gives-up-does-not-say-that-its-job-goes-on.md, 2026-12-29-a-full-disk-hides-the-result-of-a-job.md, 2026-12-29-daemon-writes-into-a-folder-that-took-its-place.md, 2026-12-29-an-empty-secret-closes-the-queue-for-good.md, 2026-12-29-other-users-can-get-into-the-queue.md, 2026-12-29-a-colour-code-after-a-carriage-return-hides-the-line.md, 2026-12-29-the-installers-advice-does-not-make-the-command-found.md, 2026-12-29-what-the-docs-for-users-leave-out.md, 2026-12-29-a-slow-start-of-any-program-silences-the-daemon.md, 2026-12-29-what-the-docs-say-about-harnesses.md, 2026-12-29-exit-code-2-or-125-without-a-daemon.md, 2026-12-29-containers-that-share-a-queue-overlap.md, 2026-12-30-no-script-can-log-the-user-out.md, 2026-12-30-the-readmes-comparison-hides-a-failure.md, 2026-12-30-the-attached-note-is-not-true.md, 2026-12-30-a-red-ci-on-main-means-a-fault.md, 2026-12-30-a-daemon-stays-outside-the-login-session.md, 2026-12-29-a-script-larger-than-the-pipe-still-ends-ok.md, 2026-12-29-error-lines-that-do-not-name-the-cure.md, 2026-12-29-errors-send-an-agent-to-a-status-without-ids.md, 2026-12-29-foreign-folders-in-the-daemons-jobs-are-deleted.md, 2026-12-29-help-leaves-arguments-without-a-word.md, 2026-12-29-the-installer-does-not-know-zdotdir.md, 2026-12-30-a-desktop-short-of-memory-ends-every-running-job.md, 2026-12-30-a-jobs-environment-is-written-to-disk.md, 2026-12-30-what-stands-behind-the-command-is-not-queued.md
 ---
