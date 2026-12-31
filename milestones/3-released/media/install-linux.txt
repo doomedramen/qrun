@@ -1,0 +1,19 @@
+Installing qrun 0.2.0 and running a first job on Linux, in a fresh container (debian:stable-slim, x86-64, 4 cores) that has no Rust and no network.
+The step `scripts/release clean-install` of the workflow Try a release, run 52887907222, 31 December 2026, with the install.sh and the archives that run 52885812317 of
+Release built from d373441. They were not public yet, so the installer took them from a folder and not from the network. Real output. The log does not show the commands:
+they are written here as the step runs them. The home folder is written as ~. [exit N] is the exit code that the step checks.
+
+$ QRUN_INSTALL_FROM=dist sh dist/install.sh
+qrun 0.2.0 is installed: ~/.local/bin/qrun
+That folder is not on your PATH. Put this line at the end of both ~/.bashrc and ~/.profile (make them if they are not there), then restart terminals and agents:
+export PATH="~/.local/bin:$PATH"
+[exit 0]
+$ export PATH="$HOME/.local/bin:$PATH"
+(the step looks where the shell finds qrun, and compares what `qrun --version` prints)
+~/.local/bin/qrun is version 0.2.0
+$ qrun run -- sh -c 'echo "a job ran"; exit 7'
+qrun: queued task 0 in group heavy
+qrun: 1 line
+a job ran
+qrun: task 0 failed (exit 7), waited 0.3s, ran 0.3s, log ~/.cache/qrun/logs/20261231-023935.899183Z-0.log
+[exit 7]

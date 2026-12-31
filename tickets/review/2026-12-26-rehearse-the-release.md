@@ -35,16 +35,16 @@ steps have to be written so that nobody has to think on the day.
       pin of pueue, a file in qrun's folders or a request to the daemon changes) and that `SPOKEN` in `src/pueue.rs` keeps the older versions that still fit.
 - [x] "Two versions at once" in `docs/architecture.md` names all that a later version has to keep: also the eight rows of the table in
       `docs/research/2026-12-27-what-0-2-0-fixes-for-good.md`, part 4, each checked against the code. `docs/releasing.md` links to it.
-- [ ] The release workflow was run by hand on `main` and is green. Its files were installed with `install.sh` on a clean macOS runner and in a clean Linux
+- [x] The release workflow was run by hand on `main` and is green. Its files were installed with `install.sh` on a clean macOS runner and in a clean Linux
       container, without Rust. In each, a first job ran, and `scripts/overlap-demo.sh` passed with the installed `qrun`.
-- [ ] On the macOS runner, a `qrun` with the quarantine mark of a browser download was started under a time limit, and the log says what happened. The README
+- [x] On the macOS runner, a `qrun` with the quarantine mark of a browser download was started under a time limit, and the log says what happened. The README
       agrees with it.
 - [ ] The same on both from the packaged crate (`cargo package`), built with and without `--locked`.
 - [ ] A workflow that is started by hand does this again with the public addresses, for `2026-12-26-publish-the-first-release.md`.
 - [x] The text of the draft release is written: what qrun is, how to install it, what it runs on. No list of commits.
 - [x] The repository is public with the MIT licence, seen without a login. A search of what a visitor sees finds no private names or
       home paths of a real person, and no secrets.
-- [ ] No tag was pushed, and nothing was published, by an agent.
+- [x] No tag was pushed, and nothing was published, by an agent.
 
 ## Notes
 
@@ -106,3 +106,35 @@ steps have to be written so that nobody has to think on the day.
   5. `gh run view TRY --log | grep -E 'is version|did not overlap|cargo install'`: each install, on both systems. `grep rust-objcopy` answers the ticket that was raised.
   6. A change outside `docs/`, `tickets/` and `STATUS.md` after that, also to the README, means steps 1 to 3 again on the new commit. That commit is the one to release.
 - 2026-12-31 (merger): the first half, approved, is on `main`. The ticket stays in progress; the second half, above, begins once `Try a release` is on GitHub.
+- 2026-12-31 (implementer, second half): read on GitHub, nothing started there. All three runs are of d3734411d352605d10b24b9326ab4567b3e301d7: Release 52885812317 (started by the push to `main`, not by hand, which is
+  the same workflow; the check for known security holes is in its first job), CI 52885812190, Try a release 52887907222 (green on its third try).
+  - **What the log of the trial shows**, line by line and not by its exit code. In each row a job ran (its output came back, and exit 7), and `qrun --version` said 0.2.0:
+
+    | Install | Alone | Two at once, directly | Two through qrun |
+    |---|---|---|---|
+    | `install.sh`, macos-26 | 3.2 s | 6.8 and 7.0 s, overlapped | 3.0 and 3.3 s, not |
+    | `install.sh`, debian:stable-slim | 2.8 s | 5.6 and 5.6 s, overlapped | 2.8 and 2.7 s, not |
+    | crate `--locked`, macos-26 | 3.1 s | 6.0 and 6.1 s, overlapped | 3.4 and 2.5 s, not |
+    | crate `--locked`, rust:slim | 3.8 s | 7.2 and 7.3 s, overlapped | 3.3 and 3.3 s, not |
+
+    "Without Rust" on the Mac means a `PATH` without it: the image of GitHub has a Rust. The container has none.
+  - **The crate without `--locked` was not tried there, although the step is green.** On both systems the second `cargo install` built nothing (0.80 s and 0.19 s) and put the same program in place again. The reason: cargo 1.101
+    keeps to the `Cargo.lock` of a folder also without `--locked`; cargo 1.99.1 on this Mac does not. Shown with a crate of one dependency and an old lock file, on both. So the first half's run on this Mac did build
+    with new dependencies (`Locking 293 packages`, thiserror 2.0.27), and its run in `rust:slim` did not (0.78 s): its line in the table above is wrong for the container.
+  - **Mended**: `clean-cargo` in `scripts/release` removes that `Cargo.lock` before the second time. `scripts/q run -g heavy -- gtimeout 600 scripts/release clean-cargo CRATE rust:slim`, with the crate packed from
+    d373441: exit 0 in 1 min 45 s. thiserror 2.0.24, then 2.0.28, `qrun` compiled both times, a job and the demo after each. That crate is the same as the one of the first half, file by file, but for the number of the commit.
+  - **Open: the crate without `--locked` on a clean Mac.** Its criterion stays open until a run shows it. The push of this branch starts `Release`, because `scripts/release` changed. Then
+    `gh workflow run try-release.yml -f release=RUN` with that new run (52885812317 would bring the old script), and in the log of `cargo install on macos-26` a line `Compiling qrun` after the second `cargo install`.
+    Best before the question goes to the human. If it is red, that is a fault in a dependency that only those meet who leave out the `--locked` of the README.
+  - **The quarantine mark**: on macOS 26.7.3 Gatekeeper was on (`assessments enabled`), `spctl` said `rejected`, and the marked `qrun --version` still ended with 0 after 1 second. That shows that the mark does not break the program, and that macOS did
+    not hold it back in a job of the runner. It does not show what a person sees who starts it in a terminal at a screen: the runner has nobody to answer a dialog, and may have rights that a terminal has not. Others report
+    "Not Opened" (`docs/research/2026-12-27-a-strangers-first-install.md`, part 1). So `docs/installing.md` says that macOS can refuse it, and the cure; the same step showed that `qrun` runs once `xattr -d` has taken the mark away.
+    The README offers no download with a browser, so it needs no change. If it did change, `cargo package` would pack another crate than the rehearsed one, and the rehearsal would begin again.
+  - **With the public addresses**: the workflow has that way (`-f release=0.2.0`), but it cannot be shown before the release. That criterion stays open here and is met by the second half of `2026-12-26-publish-the-first-release.md`.
+  - **Nothing is public**: `git ls-remote --tags origin` and `gh release list` print nothing, and the index of crates.io has no `qrun` (404).
+  - **The commit to release is d373441, by its number**, not the head after this branch. All that the human publishes was built from it and tried: the binaries, `install.sh`, the crate. The head would have a number that nobody knows yet, and needs
+    all three runs again. The mended script is not in the crate or the binaries. For the human it is one number to copy either way. What lands on `main` later cannot get into the release.
+    The steps are read on `main`; the tag has the same `check-draft`.
+  - Transcripts for the review pack: `milestones/3-released/media/`, `install-` and `overlap-`, each for macOS and Linux.
+  - Checks: `cargo test --test docs --test release`, exit 0, the tests in 6 s; `sh -n scripts/release`: clean. The full suite was not run.
+  - The log of the runner has no warning about `rust-objcopy`: noted in `2026-12-31-a-warning-when-cargo-install-strips-on-macos.md`.

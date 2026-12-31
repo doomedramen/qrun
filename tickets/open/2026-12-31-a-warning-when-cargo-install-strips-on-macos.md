@@ -19,7 +19,7 @@ The `qrun` that is built works. A stranger may take the warning for a failure.
 
 ## Acceptance criteria
 
-- [ ] It is known whether a fresh toolchain on a Mac does this too: the log of `cargo install on macos-26` in a run of `Try a release` shows it.
+- [x] It is known whether a fresh toolchain on a Mac does this too: the log of `cargo install on macos-26` in a run of `Try a release` shows it.
 - [ ] If it does, [installing](../../docs/installing.md) says in a line that it is harmless, or `Cargo.toml` avoids it if that costs nothing. If not, this is closed with the reason.
 
 ## Notes
@@ -29,3 +29,5 @@ The `qrun` that is built works. A stranger may take the warning for a failure.
 ## Log
 
 - 2026-12-31: filed while rehearsing the release.
+- 2026-12-31 (implementer of the rehearsal): it does not. The log of `cargo install on macos-26` in run 52887907222 builds the crate with `--locked` and has no `rust-objcopy` and no warning about stripping. What is left is to close this
+  with that reason.

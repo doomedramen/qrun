@@ -1,0 +1,13 @@
+The overlap demo with the qrun that install.sh had just installed, on a fresh Mac of GitHub (macOS 26.7.3, Apple silicon, 3 cores), with a PATH that has no Rust.
+The same run as in install-macos.txt, right after the first job. Real output, 31 December 2026.
+
+$ scripts/overlap-demo.sh ~/.local/bin/qrun
+One run keeps all 3 cores busy. Alone it takes 3.2s.
+run       start         end           duration
+direct 1  02:44:44.825  02:44:51.696  6.8s
+direct 2  02:44:44.831  02:44:51.839  7.0s
+qrun 1    02:44:55.957  02:44:59.030  3.0s
+qrun 2    02:44:52.330  02:44:55.693  3.3s
+direct: the two runs overlapped
+qrun: the two runs did not overlap
+[exit 0]

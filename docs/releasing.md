@@ -23,7 +23,7 @@ The loop does this, on the commit that is to be released, before it asks you for
 1. `gh workflow run release.yml` and `gh workflow run ci.yml`. A push that changed the release files has started the first one already.
 2. `gh run list --limit 5` shows the numbers of the runs, and `scripts/ci look RUN` has to end with exit code 0 for both.
 3. `gh workflow run try-release.yml -f release=RUN`, with the number of the run of `Release`. `scripts/ci look` says 0 for this one too. On the Mac, what the step `Start a qrun that a browser
-   downloaded` printed has to fit the README.
+   downloaded` printed has to fit [installing](installing.md#a-download-with-a-browser-on-macos).
 4. The tests on macOS and Linux, and every other check in [checks](checks.md), have passed.
 
 If one is red, nothing is lost: the fault is mended on `main`, and the rehearsal begins again with the new commit. The question to you then names the commit.

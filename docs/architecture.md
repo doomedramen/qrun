@@ -438,8 +438,10 @@ It adds what the release workflow does not try: that one runs the demo with the 
 is found as a command, with the user's own folders and queue, on a Mac with Apple silicon and in a container:
 
 - `install.sh on ...`: without Rust, in Debian (`scripts/release clean-install`). Then a job and `scripts/overlap-demo.sh`. On the Mac it also starts a `qrun` with the quarantine mark of a
-  browser download and gives it a minute (`quarantine`). That step fails only if it could not try. Whether the README fits what macOS did has to be read in its log.
-- `cargo install on ...`: with `--locked` and then without, which takes the newest dependencies, in `rust:slim` (`clean-cargo`). After each a job and the demo.
+  browser download and gives it a minute (`quarantine`). That step fails only if it could not try. Whether [installing](installing.md#a-download-with-a-browser-on-macos) fits what macOS did has to be
+  read in its log. On 2026-12-31 the runner started the marked `qrun` within a second, although `spctl` rejected it. That does not show what a person at a screen sees.
+- `cargo install on ...`: with `--locked` and then without, which takes the newest dependencies, in `rust:slim` (`clean-cargo`). After each a job and the demo. For a crate in a folder the step
+  removes `Cargo.lock` before the second time, because cargo 1.101 keeps to it there even without `--locked`. The log has to say `Compiling` after both.
 
 These three steps of `scripts/release` install for the user and use the user's queue. So they refuse to run anywhere but on a runner of GitHub, or in a container that they start themselves:
 `scripts/release clean-install FOLDER debian:stable-slim`.

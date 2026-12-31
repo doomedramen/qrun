@@ -1,0 +1,13 @@
+The overlap demo with the qrun that install.sh had just installed, on Linux, in a fresh container (debian:stable-slim, x86-64, 4 cores) that has no Rust and no network.
+The same run as in install-linux.txt, right after the first job. Real output, 31 December 2026.
+
+$ scripts/overlap-demo.sh ~/.local/bin/qrun
+One run keeps all 4 cores busy. Alone it takes 2.8s.
+run       start         end           duration
+direct 1  02:39:42.211  02:39:47.879  5.6s
+direct 2  02:39:42.211  02:39:47.862  5.6s
+qrun 1    02:39:51.214  02:39:54.046  2.8s
+qrun 2    02:39:48.194  02:39:50.992  2.7s
+direct: the two runs overlapped
+qrun: the two runs did not overlap
+[exit 0]

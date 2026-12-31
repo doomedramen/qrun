@@ -391,6 +391,8 @@ clean_cargo() {
         set -- --path "$tmp/qrun-$version"
     fi
     for lock in --locked ""; do
+        # From a folder, cargo 1.101 keeps to its Cargo.lock without --locked too.
+        [ -n "$lock" ] || rm -f "$tmp/qrun-$version/Cargo.lock"
         echo "cargo install $lock $*"
         cargo install --force $lock "$@"
         first_use

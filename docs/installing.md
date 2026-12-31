@@ -2,6 +2,11 @@
 
 What the [README](../README.md) leaves out about installing qrun, and about the background process that runs the jobs, its daemon.
 
+## A download with a browser on macOS
+
+macOS marks what a browser downloads, and `qrun` is not signed with a paid Apple account, so macOS can refuse to open a `qrun` from an archive that you downloaded that way. In the unpacked folder,
+`xattr -d com.apple.quarantine qrun` takes the mark away. The two ways to install in the README leave no such mark.
+
 ## The daemon
 
 It is the daemon of [pueue](https://github.com/Nukesor/pueue), built into qrun and private to it: a pueue you use yourself is left alone. The first command that needs it
