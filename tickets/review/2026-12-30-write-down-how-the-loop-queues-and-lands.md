@@ -44,9 +44,13 @@ Yes to all five points, 1a included. (The human's "Yes" in chat on 2026-12-31 to
 
 ## Acceptance criteria
 
-- [ ] What was answered with yes stands in `.loop/local.md`. The prefix in `.loop/config.toml`, "Dogfooding" in the architecture and `docs/checks.md` agree with it, and a decision record names the human.
+- [x] What was answered with yes stands in `.loop/local.md`. The prefix in `.loop/config.toml`, "Dogfooding" in the architecture and `docs/checks.md` agree with it, and a decision record names the human.
 - [ ] Measured again at the next tune-up: the mean wait of a full suite, the full suites for each closed ticket (2.9 on the Mac now), and the share that fails.
 
 ## Log
 
 - 2026-12-30: filed by the tune-up.
+- 2026-12-31: all five points are in `.loop/local.md`. The prefix in `.loop/config.toml` is `scripts/q run -g qrun-mac --`; "Dogfooding" and `docs/checks.md` agree. [Decision](../../docs/decisions/2026-12-31-the-loop-has-queue-groups-of-its-own-and-lands-in-stacks.md), which also changes a part of
+  that of 2026-12-24 on dogfooding. Details that the answer left open: a suite still counts as "on the same commit" if only files of point 3 changed after it (else the log entry itself would undo it), and `README.md` and `SECURITY.md` are not files of point 3, so this branch
+  itself needs the full checks before the merge.
+- The second criterion stays open: it needs the numbers of the next tune-up.

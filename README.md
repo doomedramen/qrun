@@ -181,7 +181,8 @@ So an agent makes one call and stays with it, or ends its turn if its harness wa
 qrun is tested on macOS (Apple silicon and Intel) and Linux (x86-64 and ARM). Windows is not supported.
 
 **Upgrade** with the install command, also while jobs run: they go on. Then replace the block in your `AGENTS.md`
-([how](https://github.com/doomedramen/qrun/blob/main/docs/agents.md#the-block-in-agentsmd)).
+([how](https://github.com/doomedramen/qrun/blob/main/docs/agents.md#the-block-in-agentsmd)). What your scripts can rely on in later versions is in
+[Using qrun](https://github.com/doomedramen/qrun/blob/main/docs/using.md#what-stays-the-same).
 
 **Remove** it once `qrun status` says `qrun: queue empty`. The first line stops the background process:
 
@@ -209,6 +210,8 @@ has the rest: permissions on macOS, what a logout does, and qrun in containers.
 
 Open an [issue](https://github.com/doomedramen/qrun/issues) with the version, the system and the steps, and nothing private from the project you found it in. An
 agent asks its human before it posts.
+
+A security hole does not belong in a public issue: [how to report it](https://github.com/doomedramen/qrun/blob/main/SECURITY.md).
 
 ## What the agents are told
 

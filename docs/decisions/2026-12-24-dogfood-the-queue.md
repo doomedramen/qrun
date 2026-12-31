@@ -5,7 +5,7 @@
 | Date | 2026-12-24 |
 | Made by | human |
 | Ticket | 2026-12-24-dogfood-queue-wrapper.md |
-| Status | accepted |
+| Status | accepted; that heavy jobs of the loop never overlap with those of other projects ("Consequences") is changed by 2026-12-31-the-loop-has-queue-groups-of-its-own-and-lands-in-stacks.md: full suites run in groups of their own, beside them |
 
 ## Decision
 

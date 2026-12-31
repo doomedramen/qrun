@@ -37,8 +37,10 @@ which check runs where, or costs money, and that is yours to say (L17).
 
 ## Acceptance criteria
 
-- [ ] The workflows do what was answered, `docs/checks.md` lists each check that moved ("Moved or dropped"), and a decision record names the human.
+- [x] The workflows do what was answered, `docs/checks.md` lists each check that moved ("Moved or dropped"), and a decision record names the human.
 
 ## Log
 
 - 2026-12-30: filed while working on `2026-12-30-a-red-ci-on-main-means-a-fault.md`.
+- 2026-12-31: 1a, 2a and 3a, so no workflow changes and no check moved. Read again: `ci.yml` has `macos-latest` and no `paths`, `repeat.yml` repeats up to eight tries, and `docs/checks.md`, `docs/releasing.md` and "A red run" in the architecture say the same. `docs/checks.md` notes that it was
+  asked. [Decision](../../docs/decisions/2026-12-31-the-checks-stay-while-github-has-too-few-macs.md).

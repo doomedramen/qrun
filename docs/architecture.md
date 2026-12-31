@@ -546,8 +546,8 @@ stands in `deny.toml` with its reason.
 
 ## Dogfooding
 
-The loop that builds qrun queues its heavy commands with `scripts/q run -g heavy -- CMD`
-([decision](decisions/2026-12-24-dogfood-the-queue.md)). `scripts/q` is a POSIX shell
+The loop that builds qrun queues its heavy commands with `scripts/q run -g qrun-mac -- CMD`, and the test suite on Linux in the group `qrun-linux`
+([dogfooding](decisions/2026-12-24-dogfood-the-queue.md), [the groups](decisions/2026-12-31-the-loop-has-queue-groups-of-its-own-and-lands-in-stacks.md)). `scripts/q` is a POSIX shell
 script that picks the tool on every call. It takes only `run`, and it adds nothing to the
 output and the exit code of the tool.
 
@@ -557,8 +557,8 @@ output and the exit code of the tool.
 2. That qrun runs directly: `QRUN run ARGS...`. With neither: one line on stderr, exit 125.
 
 The built and the installed qrun use the same daemon, that of the machine's user, unless
-`QRUN_HOME` is set ([where data lives](#where-data-lives)). So there is one queue, and
-the jobs of this loop take turns with those that other projects queue in the same group. A
+`QRUN_HOME` is set ([where data lives](#where-data-lives)). So there is one daemon for all projects.
+The two groups are the loop's own, each with a limit of 1: its suites take turns with each other, and can run beside a job that another project has in `heavy`. A
 job is cancelled with the built `qrun cancel ID` and the id that `run` printed.
 
 `tests/q.rs` runs the script with stand-ins for the built and the installed qrun in a

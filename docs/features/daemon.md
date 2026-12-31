@@ -68,9 +68,8 @@ qrun runs jobs through a daemon of its own, which is pueue's daemon compiled int
   ([Finding](../research/2026-12-24-macos-protected-folders.md).)
 - The same holds for screen recording, and very likely for input monitoring and accessibility: the system asks about `qrun`, and
   once the user allows it, every job of every caller has the permission. Who does not want that denies it and runs the program outside the
-  queue; then the program or app that it is started from counts. OPEN: whether a job can ask to be counted as its own program
-  ([ticket](../../tickets/needs-input/2026-12-26-a-flag-for-the-jobs-own-permission.md),
-  [finding](../research/2026-12-26-permission-for-the-jobs-own-program.md)).
+  queue; then the program or app that it is started from counts. A flag with which a job is counted as its own program is decided, but not built
+  ([decision](../decisions/2026-12-31-a-job-asks-macos-in-its-own-name-by-a-flag.md)).
 
 ## How it is launched
 
@@ -422,7 +421,8 @@ socket, so it works where a sandbox closes just the files.
 
 A sandboxed agent that can reach the daemon's socket can do the same. In Codex with
 network access on, nobody has to allow that ([Agents and sandboxes](../agents.md) says so). The daemon's directory
-has mode 0700, which keeps out other users, but not an agent that runs as the same user.
+has mode 0700, which keeps out other users, but not an agent that runs as the same user. qrun does not refuse such a caller
+([decision](../decisions/2026-12-31-sandboxed-callers-are-not-refused.md)).
 
 ## When the daemon goes away
 

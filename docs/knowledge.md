@@ -98,8 +98,8 @@ Chosen 2026-12-24, for milestone 2, as a study only
 ([decision](decisions/2026-12-24-review-pack-recommendations.md), 8). A sandboxed agent that can reach
 the daemon's socket can run commands outside its sandbox, and in Codex with network access on nobody has
 to allow that. Studied: it can, which helps on macOS and hardly on Linux
-([finding](research/2026-12-24-refusing-sandboxed-callers.md)). The human decides on the result before
-anything is built.
+([finding](research/2026-12-24-refusing-sandboxed-callers.md)). Decided 2026-12-31: qrun refuses none, and nothing is built
+([decision](decisions/2026-12-31-sandboxed-callers-are-not-refused.md)).
 
 ### Two exceptions for Gemini CLI
 
@@ -183,6 +183,13 @@ group, and `--for 1h` ends it by itself, so that a forgotten pause does not hold
 the queue is paused. For people only, like `bump`: the block for agents does not name it.
 ([Ticket](../tickets/draft/2026-12-29-pause-and-resume-the-queue.md).)
 
+### Refuse a job that is only `cd` or the like
+
+Chosen 2026-12-31, for the next version ([decision](decisions/2026-12-31-a-job-that-is-only-cd-is-refused.md)). `qrun run -- cd web && ./bench.sh` queues only `cd web`; the shell
+runs the benchmark outside the queue, and qrun has said `ok (exit 0)`. qrun will refuse a command that is only `cd`, `pushd`, `export`, `set`, `ulimit` or `umask` with its arguments, with exit 125 and a line that shows the
+right form. That also stops the `&&`. `cargo build && ./bench` cannot be seen by qrun, so the docs warn in any case.
+([Ticket](../tickets/open/2026-12-31-refuse-a-job-that-is-only-cd.md); [finding](research/2026-12-30-a-first-job-in-an-ordinary-project.md), part 1.)
+
 ## Out of scope
 
 ### Using a pueue the user has installed
@@ -248,7 +255,7 @@ Wanted by the human, but not as work of milestone 3.
 
 ### New features
 
-Not wanted before hardening and release (2026-12-24). The two below are the first that are named.
+Not wanted before hardening and release (2026-12-24). Those below are the first that are named.
 
 ### A result says when something else ran beside the job
 
@@ -273,6 +280,11 @@ such a job starts only when no ordinary job waits. pueue's priorities do that, t
 one that already runs is not interrupted. Until then a pueue client of the same version can still swap two queued
 jobs, if it is given qrun's queue with `-c`; that is not supported.
 ([Finding](research/2026-12-24-what-names-the-queue.md), part 3.)
+
+### A job can ask macOS for a permission in its own name
+
+Chosen 2026-12-31, for after the release ([decision](decisions/2026-12-31-a-job-asks-macos-in-its-own-name-by-a-flag.md)). By a flag, so that a yes to screen recording holds for the job's own program and not for every
+job. All other jobs stay as they are. ([Ticket](../tickets/open/2026-12-26-a-flag-for-the-jobs-own-permission.md); [finding](research/2026-12-26-permission-for-the-jobs-own-program.md).)
 
 ## Ideas
 
@@ -356,14 +368,6 @@ An agent that edits its code and runs the same command again while the old job r
 and the report looks like that of a new job. For a `run` that was attached to a running job the result line could say it again: `ok (exit 0), began 3m05s before this call, waited ...`.
 About 8 tokens, only in that case. The price: the line that agents and scripts read gets one more form, so it is better decided before the release than after. It does not help `submit` with a later `wait ID`, which
 does not know who asked. Not tried. ([Finding](research/2026-12-30-a-shared-job-and-later-edits.md), part 3.)
-
-### PROPOSED: refuse a command that does nothing as a job, such as `cd`
-
-`qrun run -- cd web && ./bench.sh` queues only `cd web`; the shell runs the benchmark outside the queue, and qrun has said `ok (exit 0)`. qrun could refuse a command that is nothing but `cd`, `pushd`,
-`export`, `set`, `ulimit` or `umask` with its arguments, with exit 125 and a line such as `qrun: "cd" alone does nothing as a job; what stands behind && is not queued: use -C DIR, or sh -c '...'`. The
-refusal also stops the `&&`, so the benchmark does not run. For it: a [script on standard input](decisions/2026-12-29-a-script-on-standard-input-is-refused.md) is refused for the same reason, and
-a call that works in 0.2.0 is harder to turn into an error later. Against it: `cargo build && ./bench` cannot be seen by qrun at all, so the docs have to warn in any case.
-([Finding](research/2026-12-30-a-first-job-in-an-ordinary-project.md), part 1.)
 
 ### A scheduler of our own in place of pueue
 

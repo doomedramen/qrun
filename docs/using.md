@@ -212,3 +212,25 @@ own, and qrun says so. To keep a trial apart, or in a sandbox that can write onl
 `QRUN_HOME` belongs in a folder that only you can write to, such as one in your home folder. In `/tmp` another user can make the folder before you, and whoever owns it
 could run commands as you. So qrun refuses a folder that belongs neither to you nor to root: one line, exit 125. The easiest is a path that does not exist yet: qrun
 makes the folder, and closes it to others.
+
+## What stays the same
+
+Scripts can rely on this, from 0.2.0 on:
+
+- **The commands and options** under [Commands](#commands), and that `submit` prints only the ID on stdout.
+- **The [exit codes](#exit-codes).**
+- **The fields of the JSON**, by name and meaning. Times are in seconds:
+
+  | Where | Fields |
+  |---|---|
+  | `status --json`, a list with an object for each queued or running job | `id`, `group`, `state` (such as `queued` or `running`), `waited_s`, `ran_s` (0 while it is queued), `dir`, `command` |
+  | the `.json` beside a [saved log](#logs-and-results) | `id`, `group`, `command`, `dir`, `created_at` (in UTC), `result` (the word in the result line), `exit` (the exit code), `reason` (why a job was `not started`, else null), `waited_s`, `ran_s`, `log` (the path, null if there is none) |
+- **The three variables** under [Settings](#settings), and the [config file](#groups).
+- **The places**: `~/.config/qrun/config.toml`, `~/.cache/qrun/logs/` with the names of the files in it, and `~/.local/state/qrun/`; in `QRUN_HOME`, `logs/` and `daemon/`. What is inside `~/.local/state/qrun/` and `daemon/` is qrun's own and no part of this.
+- **The block for agents**: whatever that of 0.2.0 or of a later version tells an agent to do goes on working.
+
+If one of these has to change, the second number of the version goes up, as from 0.2 to 0.3, and the notes of that release say so first. New commands, options, fields, states and result words can come
+with any version.
+
+Everything else can change with any version, above all the text for people and agents: the table of `status`, the result line, notes and errors. So a script takes the exit code and the JSON. A newer Rust
+can be needed to build any new version.

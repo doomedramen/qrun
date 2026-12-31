@@ -10,12 +10,16 @@ of the loop never replaces this file, and the human may edit it at any time.
 - L9 (heavy commands go through the queue): here, the queue is this project's own
   tool. The project dogfoods
   ([decision](../docs/decisions/2026-12-24-dogfood-the-queue.md)): the prefix in
-  `.loop/config.toml` is `scripts/q run -g heavy --`, run from the root of your
-  worktree. `scripts/q` uses the `qrun` built from `main` when it works, and the `qrun`
+  `.loop/config.toml` is `scripts/q run -g qrun-mac --`, run from the root of your
+  worktree. The suite on Linux goes into the group `qrun-linux`:
+  `scripts/q run -g qrun-linux -- orb -m qrun-linux bash -lc '...'`. Each of the two has a limit of 1, and no full suite of the loop
+  runs in `heavy`, where the jobs of the human's other projects wait. The price: a suite can run beside such a job
+  ([decision](../docs/decisions/2026-12-31-the-loop-has-queue-groups-of-its-own-and-lands-in-stacks.md), also for the four rules that name the human's yes of 2026-12-31).
+  `scripts/q` uses the `qrun` built from `main` when it works, and the `qrun`
   on `PATH` when it does not ([how it picks](../docs/architecture.md#dogfooding)). Both
   use the same daemon, so there is one queue. Cancel a job with the built
   `qrun cancel ID` (`target/release/qrun` in the main checkout). `ID` is the number that
-  `run` printed when it started: `qrun: queued task ID in group heavy`, or `attached to task ID`
+  `run` printed when it started: `qrun: queued task ID in group qrun-mac`, or `attached to task ID`
   when the same command was already in the queue.
 - Every role: that one daemon serves every project on this machine. Never stop it, never
   restart it, and try nothing out on it. A trial gets a `QRUN_HOME` of its own, and with
@@ -38,6 +42,16 @@ of the loop never replaces this file, and the human may edit it at any time.
 
   If a step fails, the merger stops there, says so in its report and files a P1 ticket. The installed
   `qrun` then stays as it was. If it was the build that failed, `scripts/q` falls back to it by itself.
+- L11 and every brief, for a branch that changes only files in `docs/`, `tickets/`, `milestones/` and `.loop/`, or `STATUS.md` and `ROADMAP.md` (the human's yes of 2026-12-31): it needs
+  `cargo test --test docs` and no other check, from the implementer, the reviewer and the merger. If it changes `docs/using.md`, it needs `cargo test --test integration` too, which reads that page. `README.md` and
+  `SECURITY.md` are not in this list.
+- Reviewer brief, step 3 (the human's yes of 2026-12-31): do not repeat a full suite that passed on the same commit. The implementer writes the task number and the commit into the ticket log. Look the result up with
+  `target/release/qrun wait ID --tail 5` in the main checkout: the first line names the command, the last one the result. Commits after that one count as the same only if
+  they change nothing but files of the rule above. Run the ticket's own tests yourself, also without the change, to see them fail. If there is no such result, run the suite.
+- Merger brief and orchestrator (the human's yes of 2026-12-31): several approved branches may land together. Stack them, each rebased onto the one before, and run the checks once on top, on each system. If a check fails,
+  land the branches one by one, each with its own checks. The merger's suite is never left out, unless every branch falls under the rule for docs above.
+- Merger brief, after the push (the human's yes of 2026-12-31): look at the last finished CI run of `main`, with `gh run list --branch main` and `scripts/ci look ID` ([a red run](../docs/architecture.md#a-red-run)). Do not wait for the run
+  of your own push. A failed test gets a ticket. A run that only got no machine is started again by itself; if that has given up, `gh run rerun ID --failed`.
 - Every role: a failure that looks like the queue's own fault (exit 125, a job lost,
   a wrong exit code, two heavy jobs overlapping) is a finding about this project. File
   a P1 ticket with the exact command and output, then rerun the command with the `qrun`
@@ -51,10 +65,10 @@ of the loop never replaces this file, and the human may edit it at any time.
   `to review; point 2 is overturned by <file>`, with a few words on what holds now. The rest of it still holds, and only
   that is accepted at the gate. Whoever writes the newer record adds this to the older one, in the same branch. Nothing
   else in the older record changes.
-- Every role: a queued job holds up every other agent on the machine, so keep it under 5
+- Every role: a queued job holds up every other agent that waits in its group, so keep it under 5
   minutes. To show that a fault is gone, repeat the one test for as many rounds as fit in
   that time, and prefer a test that provokes the fault directly over more rounds. Give it a limit of its own, because a test that hangs ends by itself
-  never: on 2026-12-27 one held the queue for 7 hours. `scripts/q run -g heavy -- gtimeout 600 cargo test`, and on Linux
+  never: on 2026-12-27 one held the queue for 7 hours. `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`, and on Linux
   `timeout 600` inside the `bash -lc`.
 - Every role: from the moment your test run starts until it has ended, build nothing in the same worktree, also no `cargo build` or
   `cargo test --no-run`. The tests start `target/debug/qrun` over and over, and a build replaces it. Tried on 2026-12-29 with one test: a command that starts

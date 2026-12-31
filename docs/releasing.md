@@ -168,6 +168,7 @@ The same steps. Before the rehearsal the loop also does this:
 
 - It sets the version in `Cargo.toml`, without `-dev`, and runs `cargo build`, which writes it into `Cargo.lock`.
 - It says in `scripts/release-notes.md` what is new for the people who use qrun, and first of all what works differently from before. That is the text of the release.
+- It checks the version number: if something changed that [Using qrun](using.md#what-stays-the-same) promises to keep, the second number goes up.
 - It takes the newest Rust for the binaries if there is a reason to (`RUSTUP_TOOLCHAIN`, [architecture](architecture.md#the-release-workflow)).
 - It tries the new version together with the last released one, on macOS and on Linux:
 

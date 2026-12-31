@@ -64,3 +64,4 @@ Option 1: leave it as it is. (The human's "Yes" in chat on 2026-12-31 to the sev
   `2026-12-26-study-permission-for-the-jobs-own-program.md`. The question here is about who may give qrun a job: an agent that its own
   harness (such as Codex) keeps in a sandbox, with few rights, can hand qrun a command, and qrun runs it with all of the user's rights.
   Should qrun turn such an agent away? The answer to one does not settle the other.
+- 2026-12-31: option 1, nothing is built. [Decision](../../docs/decisions/2026-12-31-sandboxed-callers-are-not-refused.md); `docs/knowledge.md` and `docs/features/daemon.md` ("Sandboxed agents") say that it is decided.

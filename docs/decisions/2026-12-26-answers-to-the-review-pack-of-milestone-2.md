@@ -5,7 +5,7 @@
 | Date | 2026-12-26 |
 | Made by | human |
 | Ticket | (review pack of milestone 2) |
-| Status | accepted |
+| Status | accepted; question 2, which it left open, is answered by 2026-12-31-sandboxed-callers-are-not-refused.md: qrun refuses none |
 
 ## Decision
 

@@ -43,6 +43,20 @@ With 1 and 2 alike:
 
 Option 1: by a flag, built after 0.2.0. (The human's "Yes" in chat on 2026-12-31 to the seven recommendations of the milestone 3 review pack.)
 
+## Acceptance criteria
+
+For option 1 ([decision](../../docs/decisions/2026-12-31-a-job-asks-macos-in-its-own-name-by-a-flag.md)):
+
+- [ ] `run` and `submit` take one flag, off by default. Its name is recorded in a decision, and `--help` says in one line what it does.
+- [ ] On macOS a job that is queued with it is its own responsible process: a test asks the system (`responsibility_get_pid_responsible_for_pid`) from inside a job, and gets the job's program with the flag and `qrun` without it.
+- [ ] Without the flag nothing changes. With it, exit code, output, `cancel`, the clean-up after the job and after a crash of the daemon are as for any other job, and the job does not inherit an ignored `SIGPIPE`. Each has a test.
+- [ ] A call with the flag never attaches to an unfinished job without it, because that one would ask as `qrun`.
+- [ ] If macOS does not have the function any more, the job runs as without the flag, and a line on stderr or in the log says so.
+- [ ] What the flag does on Linux, where nothing asks, is settled by the decision procedure and written down.
+- [ ] A job that waits in the queue while qrun is upgraded still starts.
+- [ ] The docs for people (`docs/installing.md`, "Permissions on macOS", and the README if it names the case) and `docs/features/daemon.md` say when to use it, and what "With 1 and 2 alike" above says of scripts, tools of Apple and programs that are built anew.
+- [ ] A real dialog has been seen once with the name of the job's program. This needs the human at the screen: if they are not there, the rest is finished and this one item goes to `tickets/needs-input/`.
+
 ## Notes
 
 - The finding, with what was tried and the helper's source: `docs/research/2026-12-26-permission-for-the-jobs-own-program.md`.
@@ -52,3 +66,4 @@ Option 1: by a flag, built after 0.2.0. (The human's "Yes" in chat on 2026-12-31
 ## Log
 
 - 2026-12-26: filed from the research turn on `2026-12-26-study-permission-for-the-jobs-own-program.md`.
+- 2026-12-31: acceptance criteria for option 1 written, after the human's answer.

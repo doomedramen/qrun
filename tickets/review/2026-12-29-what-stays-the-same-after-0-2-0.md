@@ -47,3 +47,6 @@ Option 1: a short section in `docs/using.md`, linked from the README. (The human
 ## Log
 
 - 2026-12-29: filed by the research turn on CLI release practice.
+- 2026-12-31: option 1 done. "What stays the same" in `docs/using.md`, linked from the README; a line in `docs/releasing.md`; [decision](../../docs/decisions/2026-12-31-what-stays-the-same-is-promised-in-public.md). Checked before it was written: commands and
+  options against `src/main.rs`, the fields and their meaning against `src/cmd.rs` and a trial with a `QRUN_HOME` of its own (`status --json` and a saved `.json`), codes, variables, config and places against `src/` and the architecture. `src/` is the same as in the commit to be
+  released (`git diff --stat d373441 main -- src` is empty), so all of it is true of 0.2.0. The promise about blocks begins with that of 0.2.0. Its test is `tickets/open/2026-12-31-a-test-keeps-the-calls-of-the-0-2-0-block-working.md`.

@@ -32,3 +32,5 @@ Option 1: GitHub's private reporting. The human switches it on; an agent writes 
 ## Log
 
 - 2026-12-29: filed from the bug hunt before the first release (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`).
+- 2026-12-31: option 1 done as far as an agent can: `SECURITY.md`, linked from the README, and a [decision](../../docs/decisions/2026-12-31-security-holes-are-reported-through-github.md). It says what to do if "Report a vulnerability" is not shown, so it is true before the human switches
+  the reporting on. **Still to do by the human**: repository Settings, "Advanced Security", "Private vulnerability reporting".
