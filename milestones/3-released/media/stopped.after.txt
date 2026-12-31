@@ -1,0 +1,22 @@
+A harness stops a wait after 2 seconds (gtimeout stands for the harness). Then somebody looks at the queue, the log and the result.
+On macOS 27.2 (Apple M2 Pro). Before: commit fd9424b, the end of milestone 2. After: the qrun of main at 3ec50ac, which is also the installed one.
+Real output, 31 December 2026, in a queue of its own. [exit N] is the exit code of the command above it. Test folders and the home folder are written as ~.
+
+$ gtimeout 2 qrun run -- sh -c "sleep 7; echo done"    # the harness stops the wait
+qrun: queued task 1 in group heavy
+qrun: stopped waiting; task 1 goes on: qrun wait 1 prints its result, qrun cancel 1 ends it
+[exit 124]
+$ qrun status </dev/null
+  ID GROUP STATE   WAITED    RAN PROJECT DIR       COMMAND
+   1 heavy running   0.0s   2.0s shop    .         (nobody waits) sh -c 'sleep 7; echo done'
+   2 heavy queued    0.0s      - shop    fix-login cargo bench
+[exit 0]
+$ qrun log 1 </dev/null
+qrun: task 1 is still running; this is a copy of its output so far
+~/q/logs/20261231-042221.775108Z-1.log
+[exit 0]
+$ qrun wait 1 </dev/null
+qrun: 1 line
+done
+qrun: task 1 ok (exit 0), waited 0.0s, ran 7.2s, log ~/q/logs/20261231-042221.775108Z-1.log
+[exit 0]

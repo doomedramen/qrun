@@ -162,4 +162,4 @@ This file keeps no list, so that it cannot go stale. Look in:
 |---|---|---|
 | 1. Agreed behaviour | signed off | [milestones/1-agreed-behaviour](milestones/1-agreed-behaviour/REPORT.md) |
 | 2. Hardened | signed off | [milestones/2-hardened](milestones/2-hardened/REPORT.md) |
-| 3. Released | in progress | |
+| 3. Released | ready for review; to publish it is the human's step | [milestones/3-released](milestones/3-released/REPORT.md) |

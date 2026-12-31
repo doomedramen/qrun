@@ -1,0 +1,8 @@
+qrun status --watch, one picture of it. It is drawn anew each second in the same place, here in a terminal of 80 columns.
+On macOS 27.2, the qrun of main at 3ec50ac, 31 December 2026. Real output, without the codes for the terminal.
+
+$ qrun status --watch
+2026-12-31 04:22:25
+  ID GROUP STATE   WAITED    RAN PROJECT DIR       COMMAND
+   1 heavy running   0.0s   4.1s shop    .         (nobody waits) sh -c 'slee…
+   2 heavy queued    2.1s      - shop    fix-login cargo bench

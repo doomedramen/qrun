@@ -1,0 +1,10 @@
+A variable in front of the command, with a space in its value.
+On macOS 27.2 (Apple M2 Pro). Before: commit fd9424b, the end of milestone 2. After: the qrun of main at 3ec50ac, which is also the installed one.
+Real output, 31 December 2026, in a queue of its own. [exit N] is the exit code of the command above it. Test folders and the home folder are written as ~.
+
+$ qrun run -- NAME='two words' printenv NAME
+qrun: queued task 1 in group heavy
+qrun: 1 line
+/bin/sh: NAME=two words: command not found
+qrun: task 1 failed (exit 127), waited 0.1s, ran 0.3s, log ~/q/logs/20261231-042211.534718Z-1.log
+[exit 127]
