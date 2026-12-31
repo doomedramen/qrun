@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- The docs for users and the block for agents say that what stands behind `&&` is not queued, that a job's environment, tokens included, is written to disk, and that a Linux desktop short of memory can end every job.
 - Folders in the daemon's `jobs/` that no daemon made are left alone, and the installer's advice follows `ZDOTDIR`.
 - Rare errors name their cause and cure, errors that send to `status` name `status --json`, and `--help` says what each argument is.
 - On macOS a daemon that was started outside the login session ends soon after its last job, so that the next one starts inside and jobs get the keychain and dialogs; until then `run` and `submit` say so.

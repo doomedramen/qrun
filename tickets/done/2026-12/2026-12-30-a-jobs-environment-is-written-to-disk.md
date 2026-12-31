@@ -1,6 +1,6 @@
 ---
 title: Tell users that the environment of a job, tokens included, is written to disk
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: docs
@@ -65,3 +65,4 @@ The daemon needs the variables to start the job later, so this is no fault of th
   - Cancelling a running job removes its variables at once too: `made-up-value-9` was in `daemon/state.json` while `sleep 30` ran, and in no file after `qrun cancel ID`, without a `wait`. Both docs say so.
   - The form for a job that fetches its token is `qrun run -- sh -c 'export TOKEN="$(cat FILE)"; CMD'`. From `sh`, `dash`, `bash` and `zsh`: a script saw 15 characters, `echo "${#TOKEN}"` in the command itself too, and
     the value was in no file below `QRUN_HOME`. The old form gave `[]` for a `$TOKEN` in the command.
+- 2026-12-31: closed by the merger. The docs for users and the block for agents say what stands behind `&&`, where a job's environment is written, and what a Linux desktop short of memory can end. Stack checked at 1e0c3b9: macOS 539 and Linux 547 passed, 0 failed. Review: approved.

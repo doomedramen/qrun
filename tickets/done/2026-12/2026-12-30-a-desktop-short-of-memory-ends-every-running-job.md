@@ -1,6 +1,6 @@
 ---
 title: Say that a Linux desktop short of memory can end the daemon and every running job
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: docs
@@ -51,3 +51,4 @@ Both running jobs were `killed (exit 137)`; the waiting one started the daemon a
   - Evidence: that of the finding (`cgroup.kill` by hand, 1 of 1, Ubuntu 24.04, systemd 255). Nothing was tried again, no lack of memory was provoked, and the real `systemd-oomd` is still not tried; the manual
     was not read again either, because the page could not be fetched.
   - Check for all three tickets of this branch: `cargo test --test docs`, 5 passed. No code changed here.
+- 2026-12-31: closed by the merger. The docs for users and the block for agents say what stands behind `&&`, where a job's environment is written, and what a Linux desktop short of memory can end. Stack checked at 1e0c3b9: macOS 539 and Linux 547 passed, 0 failed. Review: approved.

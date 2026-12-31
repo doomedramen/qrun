@@ -1,6 +1,6 @@
 ---
 title: Say that what stands behind && is not queued, and that Python holds its output back
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: docs
@@ -72,3 +72,4 @@ after the report, and the failure is not in the last 60 lines. With `python3 -u`
     The full suite was not run; that is left to the merger.
 - 2026-12-31: after the review, the point on the trap says "Not `qrun run -- cd DIR && CMD`" and that the script file itself is queued, and "on this machine" is back in the point on benchmarks. The block has
   596 words and 3,525 bytes now (578 and 3,450 on `main` before this ticket).
+- 2026-12-31: closed by the merger. The docs for users and the block for agents say what stands behind `&&`, where a job's environment is written, and what a Linux desktop short of memory can end. Stack checked at 1e0c3b9: macOS 539 and Linux 547 passed, 0 failed. Review: approved.
