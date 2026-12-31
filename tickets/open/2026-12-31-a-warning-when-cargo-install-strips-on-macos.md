@@ -1,7 +1,7 @@
 ---
 title: Find out whether cargo install warns about rust-objcopy on every Mac
 status: open
-milestone: 3. Released
+milestone: 4. After the release
 priority: P3
 area: release
 created: 2026-12-31
@@ -31,3 +31,4 @@ The `qrun` that is built works. A stranger may take the warning for a failure.
 - 2026-12-31: filed while rehearsing the release.
 - 2026-12-31 (implementer of the rehearsal): it does not. The log of `cargo install on macos-26` in run 52887907222 builds the crate with `--locked` and has no `rust-objcopy` and no warning about stripping. What is left is to close this
   with that reason.
+- 2026-12-31 (orchestrator): moved behind 0.2.0, as the human decided on 2026-12-30 for small tickets that a new user hardly meets.
