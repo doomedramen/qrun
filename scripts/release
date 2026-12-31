@@ -1,6 +1,6 @@
 #!/bin/sh
-# The steps of .github/workflows/release.yml, which can be run by hand too, all but the last. See "The release
-# workflow" in docs/architecture.md.
+# The steps of .github/workflows/release.yml, which can be run by hand too, all but "draft", and those of try-release.yml.
+# See "The release workflow" and "Trying a release" in docs/architecture.md.
 #
 #   scripts/release check-tag TAG            fails if TAG is not the version in Cargo.toml
 #   scripts/release build TARGET DIR         builds qrun and writes its archive and the checksum of that into DIR
@@ -10,8 +10,17 @@
 #   scripts/release installer DIR            writes install.sh for the four archives in DIR into DIR
 #   scripts/release try-installer DIR [IMAGE]   installs with it, or does so in a container of IMAGE
 #   scripts/release draft TAG DIR            makes the draft release on GitHub from the files in DIR
+#   scripts/release check-draft TAG          fails if the draft on GitHub is not ready to be published. It changes nothing
+#   scripts/release two-versions OLD NEW     tries two programs qrun on one queue, in both directions
 #
-# "try" and "try-installer" run in a container without cargo, bash and git, so they use only what BusyBox has too.
+# Only on a machine that is thrown away, because they install for the user and use the user's queue. FROM is a folder with
+# the files, or the number of a published version, which is then installed from its public address:
+#
+#   scripts/release clean-install FROM [IMAGE]   installs with install.sh, runs a job and the overlap demo
+#   scripts/release clean-cargo FROM [IMAGE]     the same with cargo install, with --locked and without
+#   scripts/release quarantine FROM              shows what macOS does with a qrun that a browser downloaded
+#
+# What runs in a container has no cargo, bash and git there, so it uses only what BusyBox has too.
 set -eu
 umask 022
 export LC_ALL=C
@@ -73,8 +82,8 @@ unpack() {
     [ "$("$qrun" --version)" = "qrun $version" ] || die "$archive has another version than $version"
 }
 
-# The daemon that `try` started, and what launchd keeps of it.
-stop_daemon() {
+# Ends the daemon whose folder is in $tmp.
+end_daemon() {
     daemon=
     read -r daemon 2>/dev/null <"$tmp/daemon/pueue.pid" || :
     case $daemon in 0* | *[!0-9]*) daemon= ;; esac # not a process id
@@ -84,6 +93,11 @@ stop_daemon() {
             sleep 1
         done
     fi
+}
+
+# The same, and takes away what launchd keeps of it.
+stop_daemon() {
+    end_daemon
     if [ -f "$tmp/daemon/launchd.plist" ]; then
         label=$(sed -n 's:.*<key>Label</key><string>\(.*\)</string>.*:\1:p' "$tmp/daemon/launchd.plist")
         uid=$(id -u)
@@ -96,11 +110,16 @@ stop_daemon() {
     fi
 }
 
-try() {
-    unpack
+# A queue in $tmp, which is gone at the end.
+own_queue() {
+    export QRUN_HOME="$tmp" QRUN_CONFIG="$tmp/none"
+    trap 'stop_daemon; rm -rf "$tmp"' EXIT
+}
+
+# Runs a job with $qrun.
+a_job() {
     code=0
-    said=$(QRUN_HOME="$tmp" QRUN_CONFIG="$tmp/none" "$qrun" run -- sh -c 'echo "a job ran"; exit 7' 2>&1) || code=$?
-    stop_daemon
+    said=$("$qrun" run -- sh -c 'echo "a job ran"; exit 7' 2>&1) || code=$?
     echo "$said"
     [ $code -eq 7 ] || die "the job ended with 7, and qrun with $code"
     case $said in
@@ -109,10 +128,19 @@ try() {
     esac
 }
 
-# In a container of image $1: this script with the arguments $3 and /files, which is the folder $2, and $4.
+try() {
+    unpack
+    own_queue
+    a_job
+}
+
+# In a container of image $1: this script with the arguments $3 and $4. The folder $2 is /files there. The rest are
+# more options for docker.
 in_container() {
-    docker run --rm --init --network none --name "qrun-trial-$$" -v "$PWD:/checkout:ro" -v "$2:/files:ro" "$1" \
-        sh /checkout/scripts/release "$3" "/files$4"
+    image=$1 files=$2 step=$3 argument=$4
+    shift 4
+    docker run --rm --init --name "qrun-trial-$$" "$@" -v "$PWD:/checkout:ro" -v "$files:/files:ro" "$image" \
+        sh /checkout/scripts/release "$step" "$argument"
 }
 
 # scripts/install.sh with the version and the checksums of the archives in $out.
@@ -147,8 +175,7 @@ try_installer() {
     mkdir "$tmp/home" "$tmp/bin"
     sh=$(command -v sh)
     qrun=$tmp/home/.local/bin/qrun
-    export QRUN_HOME="$tmp" QRUN_CONFIG="$tmp/none"
-    trap 'stop_daemon; rm -rf "$tmp"' EXIT
+    own_queue
     install_with "$PATH" "$out/install.sh" || die "$said"
     echo "$said"
 
@@ -200,6 +227,7 @@ draft() {
     check_tag "$tag"
     [ -n "${GH_REPO:-}" ] || die "GH_REPO is not set. Only the workflow makes a draft"
     installer | cmp - "$out/install.sh" || die "install.sh is not the one for these archives"
+    sed "s/@VERSION@/$version/g" scripts/release-notes.md >"$tmp/notes.md"
     cd "$out"
     set -- install.sh
     sum=$(sha256 install.sh)
@@ -224,10 +252,188 @@ $file sha256:${sum%% *}"
 
     # `gh release create --draft` neither looks for an older draft nor takes back one that it could not fill.
     delete_drafts
-    if ! gh release create "$tag" "$@" --draft --verify-tag --title "$version" --notes "" || ! is_complete "$want"; then
+    if ! gh release create "$tag" "$@" --draft --verify-tag --title "$version" --notes-file "$tmp/notes.md" || ! is_complete "$want"; then
         delete_drafts || echo "scripts/release: could not delete the draft either" >&2
         die "the draft could not be made with all its files"
     fi
+}
+
+# The files of the draft, compared with one another, and nothing on the way that would change them.
+check_draft() {
+    check_tag "$tag"
+    export GH_REPO="${GH_REPO:-doomedramen/qrun}"
+    runs=$(gh api "repos/$GH_REPO/actions/workflows/release.yml/runs?event=push&branch=$tag" \
+        --jq '.workflow_runs[] | select(.status != "completed") | .id')
+    [ -z "$runs" ] || die "wait: run $runs for $tag has not ended, and could replace the draft"
+    published=$(releases false)
+    [ -z "$published" ] || die "$tag is published already"
+    drafts=$(releases true)
+    case $drafts in
+        '') die "there is no draft for $tag" ;;
+        *[!0-9]*) die "there is more than one draft for $tag" ;;
+    esac
+    out=$tmp/draft
+    gh release download "$tag" --dir "$out"
+    # It fails if an archive or its checksum is missing or wrong.
+    installer >"$tmp/install.sh"
+    cmp "$tmp/install.sh" "$out/install.sh" || die "install.sh is not the one for these archives"
+    found=$(ls "$out" | wc -l)
+    [ "$found" -eq 9 ] || die "the draft has $((found)) files, and should have 9"
+    echo "The draft for $tag is the only one, and has all 9 files. Nobody else can see it yet."
+}
+
+# Fails unless "$@" ends with $1.
+ends_with() {
+    want=$1
+    shift
+    code=0
+    "$@" >"$tmp/said" 2>&1 || code=$?
+    [ $code -eq "$want" ] || die "$* ended with $code, and should have with $want: $(cat "$tmp/said")"
+}
+
+# Fails if the daemon was not started from the program $1.
+is_daemon_of() {
+    args=$(ps -o args= -p "$(cat "$tmp/daemon/pueue.pid")")
+    [ "$args" = "$1 daemon" ] || die "the daemon should be the one of $1, and is: $args"
+}
+
+# Queues with $1 a job that ends with $2 once the file go$2 is there, or after a minute.
+job_of() {
+    "$1" submit -- sh -c 'i=0; until [ -e "$0" ] || [ $i -eq 300 ]; do sleep 0.2; i=$((i + 1)); done; exit "$1"' "$tmp/go$2" "$2"
+}
+
+# The daemon of $1 with commands of $2, then a daemon of $2 on the queue that the one of $1 left, with commands of $1.
+two_versions() {
+    rm -rf "$tmp"
+    mkdir "$tmp"
+    running=$(job_of "$1" 3)
+    queued=$(job_of "$1" 4)
+    ends_with 0 "$2" status --json
+    [ "$(grep -o '"id":' "$tmp/said" | wc -l)" -eq 2 ] || die "$2 sees other jobs than $1: $(cat "$tmp/said")"
+    cancelled=$(job_of "$2" 5)
+    ends_with 0 "$2" cancel "$cancelled"
+    ends_with 130 "$1" wait "$cancelled"
+    : >"$tmp/go3"
+    ends_with 3 "$2" wait "$running"
+    : >"$tmp/go4"
+    ends_with 4 "$1" wait "$queued"
+    is_daemon_of "$1"
+    echo "The daemon of $1 works with the commands of $2"
+
+    running=$(job_of "$1" 6)
+    queued=$(job_of "$1" 7)
+    i=0
+    until "$1" status --json | grep -q '"running"' || [ $i -eq 50 ]; do sleep 0.2; i=$((i + 1)); done
+    end_daemon
+    : >"$tmp/go7"
+    ends_with 7 "$2" wait "$queued"
+    is_daemon_of "$2"
+    ends_with 137 "$2" wait "$running"
+    echo "The daemon of $2 goes on with the queue of $1"
+    : >"$tmp/go8"
+    last=$(job_of "$1" 8)
+    ends_with 8 "$1" wait "$last"
+    is_daemon_of "$2"
+    echo "The daemon of $2 works with the commands of $1"
+    stop_daemon
+}
+
+# GitHub sets the variable on its runners, and clean_in the same in a container.
+thrown_away() {
+    [ "${GITHUB_ACTIONS:-}" = true ] || die "$command is only for a machine that is thrown away"
+    ! command -v qrun || die "a qrun is here already"
+}
+
+# Runs the step in a container of image $1.
+clean_in() {
+    set -- "$1" --env GITHUB_ACTIONS=true
+    if [ ! -d "$from" ]; then
+        in_container "$1" "$tmp" "$command" "$from" "$2" "$3"
+    elif [ "$command" = clean-install ]; then
+        in_container "$1" "$from" "$command" /files "$2" "$3" --network none
+    else
+        in_container "$1" "$from" "$command" /files "$2" "$3"
+    fi
+}
+
+# What a newcomer does with the qrun that is installed now.
+first_use() {
+    qrun=$(command -v qrun) || die "the command qrun is not there"
+    [ "$("$qrun" --version)" = "qrun $version" ] || die "$qrun has another version than $version"
+    echo "$qrun is version $version"
+    a_job
+    scripts/overlap-demo.sh "$qrun"
+}
+
+clean_install() {
+    thrown_away
+    # The runners of GitHub have more.
+    PATH=/usr/bin:/bin:/usr/sbin:/sbin
+    ! command -v cargo || die "Rust is here"
+    if [ -d "$from" ]; then
+        QRUN_INSTALL_FROM=$from sh "$from/install.sh"
+    else
+        if ! command -v curl; then
+            apt-get -qq update
+            apt-get -qq install -y curl ca-certificates >"$tmp/said" 2>&1 || die "$(cat "$tmp/said")"
+        fi
+        curl -LsSf https://github.com/doomedramen/qrun/releases/latest/download/install.sh | sh
+    fi
+    PATH=$HOME/.local/bin:$PATH
+    first_use
+}
+
+clean_cargo() {
+    thrown_away
+    set -- qrun
+    if [ -d "$from" ]; then
+        tar -xzf "$from/qrun-$version.crate" -C "$tmp"
+        set -- --path "$tmp/qrun-$version"
+    fi
+    for lock in --locked ""; do
+        echo "cargo install $lock $*"
+        cargo install --force $lock "$@"
+        first_use
+    done
+}
+
+quarantine() {
+    [ "$(uname -s)" = Darwin ] || die "only macOS has the mark"
+    thrown_away
+    case $(uname -m) in arm64) target=aarch64-apple-darwin ;; *) target=x86_64-apple-darwin ;; esac
+    name=qrun-$version-$target
+    if [ -d "$from" ]; then
+        cp "$from/$name.tar.gz" "$tmp"
+    else
+        curl -fsSL -o "$tmp/$name.tar.gz" "https://github.com/doomedramen/qrun/releases/download/v$version/$name.tar.gz"
+    fi
+    # As Safari writes it. tar gives it to what it unpacks.
+    xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$tmp/$name.tar.gz"
+    tar -xzf "$tmp/$name.tar.gz" -C "$tmp"
+    qrun=$tmp/$name/qrun
+    echo "The mark of qrun: $(xattr -p com.apple.quarantine "$qrun")"
+    spctl --status || :
+    spctl --assess --type execute -vv "$qrun" || :
+
+    # Not with `wait`: macOS can hold a program back until somebody answers a dialog.
+    (
+        code=0
+        "$qrun" --version >"$tmp/said" || code=$?
+        echo "$code" >"$tmp/code"
+    ) 2>"$tmp/errors" &
+    i=0
+    until [ -s "$tmp/code" ] || [ $i -eq 60 ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+    if [ -s "$tmp/code" ]; then
+        echo "With the mark it ended with $(cat "$tmp/code") after $i seconds: $(cat "$tmp/said" "$tmp/errors")"
+    else
+        echo "With the mark it had not started after $i seconds"
+        pkill -9 -f "$qrun" || :
+    fi
+    xattr -d com.apple.quarantine "$qrun"
+    echo "Without the mark: $("$qrun" --version)"
 }
 
 unset CDPATH
@@ -243,12 +449,23 @@ case $command/$# in
         out=$(cd -- "$out" && pwd)
         ;;
     try/[12] | demo/1) archive=$(cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1") ;;
-    check-tag/1 | suite/1) ;;
+    check-tag/1 | check-draft/1 | suite/1) ;;
+    two-versions/2)
+        old=$(cd -- "$(dirname -- "$1")" && pwd -P)/$(basename -- "$1")
+        new=$(cd -- "$(dirname -- "$2")" && pwd -P)/$(basename -- "$2")
+        ;;
+    clean-install/[12] | clean-cargo/[12] | quarantine/1)
+        case $1 in
+            [0-9]*.[0-9]*.[0-9]*) from=$1 ;;
+            *) from=$(cd -- "$1" && pwd) ;;
+        esac
+        ;;
     *) usage ;;
 esac
 cd -- "$(dirname -- "$self")/.."
 version=$(sed -n 's/^version = "\([0-9A-Za-z.+-]*\)"$/\1/p' Cargo.toml)
 [ -n "$version" ] || die "found no version in Cargo.toml"
+[ -z "${from:-}" ] || [ -d "$from" ] || version=$from
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -262,7 +479,7 @@ case $command in
         ;;
     try)
         if [ $# -eq 2 ]; then
-            in_container "$2" "$(dirname "$archive")" try "/$(basename "$archive")"
+            in_container "$2" "$(dirname "$archive")" try "/files/$(basename "$archive")" --network none
         else
             try
         fi
@@ -279,9 +496,23 @@ case $command in
         installer >"$tmp/install.sh"
         cp "$tmp/install.sh" "$out"
         ;;
-    try-installer) if [ $# -eq 2 ]; then in_container "$2" "$out" try-installer ""; else try_installer; fi ;;
+    try-installer)
+        if [ $# -eq 2 ]; then in_container "$2" "$out" try-installer /files --network none; else try_installer; fi
+        ;;
     draft)
         tag=$1
         draft
         ;;
+    check-draft)
+        tag=$1
+        check_draft
+        ;;
+    two-versions)
+        own_queue
+        two_versions "$old" "$new"
+        two_versions "$new" "$old"
+        ;;
+    clean-install) if [ $# -eq 2 ]; then clean_in "$2"; else clean_install; fi ;;
+    clean-cargo) if [ $# -eq 2 ]; then clean_in "$2"; else clean_cargo; fi ;;
+    quarantine) quarantine ;;
 esac

@@ -213,18 +213,43 @@ For [the project](features/status.md#the-project) in `status`, a task that is in
 ## Two versions at once
 
 An installed qrun and a newer one can use the same daemon at the same time, and either may have
-started it ([daemon](features/daemon.md), "After an upgrade"). So the things they share keep
-their meaning from one version to the next: the lock file, the lock on the daemon's directory (a qrun from before 2026-12-29 does not know it, so the lock file is still taken, and first), `last-id`, `daemon.lock`, the form of a
-task's label, `QRUN_HOLDERS`, the names of the files in `waits/`, the names, contents and locks of the files in `waited/`, the names and contents of the files in `projects/`, the names of the folders in `jobs/` (`DirName` in `src/jobs.rs`; a daemon that does not know the name of the one before leaves its jobs running), the names and contents of the records there (`cancel`
-reads those of the running daemon, which removes the record of a job that has ended), on Linux also `place`, `folder`, `folder.ID` and `answer.folder.ID`, `locks` with the locks on the files in `task_logs/` that it stands for, `cancel` and `cancel.PGID` there (`src/place.rs`, `end_on_request` in `src/jobs.rs`), the variable `QRUN_FOLDER`, the names and fields of the saved files, the launchd label, the command line `qrun daemon` with the `HOME` and
-`QRUN_HOME` that it is given, the mark `QRUN_HOME_OF_USER` and, on Linux, `QRUN_DAEMON_DIR` (`src/lost.rs`), the working directory of the daemon, which is its folder, the command line `qrun detach-daemon` and the lines that it
-prints, and `qrun ` at the beginning of what `qrun --version` prints (a wait on Linux can start the qrun that has taken its place, `src/launch.rs`), and the two
-lines by which a command knows a job that could not be recorded (`not_recorded` in `src/jobs.rs`). A new field or file
-must be one that an older qrun can ignore. A new pueue version must read the queue file of the one
-before it. A qrun from before 2026-12-24 finds the queue by `HOME`. It shares the daemon of a newer one
-unless its `HOME` is not the user's folder in the user database; then it has a queue of its own. `SPOKEN` in `src/pueue.rs` lists the versions of `pueue-lib` whose daemon a command talks to;
-whoever moves the pin decides which older ones stay in it. An older command may still delete the
-`daemon.log` of a daemon that is alive but does not answer; the log is there again with the next daemon.
+started it ([daemon](features/daemon.md), "After an upgrade"). So what they share keeps its meaning from one version to the next. A new field or file must be
+one that an older qrun can ignore. `scripts/release two-versions OLD NEW` tries two of them on one queue ([when](releasing.md#a-later-version)).
+
+| What stays as it is | Who depends on it |
+|---|---|
+| **Places.** `~/.cache/qrun`, `~/.local/state/qrun`, and in `QRUN_HOME` `daemon/` and `logs/` | everything: another place is a second queue |
+| `~/.config/qrun/config.toml`: every value in `[groups]` is a whole number from 1 on | an older command ends with 125 otherwise. An option for a group needs a table of its own: unknown tables and names are ignored |
+| **Taking turns.** The lock file and the lock on the daemon's directory. A qrun from before 2026-12-29 does not know the second, so the lock file is still taken, and first | whoever queues a job, and the daemon that wants to end |
+| `last-id`, which every command that queues a job writes while it holds the lock | the next number. The daemon also sees by it whether a job came between two looks, before it ends as idle (`end_when_idle` in `src/daemon.rs`) |
+| `daemon.lock` with the process id in it | who the living daemon is, and whether there is one |
+| **The daemon's folder.** `socket` and `shared_secret` | every command, to reach the daemon |
+| `state.json`, by that name. A new pueue version must read the queue file of the one before it | the next daemon, whichever version starts it |
+| `task_logs/ID.log` | commands read the output of a job from the file (`output` in `src/pueue.rs`). On Linux the locks on these files say what still lives of a job |
+| `pueue.pid`: still there when a daemon starts, it means that the one before was killed | the next daemon (`run` in `src/daemon.rs`) |
+| `session`: the daemon's process id and `inside` or `outside` (macOS) | `run` and `submit` say by it that jobs cannot use the login session, and that the daemon ends after 20 seconds without a job (`OUTSIDE_LIMIT`). So a daemon that writes `outside` has to do that. Without the file they ask launchd and say 10 minutes |
+| Lines in `daemon.log` that begin with `qrun: ` and `qrun note: ` | the command that starts a daemon prints them, and can be older than the daemon |
+| `waits/`: names. `waited/`: names, contents and locks. `projects/`: names and contents | the commands |
+| `jobs/`: the names of the folders (`DirName` in `src/jobs.rs`) and the names and contents of the records | the next daemon, which leaves the jobs running if it does not know the name of the one before, and `cancel`, which reads the records of the running daemon. That removes the record of a job that has ended |
+| On Linux in there: `place`, `folder`, `folder.ID`, `answer.folder.ID`, `locks`, `cancel`, `cancel.PGID` (`src/place.rs`, `end_on_request` in `src/jobs.rs`) | commands and daemons in another container or sandbox. Without `folder` a command takes the daemon for one that has the same files |
+| **A job.** The form of a task's label | its number, and that qrun queued it |
+| The variable `QRUN_HOLDERS` | commands in a job, to refuse a wait that would close a circle |
+| The variable `QRUN_FOLDER` (Linux): a JSON list of path, container, start of the machine, disk, path on the disk, and time (`to_json` in `src/place.rs`). A new entry goes to the end | a daemon that takes over the queue refuses the job if the folder is another one now. It is the variable of the job that was queued, by whichever version. One that it cannot read, or that is for another path, counts as none |
+| The two lines of a job that could not be recorded (`not_recorded` in `src/jobs.rs`) | the commands, which know such a job by them |
+| **Saved files.** Names and fields | `wait` and `log` of every version, and pruning, which goes by the whole name |
+| **Starting a daemon.** The launchd label, and the command line `qrun daemon` with its `HOME` and `QRUN_HOME`, the mark `QRUN_HOME_OF_USER` and, on Linux, `QRUN_DAEMON_DIR` (`src/lost.rs`) | on Linux a daemon whose files are gone is found by them |
+| The name of the program is `qrun` or begins with `qrun-` | the same (`is_daemon` in `src/lost.rs`) |
+| The working directory of the daemon is its folder | the same, and it keeps a daemon out of a folder that takes the place of its own |
+| The command line `qrun detach-daemon` and the lines that it prints, and `qrun ` at the beginning of what `qrun --version` prints | a wait on Linux can start the qrun that has taken its place (`src/launch.rs`) |
+
+`SPOKEN` in `src/pueue.rs` lists the versions of `pueue-lib` whose daemon a command talks to; whoever moves the pin decides which older ones stay in it. An older
+command refuses a daemon with a number that it does not know.
+
+May change freely: `status-last` (one that cannot be read counts as none), `pueue.yml` and `launchd.plist`, which every start writes anew, and how long a daemon inside the login
+session stays idle, since each one ends by its own limit.
+
+A qrun from before 2026-12-24 finds the queue by `HOME`. It shares the daemon of a newer one unless its `HOME` is not the user's folder in the user database; then it has a queue of its
+own. An older command may still delete the `daemon.log` of a daemon that is alive but does not answer; the log is there again with the next daemon.
 
 ## Where data lives
 
@@ -347,7 +372,7 @@ any workflow here. It prints a line for each job and ends with:
 passes, and nothing if the workflow has a newer run of the same kind (push, pull request or by hand) for the same branch or tag. After eight tries in all it gives up and ends
 with 3; `gh run rerun ID --failed` still goes on.
 
-`.github/workflows/repeat.yml` does this by itself each time a run of `CI` or `Release` ends, always as it is on `main`
+`.github/workflows/repeat.yml` does this by itself each time a run of `CI`, `Release` or `Try a release` ends, always as it is on `main`
 ([decision](decisions/2026-12-30-a-workflow-starts-the-jobs-without-a-machine-again.md)). Without a machine, eight tries take about two hours. If it gives up, its own run is red too.
 
 ### The release workflow
@@ -359,6 +384,8 @@ with 3; `gh run rerun ID --failed` still goes on.
 |---|---|
 | a tag `v*` that somebody pushes | yes |
 | a push to `main` that changes the workflow, `scripts/release` or `scripts/install.sh`; by hand (`gh workflow run release.yml`), also on a tag | no. The files stay with the run: `gh run download ID` |
+
+What a person does with it is in [Releasing](releasing.md).
 
 Its jobs, each of which waits for the one before:
 
@@ -385,7 +412,7 @@ of `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl` a
 
 `VERSION` is the one in `Cargo.toml`, without the `v` of the tag.
 
-**The draft** is made last, with all its files. Drafts of the same tag that are there already are deleted first, with any text that somebody
+**The draft** is made last, with all its files and the text of `scripts/release-notes.md`, in which `@VERSION@` becomes the version. Drafts of the same tag that are there already are deleted first, with any text that somebody
 wrote into them. If an upload fails, the new one is deleted too. At the end the names and checksums that GitHub shows have to be those of the files. Nothing is
 changed if a release of the tag is published, if the tag has moved to another commit since the run began, if an archive is missing or damaged, or if
 `install.sh` is not the one for these archives. Two runs for one tag
@@ -396,7 +423,26 @@ named by its full commit, with the version behind it. There is no cache. The ver
 and in `ci.yml`: the push runs both.
 
 The steps are in `scripts/release`, whose header lists them. All but `draft` can be run by hand. `build` needs what [`scripts/licences`](#licences) needs, and the target
-(`rustup target add TARGET`); build the Linux archives on Linux. `tests/release.rs` runs `draft` with a stand-in for `gh`.
+(`rustup target add TARGET`); build the Linux archives on Linux. `tests/release.rs` runs `draft` and `check-draft` with a stand-in for `gh`.
+
+### Trying a release
+
+`.github/workflows/try-release.yml` installs a release as a newcomer does, on fresh machines. It is started by hand only, and changes and publishes nothing:
+
+| Started with | What it installs |
+|---|---|
+| `gh workflow run try-release.yml -f release=RUN`, the number of a green run of `Release` | the `install.sh` and archives of that run, and the crate packed from the same commit. The scripts are those of that commit too |
+| `gh workflow run try-release.yml -f release=0.2.0`, a published version | the same from the public addresses, by the commands in the README. It fails if that version is not the newest |
+
+It adds what the release workflow does not try: that one runs the demo with the `qrun` out of the archive, and tries the installer with a queue in a temporary folder. Here `qrun`
+is found as a command, with the user's own folders and queue, on a Mac with Apple silicon and in a container:
+
+- `install.sh on ...`: without Rust, in Debian (`scripts/release clean-install`). Then a job and `scripts/overlap-demo.sh`. On the Mac it also starts a `qrun` with the quarantine mark of a
+  browser download and gives it a minute (`quarantine`). That step fails only if it could not try. Whether the README fits what macOS did has to be read in its log.
+- `cargo install on ...`: with `--locked` and then without, which takes the newest dependencies, in `rust:slim` (`clean-cargo`). After each a job and the demo.
+
+These three steps of `scripts/release` install for the user and use the user's queue. So they refuse to run anywhere but on a runner of GitHub, or in a container that they start themselves:
+`scripts/release clean-install FOLDER debian:stable-slim`.
 
 ### The install script
 

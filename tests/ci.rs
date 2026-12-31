@@ -188,7 +188,8 @@ fn the_workflows_that_are_repeated_have_the_names_that_are_asked_for() {
         ))
         .unwrap()
     };
-    assert!(read("repeat.yml").contains("\n    workflows: [CI, Release]\n"));
+    assert!(read("repeat.yml").contains("\n    workflows: [CI, Release, Try a release]\n"));
     assert!(read("ci.yml").contains("\nname: CI\n"));
     assert!(read("release.yml").contains("\nname: Release\n"));
+    assert!(read("try-release.yml").contains("\nname: Try a release\n"));
 }

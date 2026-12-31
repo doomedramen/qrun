@@ -15,6 +15,7 @@ disagree, the docs are right (L1).
 | `assets/` | Sketches, diagrams and mockups that explain an agreed item, linked from the doc they belong to. |
 | [`using.md`](using.md), [`agents.md`](agents.md), [`installing.md`](installing.md) | For people who use qrun: what the [README](../README.md) leaves out. |
 | [`architecture.md`](architecture.md) | The parts, how they fit, the stack, and the constraints. |
+| [`releasing.md`](releasing.md) | The steps of a release: who does what, with which command, and what to do when one fails. |
 | `features/<name>.md` | One file per feature: behaviour, inputs and outputs, states, errors, acceptance. |
 | [`decisions/`](decisions/README.md) | Decisions, who made them, and the decision procedure. |
 | [`checks.md`](checks.md) | Which check runs when, and why there. |

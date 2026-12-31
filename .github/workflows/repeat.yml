@@ -5,7 +5,7 @@ name: Repeat
 on:
   # Also when a run that was repeated ends again.
   workflow_run:
-    workflows: [CI, Release]
+    workflows: [CI, Release, Try a release]
     types: [completed]
 
 permissions:
