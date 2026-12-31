@@ -1,6 +1,6 @@
 ---
 title: Say that what stands behind && is not queued, and that Python holds its output back
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: docs
