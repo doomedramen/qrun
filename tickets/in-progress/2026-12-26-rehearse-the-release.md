@@ -1,6 +1,6 @@
 ---
 title: Rehearse the release from end to end, and write down the steps for the human
-status: review
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: release
@@ -143,3 +143,4 @@ steps have to be written so that nobody has to think on the day.
   and the demo after each. The question says where RUN comes from, what `exit 4` means (so it is in `scripts/ci` at d373441), the shortest expiration, and to stop at the first command that fails.
   The number 1.101 is what `cargo --version` printed in `rust:slim`. The log of the runner does not show the version on the Mac; there only the 0.80 s without building are known.
   `cargo test --test docs --test release`: exit 0; `sh -n scripts/release`: clean.
+- 2026-12-31 (merger): the second half, approved, is on `main`. The ticket stays in progress: the criterion on the crate without `--locked` needs a run of `Try a release` with a run of `Release` of this push.
