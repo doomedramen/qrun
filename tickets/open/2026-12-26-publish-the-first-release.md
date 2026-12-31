@@ -42,11 +42,13 @@ Second half, once the human has answered "done":
 ## Question
 
 Please publish qrun 0.2.0. The commit is `d3734411d352605d10b24b9326ab4567b3e301d7`, which is not the newest on `main`. `docs/releasing.md` on `main` has each step in full, and what to do if one fails.
+Stop at the first command that fails: a published crate cannot be taken back.
 
 1. The tag, before 16:00 UTC, in your checkout: `git fetch origin`, `git tag v0.2.0 d3734411d352605d10b24b9326ab4567b3e301d7`, `git push origin v0.2.0`. After about 15 minutes
-   `gh run list --workflow release.yml --branch v0.2.0` shows the number RUN, and `scripts/ci look RUN; echo "exit $?"` has to say `exit 0`.
+   `gh run list --workflow release.yml --branch v0.2.0` lists the run. Put the number from its column `ID` in the place of RUN: `scripts/ci look RUN; echo "exit $?"` has to say `exit 0`
+   (`exit 4`: look again in 5 minutes).
 2. The crate, in a new folder: `git clone --branch v0.2.0 https://github.com/doomedramen/qrun.git qrun-0.2.0`, `cd qrun-0.2.0`, `scripts/release check-draft v0.2.0`, `cargo publish --dry-run --locked`.
-   Make the token (<https://crates.io/settings/tokens/new>, only `publish-new`, crate `qrun`), then `cargo login`, `cargo publish --locked`, `cargo logout`, and delete the token.
+   Make the token (<https://crates.io/settings/tokens/new>, shortest expiration, only `publish-new`, crate `qrun`), then `cargo login`, `cargo publish --locked`, `cargo logout`, and delete the token.
 3. The draft, right after that in the same folder: `scripts/release check-draft v0.2.0`, then `gh release edit v0.2.0 --draft=false --latest`.
 
 Answer "done", or the step that went wrong and the last lines it printed.

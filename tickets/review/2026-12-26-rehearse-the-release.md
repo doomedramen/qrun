@@ -138,3 +138,8 @@ steps have to be written so that nobody has to think on the day.
   - Transcripts for the review pack: `milestones/3-released/media/`, `install-` and `overlap-`, each for macOS and Linux.
   - Checks: `cargo test --test docs --test release`, exit 0, the tests in 6 s; `sh -n scripts/release`: clean. The full suite was not run.
   - The log of the runner has no warning about `rust-objcopy`: noted in `2026-12-31-a-warning-when-cargo-install-strips-on-macos.md`.
+- 2026-12-31 (implementer, after the review): in `clean-cargo` each `cargo install` has a build folder of its own, so the second cannot end with 0 without building, also when the newest dependencies equal the locked ones.
+  `scripts/q run -g heavy -- gtimeout 600 scripts/release clean-cargo CRATE rust:slim`, with the crate of d373441: exit 0 in 1 min 58 s, `Compiling qrun` in both rounds (29.7 s and 27.7 s), thiserror 2.0.24 and then 2.0.28, a job
+  and the demo after each. The question says where RUN comes from, what `exit 4` means (so it is in `scripts/ci` at d373441), the shortest expiration, and to stop at the first command that fails.
+  The number 1.101 is what `cargo --version` printed in `rust:slim`. The log of the runner does not show the version on the Mac; there only the 0.80 s without building are known.
+  `cargo test --test docs --test release`: exit 0; `sh -n scripts/release`: clean.

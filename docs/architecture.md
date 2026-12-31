@@ -442,6 +442,7 @@ is found as a command, with the user's own folders and queue, on a Mac with Appl
   read in its log. On 2026-12-31 the runner started the marked `qrun` within a second, although `spctl` rejected it. That does not show what a person at a screen sees.
 - `cargo install on ...`: with `--locked` and then without, which takes the newest dependencies, in `rust:slim` (`clean-cargo`). After each a job and the demo. For a crate in a folder the step
   removes `Cargo.lock` before the second time, because cargo 1.101 keeps to it there even without `--locked`. The log has to say `Compiling` after both.
+  Each has a build folder of its own, so it cannot pass without building.
 
 These three steps of `scripts/release` install for the user and use the user's queue. So they refuse to run anywhere but on a runner of GitHub, or in a container that they start themselves:
 `scripts/release clean-install FOLDER debian:stable-slim`.
