@@ -1,6 +1,6 @@
 ---
 title: Rehearse the release from end to end, and write down the steps for the human
-status: review
+status: in-progress
 milestone: 3. Released
 priority: P1
 area: release
@@ -105,3 +105,4 @@ steps have to be written so that nobody has to think on the day.
      shows nothing, and that has to be said. Today the README says nothing of a download with a browser. If the marked `qrun` did not start, it needs a sentence, and so does `scripts/release-notes.md`.
   5. `gh run view TRY --log | grep -E 'is version|did not overlap|cargo install'`: each install, on both systems. `grep rust-objcopy` answers the ticket that was raised.
   6. A change outside `docs/`, `tickets/` and `STATUS.md` after that, also to the README, means steps 1 to 3 again on the new commit. That commit is the one to release.
+- 2026-12-31 (merger): the first half, approved, is on `main`. The ticket stays in progress; the second half, above, begins once `Try a release` is on GitHub.

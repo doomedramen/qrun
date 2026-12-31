@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- The steps of a release are written down (docs/releasing.md) with a workflow that tries one as a newcomer does; that trial has not yet run on GitHub.
 - The docs for users and the block for agents say that what stands behind `&&` is not queued, that a job's environment, tokens included, is written to disk, and that a Linux desktop short of memory can end every job.
 - Folders in the daemon's `jobs/` that no daemon made are left alone, and the installer's advice follows `ZDOTDIR`.
 - Rare errors name their cause and cure, errors that send to `status` name `status --json`, and `--help` says what each argument is.
