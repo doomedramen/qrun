@@ -1,6 +1,6 @@
 ---
 title: Decide what qrun promises to keep the same in later versions
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: docs

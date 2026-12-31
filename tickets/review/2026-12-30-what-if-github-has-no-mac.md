@@ -1,6 +1,6 @@
 ---
 title: Decide what the CI and the release do while GitHub has too few Macs
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: release

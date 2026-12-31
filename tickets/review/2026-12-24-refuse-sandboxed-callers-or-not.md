@@ -1,6 +1,6 @@
 ---
 title: Decide whether the daemon refuses callers that are inside a sandbox
-status: in-progress
+status: review
 milestone: 2. Hardened
 priority: P2
 area: daemon

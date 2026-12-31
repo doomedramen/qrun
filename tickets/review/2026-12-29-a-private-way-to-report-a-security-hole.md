@@ -1,6 +1,6 @@
 ---
 title: Choose how somebody can report a security hole in private
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P3
 area: release

@@ -1,6 +1,6 @@
 ---
 title: Decide in which queue group the loop runs its suites, and when a full suite may be left out
-status: in-progress
+status: review
 milestone: 3. Released
 priority: P2
 area: tests
