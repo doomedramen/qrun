@@ -1,7 +1,7 @@
 ---
 title: Decide whether a job can ask macOS for a permission in its own name
-status: needs-input
-milestone: 3. Released
+status: open
+milestone: 4. After the release
 priority: P2
 area: daemon
 created: 2026-12-26
@@ -40,6 +40,8 @@ With 1 and 2 alike:
 - If you have already allowed `qrun` to record the screen, take that back in System Settings, Privacy & Security. Otherwise all other jobs keep it.
 
 ## Answer
+
+Option 1: by a flag, built after 0.2.0. (The human's "Yes" in chat on 2026-12-31 to the seven recommendations of the milestone 3 review pack.)
 
 ## Notes
 

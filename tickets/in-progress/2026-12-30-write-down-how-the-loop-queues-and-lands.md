@@ -1,13 +1,13 @@
 ---
 title: Decide in which queue group the loop runs its suites, and when a full suite may be left out
-status: needs-input
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: tests
 created: 2026-12-30
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-write-down-how-the-loop-queues-and-lands
 rejections: 0
 ---
 
@@ -39,6 +39,8 @@ May these entries go into `.loop/local.md`? Each can be answered by itself.
 5. **After a push the merger looks at the last finished CI run of `main`** (`gh run list --branch main`) (recommended: yes). A failed test gets a ticket. If GitHub had no machine, `gh run rerun ID --failed`. Today no brief tells anyone to look.
 
 ## Answer
+
+Yes to all five points, 1a included. (The human's "Yes" in chat on 2026-12-31 to the seven recommendations of the milestone 3 review pack.)
 
 ## Acceptance criteria
 

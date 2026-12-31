@@ -1,13 +1,13 @@
 ---
 title: Decide what qrun promises to keep the same in later versions
-status: needs-input
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: docs
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-write-down-how-the-loop-queues-and-lands
 rejections: 0
 ---
 
@@ -36,6 +36,8 @@ The price of 1: a later change to one of these needs a new second number and a l
 first release is not called 1.0. The release does not have to wait for it.
 
 ## Answer
+
+Option 1: a short section in `docs/using.md`, linked from the README. (The human's "Yes" in chat on 2026-12-31 to the seven recommendations of the milestone 3 review pack.)
 
 ## Notes
 

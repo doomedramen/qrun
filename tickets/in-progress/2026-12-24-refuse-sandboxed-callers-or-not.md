@@ -1,13 +1,13 @@
 ---
 title: Decide whether the daemon refuses callers that are inside a sandbox
-status: needs-input
+status: in-progress
 milestone: 2. Hardened
 priority: P2
 area: daemon
 created: 2026-12-24
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-write-down-how-the-loop-queues-and-lands
 rejections: 0
 ---
 
@@ -45,6 +45,8 @@ Whichever you choose, one free step is possible: ask pueue's author for a place 
 that, option 2 would be small.
 
 ## Answer
+
+Option 1: leave it as it is. (The human's "Yes" in chat on 2026-12-31 to the seven recommendations of the milestone 3 review pack.)
 
 ## Notes
 

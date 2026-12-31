@@ -1,13 +1,13 @@
 ---
 title: Decide what the CI and the release do while GitHub has too few Macs
-status: needs-input
+status: in-progress
 milestone: 3. Released
 priority: P2
 area: release
 created: 2026-12-30
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-write-down-how-the-loop-queues-and-lands
 rejections: 0
 ---
 
@@ -32,6 +32,8 @@ which check runs where, or costs money, and that is yours to say (L17).
    - c. Build the Apple silicon binary on the Intel machine. It cannot be tried there, so an untested binary would be released. Not recommended.
 
 ## Answer
+
+1a, 2a, 3a. (The human's "Yes" in chat on 2026-12-31 to the seven recommendations of the milestone 3 review pack.)
 
 ## Acceptance criteria
 

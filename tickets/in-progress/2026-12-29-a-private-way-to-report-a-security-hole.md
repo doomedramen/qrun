@@ -1,13 +1,13 @@
 ---
 title: Choose how somebody can report a security hole in private
-status: needs-input
+status: in-progress
 milestone: 3. Released
 priority: P3
 area: release
 created: 2026-12-29
 raised-by: agent
-owner: unassigned
-branch:
+owner: loop-implementer
+branch: 2026-12-30-write-down-how-the-loop-queues-and-lands
 rejections: 0
 ---
 
@@ -26,6 +26,8 @@ Which way do you want? Only you can turn on the first, and the second publishes 
 3. Nothing for now: reports stay public.
 
 ## Answer
+
+Option 1: GitHub's private reporting. The human switches it on; an agent writes `SECURITY.md`. (The human's "Yes" in chat on 2026-12-31 to the seven recommendations of the milestone 3 review pack.)
 
 ## Log
 
