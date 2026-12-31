@@ -61,3 +61,14 @@ So every job of every project runs without the keychain, dialogs and other thing
     A test with a job that spans a look: the daemon still lives just under one `pause` after the end of the job.
   - **Words**, in point 3 of the decision and in `daemon.md` ("it is started outside again"), add: "if the definition was made by the same path of qrun; otherwise the command ends with exit 125 until one outside a sandbox has run".
   - Not tried: ssh with nobody logged in, CI without `gui/UID` (by reading: no line, 10 minutes as before).
+- 2026-12-31, implementer, after the review. Only the fault above, its test and the words.
+  - **The fix** in `end_when_idle`: the time counts from the first look in a row that finds no unfinished task. New test: `a_daemon_outside_the_login_session_stays_a_while_after_a_long_job`,
+    with looks each 2 s. It asserts only a lower bound, measured from before the end of the job, so load can only make the time longer. With the old code it failed in 6 of 6 runs (the daemon
+    stayed 1.11 to 1.18 s), with the new one it passed in 6 of 6 (7.4 s each).
+  - **The ordinary daemon**, a trial that is not kept: a limit of 30 s, so looks each 0.5 s, and five daemons whose job ended at five different moments between two looks. They ended 30.3 to 30.8 s
+    after the job was told to end with the old code, 30.9 to 31.2 s with the new one. So with the real limit it ends up to one look (10 s) later than before, and no longer up to one look too early.
+    A daemon that never gets a job also stays one look longer.
+  - **Words**: point 3, a reason and a consequence of the decision, and `docs/features/daemon.md`. "10 to 20 seconds" and "at the second look" were false after a long job and are true now.
+  - Not repeated: the reviewer's trial with a sandboxed `run` whose path of qrun differs (exit 125). Not run: Linux.
+  - Checks, rebased onto `main` at acd9e98: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test`: exit 0, ran 1m50s after 0.0 s of waiting (the integration tests: 301 passed, 0 failed).
+    `cargo clippy --all-targets -- -D warnings` (2.9 s) and `cargo fmt --check`: clean.
