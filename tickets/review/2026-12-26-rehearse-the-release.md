@@ -19,21 +19,21 @@ steps have to be written so that nobody has to think on the day.
 
 ## Acceptance criteria
 
-- [ ] `docs/releasing.md` has the steps for a release, each with its command and what it should print, and says who does it. The human's:
+- [x] `docs/releasing.md` has the steps for a release, each with its command and what it should print, and says who does it. The human's:
       1. push the tag `v0.2.0` on the commit that was rehearsed, and wait for the workflow;
       2. in a fresh clone of that tag: `cargo publish --dry-run --locked`, make a token on crates.io that may publish new crates and nothing else and
          ends soon, `cargo login`, `cargo publish --locked`, `cargo logout`, delete the token;
       3. publish the draft release.
-- [ ] It says what to do when a step fails, for each of the three: what is public by then and what is not. A bad version is yanked and followed by a new
+- [x] It says what to do when a step fails, for each of the three: what is public by then and what is not. A bad version is yanked and followed by a new
       number, never replaced. The table in `docs/research/2026-12-27-a-strangers-first-install.md`, part 4, says what can be taken back.
-- [ ] Before the human publishes the draft, a command shows that it is the only one for the tag and has all its files.
-- [ ] `docs/releasing.md` says: publish the draft only when no run of the release workflow for the tag is queued or running. (A run that lists and then deletes
+- [x] Before the human publishes the draft, a command shows that it is the only one for the tag and has all its files.
+- [x] `docs/releasing.md` says: publish the draft only when no run of the release workflow for the tag is queued or running. (A run that lists and then deletes
       drafts would delete one that is published in that second.)
-- [ ] It says what a later version needs, and that crates.io can take later ones from the workflow without a token, if the human ever wants that.
-- [ ] For a later version it also has the steps, with commands, to try it against the last released binary in one `QRUN_HOME`, in both directions: a newer command with the older
+- [x] It says what a later version needs, and that crates.io can take later ones from the workflow without a token, if the human ever wants that.
+- [x] For a later version it also has the steps, with commands, to try it against the last released binary in one `QRUN_HOME`, in both directions: a newer command with the older
       daemon, an older command with the newer one, and a daemon of each that takes over a queue file of the other with a job in it. It says when to do that (at least when the
       pin of pueue, a file in qrun's folders or a request to the daemon changes) and that `SPOKEN` in `src/pueue.rs` keeps the older versions that still fit.
-- [ ] "Two versions at once" in `docs/architecture.md` names all that a later version has to keep: also the eight rows of the table in
+- [x] "Two versions at once" in `docs/architecture.md` names all that a later version has to keep: also the eight rows of the table in
       `docs/research/2026-12-27-what-0-2-0-fixes-for-good.md`, part 4, each checked against the code. `docs/releasing.md` links to it.
 - [ ] The release workflow was run by hand on `main` and is green. Its files were installed with `install.sh` on a clean macOS runner and in a clean Linux
       container, without Rust. In each, a first job ran, and `scripts/overlap-demo.sh` passed with the installed `qrun`.
@@ -41,7 +41,7 @@ steps have to be written so that nobody has to think on the day.
       agrees with it.
 - [ ] The same on both from the packaged crate (`cargo package`), built with and without `--locked`.
 - [ ] A workflow that is started by hand does this again with the public addresses, for `2026-12-26-publish-the-first-release.md`.
-- [ ] The text of the draft release is written: what qrun is, how to install it, what it runs on. No list of commits.
+- [x] The text of the draft release is written: what qrun is, how to install it, what it runs on. No list of commits.
 - [ ] The repository is public with the MIT licence, seen without a login. A search of what a visitor sees finds no private names or
       home paths of a real person, and no secrets.
 - [ ] No tag was pushed, and nothing was published, by an agent.
@@ -62,3 +62,43 @@ steps have to be written so that nobody has to think on the day.
 - 2026-12-29: the P1 and P2 tickets of the bug hunt (`docs/research/2026-12-29-bug-hunt-before-the-first-release.md`) added to `blocked-by`.
 - 2026-12-30: `docs/releasing.md` also has to say what the human does while GitHub has no Mac for the run of the tag: wait, or `gh run rerun ID --failed`
   ("The release workflow" in `docs/architecture.md`), and to push the tag before 16:00 UTC. From `2026-12-30-a-red-ci-on-main-means-a-fault.md`.
+- 2026-12-31 (implementer, first half): written and tried on this Mac and in containers. Nothing was started, tagged or published on GitHub.
+  - **What is new.** `docs/releasing.md`; `.github/workflows/try-release.yml`; in `scripts/release` the steps `check-draft`, `two-versions`, `clean-install`, `clean-cargo` and `quarantine`; the text of
+    the draft in `scripts/release-notes.md`, which `draft` fills in; "Two versions at once" as a table, and "Trying a release", in `docs/architecture.md`. `repeat.yml` also looks after the new workflow.
+  - **"Two versions at once", against the code of today.** All eight rows of the research table hold and are in it, one with exit 125 in the place of 2. New: the form of `QRUN_FOLDER`; the file `session`, by which a command says
+    that the daemon ends after 20 seconds; and that a daemon sees by `last-id` and the lock whether it may end.
+  - **Tried**, with the files of the green run 52801663143 of `Release`, which is older than this branch (`FILES` is the folder with its nine files):
+
+    | Command | Result |
+    |---|---|
+    | `scripts/release clean-install FILES debian:stable-slim` | exit 0 in 25 s: installed, a job, the demo |
+    | `cargo package --locked` | exit 0 in 59 s |
+    | `scripts/release clean-cargo CRATE` on this Mac, with a home and a queue in a scratch folder | exit 0 in 2 min 28 s: with `--locked`, then without (`thiserror` 2.0.24 and 2.0.27), each with a job and the demo |
+    | `scripts/release clean-cargo CRATE rust:slim` | exit 0 in 1 min 2 s, the same |
+    | `scripts/release two-versions OLD NEW`, on macOS with the `qrun` from before the last merge and this one | exit 0 in 10 s, both directions |
+    | the same on `qrun-linux` with systemd, with one build under two names | exit 0. It shows the script, not two versions |
+    | `scripts/release try` and `try-installer`, on this Mac and in a container | exit 0, all four |
+    | `clean-install 0.2.0` and `clean-cargo 0.2.0`, which are not public yet | they fail, as they should |
+    | `scripts/release check-draft v0.2.0` against GitHub | `there is no draft for v0.2.0` |
+    | `cargo publish --dry-run --locked` | exit 0 in 5 s |
+    | `actionlint` on both workflows | exit 0 |
+
+  - **Not tried here**: `quarantine` with a real mark, because the dialog would open on the human's screen. Its logic ran with stand-ins for `xattr` and `spctl`, also with a program that does not start: it gives up after 60 s.
+    `clean-install` on a Mac: only the runner shows it. `check-draft` with a real draft: only with a stand-in for `gh`.
+  - **The new test** `a_draft_is_published_only_if_it_is_whole_and_alone`, and the text of the draft in `a_second_run_leaves_one_complete_draft`, fail with the `scripts/release` of `main`.
+  - **What a visitor sees**, looked up without a login on 2026-12-31: public, MIT, one branch, no tag, no release, one open issue. The files and the whole history of `main` were searched with patterns for home paths, e-mail
+    addresses, IP addresses, names of the projects beside this one, and common forms of keys and tokens. No scanner for secrets is installed here. No secret and no real home path was found. Three things to know:
+    1. `docs/decisions/2026-12-24-rename-to-qrun.md`, line 40, names a sibling project by its folder. It is in the history too. That criterion stays open until the human says whether the name is private.
+    2. Every commit has the author's name and e-mail address, and `LICENSE` the name.
+    3. The description on GitHub is still `Terse job queue for AI agents on top of pueue`, unlike the one in `Cargo.toml`, and issue 1, on the keychain, is still open.
+  - **Checks** on e62453a (only this log came after it): `gtimeout 600 cargo test` on macOS, exit 0 in 2 min 6 s; `timeout 600 cargo test` on `qrun-linux`, exit 0 in 1 min 36 s. The first try on Linux ran no test: a `Cargo.toml` of the
+    trial above lay in the folder over the clone. `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: clean.
+  - Raised: `2026-12-31-a-warning-when-cargo-install-strips-on-macos.md`.
+- **The second half**, once this branch is on `main` and pushed:
+  1. The push starts `Release` by itself, because `scripts/release` changed. If not: `gh workflow run release.yml`. Then `gh workflow run ci.yml`.
+  2. `gh run list --limit 6` for the numbers. `scripts/ci look RUN` ends with 0 for both; with 3 it only waits for a Mac.
+  3. `gh workflow run try-release.yml -f release=RUN`, with the number of the run of `Release`, then `scripts/ci look TRY`: five lines `passed`.
+  4. `gh run view TRY --log | grep -A 20 'The mark of qrun'`: what macOS did with the quarantine mark. The lines say whether Gatekeeper is on at all on the runner (`spctl --status`); if it is off, the trial
+     shows nothing, and that has to be said. Today the README says nothing of a download with a browser. If the marked `qrun` did not start, it needs a sentence, and so does `scripts/release-notes.md`.
+  5. `gh run view TRY --log | grep -E 'is version|did not overlap|cargo install'`: each install, on both systems. `grep rust-objcopy` answers the ticket that was raised.
+  6. A change outside `docs/`, `tickets/` and `STATUS.md` after that, also to the README, means steps 1 to 3 again on the new commit. That commit is the one to release.
