@@ -1,6 +1,6 @@
 ---
 title: Decide in which queue group the loop runs its suites, and when a full suite may be left out
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: tests
@@ -14,7 +14,7 @@ rejections: 0
 ## Problem
 
 The full suite is asked for more often than it tells something new, and by the written rules it waits in a group that all projects on this machine share. Measured over six days
-([finding](../../docs/research/2026-12-30-tune-up.md)):
+([finding](../../../docs/research/2026-12-30-tune-up.md)):
 
 - In the group `heavy` a full suite on the Mac waited 39 minutes on average since 2026-12-27, in `qrun-mac` 1 minute. All suites together waited 99 hours for 7.8 hours of running.
 - The loop has used `qrun-mac` and `qrun-linux` since 2026-12-29, but `.loop/config.toml`, `.loop/local.md` and "Dogfooding" in `docs/architecture.md` still say `heavy`. Who follows them waits again.
@@ -28,7 +28,7 @@ The full suite is asked for more often than it tells something new, and by the w
 May these entries go into `.loop/local.md`? Each can be answered by itself.
 
 1. **Groups of the loop's own.** Full suites run in `qrun-mac` and `qrun-linux`, each with a limit of 1, and no longer in `heavy`.
-   This changes what you decided on 2026-12-24, that heavy jobs of different projects never overlap ([decision](../../docs/decisions/2026-12-24-dogfood-the-queue.md)): a benchmark of another project would then run beside our suite.
+   This changes what you decided on 2026-12-24, that heavy jobs of different projects never overlap ([decision](../../../docs/decisions/2026-12-24-dogfood-the-queue.md)): a benchmark of another project would then run beside our suite.
    - a. Yes (recommended, if no other project measures times in `heavy`).
    - b. No: back to `heavy`, with the long waits and fewer failures.
 2. **Several finished branches land with one suite** (recommended: yes). The merger stacks approved branches and runs the checks once on top, on each system. If a check fails, it lands the branches one by one.
@@ -49,9 +49,10 @@ Yes to all five points, 1a included. (The human's "Yes" in chat on 2026-12-31 to
 ## Log
 
 - 2026-12-30: filed by the tune-up.
-- 2026-12-31: all five points are in `.loop/local.md`. The prefix in `.loop/config.toml` is `scripts/q run -g qrun-mac --`; "Dogfooding" and `docs/checks.md` agree. [Decision](../../docs/decisions/2026-12-31-the-loop-has-queue-groups-of-its-own-and-lands-in-stacks.md), which also changes a part of
+- 2026-12-31: all five points are in `.loop/local.md`. The prefix in `.loop/config.toml` is `scripts/q run -g qrun-mac --`; "Dogfooding" and `docs/checks.md` agree. [Decision](../../../docs/decisions/2026-12-31-the-loop-has-queue-groups-of-its-own-and-lands-in-stacks.md), which also changes a part of
   that of 2026-12-24 on dogfooding. Details that the answer left open: a suite still counts as "on the same commit" if only files of point 3 changed after it (else the log entry itself would undo it), and `README.md` and `SECURITY.md` are not files of point 3, so this branch
   itself needs the full checks before the merge.
 - The second criterion, to measure again at the next tune-up, is a ticket of its own now, so that this one can close: `tickets/draft/2026-12-31-measure-the-loops-own-groups-again.md`.
 - 2026-12-31: checks on `7285894`, for all five tickets of this branch: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast --test docs --test release --test ci --test integration`, task 1974, exit 0, 317 passed, 0 failed, waited 0.2 s, ran 1 min 36 s. Not run: the unit tests, the other test files, clippy, fmt, and Linux; no code changed.
 - 2026-12-31: approved with changes; all six made. Checks on `2d297a1`, after the rebase: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast --test docs --test unload --test integration`, task 1980, exit 0, 314 passed, 0 failed, waited 0.3 s, ran 1 min 44 s.
+- 2026-12-31: closed. the loop has queue groups of its own and lands in stacks (`.loop/local.md`, the prefix in `.loop/config.toml`, the architecture, `docs/checks.md`). Measuring again is a draft ticket of its own. Review: approved with changes, all made. The merger's checks on `c6fcab0`: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` passed; on macOS `cargo test --no-fail-fast` (task 1983) 540 passed, 0 failed, ran 1 min 58 s; on Linux, clippy passed (16 s) and `cargo test --no-fail-fast` (task 1982) 548 passed, 0 failed, the job ran 2 min 15 s.

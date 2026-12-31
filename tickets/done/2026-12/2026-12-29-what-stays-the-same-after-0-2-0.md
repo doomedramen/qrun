@@ -1,6 +1,6 @@
 ---
 title: Decide what qrun promises to keep the same in later versions
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: docs
@@ -47,7 +47,8 @@ Option 1: a short section in `docs/using.md`, linked from the README. (The human
 ## Log
 
 - 2026-12-29: filed by the research turn on CLI release practice.
-- 2026-12-31: option 1 done. "What stays the same" in `docs/using.md`, linked from the README; a line in `docs/releasing.md`; [decision](../../docs/decisions/2026-12-31-what-stays-the-same-is-promised-in-public.md). Checked before it was written: commands and
+- 2026-12-31: option 1 done. "What stays the same" in `docs/using.md`, linked from the README; a line in `docs/releasing.md`; [decision](../../../docs/decisions/2026-12-31-what-stays-the-same-is-promised-in-public.md). Checked before it was written: commands and
   options against `src/main.rs`, the fields and their meaning against `src/cmd.rs` and a trial with a `QRUN_HOME` of its own (`status --json` and a saved `.json`), codes, variables, config and places against `src/` and the architecture. `src/` is the same as in the commit to be
   released (`git diff --stat d373441 main -- src` is empty), so all of it is true of 0.2.0. The promise about blocks begins with that of 0.2.0. Its test is `tickets/open/2026-12-31-a-test-keeps-the-calls-of-the-0-2-0-block-working.md`.
 - 2026-12-31: checks on `7285894`, for all five tickets of this branch: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast --test docs --test release --test ci --test integration`, task 1974, exit 0, 317 passed, 0 failed, waited 0.2 s, ran 1 min 36 s. Not run: the unit tests, the other test files, clippy, fmt, and Linux; no code changed.
+- 2026-12-31: closed. "What stays the same" is in `docs/using.md`, linked from the README. Its test is a ticket in `open/`. Review: approved with changes, all made. The merger's checks on `c6fcab0`: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` passed; on macOS `cargo test --no-fail-fast` (task 1983) 540 passed, 0 failed, ran 1 min 58 s; on Linux, clippy passed (16 s) and `cargo test --no-fail-fast` (task 1982) 548 passed, 0 failed, the job ran 2 min 15 s.

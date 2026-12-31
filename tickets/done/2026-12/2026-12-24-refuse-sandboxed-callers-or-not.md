@@ -1,6 +1,6 @@
 ---
 title: Decide whether the daemon refuses callers that are inside a sandbox
-status: review
+status: done
 milestone: 2. Hardened
 priority: P2
 area: daemon
@@ -64,5 +64,6 @@ Option 1: leave it as it is. (The human's "Yes" in chat on 2026-12-31 to the sev
   `2026-12-26-study-permission-for-the-jobs-own-program.md`. The question here is about who may give qrun a job: an agent that its own
   harness (such as Codex) keeps in a sandbox, with few rights, can hand qrun a command, and qrun runs it with all of the user's rights.
   Should qrun turn such an agent away? The answer to one does not settle the other.
-- 2026-12-31: option 1, nothing is built. [Decision](../../docs/decisions/2026-12-31-sandboxed-callers-are-not-refused.md); `docs/knowledge.md` and `docs/features/daemon.md` ("Sandboxed agents") say that it is decided.
+- 2026-12-31: option 1, nothing is built. [Decision](../../../docs/decisions/2026-12-31-sandboxed-callers-are-not-refused.md); `docs/knowledge.md` and `docs/features/daemon.md` ("Sandboxed agents") say that it is decided.
 - 2026-12-31: checks on `7285894`, for all five tickets of this branch: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast --test docs --test release --test ci --test integration`, task 1974, exit 0, 317 passed, 0 failed, waited 0.2 s, ran 1 min 36 s. Not run: the unit tests, the other test files, clippy, fmt, and Linux; no code changed.
+- 2026-12-31: closed. nothing is built; decision record written. Review: approved with changes, all made. The merger's checks on `c6fcab0`: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` passed; on macOS `cargo test --no-fail-fast` (task 1983) 540 passed, 0 failed, ran 1 min 58 s; on Linux, clippy passed (16 s) and `cargo test --no-fail-fast` (task 1982) 548 passed, 0 failed, the job ran 2 min 15 s.

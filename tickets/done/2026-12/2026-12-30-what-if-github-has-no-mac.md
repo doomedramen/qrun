@@ -1,6 +1,6 @@
 ---
 title: Decide what the CI and the release do while GitHub has too few Macs
-status: review
+status: done
 milestone: 3. Released
 priority: P2
 area: release
@@ -14,7 +14,7 @@ rejections: 0
 ## Problem
 
 GitHub has too few Macs with Apple silicon. From 2026-12-24 to 2026-12-30, 74 of 117 of our jobs for one got it. GitHub expects public repositories to be back to normal over January and February
-([numbers and sources](../../docs/decisions/2026-12-30-a-job-without-a-machine-is-started-again.md)). Such a job is now started again by itself, up to eight tries. What could help more changes
+([numbers and sources](../../../docs/decisions/2026-12-30-a-job-without-a-machine-is-started-again.md)). Such a job is now started again by itself, up to eight tries. What could help more changes
 which check runs where, or costs money, and that is yours to say (L17).
 
 ## Question
@@ -43,5 +43,6 @@ which check runs where, or costs money, and that is yours to say (L17).
 
 - 2026-12-30: filed while working on `2026-12-30-a-red-ci-on-main-means-a-fault.md`.
 - 2026-12-31: 1a, 2a and 3a, so no workflow changes and no check moved. Read again: `ci.yml` has `macos-latest` and no `paths`, `repeat.yml` repeats up to eight tries, and `docs/checks.md`, `docs/releasing.md` and "A red run" in the architecture say the same. `docs/checks.md` notes that it was
-  asked. [Decision](../../docs/decisions/2026-12-31-the-checks-stay-while-github-has-too-few-macs.md).
+  asked. [Decision](../../../docs/decisions/2026-12-31-the-checks-stay-while-github-has-too-few-macs.md).
 - 2026-12-31: checks on `7285894`, for all five tickets of this branch: `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast --test docs --test release --test ci --test integration`, task 1974, exit 0, 317 passed, 0 failed, waited 0.2 s, ran 1 min 36 s. Not run: the unit tests, the other test files, clippy, fmt, and Linux; no code changed.
+- 2026-12-31: closed. 1a, 2a and 3a: no workflow changes and no check moved; decision record written. Review: approved with changes, all made. The merger's checks on `c6fcab0`: `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` passed; on macOS `cargo test --no-fail-fast` (task 1983) 540 passed, 0 failed, ran 1 min 58 s; on Linux, clippy passed (16 s) and `cargo test --no-fail-fast` (task 1982) 548 passed, 0 failed, the job ran 2 min 15 s.

@@ -25,6 +25,8 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- "What stays the same" in docs/using.md says what scripts and agents can rely on in later versions, from 0.2.0 on.
+- `SECURITY.md` says how to report a security hole in private.
 - The steps of a release are written down (docs/releasing.md), and a workflow tries one as a newcomer does: it passed on clean machines with macOS and Linux.
 - The docs for users and the block for agents say that what stands behind `&&` is not queued, that a job's environment, tokens included, is written to disk, and that a Linux desktop short of memory can end every job.
 - Folders in the daemon's `jobs/` that no daemon made are left alone, and the installer's advice follows `ZDOTDIR`.
