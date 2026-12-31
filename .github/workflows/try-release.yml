@@ -31,7 +31,8 @@ jobs:
     outputs:
       commit: ${{ steps.find.outputs.commit }}
     steps:
-      # The files of a run are tried with the scripts and the crate of the same commit.
+      # The files of a run are tried with the scripts and the crate of the same commit. So never those of a pull request,
+      # which can be a stranger's.
       - name: Find the commit
         id: find
         env:
@@ -44,6 +45,8 @@ jobs:
             '' | *[!0-9]*) echo "neither the number of a run nor a version: $RELEASE"; exit 1 ;;
             *)
               commit=$(gh api "repos/$GH_REPO/actions/runs/$RELEASE" --jq 'select(.conclusion == "success"
+                and (.event == "push" or .event == "workflow_dispatch")
+                and .head_repository.full_name == .repository.full_name
                 and (.path | startswith(".github/workflows/release.yml"))) | .head_sha')
               [ -n "$commit" ] || { echo "run $RELEASE is no green run of Release"; exit 1; }
               ;;

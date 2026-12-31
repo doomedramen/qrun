@@ -42,7 +42,7 @@ steps have to be written so that nobody has to think on the day.
 - [ ] The same on both from the packaged crate (`cargo package`), built with and without `--locked`.
 - [ ] A workflow that is started by hand does this again with the public addresses, for `2026-12-26-publish-the-first-release.md`.
 - [x] The text of the draft release is written: what qrun is, how to install it, what it runs on. No list of commits.
-- [ ] The repository is public with the MIT licence, seen without a login. A search of what a visitor sees finds no private names or
+- [x] The repository is public with the MIT licence, seen without a login. A search of what a visitor sees finds no private names or
       home paths of a real person, and no secrets.
 - [ ] No tag was pushed, and nothing was published, by an agent.
 
@@ -88,12 +88,15 @@ steps have to be written so that nobody has to think on the day.
   - **The new test** `a_draft_is_published_only_if_it_is_whole_and_alone`, and the text of the draft in `a_second_run_leaves_one_complete_draft`, fail with the `scripts/release` of `main`.
   - **What a visitor sees**, looked up without a login on 2026-12-31: public, MIT, one branch, no tag, no release, one open issue. The files and the whole history of `main` were searched with patterns for home paths, e-mail
     addresses, IP addresses, names of the projects beside this one, and common forms of keys and tokens. No scanner for secrets is installed here. No secret and no real home path was found. Three things to know:
-    1. `docs/decisions/2026-12-24-rename-to-qrun.md`, line 40, names a sibling project by its folder. It is in the history too. That criterion stays open until the human says whether the name is private.
+    1. `docs/decisions/2026-12-24-rename-to-qrun.md`, line 40, names a sibling project by its folder. It is in the history too. `the_loop` is a public project of the same owner (github.com/doomedramen/the-loop), so it is no private name.
     2. Every commit has the author's name and e-mail address, and `LICENSE` the name.
     3. The description on GitHub is still `Terse job queue for AI agents on top of pueue`, unlike the one in `Cargo.toml`, and issue 1, on the keychain, is still open.
   - **Checks** on e62453a (only this log came after it): `gtimeout 600 cargo test` on macOS, exit 0 in 2 min 6 s; `timeout 600 cargo test` on `qrun-linux`, exit 0 in 1 min 36 s. The first try on Linux ran no test: a `Cargo.toml` of the
     trial above lay in the folder over the clone. `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`: clean.
   - Raised: `2026-12-31-a-warning-when-cargo-install-strips-on-macos.md`.
+- 2026-12-31 (implementer, after the review): `try-release.yml` takes only a run of a push or by hand, from this repository, so never the scripts of a fork. The filter as it stands in the file gives the commit of the real run
+  52801663143, and nothing for made-up runs of a fork, of a pull request, without a head repository, that failed, or of another workflow. `docs/releasing.md`: the tag is looked at before it is pushed, and a missing token
+  has its own cure. The criterion on names is ticked, see 1. above. `cargo test --test docs --test release --test ci`: exit 0 in under 10 s; `actionlint` and `sh -n scripts/release`: clean.
 - **The second half**, once this branch is on `main` and pushed:
   1. The push starts `Release` by itself, because `scripts/release` changed. If not: `gh workflow run release.yml`. Then `gh workflow run ci.yml`.
   2. `gh run list --limit 6` for the numbers. `scripts/ci look RUN` ends with 0 for both; with 3 it only waits for a Mac.

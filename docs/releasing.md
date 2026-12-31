@@ -42,6 +42,12 @@ In your checkout of qrun:
 ```sh
 git fetch origin
 git tag v0.2.0 COMMIT
+git show --no-patch --oneline v0.2.0
+```
+
+It has to begin with `COMMIT`, or with its first characters if that is the long form. If not: `git tag -d v0.2.0`, and begin again. Then:
+
+```sh
 git push origin v0.2.0
 ```
 
@@ -61,7 +67,7 @@ scripts/ci look RUN; echo "exit $?"
 | `exit 1`, and `failed` or `stopped` in a line | a fault | stop here, see below |
 | `exit 2` | GitHub did not answer | the same command again |
 
-**If the push is refused** or names another commit, nothing is public. `git tag -d v0.2.0` takes the tag away on your machine. Begin again.
+**If the push is refused**, nothing new is public. `git tag -d v0.2.0` takes the tag away on your machine. Begin again.
 
 **If a job failed**, only the tag is public, and nobody can install anything from it. Take it back, and tell the loop which line said `failed`:
 
@@ -109,8 +115,8 @@ cargo logout
 | If | What is public | What to do |
 |---|---|---|
 | the dry run fails | the tag | stop. Take the tag back as in step 1, and tell the loop the last lines |
-| `cargo publish` fails before it says `Uploading` | the tag | the same. Log out and delete the token |
-| `cargo publish` says that the token is not allowed to do this, or that the e-mail address is not verified | the tag | nothing is broken. Confirm the address, or make a new token with the scope above. Then `cargo login` and `cargo publish --locked` again |
+| `cargo publish` fails before it says `Uploading`, for any other reason | the tag | the same. Log out and delete the token |
+| `cargo publish` says that it found no token, that the token is not allowed to do this, or that the e-mail address is not verified | the tag | nothing is broken. Confirm the address, or make a new token with the scope above. Then `cargo login` and `cargo publish --locked` again |
 | the connection breaks, or it `timed out waiting for` the crate | perhaps the version | open <https://crates.io/crates/qrun>. If 0.2.0 is there, go on. If not, wait 5 minutes and run `cargo publish --locked` again. A second upload can do no harm: crates.io refuses a version that it has |
 | it is published, and then you find a fault in it | version 0.2.0, for good | do not take step 3. Yank it, so that nobody new gets it: `cargo yank --version 0.2.0 qrun`, with a token that has the scope `yank`. Leave the tag, because the crate names its commit. Tell the loop. The next number is 0.2.1. (In the first 72 hours the owner can also delete the whole crate on its page. Whoever has it keeps it, and the name is then blocked for a day, so a new number is the better way.) |
 
