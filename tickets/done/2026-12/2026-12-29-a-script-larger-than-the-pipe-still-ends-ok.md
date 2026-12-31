@@ -1,6 +1,6 @@
 ---
 title: Refuse a script on standard input that is larger than the pipe
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: cli
@@ -62,3 +62,4 @@ matter. If it is, the extra line stays the answer, and this ticket is closed wit
   `scripts/q run -g qrun-mac -- gtimeout 600 cargo test --no-fail-fast`: 528 passed, 0 failed, 2 min 1 s, waited 0.2 s;
   on Linux (`qrun-linux`, `scripts/q run -g qrun-linux -- orb -m qrun-linux bash -lc 'timeout 600 cargo test --no-fail-fast'`): 540 passed, 0 failed, 1 min 47 s, waited 0.2 s.
 - 2026-12-31, implementer: after the review, the decision also names a refusal by the command, with a ticket of its own, `2026-12-31-refuse-a-shell-that-waits-for-its-script.md`.
+- 2026-12-31: closed by the merger. A full pipe on standard input stays accepted, with the reason in a decision; only folders with a name of a daemon are taken over in `jobs/`; the installer names the files zsh reads with `ZDOTDIR`. Stack checked at 1e0c3b9: macOS 539 and Linux 547 passed, 0 failed. Review: approved.

@@ -1,6 +1,6 @@
 ---
 title: Name the right .zprofile in the installer if ZDOTDIR is set
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: release
@@ -36,3 +36,4 @@ Tried on macOS with a `HOME` of its own whose `.zshenv` sets `ZDOTDIR`: the fold
   Tests in `tests/install.rs`: `it_names_the_files_that_zsh_reads_with_zdotdir`, and `zsh_looks_there_first_after_the_advice_with_zdotdir`, which follows the advice and starts `zsh -c`, `-lc` and `-ic` with a
   `HOME` of its own. With the old installer both fail, the second with `/usr/local/bin` first in `zsh -lc`. Without `ZDOTDIR` the text is as before. One that is set and not exported cannot be seen; `docs/architecture.md` says so.
   The checks are in the log of `2026-12-29-a-script-larger-than-the-pipe-still-ends-ok.md`.
+- 2026-12-31: closed by the merger. A full pipe on standard input stays accepted, with the reason in a decision; only folders with a name of a daemon are taken over in `jobs/`; the installer names the files zsh reads with `ZDOTDIR`. Stack checked at 1e0c3b9: macOS 539 and Linux 547 passed, 0 failed. Review: approved.

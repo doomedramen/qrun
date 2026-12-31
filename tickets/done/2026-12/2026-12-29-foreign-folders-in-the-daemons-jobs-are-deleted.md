@@ -1,6 +1,6 @@
 ---
 title: Leave folders in the daemon's `jobs/` alone that no daemon made
-status: review
+status: done
 milestone: 3. Released
 priority: P3
 area: daemon
@@ -52,3 +52,4 @@ That happened in the first try, on the branch of `2026-12-29-pruning-deletes-fil
   Shown to fail: with the old `src/jobs.rs` the foreign file is gone; with a `current` that takes the first folder of any name, `cancel` leaves the job's processes; without the form with `SPACE` in the reader, the first unit test fails.
   `a_group_that_may_be_a_job_is_named_with_what_to_do` made a name on Linux that no qrun gives, and now changes only the family. The checks are in the log of
   `2026-12-29-a-script-larger-than-the-pipe-still-ends-ok.md`.
+- 2026-12-31: closed by the merger. A full pipe on standard input stays accepted, with the reason in a decision; only folders with a name of a daemon are taken over in `jobs/`; the installer names the files zsh reads with `ZDOTDIR`. Stack checked at 1e0c3b9: macOS 539 and Linux 547 passed, 0 failed. Review: approved.

@@ -25,6 +25,7 @@ This file keeps no list, so that it cannot go stale. Look in:
 
 ### 3. Released
 
+- Folders in the daemon's `jobs/` that no daemon made are left alone, and the installer's advice follows `ZDOTDIR`.
 - Rare errors name their cause and cure, errors that send to `status` name `status --json`, and `--help` says what each argument is.
 - On macOS a daemon that was started outside the login session ends soon after its last job, so that the next one starts inside and jobs get the keychain and dialogs; until then `run` and `submit` say so.
 - Containers that share one `QRUN_HOME` share a queue only for the same folder, and their jobs no longer overlap after a cancel or a crash from another one.
